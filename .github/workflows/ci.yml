@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm test
+      # builds the admin, then the brace-cms package that ships it
+      - run: pnpm build
+      - name: Smoke-test the packed package
+        run: |
+          cd packages/brace-cms && pnpm pack --pack-destination "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/try" && cd "$RUNNER_TEMP/try"
+          echo '{"private":true,"type":"module"}' > package.json
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/brace-cms-*.tgz
+          cat > cms.config.ts <<'CONFIG'
+          import { defineConfig } from 'brace-cms';
+          export default defineConfig({ collections: [{ slug: 'pages', fields: [{ name: 'title', type: 'text', required: true }] }] });
+          CONFIG
+          npx brace-cms -p 4100 &
+          for i in $(seq 1 30); do curl -sf localhost:4100/api/collections && break; sleep 1; done
+          curl -sf -X POST localhost:4100/api/pages -H 'content-type: application/json' -d '{"title":"Home"}'
+          curl -sf localhost:4100/pages | grep -q Home
