@@ -82,6 +82,21 @@ move an entry between stages depends on roles.
 | Releases | Strapi Releases, Sanity content releases, Contentful Launch | Group changes to several entries and publish them together. |
 | Webhooks | All of them | On publish, unpublish and delete, with retries and a delivery log in the admin. Lets a static site rebuild itself. |
 
+## Milestone: documentation site on pavlovt.github.io
+
+**Goal:** someone who has never seen brace-cms can learn it from a website, the way BraceML is
+learned from [its site](https://pavlovt.github.io/braceml/). It comes after 0.4, once drafts,
+media, blocks and the publishing workflow are there to document.
+
+| Item | Notes |
+|---|---|
+| Documentation site at `pavlovt.github.io/brace-cms/` | Built like the BraceML playground: SvelteKit with adapter-static, page templates in BraceML, Tailwind and shadcn-svelte, Paraglide in English and Bulgarian. Its source lives in this repo (`site/`), and a GitHub Pages workflow deploys it. |
+| Guides | Getting started; the content model (every field type and option); drafts, publishing and the workflow; media and images; API keys and access; backups and deployment. Written as markdown in `docs/` and rendered at build time, so the repo and the site say the same thing. |
+| Reference | The REST API, generated from the config where it can be (the OpenAPI document of 0.6 can take over later), the CLI and the config options. |
+| A tour of the admin | Screenshots of the main screens in light and dark, and in a right-to-left language. A static site can't run the CMS itself. |
+| `llms.txt` | A short reference for AI assistants, as BraceML has. |
+| A place on pavlovt.github.io | A brace-cms entry on the home page, with a banner from the site's cover generator (`covers/make_covers.py`) like BraceML's, and links between the brace-cms and BraceML sites. |
+
 ## 0.5: Localisation, multi-site and permissions
 
 **Goal:** multilingual sites, several sites from one install, and teams with different roles.
@@ -134,7 +149,6 @@ TypeScript keeps one file.
 - Comments and tasks on entries (Sanity).
 - Deployment: Docker image, Fly.io and Railway guides, and Litestream for continuous SQLite
   replication.
-- A documentation site, written in BraceML like the playground.
 
 ---
 
