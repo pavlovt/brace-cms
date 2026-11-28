@@ -54,7 +54,7 @@ a Next.js app (Payload), or GraphQL today (most of the others).
 | Live / visual preview | 0.4 | ✓ | ~ | ~ | ? | — | ~ | ✓ |
 | Scheduled publishing | 0.4 | ✓ | ~ | ✓ | ? | — | ~ (flows) | ✓ |
 | Releases (publish a group together) | 0.4 | — | ✓ | ~ | ? | — | — | ✓ |
-| Review workflow | 0.4 | — | ~ | ~ | ? | — | ~ (flows) | ~ |
+| Review workflow | 0.5 | — | ~ | ~ | ? | — | ~ (flows) | ~ |
 | Comments and tasks | 1.0 | — | — | ✓ | — | — | ~ | ✓ |
 | Real-time co-editing | — | — | — | ~ | — | — | — | ✓ |
 

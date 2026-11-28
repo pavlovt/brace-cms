@@ -68,6 +68,10 @@ first: security, then editing, then the publishing workflow.
 
 **Goal:** a team can work on content safely and see it before it goes live.
 
+Drafts stay valid: every save, autosaves included, checks the required fields, so any draft can
+be published, previewed or put in a release. The review workflow moved to 0.5, because who may
+move an entry between stages depends on roles.
+
 | Feature | Taken from | Notes |
 |---|---|---|
 | Version history with diff and restore | Payload versions, Strapi content history, Directus revisions | Every save keeps a version. Side-by-side diff per field. |
@@ -77,7 +81,6 @@ first: security, then editing, then the publishing workflow.
 | Scheduled publish and unpublish | Contentful, Sanity, Strapi | A small scheduler in the same process; no external queue. |
 | Releases | Strapi Releases, Sanity content releases, Contentful Launch | Group changes to several entries and publish them together. |
 | Webhooks | All of them | On publish, unpublish and delete, with retries and a delivery log in the admin. Lets a static site rebuild itself. |
-| Review workflow (optional) | Strapi review workflows | Stages such as draft, in review and approved, with who can move entries between them. |
 
 ## 0.5: Localisation, multi-site and permissions
 
@@ -92,6 +95,7 @@ on the API, a switcher in the admin, and access rules that can name them.
 | Locale tabs and translation status in the editor | Contentful, Strapi | Shows which locales are missing or out of date. |
 | Multi-site | Payload multi-tenant plugin, Directus, Storyblok spaces | Sites listed in the config, each with its own domain, locales and settings singletons. A collection is per site or shared; per-site entries carry a `site` value. API: `?site=shop`, or picked from the request's host. A site switcher in the admin. One organisation's sites, not isolation between customers (see multi-tenancy below). |
 | Roles | Directus, Strapi | Admin, editor and author by default, plus custom roles. |
+| Review workflow (optional) | Strapi review workflows | Stages such as draft, in review and approved, with the roles that can move entries between them. |
 | Access rules per collection and per field | Payload access functions, PocketBase rule expressions, SveltyCMS | Functions in the config: `access: { update: ({ user, doc }) => doc.author === user.id }`. Field-level read and update. Rules see the site, so an editor can be limited to one site. |
 | Audit log | Directus activity | Who changed what, when, from where. |
 
