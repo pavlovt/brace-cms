@@ -8,6 +8,7 @@
 	import LayoutDashboardIcon from '@lucide/svelte/icons/layout-dashboard';
 	import ArchiveIcon from '@lucide/svelte/icons/archive';
 	import ImagesIcon from '@lucide/svelte/icons/images';
+	import PackageIcon from '@lucide/svelte/icons/package';
 	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
 	import WebhookIcon from '@lucide/svelte/icons/webhook';
 	import LogOutIcon from '@lucide/svelte/icons/log-out';
@@ -109,6 +110,14 @@
 									a href={localizeHref(resolve('/media'))} {...props} {
 										ImagesIcon
 										span '{m.nav_media()}'
+									}
+								}
+							}
+							SidebarMenuItem > SidebarMenuButton isActive={isActive(resolve('/releases'))} {
+								snippet child({ props }) {
+									a href={localizeHref(resolve('/releases'))} {...props} {
+										PackageIcon
+										span '{m.nav_releases()}'
 									}
 								}
 							}

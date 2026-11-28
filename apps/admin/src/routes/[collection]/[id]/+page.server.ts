@@ -39,8 +39,14 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	// what is set to happen to the entry later
 	const entry = collection.single ? `/api/${collection.slug}` : `/api/${collection.slug}/${encodeURIComponent(params.id)}`;
 	const schedules = doc ? await apiOrError<Schedule[]>(`${entry}/schedule`) : [];
-	return { collection, doc, relationOptions, schedules };
+	// the open releases, and the ones this entry is in
+	const releases = doc ? (await apiOrError<OpenRelease[]>('/api/releases')).filter((r) => r.status === 'open') : [];
+	const entryId = collection.single ? collection.slug : params.id;
+	const inReleases = doc ? await apiOrError<(OpenRelease & { action: string })[]>(`/api/${collection.slug}/${encodeURIComponent(entryId)}/releases`) : [];
+	return { collection, doc, relationOptions, schedules, releases, inReleases };
 };
+
+type OpenRelease = { id: string; name: string; status: string; scheduledAt: string | null };
 
 export type Schedule = { id: number; action: 'publish' | 'unpublish'; at: string; author: string | null };
 
@@ -96,6 +102,16 @@ export const actions: Actions = {
 		});
 		if (!result.ok) return fail(result.status, { values: null, issues: {} as Issues, scheduleIssues: result.issues ?? {} });
 		return { scheduled: true };
+	},
+	addToRelease: async ({ params, request }) => {
+		const form = await request.formData();
+		const collections = await apiOrError<Collection[]>('/api/collections');
+		const single = findCollection(collections, params.collection).single;
+		const result = await api(`/api/releases/${encodeURIComponent(String(form.get('release') ?? ''))}/items`, {
+			method: 'POST',
+			body: { collection: params.collection, id: single ? params.collection : params.id, action: String(form.get('action') ?? 'publish') },
+		});
+		return result.ok ? { addedToRelease: true } : fail(result.status, { values: null, issues: {} as Issues });
 	},
 	unschedule: async ({ params, request }) => {
 		const schedule = encodeURIComponent(String((await request.formData()).get('schedule') ?? ''));

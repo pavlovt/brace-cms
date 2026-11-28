@@ -207,7 +207,7 @@ const slugPattern = /^[a-z][a-z0-9-]*$/;
 const uniqueTypes = new Set<FieldType>(['text', 'number', 'date', 'select', 'relation', 'upload', 'slug', 'email', 'url', 'datetime']);
 const namePattern = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 /** Paths the API (`/api/<slug>`) or the admin (`/<slug>`) use for something else. */
-const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules']);
+const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases']);
 /** Keys the API adds to every document. */
 const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'publishedAt', 'status']);
 

@@ -76,6 +76,22 @@ export function openDb(path: string): DatabaseSync {
 			created_at TEXT NOT NULL
 		);
 		CREATE INDEX IF NOT EXISTS schedules_at ON schedules (at);
+		CREATE TABLE IF NOT EXISTS releases (
+			id TEXT PRIMARY KEY,
+			name TEXT NOT NULL,
+			status TEXT NOT NULL CHECK (status IN ('open', 'published')),
+			scheduled_at TEXT,
+			published_at TEXT,
+			created_by TEXT,
+			created_at TEXT NOT NULL
+		);
+		CREATE TABLE IF NOT EXISTS release_items (
+			release_id TEXT NOT NULL,
+			collection TEXT NOT NULL,
+			entry_id TEXT NOT NULL,
+			action TEXT NOT NULL CHECK (action IN ('publish', 'unpublish')),
+			UNIQUE (release_id, collection, entry_id)
+		);
 		CREATE TABLE IF NOT EXISTS webhooks (
 			id TEXT PRIMARY KEY,
 			name TEXT NOT NULL,

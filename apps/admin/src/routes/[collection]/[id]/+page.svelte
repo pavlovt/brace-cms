@@ -140,6 +140,51 @@
 					p id="schedule-error" class="basis-full text-sm text-destructive" '{scheduleIssues.at.join(" ")}'
 				}
 			}
+
+			h2 class="mt-6 text-sm font-medium" '{m.nav_releases()}'
+			if data.inReleases.length {
+				ul class="mt-2 grid gap-1 text-sm" {
+					each data.inReleases as release (release.id) {
+						li {
+							'{release.action === "publish" ? m.publish() : m.unpublish()}: '
+							a href={localizeHref(`/releases/${release.id}`)} class="font-medium hover:underline" '{release.name}'
+						}
+					}
+				}
+			}
+			if data.releases.length {
+				form(
+					method=POST
+					action="?/addToRelease"
+					class="mt-3 flex flex-wrap items-end gap-2"
+					use:enhance={() => async ({ result, update }) => {
+						if (result.type === 'success') toast.success(m.added_to_release());
+						await update({ reset: false });
+					}}
+				) {
+					div class="grid gap-1" {
+						Label for="release-action" class="text-xs" '{m.schedule_action()}'
+						select id="release-action" name=action class="h-9 rounded-md border bg-transparent px-2 text-sm" {
+							option value=publish '{m.publish()}'
+							option value=unpublish '{m.unpublish()}'
+						}
+					}
+					div class="grid gap-1" {
+						Label for="release-pick" class="text-xs" '{m.release()}'
+						select id="release-pick" name=release class="h-9 rounded-md border bg-transparent px-2 text-sm" {
+							each data.releases as release (release.id) {
+								option value={release.id} '{release.name}'
+							}
+						}
+					}
+					Button type=submit variant=outline '{m.add_to_release()}'
+				}
+			} else {
+				p class="mt-2 text-sm text-muted-foreground" {
+					'{m.no_open_releases()} '
+					a href={localizeHref('/releases')} class="underline" '{m.new_release()}'
+				}
+			}
 		}
 	}
 

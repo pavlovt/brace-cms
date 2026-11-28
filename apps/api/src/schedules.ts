@@ -39,7 +39,12 @@ const maxSleepMs = 60_000;
  * Publishing and unpublishing at a set time. A timer is set for the next item due, so items run
  * on time; items that came due while the server was down run when it starts.
  */
-export function createScheduler(db: DatabaseSync, run: (schedule: Schedule) => void) {
+export function createScheduler(
+	db: DatabaseSync,
+	run: (schedule: Schedule) => void,
+	/** Publishes a release whose time has come. */
+	runRelease: (id: string) => void,
+) {
 	const insert = db.prepare(
 		'INSERT INTO schedules (collection, entry_id, action, at, author, created_at) VALUES (?, ?, ?, ?, ?, ?)',
 	);
@@ -47,7 +52,15 @@ export function createScheduler(db: DatabaseSync, run: (schedule: Schedule) => v
 	const forEntry = db.prepare('SELECT * FROM schedules WHERE collection = ? AND entry_id = ? ORDER BY at');
 	const all = db.prepare('SELECT * FROM schedules ORDER BY at');
 	const due = db.prepare('SELECT * FROM schedules WHERE at <= ? ORDER BY at, id');
-	const next = db.prepare('SELECT at FROM schedules ORDER BY at LIMIT 1');
+	const next = db.prepare(`
+		SELECT min(at) AS at FROM (
+			SELECT at FROM schedules
+			UNION ALL SELECT scheduled_at FROM releases WHERE status = 'open' AND scheduled_at IS NOT NULL
+		)`);
+	const dueReleases = db.prepare(
+		"SELECT id FROM releases WHERE status = 'open' AND scheduled_at IS NOT NULL AND scheduled_at <= ? ORDER BY scheduled_at",
+	);
+	const unscheduleRelease = db.prepare('UPDATE releases SET scheduled_at = NULL WHERE id = ?');
 	const removeOne = db.prepare('DELETE FROM schedules WHERE id = ?');
 	const removeEntry = db.prepare('DELETE FROM schedules WHERE collection = ? AND entry_id = ?');
 
@@ -65,20 +78,32 @@ export function createScheduler(db: DatabaseSync, run: (schedule: Schedule) => v
 				console.error(`brace-cms: scheduled ${row.action} of ${row.collection}/${row.entry_id} failed:`, e);
 			}
 		}
+		for (const { id } of dueReleases.all(now) as { id: string }[]) {
+			try {
+				runRelease(id);
+			} catch (e) {
+				// not tried again and again; it stays open, without a time, for someone to look at
+				unscheduleRelease.run(id);
+				console.error(`brace-cms: the scheduled release ${id} failed:`, e);
+			}
+		}
 		arm();
 	}
 
 	function arm() {
 		clearTimeout(timer);
-		const soonest = next.get() as { at: string } | undefined;
-		const wait = soonest ? Math.min(Math.max(Date.parse(soonest.at) - Date.now(), 0), maxSleepMs) : maxSleepMs;
+		const soonest = next.get() as { at: string | null } | undefined;
+		const wait = soonest?.at ? Math.min(Math.max(Date.parse(soonest.at) - Date.now(), 0), maxSleepMs) : maxSleepMs;
 		timer = setTimeout(tick, wait);
 		timer.unref();
 	}
 
-	tick();
+	// the first run waits a moment, so whoever made the scheduler has finished setting up
+	arm();
 
 	return {
+		/** Looks again for the next item, after times changed elsewhere. */
+		arm,
 		/** Sets when to publish or unpublish an entry, replacing an earlier time for the same action. */
 		add(collection: string, entryId: string, action: ScheduledAction, at: Date, author: string | null): Schedule {
 			removeSame.run(collection, entryId, action);

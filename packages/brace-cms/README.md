@@ -147,7 +147,7 @@ group or array whole.
 
 | Option | Does |
 |---|---|
-| `slug` | The name in API paths: `/api/<slug>`. Lowercase letters, digits and `-`. `collections`, `auth`, `keys`, `login`, `setup`, `backups`, `media`, `uploads`, `webhooks` and `schedules` are taken. |
+| `slug` | The name in API paths: `/api/<slug>`. Lowercase letters, digits and `-`. `collections`, `auth`, `keys`, `login`, `setup`, `backups`, `media`, `uploads`, `webhooks`, `schedules` and `releases` are taken. |
 | `labels` | `{ singular, plural }` for the admin. |
 | `useAsTitle` | The field shown as the entry's title. |
 | `access` | `{ read: 'public' }` lets anyone read the collection without a key. Writing always needs one. |
@@ -226,7 +226,7 @@ them in the admin under **Webhooks**: a URL and the events to send.
 | `entry.publish` | An entry is published, also with `?publish=1` |
 | `entry.unpublish` | An entry is unpublished |
 | `entry.delete` | An entry is deleted |
-| `release.publish` | A release is published (0.4) |
+| `release.publish` | A release is published; the body has `release` and its `items`. Each entry in it also sends its own `entry.publish` or `entry.unpublish`. |
 | `ping` | **Send a test** in the admin |
 
 Each call is a `POST` with a JSON body:
@@ -380,6 +380,27 @@ webhooks, and appears in the history as "Scheduled by" whoever set it.
 | `GET /api/schedules` | Everything pending, soonest first. Session only. |
 
 These need a session or a read-write key, like drafts. A singleton's are at `/api/<slug>/schedule`.
+
+### Releases
+
+A release groups changes to several entries, each a publish or an unpublish, so they go live
+together. Create one under **Releases** in the admin, then add entries to it from their editors.
+Publishing a release, now or at a time you set, runs all its changes in one SQLite transaction,
+publishing each draft as it is at that moment; an entry deleted since it was added is skipped.
+A published release is kept, read-only, as a record.
+
+| Request | Does |
+|---|---|
+| `GET /api/releases`, `POST /api/releases` | Lists releases, or creates one from `{ name }`. |
+| `GET /api/releases/:id` | A release with its items and each entry's title and status. |
+| `PATCH /api/releases/:id`, `DELETE /api/releases/:id` | Renames or deletes an open release. |
+| `POST /api/releases/:id/items` | `{ collection, id, action }` adds an entry, or changes its action. |
+| `DELETE /api/releases/:id/items/:collection/:entry` | Removes an entry. |
+| `POST /api/releases/:id/publish` | Publishes it now. |
+| `POST /api/releases/:id/schedule`, `DELETE …/schedule` | Sets `{ at }` or removes the time. |
+| `GET /api/:collection/:id/releases` | The open releases an entry is in. |
+
+Releases are for people logged in to the admin; API keys can't use them.
 
 ### History
 

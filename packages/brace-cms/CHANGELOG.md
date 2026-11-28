@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.3.5
+
+### Patch Changes
+
+- Releases: group publishes and unpublishes of several entries and run them together in one transaction, now or at a scheduled time, with a `release.publish` webhook. The admin has Releases pages and "Add to release" in the editor. `releases` is now a reserved slug.
+
 ## 0.3.4
 
 ### Patch Changes
@@ -89,3 +95,9 @@
 ### Patch Changes
 
 - Admin users and login. The first visit to the admin creates the first admin account. Every API request except `/api/auth/*` now needs a session token (`Authorization: Bearer <token>`); after 5 failed logins an email is locked for 15 minutes.
+
+## 0.1.0
+
+The first version, published to npm.
+
+- The `brace-cms` package and command: a Hono and SQLite content API for the collections in `cms.config.ts`, with paging, sorting, title search and relations, and a SvelteKit admin written in BraceML, served together on one port.

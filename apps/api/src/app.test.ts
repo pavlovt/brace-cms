@@ -989,3 +989,61 @@ describe('scheduled publishing', () => {
 		expect((await send('GET', '/api/schedules', undefined, reader)).status).toBe(403);
 	});
 });
+
+describe('releases', () => {
+	const draft = async (title: string) => (await (await send('POST', '/api/posts', { title })).json()) as { id: string };
+	const release = async (name: string) => (await (await send('POST', '/api/releases', { name })).json()) as { id: string };
+
+	it('publishes and unpublishes several entries together', async () => {
+		const a = await draft('A');
+		const b = await draft('B');
+		const live = await create('posts', { title: 'Old' });
+		const r = await release('Spring launch');
+		for (const [id, action] of [[a.id, 'publish'], [b.id, 'publish'], [live.id, 'unpublish']] as const) {
+			expect((await send('POST', `/api/releases/${r.id}/items`, { collection: 'posts', id, action })).status).toBe(201);
+		}
+		const detail = await (await get(`/api/releases/${r.id}`)).json();
+		expect(detail.items.map((i: { entry: { title: string } }) => i.entry.title)).toEqual(['A', 'B', 'Old']);
+		expect(await (await get(`/api/posts/${a.id}/releases`)).json()).toEqual([expect.objectContaining({ id: r.id, action: 'publish' })]);
+
+		const res = await send('POST', `/api/releases/${r.id}/publish`);
+		expect(await res.json()).toMatchObject({ status: 'published' });
+		expect((await get(`/api/posts/${a.id}`)).status).toBe(200);
+		expect((await get(`/api/posts/${b.id}`)).status).toBe(200);
+		expect((await get(`/api/posts/${live.id}`)).status).toBe(404);
+		const history = (await (await get(`/api/posts/${a.id}/versions`)).json()) as { author: string }[];
+		expect(history[0].author).toBe('Release: Spring launch');
+
+		// a published release is a record: no more changes, no deleting
+		expect((await send('POST', `/api/releases/${r.id}/publish`)).status).toBe(409);
+		expect((await send('POST', `/api/releases/${r.id}/items`, { collection: 'posts', id: a.id, action: 'publish' })).status).toBe(409);
+		expect((await send('DELETE', `/api/releases/${r.id}`)).status).toBe(409);
+	});
+
+	it('publishes at its scheduled time', async () => {
+		const a = await draft('Timed');
+		const r = await release('Timed');
+		await send('POST', `/api/releases/${r.id}/items`, { collection: 'posts', id: a.id, action: 'publish' });
+		const at = new Date(Date.now() + 150).toISOString();
+		expect((await send('POST', `/api/releases/${r.id}/schedule`, { at })).status).toBe(200);
+		await new Promise((resolve) => setTimeout(resolve, 400));
+		expect(await (await get(`/api/releases/${r.id}`)).json()).toMatchObject({ status: 'published', scheduledAt: null });
+		expect((await get(`/api/posts/${a.id}`)).status).toBe(200);
+	});
+
+	it('changes an item, removes items and refuses unknown entries', async () => {
+		const a = await draft('A');
+		const r = await release('R');
+		await send('POST', `/api/releases/${r.id}/items`, { collection: 'posts', id: a.id, action: 'publish' });
+		await send('POST', `/api/releases/${r.id}/items`, { collection: 'posts', id: a.id, action: 'unpublish' });
+		expect((await (await get(`/api/releases/${r.id}`)).json()).items).toEqual([
+			expect.objectContaining({ entryId: a.id, action: 'unpublish' }),
+		]);
+		expect((await send('DELETE', `/api/releases/${r.id}/items/posts/${a.id}`)).status).toBe(204);
+		const bad = await send('POST', `/api/releases/${r.id}/items`, { collection: 'posts', id: 'nope', action: 'publish' });
+		expect(bad.status).toBe(400);
+		expect((await send('DELETE', `/api/releases/${r.id}`)).status).toBe(204);
+		const key = (await (await send('POST', '/api/keys', { name: 'k', access: 'write' })).json()).key;
+		expect((await send('GET', '/api/releases', undefined, key)).status).toBe(403);
+	});
+});

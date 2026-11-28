@@ -1,0 +1,336 @@
+# Changelog
+
+All notable changes to the brace-cms repository: the `brace-cms` npm package and CLI, the API
+(`apps/api`), the BraceML admin (`apps/admin`), the schema (`packages/schema`), the docs and the release
+setup. Dates are release dates.
+
+Only `brace-cms` is published. Its short release notes, written by Changesets, are in
+[packages/brace-cms/CHANGELOG.md](packages/brace-cms/CHANGELOG.md). The roadmap is in [ROADMAP.md](ROADMAP.md).
+
+Only 0.1.0 is on npm so far. 0.1.1 to 0.3.4 are versioned in git but not published yet, and none of the
+versions has a git tag or a GitHub release.
+
+## Unreleased
+
+Nothing yet.
+
+## 0.3.4 - 2026-11-28
+
+### Added
+
+- Scheduled publish and unpublish. A `schedules` table holds at most one pending publish and one pending
+  unpublish per entry. A timer set for the next item runs it on time, and items missed while the server was
+  down run at startup. ([4a3e0d4])
+- A scheduled publish goes through the same publish as a click: the webhook fires and the history says
+  "Scheduled by <who>". ([4a3e0d4])
+- API: `/schedule` on entries and singletons, for writers, and `/api/schedules` for everything pending.
+  ([4a3e0d4])
+- Admin: a Schedule box in the editor with the pending items and Cancel. The browser turns the local time
+  into UTC. ([4a3e0d4])
+
+### Changed
+
+- `schedules` is a reserved slug. ([4a3e0d4])
+
+## 0.3.3 - 2026-11-28
+
+### Added
+
+- Webhooks for the `entry.publish`, `entry.unpublish` and `entry.delete` events, and a ping. `webhooks`,
+  `deliveries` and `attempts` tables. ([5dd329b])
+- Each call is a signed POST (`X-Brace-Signature`, a SHA-256 HMAC of the body) with a 10 s timeout, retried
+  after 1 min, 5 min, 30 min and 2 h, then marked failed. A timer that doesn't keep Node alive picks up due
+  retries, also after a restart. ([5dd329b])
+- API: `/api/webhooks` to manage webhooks, send a test, read deliveries and resend, for sessions only.
+  ([5dd329b])
+- Admin: a Webhooks page with the secret, an on/off switch, Send a test, and a delivery log with every try
+  and Resend. ([5dd329b])
+
+### Changed
+
+- `webhooks` is a reserved slug. ([5dd329b])
+
+## 0.3.2 - 2026-11-28
+
+### Added
+
+- Autosave. `PATCH …?autosave=1` saves the draft like any save, never publishes, and marks its version as an
+  autosave. Autosaves by the same person within 10 minutes replace each other's version. ([ff48bd8])
+- Admin: the editor saves an existing entry two seconds after the last change, through an admin route that
+  cleans the entry as Save does. It says "Saving…", "Draft saved <time>" or why it couldn't save, and the
+  status badge updates without reloading the page. ([ff48bd8])
+
+## 0.3.1 - 2026-11-28
+
+### Added
+
+- Version history. A `versions` table keeps a copy of the entry on every save, publish and restore, with who
+  made it. The newest `versions.max` (100) per entry are kept, and deleting an entry deletes its history.
+  ([047f0fb])
+- API: `/versions` endpoints list, read and restore versions, for writers only. Restoring re-checks the copy
+  against the current config and doesn't publish it. ([047f0fb])
+- Admin: a History panel in the editor with a word-level diff (a small LCS diff, no library) of what
+  restoring would change. ([047f0fb])
+
+### Docs
+
+- ROADMAP: the review workflow moves to 0.5, because who may move an entry between stages depends on roles.
+  Drafts stay checked on every save in 0.4, so any draft can be published, previewed or released.
+  ([4676943])
+- ROADMAP: a documentation site milestone after 0.4, at pavlovt.github.io/brace-cms/, built like the BraceML
+  playground, with guides, reference, a tour of the admin and llms.txt. It moves here from 1.0. ([d520eec])
+
+## 0.3.0 - 2026-11-28
+
+Completes the 0.3 milestone, "Richer content".
+
+### Added
+
+- `blocks` fields: an ordered list of typed blocks, each stored as `{ id, blockType, ...fields }` and
+  validated with Valibot's `variant` on `blockType`. Block types are checked in the config and may nest.
+  ([020f82a])
+- `rowFields()` gives an array row's or a block's fields, so row ids, custom validators, relations and
+  `depth=1` reach inside blocks. ([020f82a])
+- Admin: arrays and blocks share one list with "Add <block>" buttons, arrow buttons, and drag and drop by a
+  handle with `animate:flip`. Each list keeps its own drag, so nested lists don't move their parents.
+  ([020f82a])
+
+### Docs
+
+- ROADMAP marks 0.3 done, and the comparison shows its features as shipped. ([020f82a])
+
+## 0.2.6 - 2026-11-28
+
+### Added
+
+- `richText` fields, stored as a document tree in Tiptap's shape. The API keeps only known nodes, marks and
+  attributes, refuses unsafe links and treats a document without text as empty. ([6d3e533])
+- `renderRichText()`, which writes escaped HTML of those elements only, and `richTextToText()`, which gives
+  the plain words, both exported by `brace-cms`. ([6d3e533])
+- Admin: a Tiptap editor (bundled) with a toolbar that shows the active styles. Its buttons don't take focus,
+  so a style applies where the cursor is. ([6d3e533])
+
+### Docs
+
+- BUGS.md: BraceML had no `{@attach}` yet, so the editor mounts with an action; that and the dotted-component
+  workaround are recorded. ([6d3e533])
+
+## 0.2.5 - 2026-11-28
+
+### Added
+
+- Resized images: `?w=`, `?h=`, `?fit=` and `?format=` on `/uploads/…` give a resized copy of a JPEG, PNG,
+  WebP or AVIF image. With both sizes, the crop keeps the focal point in frame as far as the image allows.
+  ([cb48101])
+- sharp is loaded from your project only when it is installed. Without it the original is sent and a warning
+  is printed once. ([cb48101])
+- Copies are written aside and renamed into the file's variants folder, at most 30 per file. Sizes are whole
+  pixels up to 4000. The size and EXIF orientation come from sharp, so sideways photos crop correctly.
+  ([cb48101])
+- Admin: thumbnails ask for `?w=400`. ([cb48101])
+
+## 0.2.4 - 2026-11-28
+
+### Added
+
+- A media library: a `media` table and files in `uploads/<id>/<filename>` next to the database. The type,
+  size and image size are read from the bytes for PNG, JPEG, GIF, WebP and SVG, and a fake image is refused.
+  ([deda824])
+- API: `/api/media` to list, upload, change alt text and focal point, and delete. Anyone can read; writers
+  (`media` in a key's collections) can write. ([deda824])
+- `/uploads/:id/:filename` serves files: images, video and audio inline under a sandbox CSP, everything else
+  as a download, all with `nosniff`. ([deda824])
+- `upload` fields (one or many, with `mimeTypes`) check that the files exist, match the types and that
+  images have alt text. `depth=1` fills them in. ([deda824])
+- `media.maxSize` in the config, 20 MB by default. ([deda824])
+- Admin: a Media page with drag-and-drop upload, a side panel for alt text, focal point, address and
+  deleting, and a picker for upload fields. Uploads pass through an admin route that adds the session token,
+  and the CLI raises `BODY_SIZE_LIMIT` to match. ([deda824])
+
+### Changed
+
+- `media` and `uploads` are reserved slugs. ([deda824])
+
+## 0.2.3 - 2026-11-28
+
+### Added
+
+- Singletons: `single: true` on a collection gives it one entry, stored with the slug as its id. `GET` and
+  `PATCH /api/<slug>` read it and create or change it, and `/api/<slug>/publish` and `/unpublish` work as
+  for other entries. ([6dc30b1])
+- The item paths of a singleton answer 404, and relations can't point to one. ([6dc30b1])
+- Admin: a singleton opens straight in the editor at `/<slug>/edit`, and the dashboard says "One entry".
+  ([6dc30b1])
+
+## 0.2.2 - 2026-11-28
+
+### Added
+
+- `group` fields (an object of fields) and `array` fields (rows of fields, each with an id filled in when
+  missing). Both nest to any depth. ([05209e3])
+- `condition: { field, equals | in }`, or `{ field }` for "has a value", shows a field only when a sibling
+  field matches. A required field counts only while its condition holds, and its error arrives with the
+  others. ([05209e3])
+- Relations, `depth=1` and custom validators work at any depth, and errors are keyed by path, like
+  `links.0.url`. ([05209e3])
+- Admin: groups and arrays in the form, with rows that can be added, removed and moved. Hidden conditional
+  fields aren't rendered, and relation options are loaded per target collection. ([05209e3])
+
+### Changed
+
+- An empty required value says "Required", and a bad URL gets one message instead of two. ([05209e3])
+
+## 0.2.1 - 2026-11-28
+
+### Added
+
+- Field types `slug`, `email`, `url` (http and https only), `json`, `color` and `datetime` (stored in UTC,
+  shown in local time). ([3026832])
+- An empty slug is filled from its source field on save, with `-2`, `-3` while taken. Existing slugs never
+  change on their own. `slugify()` writes Bulgarian in Latin letters and keeps other scripts. ([3026832])
+- `unique: true` on a field becomes a partial SQLite index on the JSON value, created and dropped at startup
+  to match the config. A clash is a 400 on that field. ([3026832])
+- `validate(value, doc)` in the config, run on the server. ([3026832])
+
+### Changed
+
+- `publishedAt` is a reserved field name. ([3026832])
+- Admin: the edit form keeps the entry as one object and sends it as JSON. A JSON field that doesn't parse
+  stops the save. ([3026832])
+
+## 0.2.0 - 2026-11-28
+
+Completes the 0.2 milestone, "Safe to deploy": login, API keys, public collections, drafts and publishing,
+and backups.
+
+### Added
+
+- Backups: `backup()` copies the database with `VACUUM INTO`, consistent while the server writes, and refuses
+  to overwrite a file. ([d769d06])
+- `brace-cms backup [file]`, which writes to `backups/` next to the database by default. ([d769d06])
+- API: `/api/backups` to make, list and download backups, for sessions only. Names are checked so a download
+  can't leave the folder. ([d769d06])
+- Admin: a Backups page. Downloads go through the admin's own route, because the browser holds a cookie, not
+  the API token. ([d769d06])
+
+### Docs
+
+- ROADMAP marks 0.2 done, and the comparison shows its features as shipped. ([d769d06])
+
+## 0.1.3 - 2026-11-28
+
+### Added
+
+- Drafts and publishing. An entry keeps its latest saved version and, separately, the live one. Reads return
+  published entries; `?draft=1` returns drafts with a status (draft, published, changed) and needs a session
+  or a read-write key. ([ccffdb7])
+- `POST /api/:collection/:id/publish` and `/unpublish`, and `?publish=1` on create and update. Relations are
+  filled in from the same view, so a published entry never shows a draft. ([ccffdb7])
+- Admin: the status in the list and the editor, Publish and Unpublish buttons, and Enter saves a draft.
+  ([ccffdb7])
+
+### Changed
+
+- Existing databases are migrated with every entry published, since 0.1.x had no drafts. ([ccffdb7])
+
+### Infrastructure
+
+- The CI smoke test publishes the entry it creates, and checks that the session token it reads isn't empty.
+  ([ccffdb7])
+
+## 0.1.2 - 2026-11-28
+
+### Added
+
+- API keys with read or write access, optionally limited to some collections. Only a SHA-256 hash and a short
+  prefix are stored. `/api/keys` lists, creates and revokes keys, for sessions only. ([530d860])
+- `access: { read: 'public' }` on a collection lets anyone read it. Without a token the API answers 401, and
+  403 when the token doesn't allow the request. ([530d860])
+- `depth=1` leaves relations the caller can't read as ids. ([530d860])
+- Admin: an API keys page that shows a new key once. ([530d860])
+
+### Changed
+
+- The collection slugs `auth`, `keys`, `login`, `setup` and `backups` are reserved, since the API or the
+  admin use those paths. ([530d860])
+
+## 0.1.1 - 2026-11-28
+
+### Added
+
+- Admin users and login. Passwords are hashed with scrypt, and session tokens are stored as SHA-256 hashes.
+  ([8227075])
+- `/api/auth`: status, setup (only while there are no users), login, logout and me. ([8227075])
+- Admin: `/setup` and `/login` pages, an http-only session cookie, the token forwarded to the API, and a
+  logout button. The first visit to the admin creates the first admin account. ([8227075])
+
+### Changed
+
+- Every `/api` route except `/api/auth/*` needs a session token (`Authorization: Bearer <token>`). After 5
+  failed logins, an email is locked for 15 minutes. ([8227075])
+
+### Infrastructure
+
+- The CI smoke test creates the first admin before calling the API. ([8227075])
+
+### Docs
+
+- ROADMAP.md: releases 0.2 to 1.0, each feature with the CMS it comes from, what is not planned and why, and
+  the BraceML patterns each phase exercises. Multi-site is planned for 0.5. ([b60da1b], [1bcedb9])
+- `docs/comparison.md`: brace-cms against Payload, Strapi, Contentful, SveltyCMS, PocketBase, Directus and
+  Sanity. ([b60da1b])
+
+## 0.1.0 - 2026-11-28
+
+The first version, published to npm.
+
+### Added
+
+- `packages/schema`: `defineConfig`, the field types and validation with Valibot. ([2c179e5])
+- `apps/api`: a Hono REST API for every collection, on SQLite (`node:sqlite`), with paging, sorting, title
+  search and relation population. ([2c179e5])
+- `apps/admin`: a SvelteKit admin with templates in BraceML, Tailwind v4, shadcn-svelte and Paraglide
+  (English, Bulgarian and Arabic). ([2c179e5])
+- `cms.config.ts` with sample posts and authors collections. ([2c179e5])
+- The `brace-cms` npm package, which bundles the schema and the API and ships the built admin. Its
+  `brace-cms` command serves the API at `/api` and the admin on one port, and loads `cms.config.ts` with
+  Node's type stripping. ([1c8b649])
+
+### Fixed
+
+- The admin calls the API with the global `fetch`, because `event.fetch` routed same-origin calls to the admin
+  itself when both share a port. ([1c8b649])
+- The CLI takes the admin's origin from the `Host` and `X-Forwarded-Proto` headers, so form actions pass
+  SvelteKit's origin check on plain http. ([1c8b649])
+
+### Infrastructure
+
+- The admin uses `@braceml/svelte` from npm instead of a local link. ([1c8b649])
+- A release workflow copied from braceml: a Version Packages PR from Changesets, then pack and publish with
+  npm trusted publishing (no token), git tags and GitHub releases. Only `brace-cms` is versioned; the
+  workspace packages are private. ([97dea49])
+- CI runs the type check, the tests and the build, then installs the packed tarball in an empty project and
+  checks that the API and the admin answer. ([97dea49])
+
+[2c179e5]: https://github.com/pavlovt/brace-cms/commit/2c179e5
+[1c8b649]: https://github.com/pavlovt/brace-cms/commit/1c8b649
+[97dea49]: https://github.com/pavlovt/brace-cms/commit/97dea49
+[b60da1b]: https://github.com/pavlovt/brace-cms/commit/b60da1b
+[1bcedb9]: https://github.com/pavlovt/brace-cms/commit/1bcedb9
+[8227075]: https://github.com/pavlovt/brace-cms/commit/8227075
+[530d860]: https://github.com/pavlovt/brace-cms/commit/530d860
+[ccffdb7]: https://github.com/pavlovt/brace-cms/commit/ccffdb7
+[d769d06]: https://github.com/pavlovt/brace-cms/commit/d769d06
+[3026832]: https://github.com/pavlovt/brace-cms/commit/3026832
+[05209e3]: https://github.com/pavlovt/brace-cms/commit/05209e3
+[6dc30b1]: https://github.com/pavlovt/brace-cms/commit/6dc30b1
+[deda824]: https://github.com/pavlovt/brace-cms/commit/deda824
+[cb48101]: https://github.com/pavlovt/brace-cms/commit/cb48101
+[6d3e533]: https://github.com/pavlovt/brace-cms/commit/6d3e533
+[020f82a]: https://github.com/pavlovt/brace-cms/commit/020f82a
+[4676943]: https://github.com/pavlovt/brace-cms/commit/4676943
+[d520eec]: https://github.com/pavlovt/brace-cms/commit/d520eec
+[047f0fb]: https://github.com/pavlovt/brace-cms/commit/047f0fb
+[ff48bd8]: https://github.com/pavlovt/brace-cms/commit/ff48bd8
+[5dd329b]: https://github.com/pavlovt/brace-cms/commit/5dd329b
+[4a3e0d4]: https://github.com/pavlovt/brace-cms/commit/4a3e0d4

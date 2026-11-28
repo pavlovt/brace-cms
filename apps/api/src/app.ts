@@ -21,6 +21,7 @@ import { createBackups } from './backup.ts';
 import { syncUniqueIndexes, uniqueIndexName, type Row } from './db.ts';
 import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
 import { createMedia, typeAllowed } from './media.ts';
+import { createReleases } from './releases.ts';
 import { createScheduler } from './schedules.ts';
 import { createVersions, type VersionKind } from './versions.ts';
 import { createWebhooks } from './webhooks.ts';
@@ -132,14 +133,42 @@ export function createApp({
 		versions.record(collection, id, kind === 'publish' ? row.published! : row.data, kind, author);
 	};
 
-	const scheduler = createScheduler(db, ({ collection, entryId, action, author }) => {
-		// the entry or its collection may have gone since the time was set
-		if (!bySlug.has(collection) || !getRow.get(collection, entryId)) return;
-		const by = author ? `Scheduled by ${author}` : 'Scheduled';
-		if (action === 'publish') {
-			publish(collection, entryId);
-			keep(collection, entryId, 'publish', by);
-		} else unpublish(collection, entryId);
+	const scheduler = createScheduler(
+		db,
+		({ collection, entryId, action, author }) => {
+			// the entry or its collection may have gone since the time was set
+			if (!bySlug.has(collection) || !getRow.get(collection, entryId)) return;
+			const by = author ? `Scheduled by ${author}` : 'Scheduled';
+			if (action === 'publish') {
+				publish(collection, entryId);
+				keep(collection, entryId, 'publish', by);
+			} else unpublish(collection, entryId);
+		},
+		(id) => releases.publish(id),
+	);
+
+	/** An entry's title for lists outside its collection, such as a release. */
+	const titleOf = (collection: Collection, doc: Doc) => {
+		const field = collection.useAsTitle ?? collection.fields.find((f) => f.type === 'text')?.name;
+		const value = field ? doc[field] : undefined;
+		return typeof value === 'string' && value ? value : doc.id;
+	};
+
+	const releases = createReleases(db, {
+		collectionExists: (slug) => bySlug.has(slug),
+		entry: (collection, id) => {
+			const doc = bySlug.has(collection) ? findDoc(collection, id, 'draft') : undefined;
+			return doc && { title: titleOf(bySlug.get(collection)!, doc), status: String(doc.status) };
+		},
+		apply: ({ collection, entryId, action }, name) => {
+			if (action === 'publish') {
+				publish(collection, entryId);
+				keep(collection, entryId, 'publish', `Release: ${name}`);
+			} else unpublish(collection, entryId);
+		},
+		onPublished: (release, items) => webhooks.emit('release.publish', { release, items }),
+		onScheduleChange: () => scheduler.arm(),
+		author: (c) => authorOf((c as unknown as C).get('principal')),
 	});
 
 	const valueTaken = db.prepare(
@@ -289,6 +318,13 @@ export function createApp({
 	});
 	app.use('/api/keys/*', usersOnly);
 	app.route('/api/keys', keys.routes);
+	app.use('/api/releases/*', usersOnly);
+	app.route('/api/releases', releases.routes);
+	app.get('/api/:collection/:id/releases', (c) => {
+		const principal = c.get('principal');
+		if (principal.type !== 'user') return deny(principal);
+		return c.json(releases.forEntry(c.req.param('collection'), c.req.param('id')));
+	});
 	app.use('/api/schedules', usersOnly);
 	app.get('/api/schedules', (c) => c.json(scheduler.all()));
 	app.use('/api/webhooks/*', usersOnly);
@@ -590,6 +626,7 @@ export function createApp({
 		if (!changes) return c.json({ error: 'not_found' }, 404);
 		versions.removeAll(collection.slug, c.req.param('id'));
 		scheduler.removeEntry(collection.slug, c.req.param('id'));
+		releases.removeEntry(collection.slug, c.req.param('id'));
 		webhooks.emit('entry.delete', { collection: collection.slug, id: c.req.param('id'), entry: null });
 		return c.body(null, 204);
 	});
