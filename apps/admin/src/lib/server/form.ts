@@ -12,8 +12,11 @@ export function formToDoc(collection: Collection, form: FormData): Record<string
 	} catch {
 		// a broken submission saves nothing new; the API then reports the required fields
 	}
-	return clean(collection.fields, input);
+	return cleanDoc(collection, input);
 }
+
+/** Keeps only the collection's fields, at every depth, with empty optional values as null. */
+export const cleanDoc = (collection: Collection, input: Record<string, unknown>) => clean(collection.fields, input);
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);

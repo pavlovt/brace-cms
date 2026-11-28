@@ -11,7 +11,8 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { entryTitle } from '#lib/fields.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { localizeHref } from '#lib/paraglide/runtime.js';
+	import { page } from '$app/state';
+	import { getLocale, localizeHref } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -29,6 +30,34 @@
 	);
 	let saving = $state(false);
 	let showHistory = $state(false);
+
+	// Autosave, for entries that exist: "saved" also brings the status the save gave the entry,
+	// since the page doesn't reload while you type
+	type Autosave = { state: 'idle' | 'saving' | 'invalid' | 'failed' } | { state: 'saved'; at: Date; status: string };
+	let autosave = $state<Autosave>({ state: 'idle' });
+	let liveStatus = $derived(autosave.state === 'saved' ? autosave.status : data.doc?.status);
+	$effect(() => {
+		// a page load or an explicit save starts over
+		data.doc;
+		autosave = { state: 'idle' };
+	});
+	let timeFormat = $derived(new Intl.DateTimeFormat(getLocale(), { timeStyle: 'short' }));
+
+	async function autosaveNow(doc: Record<string, unknown>) {
+		if (!data.doc || document.querySelector('[data-json]:invalid')) return;
+		autosave = { state: 'saving' };
+		try {
+			const res = await fetch(`${page.url.pathname.replace(/\/$/, '')}/autosave`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ doc }),
+			});
+			const body = await res.json();
+			autosave = body.ok ? { state: 'saved', at: new Date(body.updatedAt), status: body.status } : { state: res.status === 400 ? 'invalid' : 'failed' };
+		} catch {
+			autosave = { state: 'failed' };
+		}
+	}
 </script>
 
 <template lang="braceml">
@@ -46,7 +75,7 @@
 	div class="flex flex-wrap items-center gap-3" {
 		h1 class="text-2xl font-semibold tracking-tight" '{heading}'
 		if data.doc {
-			StatusBadge status={data.doc.status}
+			StatusBadge status={liveStatus}
 			Button variant=ghost size=sm class="ms-auto" onclick={() => (showHistory = true)} {
 				HistoryIcon class="size-4"
 				'{m.history()}'
@@ -89,13 +118,24 @@
 		}
 
 		key values {
-			EntryFields collection={collection} initial={values} issues={issues} relationOptions={data.relationOptions}
+			EntryFields collection={collection} initial={values} issues={issues} relationOptions={data.relationOptions} onpause={data.doc ? autosaveNow : undefined}
 		}
 
 		div class="flex flex-wrap gap-2" {
 			Button type=submit variant=outline disabled={saving} '{saving ? m.saving() : m.save_draft()}'
 			Button type=submit formaction="?/publish" disabled={saving} '{m.publish()}'
-			if data.doc && data.doc.status !== 'draft' {
+			span class="self-center text-sm text-muted-foreground data-[bad=true]:text-destructive" aria-live=polite data-bad={autosave.state === 'invalid' || autosave.state === 'failed'} {
+				if autosave.state === 'saving' {
+					'{m.autosaving()}'
+				} else if autosave.state === 'saved' {
+					'{m.autosaved({ time: timeFormat.format(autosave.at) })}'
+				} else if autosave.state === 'invalid' {
+					'{m.autosave_invalid()}'
+				} else if autosave.state === 'failed' {
+					'{m.autosave_failed()}'
+				}
+			}
+			if data.doc && liveStatus !== 'draft' {
 				Button type=submit formaction="?/unpublish" formnovalidate variant=ghost class="ms-auto" disabled={saving} '{m.unpublish()}'
 			}
 		}

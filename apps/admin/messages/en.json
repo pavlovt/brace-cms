@@ -151,5 +151,9 @@
 	"restored": "Restored. Publish to make it live.",
 	"version_invalid": "This version no longer fits the content model ({fields}).",
 	"no_versions": "No versions yet.",
-	"pick_version": "Pick a version on the left."
+	"pick_version": "Pick a version on the left.",
+	"autosaving": "Saving…",
+	"autosaved": "Draft saved {time}",
+	"autosave_invalid": "Not saved yet: some fields need fixing.",
+	"autosave_failed": "Couldn't save the draft."
 }

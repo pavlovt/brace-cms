@@ -828,3 +828,29 @@ describe('version history', () => {
 		expect(newest.data.title).toBe('4');
 	});
 });
+
+describe('autosave', () => {
+	it('keeps one version for a run of autosaves, and never publishes', async () => {
+		const post = await create('posts', { title: 'Start' });
+		for (const title of ['S', 'Sa', 'Sav']) {
+			expect((await send('PATCH', `/api/posts/${post.id}?autosave=1&publish=1`, { title })).status).toBe(200);
+		}
+		const list = (await (await get(`/api/posts/${post.id}/versions`)).json()) as { id: number; kind: string }[];
+		expect(list.map((v) => v.kind)).toEqual(['autosave', 'publish', 'save']);
+		const kept = await (await get(`/api/posts/${post.id}/versions/${list[0].id}`)).json();
+		expect(kept.data.title).toBe('Sav');
+		expect(await (await get(`/api/posts/${post.id}`)).json()).toMatchObject({ title: 'Start' });
+
+		// a real save ends the run; the next autosave starts a new version
+		await send('PATCH', `/api/posts/${post.id}`, { title: 'Saved' });
+		await send('PATCH', `/api/posts/${post.id}?autosave=1`, { title: 'Saved!' });
+		const after = (await (await get(`/api/posts/${post.id}/versions`)).json()) as { kind: string }[];
+		expect(after.map((v) => v.kind)).toEqual(['autosave', 'save', 'autosave', 'publish', 'save']);
+	});
+
+	it('refuses an invalid autosave like any save', async () => {
+		const post = await create('posts', { title: 'Start' });
+		const res = await send('PATCH', `/api/posts/${post.id}?autosave=1`, { title: '' });
+		expect(res.status).toBe(400);
+	});
+});

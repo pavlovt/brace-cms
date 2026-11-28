@@ -329,9 +329,15 @@ content model; it doesn't publish it.
 The newest 100 versions of each entry are kept; set `versions: { max }` in the config to keep
 more or fewer. Deleting an entry deletes its history.
 
+The editor also saves the draft by itself two seconds after you stop typing, for entries that
+already exist. An autosave is checked like any save, so a draft with a missing required field
+isn't saved until it's fixed; the editor says so next to the buttons. Autosaves never publish.
+Through the API it is `PATCH …?autosave=1`: its version is marked `autosave`, and autosaves by the
+same person less than 10 minutes apart share one version, so the history stays readable.
+
 | Request | Does |
 |---|---|
-| `GET /api/:collection/:id/versions` | The versions, newest first: `id`, `kind` (`save`, `publish`, `restore`), `author`, `createdAt`. |
+| `GET /api/:collection/:id/versions` | The versions, newest first: `id`, `kind` (`save`, `publish`, `restore`, `autosave`), `author`, `createdAt`. |
 | `GET /api/:collection/:id/versions/:version` | One version, with its `data`. |
 | `POST /api/:collection/:id/versions/:version/restore` | Makes that version the draft. |
 

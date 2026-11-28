@@ -14,16 +14,31 @@
 		initial,
 		issues,
 		relationOptions,
+		onpause,
 	}: {
 		collection: Collection;
 		initial: Record<string, unknown>;
 		issues: Record<string, string[]>;
 		/** Entries to pick from, by collection slug. */
 		relationOptions: Record<string, Option[]>;
+		/** Called with the entry two seconds after it last changed. */
+		onpause?: (doc: Record<string, unknown>) => void;
 	} = $props();
 
 	const start = () => Object.fromEntries(collection.fields.map((f) => [f.name, blankValue(f, structuredClone(initial[f.name]))]));
 	let doc = $state<Record<string, unknown>>(start());
+
+	// the entry as last reported, so only real changes are reported
+	let reported = JSON.stringify(doc);
+	$effect(() => {
+		const now = JSON.stringify(doc);
+		if (!onpause || now === reported) return;
+		const timer = setTimeout(() => {
+			reported = now;
+			onpause(JSON.parse(now));
+		}, 2000);
+		return () => clearTimeout(timer);
+	});
 
 	/** What an empty slug becomes on save, shown as its placeholder. */
 	function slugPlaceholder(name: string) {

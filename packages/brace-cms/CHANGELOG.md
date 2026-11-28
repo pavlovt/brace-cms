@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.3.2
+
+### Patch Changes
+
+- Autosave: the editor saves the draft two seconds after you stop typing and shows whether it worked. `PATCH …?autosave=1` marks the version as an autosave, and autosaves by the same person within 10 minutes share one version.
+
 ## 0.3.1
 
 ### Patch Changes

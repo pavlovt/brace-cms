@@ -422,8 +422,10 @@ export function createApp({
 			updateRow.run(JSON.stringify(full.data), new Date().toISOString(), collection.slug, id),
 		);
 		if (clash) return c.json({ error: 'invalid', issues: clash }, 400);
-		keepVersion(c, id, 'save');
-		if (c.req.query('publish') === '1') {
+		const autosave = c.req.query('autosave') === '1';
+		keepVersion(c, id, autosave ? 'autosave' : 'save');
+		// an autosave never publishes
+		if (c.req.query('publish') === '1' && !autosave) {
 			publish(collection.slug, id);
 			keepVersion(c, id, 'publish');
 		}

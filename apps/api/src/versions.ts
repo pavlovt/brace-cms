@@ -9,6 +9,8 @@ export type Version = VersionInfo & { data: Record<string, unknown> };
 type VersionRow = { id: number; kind: VersionKind; author: string | null; created_at: string; data: string };
 
 export const defaultMaxVersions = 100;
+/** Autosaves by the same person closer together than this replace each other. */
+export const autosaveWindowMs = 10 * 60_000;
 
 const toInfo = (row: VersionRow): VersionInfo => ({
 	id: row.id,
@@ -31,10 +33,27 @@ export function createVersions(db: DatabaseSync, max = defaultMaxVersions) {
 	);
 	const getRow = db.prepare('SELECT * FROM versions WHERE collection = ? AND entry_id = ? AND id = ?');
 	const removeRows = db.prepare('DELETE FROM versions WHERE collection = ? AND entry_id = ?');
+	const latestRow = db.prepare(
+		'SELECT id, kind, author, created_at FROM versions WHERE collection = ? AND entry_id = ? ORDER BY id DESC LIMIT 1',
+	);
+	const replace = db.prepare('UPDATE versions SET data = ?, created_at = ? WHERE id = ?');
 
 	return {
 		record(collection: string, entryId: string, data: string, kind: VersionKind, author: string | null) {
-			insert.run(collection, entryId, kind, author, data, new Date().toISOString());
+			const now = new Date();
+			if (kind === 'autosave') {
+				// a run of autosaves keeps one version, so history stays readable
+				const latest = latestRow.get(collection, entryId) as VersionRow | undefined;
+				if (
+					latest?.kind === 'autosave' &&
+					latest.author === author &&
+					now.getTime() - Date.parse(latest.created_at) < autosaveWindowMs
+				) {
+					replace.run(data, now.toISOString(), latest.id);
+					return;
+				}
+			}
+			insert.run(collection, entryId, kind, author, data, now.toISOString());
 			prune.run(collection, entryId, collection, entryId, max);
 		},
 		list(collection: string, entryId: string): VersionInfo[] {
