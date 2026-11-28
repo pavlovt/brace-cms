@@ -1,0 +1,19 @@
+import { cpSync, rmSync } from 'node:fs';
+import { defineConfig } from 'tsup';
+
+export default defineConfig({
+	entry: ['src/index.ts', 'src/cli.ts'],
+	format: ['esm'],
+	target: 'node24',
+	clean: true,
+	// node:sqlite only exists with the prefix
+	removeNodeProtocol: false,
+	// the workspace packages are TypeScript source, so they go into the bundle
+	noExternal: ['@brace-cms/schema', '@brace-cms/api'],
+	dts: { entry: 'src/index.ts' },
+	onSuccess: async () => {
+		// the admin is a built SvelteKit app (adapter-node) with its dependencies bundled
+		rmSync('dist/admin', { recursive: true, force: true });
+		cpSync('../../apps/admin/build', 'dist/admin', { recursive: true });
+	},
+});

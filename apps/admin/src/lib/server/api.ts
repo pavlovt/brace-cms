@@ -10,9 +10,14 @@ export type ListResult = { docs: Doc[]; total: number; page: number; limit: numb
 
 type ApiResult<T> = { ok: true; data: T } | { ok: false; status: number; issues?: Issues };
 
-/** Calls the content API. A network failure becomes a 503 error page. */
+/**
+ * Calls the content API. A network failure becomes a 503 error page.
+ *
+ * Uses the global fetch, not SvelteKit's event.fetch: when the API shares the admin's
+ * origin (the brace-cms command serves both), event.fetch would route the call to the
+ * admin itself instead of over HTTP.
+ */
 export async function api<T>(
-	fetch: typeof globalThis.fetch,
 	path: string,
 	init?: { method?: string; body?: unknown },
 ): Promise<ApiResult<T>> {
@@ -33,8 +38,8 @@ export async function api<T>(
 }
 
 /** Like api(), but any failure becomes an error page. */
-export async function apiOrError<T>(fetch: typeof globalThis.fetch, path: string): Promise<T> {
-	const result = await api<T>(fetch, path);
+export async function apiOrError<T>(path: string): Promise<T> {
+	const result = await api<T>(path);
 	if (!result.ok) error(result.status, result.status === 404 ? m.not_found() : `API error ${result.status}`);
 	return result.data;
 }

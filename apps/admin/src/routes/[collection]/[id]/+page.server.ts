@@ -10,18 +10,18 @@ import type { Actions, PageServerLoad } from './$types';
 
 export type RelationOption = { value: string; label: string };
 
-export const load: PageServerLoad = async ({ fetch, params, parent }) => {
+export const load: PageServerLoad = async ({ params, parent }) => {
 	const { collections } = await parent();
 	const collection = findCollection(collections, params.collection);
 	const isNew = params.id === 'new';
-	const doc = isNew ? null : await apiOrError<Doc>(fetch, `/api/${collection.slug}/${params.id}`);
+	const doc = isNew ? null : await apiOrError<Doc>(`/api/${collection.slug}/${params.id}`);
 
 	// the entries a relation field can point to
 	const relationOptions: Record<string, RelationOption[]> = {};
 	for (const field of collection.fields) {
 		if (field.type !== 'relation') continue;
 		const target = findCollection(collections, field.to);
-		const list = await apiOrError<ListResult>(fetch, `/api/${target.slug}?limit=100`);
+		const list = await apiOrError<ListResult>(`/api/${target.slug}?limit=100`);
 		relationOptions[field.name] = list.docs.map((d) => ({
 			value: d.id,
 			label: entryTitle(target, d, m.untitled()),
@@ -31,14 +31,13 @@ export const load: PageServerLoad = async ({ fetch, params, parent }) => {
 };
 
 export const actions: Actions = {
-	save: async ({ fetch, params, request }) => {
+	save: async ({ params, request }) => {
 		// actions get no parent(), so read the config again
-		const collections = await apiOrError<Collection[]>(fetch, '/api/collections');
+		const collections = await apiOrError<Collection[]>('/api/collections');
 		const collection = findCollection(collections, params.collection);
 		const values = formToDoc(collection, await request.formData());
 		const isNew = params.id === 'new';
 		const result = await api<Doc>(
-			fetch,
 			isNew ? `/api/${collection.slug}` : `/api/${collection.slug}/${params.id}`,
 			{ method: isNew ? 'POST' : 'PATCH', body: values },
 		);

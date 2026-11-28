@@ -1,0 +1,58 @@
+{
+  "name": "brace-cms",
+  "version": "0.1.0",
+  "description": "A small headless CMS: a TypeScript content model, a REST API on SQLite and an admin UI, in one process",
+  "keywords": [
+    "cms",
+    "headless-cms",
+    "sqlite",
+    "hono",
+    "sveltekit",
+    "braceml"
+  ],
+  "license": "MIT",
+  "author": "pavlovt",
+  "homepage": "https://github.com/pavlovt/brace-cms#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pavlovt/brace-cms.git",
+    "directory": "packages/brace-cms"
+  },
+  "bugs": "https://github.com/pavlovt/brace-cms/issues",
+  "type": "module",
+  "bin": {
+    "brace-cms": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsup",
+    "check": "tsc -p ."
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.23",
+    "valibot": "^1.5.0"
+  },
+  "devDependencies": {
+    "@brace-cms/admin": "workspace:*",
+    "@brace-cms/api": "workspace:*",
+    "@brace-cms/schema": "workspace:*",
+    "@types/node": "^26.6.6",
+    "tsup": "^9.0.0",
+    "typescript": "^6.0.3"
+  }
+}

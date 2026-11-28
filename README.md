@@ -4,6 +4,9 @@ A small headless CMS: content types defined in TypeScript, a Hono REST API on SQ
 SvelteKit admin whose templates are written in [BraceML](https://github.com/pavlovt/braceml).
 MIT licensed.
 
+It is published to npm as one package, `brace-cms`: see [its README](packages/brace-cms/README.md)
+for how to use it. This file is about working on it.
+
 ## Layout
 
 | Path | What |
@@ -12,14 +15,14 @@ MIT licensed.
 | `packages/schema` | `defineConfig`, the field types and validation (Valibot). |
 | `apps/api` | The content API: Hono on Node, SQLite through `node:sqlite`. |
 | `apps/admin` | The admin UI: SvelteKit, BraceML, Tailwind v4, shadcn-svelte, Paraglide (en, bg, ar). |
+| `packages/brace-cms` | The npm package: bundles the schema and API, ships the built admin, and has the `brace-cms` command that serves both on one port. |
 
 All entries share one `entries` table with the fields in a JSON column, so adding a collection
 or a field needs no migration.
 
 ## Running it
 
-Needs Node 24 and pnpm. The admin links `@braceml/svelte` from `../braceml/packages/svelte`, so
-clone braceml next to this repo and run `pnpm install && pnpm build` there first.
+Needs Node 24 and pnpm.
 
 ```sh
 pnpm install
@@ -29,25 +32,27 @@ pnpm --filter @brace-cms/admin dev   # http://localhost:5180
 
 Set `CMS_DB` to move the database and `CMS_API_URL` to point the admin at another API.
 
+To try a BraceML change before it is released, build braceml, then in
+`apps/admin/package.json` set `"@braceml/svelte": "link:../../../braceml/packages/svelte"`
+(braceml cloned next to this repo) and run `pnpm install`. Don't commit that change.
+
+To run the package as users get it:
+
+```sh
+pnpm build
+cd packages/brace-cms && pnpm pack   # brace-cms-<version>.tgz, to npm install elsewhere
+```
+
 ## API
 
-| Request | Does |
-|---|---|
-| `GET /api/collections` | The content model. |
-| `GET /api/:collection` | A page of entries. `limit` (max 100), `page`, `sort=name` or `sort=-name`, `q` (searches the title field), `depth=1` (fills in relations). |
-| `GET /api/:collection/:id` | One entry. Takes `depth=1`. |
-| `POST /api/:collection` | Creates an entry. |
-| `PATCH /api/:collection/:id` | Changes the fields sent. `null` clears an optional field. |
-| `DELETE /api/:collection/:id` | Deletes an entry. |
-
-Invalid input returns `400` with `{ "error": "invalid", "issues": { "field": ["message"] } }`.
+The endpoints are listed in the [package README](packages/brace-cms/README.md#api).
 
 ## Checks
 
 ```sh
 pnpm test    # schema and API tests
 pnpm check   # TypeScript for schema and API
-pnpm build   # builds the admin
+pnpm build   # builds the admin, then the brace-cms package
 ```
 
 ## Roadmap
