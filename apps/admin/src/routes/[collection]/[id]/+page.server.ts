@@ -67,6 +67,15 @@ async function save(params: { collection: string; id: string }, request: Request
 export const actions: Actions = {
 	save: ({ params, request }) => save(params, request, false),
 	publish: ({ params, request }) => save(params, request, true),
+	restore: async ({ params, request }) => {
+		const version = String((await request.formData()).get('version') ?? '');
+		const collections = await apiOrError<Collection[]>('/api/collections');
+		const single = findCollection(collections, params.collection).single;
+		const entry = single ? `/api/${params.collection}` : `/api/${params.collection}/${encodeURIComponent(params.id)}`;
+		const result = await api(`${entry}/versions/${encodeURIComponent(version)}/restore`, { method: 'POST' });
+		if (!result.ok) return fail(result.status, { values: null, issues: {} as Issues, restoreIssues: result.issues ?? {} });
+		return { restored: true };
+	},
 	unpublish: async ({ params }) => {
 		const collections = await apiOrError<Collection[]>('/api/collections');
 		const single = findCollection(collections, params.collection).single;

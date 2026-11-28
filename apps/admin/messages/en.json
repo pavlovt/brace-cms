@@ -138,5 +138,18 @@
 	"rt_undo": "Undo",
 	"rt_redo": "Redo",
 	"link_prompt": "Link address (leave empty to remove the link)",
-	"link_unsafe": "Links must start with http://, https://, mailto:, tel: or /."
+	"link_unsafe": "Links must start with http://, https://, mailto:, tel: or /.",
+	"history": "History",
+	"history_intro": "Every save and publish is kept. Pick one to see what restoring it would change.",
+	"version_save": "Saved",
+	"version_publish": "Published",
+	"version_restore": "Restored",
+	"version_autosave": "Autosaved",
+	"restore_changes": "Restoring this version would change:",
+	"no_changes": "It is the same as the current draft.",
+	"restore_version": "Restore this version",
+	"restored": "Restored. Publish to make it live.",
+	"version_invalid": "This version no longer fits the content model ({fields}).",
+	"no_versions": "No versions yet.",
+	"pick_version": "Pick a version on the left."
 }

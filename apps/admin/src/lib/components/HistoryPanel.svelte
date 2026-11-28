@@ -1,0 +1,134 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
+	import { toast } from 'svelte-sonner';
+	import { fieldLabel, type Collection } from '@brace-cms/schema';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '#lib/components/ui/sheet/index.js';
+	import { diffEntry } from '#lib/diff.js';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+
+	type VersionInfo = { id: number; kind: 'save' | 'publish' | 'restore' | 'autosave'; author: string | null; createdAt: string };
+	type Version = VersionInfo & { data: Record<string, unknown> };
+
+	/** An entry's versions, with what restoring one would change, and a button to do it. */
+	let {
+		open = $bindable(false),
+		collection,
+		current,
+	}: { open?: boolean; collection: Collection; current: Record<string, unknown> } = $props();
+
+	const endpoint = () => `${page.url.pathname.replace(/\/$/, '')}/versions`;
+	const load = async <T,>(url: string): Promise<T> => {
+		const res = await fetch(url);
+		if (!res.ok) throw new Error(`HTTP ${res.status}`);
+		return res.json();
+	};
+
+	let version = $state(0);
+	let list = $derived.by(() => {
+		version;
+		return open ? load<VersionInfo[]>(endpoint()) : null;
+	});
+	let selectedId = $state<number | null>(null);
+	let selected = $derived(selectedId === null ? null : load<Version>(`${endpoint()}?v=${selectedId}`));
+
+	const kindLabel = (kind: VersionInfo['kind']) =>
+		({ save: m.version_save(), publish: m.version_publish(), restore: m.version_restore(), autosave: m.version_autosave() })[kind];
+	let dateFormat = $derived(new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium', timeStyle: 'short' }));
+</script>
+
+<template lang="braceml">
+	Sheet bind:open onOpenChange={(isOpen) => { if (!isOpen) selectedId = null; }} {
+		SheetContent class="w-full overflow-y-auto sm:max-w-2xl" {
+			SheetHeader {
+				SheetTitle '{m.history()}'
+				SheetDescription '{m.history_intro()}'
+			}
+			div class="grid gap-6 px-4 pb-6 md:grid-cols-[14rem_1fr]" {
+				if list {
+					await list {
+						p class="text-sm text-muted-foreground" '{m.loading()}'
+					} then versions {
+						if versions.length {
+							ol class="grid content-start gap-1" {
+								each versions as v (v.id) {
+									li > button(
+										type=button
+										onclick={() => (selectedId = v.id)}
+										aria-pressed={selectedId === v.id}
+										class="grid w-full gap-0.5 rounded-md px-2 py-1.5 text-start text-sm hover:bg-muted aria-pressed:bg-muted"
+									) {
+										span class="font-medium" '{kindLabel(v.kind)}'
+										span class="text-xs text-muted-foreground" '{dateFormat.format(new Date(v.createdAt))}'
+										if v.author {
+											span class="truncate text-xs text-muted-foreground" '{v.author}'
+										}
+									}
+								}
+							}
+						} else {
+							p class="text-sm text-muted-foreground" '{m.no_versions()}'
+						}
+					} catch {
+						p class="text-sm text-destructive" '{m.load_failed()}'
+					}
+				}
+
+				div class="grid content-start gap-4" {
+					if selected {
+						await selected {
+							p class="text-sm text-muted-foreground" '{m.loading()}'
+						} then chosen {
+							@const changes = diffEntry(collection.fields, current, chosen.data)
+							h3 class="text-sm font-medium" '{m.restore_changes()}'
+							if changes.length {
+								each changes as change (change.field.name) {
+									div class="grid gap-1" {
+										span class="text-xs font-medium text-muted-foreground" '{fieldLabel(change.field)}'
+										p class="whitespace-pre-wrap rounded-md border p-2 text-sm" dir=auto {
+											each change.parts as part, i (i) {
+												if part.change === 'removed' {
+													del class="bg-destructive/15 text-destructive" '{part.text}'
+												} else if part.change === 'added' {
+													ins class="bg-emerald-500/15 text-emerald-800 no-underline dark:text-emerald-300" '{part.text}'
+												} else {
+													'{part.text}'
+												}
+											}
+										}
+									}
+								}
+							} else {
+								p class="text-sm text-muted-foreground" '{m.no_changes()}'
+							}
+							form(
+								method=POST
+								action="?/restore"
+								use:enhance={() => async ({ result, update }) => {
+									if (result.type === 'success') {
+										toast.success(m.restored());
+										open = false;
+										version++;
+									} else if (result.type === 'failure') {
+										const fields = Object.keys((result.data?.restoreIssues as object) ?? {}).join(', ');
+										toast.error(m.version_invalid({ fields }));
+									}
+									await update({ reset: false });
+								}}
+							) {
+								input type=hidden name=version value={chosen.id}
+								Button type=submit variant=outline disabled={!changes.length} '{m.restore_version()}'
+							}
+						} catch {
+							p class="text-sm text-destructive" '{m.load_failed()}'
+						}
+					} else {
+						p class="text-sm text-muted-foreground" '{m.pick_version()}'
+					}
+				}
+			}
+		}
+	}
+</template>

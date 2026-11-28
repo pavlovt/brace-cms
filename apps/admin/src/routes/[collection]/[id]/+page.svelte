@@ -4,7 +4,9 @@
 	import { toast } from 'svelte-sonner';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import { collectionLabel } from '@brace-cms/schema';
+	import HistoryIcon from '@lucide/svelte/icons/history';
 	import EntryFields from '#lib/components/EntryFields.svelte';
+	import HistoryPanel from '#lib/components/HistoryPanel.svelte';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { entryTitle } from '#lib/fields.js';
@@ -26,6 +28,7 @@
 				: m.new_entry({ name: collectionLabel(collection, false) }),
 	);
 	let saving = $state(false);
+	let showHistory = $state(false);
 </script>
 
 <template lang="braceml">
@@ -44,7 +47,15 @@
 		h1 class="text-2xl font-semibold tracking-tight" '{heading}'
 		if data.doc {
 			StatusBadge status={data.doc.status}
+			Button variant=ghost size=sm class="ms-auto" onclick={() => (showHistory = true)} {
+				HistoryIcon class="size-4"
+				'{m.history()}'
+			}
 		}
+	}
+
+	if data.doc {
+		HistoryPanel bind:open={showHistory} collection={collection} current={data.doc}
 	}
 
 	form(

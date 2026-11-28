@@ -775,3 +775,56 @@ describe('blocks in the API', () => {
 		expect((await missing.json()).issues).toEqual({ 'content.0.by': ['No authors entry with id "missing"'] });
 	});
 });
+
+describe('version history', () => {
+	type Info = { id: number; kind: string; author: string | null };
+
+	it('keeps a version per save and publish, newest first, with who made it', async () => {
+		const post = await create('posts', { title: 'One' }); // saved and published
+		await send('PATCH', `/api/posts/${post.id}`, { title: 'Two' });
+		const list = (await (await get(`/api/posts/${post.id}/versions`)).json()) as Info[];
+		expect(list.map((v) => v.kind)).toEqual(['save', 'publish', 'save']);
+		expect(list.every((v) => v.author === admin.email)).toBe(true);
+
+		const oldest = await (await get(`/api/posts/${post.id}/versions/${list[2].id}`)).json();
+		expect(oldest.data).toMatchObject({ title: 'One' });
+	});
+
+	it('restores a version as the draft, without publishing it', async () => {
+		const post = await create('posts', { title: 'One' });
+		await send('PATCH', `/api/posts/${post.id}`, { title: 'Two' });
+		const list = (await (await get(`/api/posts/${post.id}/versions`)).json()) as Info[];
+		const first = list[list.length - 1];
+
+		const res = await send('POST', `/api/posts/${post.id}/versions/${first.id}/restore`);
+		// the draft is now the same as the published copy again, so nothing is waiting to go live
+		expect(await res.json()).toMatchObject({ title: 'One', status: 'published' });
+		const after = (await (await get(`/api/posts/${post.id}/versions`)).json()) as Info[];
+		expect(after[0].kind).toBe('restore');
+		// the published copy is still the one that was published
+		expect(await (await get(`/api/posts/${post.id}`)).json()).toMatchObject({ title: 'One' });
+		expect((await send('POST', `/api/posts/${post.id}/versions/99999/restore`)).status).toBe(404);
+	});
+
+	it('shows history only to writers, and forgets it with the entry', async () => {
+		const post = await create('posts', { title: 'Secret draft' });
+		const reader = (await (await send('POST', '/api/keys', { name: 'r', access: 'read' })).json()).key;
+		expect((await send('GET', `/api/posts/${post.id}/versions`, undefined, reader)).status).toBe(403);
+		expect((await send('GET', `/api/posts/${post.id}/versions`, undefined, '')).status).toBe(401);
+
+		await send('DELETE', `/api/posts/${post.id}`);
+		expect((await get(`/api/posts/${post.id}/versions`)).status).toBe(404);
+	});
+
+	it('keeps only the newest versions past the limit', async () => {
+		app = createApp({ config: defineConfig({ ...config, versions: { max: 3 } }), db: openDb(':memory:') });
+		token = undefined;
+		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
+		const post = await create('posts', { title: '0' });
+		for (const title of ['1', '2', '3', '4']) await send('PATCH', `/api/posts/${post.id}`, { title });
+		const list = (await (await get(`/api/posts/${post.id}/versions`)).json()) as Info[];
+		expect(list).toHaveLength(3);
+		const newest = await (await get(`/api/posts/${post.id}/versions/${list[0].id}`)).json();
+		expect(newest.data.title).toBe('4');
+	});
+});

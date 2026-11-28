@@ -138,5 +138,18 @@
 	"rt_undo": "تراجع",
 	"rt_redo": "إعادة",
 	"link_prompt": "عنوان الرابط (اتركه فارغًا لإزالة الرابط)",
-	"link_unsafe": "يجب أن تبدأ الروابط بـ http:// أو https:// أو mailto: أو tel: أو /."
+	"link_unsafe": "يجب أن تبدأ الروابط بـ http:// أو https:// أو mailto: أو tel: أو /.",
+	"history": "السجل",
+	"history_intro": "يُحفظ كل حفظ ونشر. اختر نسخة لترى ما الذي ستغيّره استعادتها.",
+	"version_save": "حُفظ",
+	"version_publish": "نُشر",
+	"version_restore": "استُعيد",
+	"version_autosave": "حُفظ تلقائيًا",
+	"restore_changes": "استعادة هذه النسخة ستغيّر:",
+	"no_changes": "إنها مطابقة للمسودة الحالية.",
+	"restore_version": "استعادة هذه النسخة",
+	"restored": "تمت الاستعادة. انشر لتصبح ظاهرة.",
+	"version_invalid": "لم تعد هذه النسخة تطابق نموذج المحتوى ({fields}).",
+	"no_versions": "لا توجد نسخ بعد.",
+	"pick_version": "اختر نسخة من القائمة."
 }

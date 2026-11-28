@@ -196,6 +196,10 @@ export interface Config {
 		/** The largest upload in bytes. Default: 20 MB. */
 		maxSize?: number;
 	};
+	versions?: {
+		/** How many versions to keep per entry, newest first. Default: 100. */
+		max?: number;
+	};
 }
 
 const slugPattern = /^[a-z][a-z0-9-]*$/;
@@ -209,6 +213,8 @@ const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'publishedAt', 's
 
 /** Checks the config and returns it unchanged. Throws on the first problem found. */
 export function defineConfig(config: Config): Config {
+	const max = config.versions?.max;
+	if (max !== undefined && (!Number.isInteger(max) || max < 1)) throw new Error('versions.max must be a whole number of 1 or more');
 	const slugs = new Set<string>();
 	for (const collection of config.collections) {
 		const where = `collection "${collection.slug}"`;

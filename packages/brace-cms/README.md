@@ -319,6 +319,25 @@ a `status`:
 
 Entries saved before 0.1.3, when brace-cms had no drafts, count as published.
 
+### History
+
+Every save, publish and restore keeps a copy of the entry, with who made it: a user's email or
+`API key: <name>`. The editor's **History** panel lists them and shows, word by word, what
+restoring one would change. Restoring makes the old copy the draft again, if it still fits the
+content model; it doesn't publish it.
+
+The newest 100 versions of each entry are kept; set `versions: { max }` in the config to keep
+more or fewer. Deleting an entry deletes its history.
+
+| Request | Does |
+|---|---|
+| `GET /api/:collection/:id/versions` | The versions, newest first: `id`, `kind` (`save`, `publish`, `restore`), `author`, `createdAt`. |
+| `GET /api/:collection/:id/versions/:version` | One version, with its `data`. |
+| `POST /api/:collection/:id/versions/:version/restore` | Makes that version the draft. |
+
+History needs the same rights as drafts: a session or a read-write key. A singleton's history is
+at `/api/<slug>/versions`.
+
 ## API
 
 Requests send a session token or an [API key](#api-keys) in an `Authorization: Bearer <token>`

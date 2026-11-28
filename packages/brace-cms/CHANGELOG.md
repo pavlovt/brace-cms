@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.3.1
+
+### Patch Changes
+
+- Version history: every save, publish and restore keeps a copy of the entry with who made it, up to `versions.max` (100) per entry. The editor has a History panel with a word-level diff and Restore, and the API has `/versions` endpoints.
+
 ## 0.3.0
 
 ### Minor Changes

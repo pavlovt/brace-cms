@@ -56,6 +56,16 @@ export function openDb(path: string): DatabaseSync {
 			focal_y REAL,
 			created_at TEXT NOT NULL
 		);
+		CREATE TABLE IF NOT EXISTS versions (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			collection TEXT NOT NULL,
+			entry_id TEXT NOT NULL,
+			kind TEXT NOT NULL CHECK (kind IN ('save', 'publish', 'restore', 'autosave')),
+			author TEXT,
+			data TEXT NOT NULL CHECK (json_valid(data)),
+			created_at TEXT NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS versions_entry ON versions (collection, entry_id, id);
 	`);
 	migrate(db);
 	return db;

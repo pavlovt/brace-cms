@@ -20,6 +20,7 @@ import { createBackups } from './backup.ts';
 import { syncUniqueIndexes, uniqueIndexName, type Row } from './db.ts';
 import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
 import { createMedia, typeAllowed } from './media.ts';
+import { createVersions, type VersionKind } from './versions.ts';
 
 export type Doc = Record<string, unknown> & { id: string; createdAt: string; updatedAt: string };
 
@@ -86,6 +87,7 @@ export function createApp({
 	const bySlug = new Map(config.collections.map((c) => [c.slug, c]));
 	syncUniqueIndexes(db, config);
 	const media = createMedia(db, { uploadsDir, maxSize: config.media?.maxSize });
+	const versions = createVersions(db, config.versions?.max);
 
 	const getRow = db.prepare('SELECT * FROM entries WHERE collection = ? AND id = ?');
 	const insertRow = db.prepare(
@@ -358,6 +360,17 @@ export function createApp({
 		return c.json(c.req.query('depth') === '1' ? populate(collection, doc, c.get('principal'), view) : doc);
 	};
 
+	/** Who made a change, for the history: a user's email or an API key's name. */
+	const authorOf = (p: Principal) =>
+		p.type === 'user' ? p.user.email : p.type === 'key' ? `API key: ${p.key.name}` : null;
+
+	/** Keeps a copy of the entry as it is now: its draft, or for a publish its published copy. */
+	const keepVersion = (c: C, id: string, kind: VersionKind) => {
+		const collection = c.get('collection');
+		const row = getRow.get(collection.slug, id) as unknown as Row;
+		versions.record(collection.slug, id, kind === 'publish' ? row.published! : row.data, kind, authorOf(c.get('principal')));
+	};
+
 	const create = async (c: C, id: string) => {
 		const collection = c.get('collection');
 		const input = await c.req.json();
@@ -375,7 +388,11 @@ export function createApp({
 			insertRow.run(id, collection.slug, JSON.stringify(result.data), now, now),
 		);
 		if (clash) return c.json({ error: 'invalid', issues: clash }, 400);
-		if (c.req.query('publish') === '1') publish(collection.slug, id);
+		keepVersion(c, id, 'save');
+		if (c.req.query('publish') === '1') {
+			publish(collection.slug, id);
+			keepVersion(c, id, 'publish');
+		}
 		return c.json(findDoc(collection.slug, id, 'draft'), 201);
 	};
 
@@ -405,15 +422,60 @@ export function createApp({
 			updateRow.run(JSON.stringify(full.data), new Date().toISOString(), collection.slug, id),
 		);
 		if (clash) return c.json({ error: 'invalid', issues: clash }, 400);
-		if (c.req.query('publish') === '1') publish(collection.slug, id);
+		keepVersion(c, id, 'save');
+		if (c.req.query('publish') === '1') {
+			publish(collection.slug, id);
+			keepVersion(c, id, 'publish');
+		}
+		return c.json(findDoc(collection.slug, id, 'draft'));
+	};
+
+	// History reads drafts, so it takes the rights to write, as ?draft=1 does
+	const writersOnly = (c: C) => {
+		const principal = c.get('principal');
+		return canWrite(principal, c.get('collection')) ? undefined : deny(principal);
+	};
+
+	const listVersions = (c: C, id: string) => {
+		const denied = writersOnly(c);
+		if (denied) return denied;
+		if (!getRow.get(c.get('collection').slug, id)) return c.json({ error: 'not_found' }, 404);
+		return c.json(versions.list(c.get('collection').slug, id));
+	};
+
+	const readVersion = (c: C, id: string) => {
+		const denied = writersOnly(c);
+		if (denied) return denied;
+		const version = versions.get(c.get('collection').slug, id, Number(c.req.param('version')));
+		return version ? c.json(version) : c.json({ error: 'not_found' }, 404);
+	};
+
+	/** Makes an old version the draft again, if it still fits the content model. */
+	const restore = async (c: C, id: string) => {
+		const denied = writersOnly(c);
+		if (denied) return denied;
+		const collection = c.get('collection');
+		const version = versions.get(collection.slug, id, Number(c.req.param('version')));
+		if (!version || !getRow.get(collection.slug, id)) return c.json({ error: 'not_found' }, 404);
+		const full = validate(collection, version.data);
+		if (!full.ok) return c.json({ error: 'invalid', issues: full.issues }, 400);
+		const issues = { ...checkRelations(collection, full.data), ...(await validateCustom(collection, full.data)) };
+		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
+		const clash = writeUnique(collection, () =>
+			updateRow.run(JSON.stringify(full.data), new Date().toISOString(), collection.slug, id),
+		);
+		if (clash) return c.json({ error: 'invalid', issues: clash }, 400);
+		keepVersion(c, id, 'restore');
 		return c.json(findDoc(collection.slug, id, 'draft'));
 	};
 
 	const setLive = (c: C, id: string, live: boolean) => {
 		const collection = c.get('collection');
 		if (!getRow.get(collection.slug, id)) return c.json({ error: 'not_found' }, 404);
-		if (live) publish(collection.slug, id);
-		else setPublished.run(null, null, collection.slug, id);
+		if (live) {
+			publish(collection.slug, id);
+			keepVersion(c, id, 'publish');
+		} else setPublished.run(null, null, collection.slug, id);
 		return c.json(findDoc(collection.slug, id, 'draft'));
 	};
 
@@ -436,6 +498,15 @@ export function createApp({
 		c.get('collection').single ? setLive(c, c.get('collection').slug, false) : c.json({ error: 'not_found' }, 404),
 	);
 
+	const single = (handler: (c: C, id: string) => Response | Promise<Response>) => (c: C) =>
+		c.get('collection').single ? handler(c, c.get('collection').slug) : c.json({ error: 'not_found' }, 404);
+	api.get('/:collection/versions', single(listVersions));
+	api.get('/:collection/versions/:version', single(readVersion));
+	api.post('/:collection/versions/:version/restore', single(restore));
+	api.get('/:collection/:id/versions', notSingle, (c) => listVersions(c, c.req.param('id')));
+	api.get('/:collection/:id/versions/:version', notSingle, (c) => readVersion(c, c.req.param('id')));
+	api.post('/:collection/:id/versions/:version/restore', notSingle, (c) => restore(c, c.req.param('id')));
+
 	api.get('/:collection/:id', notSingle, (c) => readOne(c, c.req.param('id')));
 	api.post('/:collection', notSingle, (c) => create(c, randomUUID()));
 	api.patch('/:collection/:id', notSingle, (c) => {
@@ -448,6 +519,7 @@ export function createApp({
 		const collection = c.get('collection');
 		const { changes } = deleteRow.run(collection.slug, c.req.param('id'));
 		if (!changes) return c.json({ error: 'not_found' }, 404);
+		versions.removeAll(collection.slug, c.req.param('id'));
 		return c.body(null, 204);
 	});
 

@@ -1,6 +1,6 @@
 {
   "name": "brace-cms",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "A small headless CMS: a TypeScript content model, a REST API on SQLite and an admin UI, in one process",
   "keywords": [
     "cms",
