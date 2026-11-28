@@ -6,6 +6,7 @@ import { Readable } from 'node:stream';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import * as v from 'valibot';
+import { loadSharp, makeVariant, parseVariant, resizable } from './variants.ts';
 
 /** A stored file as the API returns it. `url` is relative to the server. */
 export type Media = {
@@ -246,21 +247,36 @@ export function createMedia(db: DatabaseSync, { uploadsDir, maxSize = defaultMax
 
 	/** Serves a file at `/uploads/:id/:filename`, to anyone. */
 	const serve = new Hono();
-	serve.get('/:id/:filename', (c) => {
+	serve.get('/:id/:filename', async (c) => {
 		const media = find(c.req.param('id'));
 		if (!dir || !media || media.filename !== c.req.param('filename')) return c.json({ error: 'not_found' }, 404);
 		const file = join(dir, media.id, media.filename);
 		if (!existsSync(file)) return c.json({ error: 'not_found' }, 404);
 		const inline = inlineTypes.test(media.mimeType);
-		return c.body(Readable.toWeb(createReadStream(file)) as ReadableStream, 200, {
-			'content-type': inline ? media.mimeType : 'application/octet-stream',
-			'content-length': String(media.size),
-			'content-disposition': `${inline ? 'inline' : 'attachment'}; filename="${media.filename}"`,
+		const headers = (type: string, disposition = inline ? 'inline' : 'attachment') => ({
+			'content-type': type,
+			'content-disposition': `${disposition}; filename="${media.filename}"`,
 			'x-content-type-options': 'nosniff',
 			// an SVG opened on its own can't run scripts on this origin
 			'content-security-policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; media-src 'self'; sandbox",
-			// a file never changes under its id
+			// a file and its variants never change under their id and query
 			'cache-control': 'public, max-age=31536000, immutable',
+		});
+
+		// ?w=&h=&fit=&format= on an image sharp can work with, when sharp is installed
+		const spec = parseVariant(c.req.query());
+		if (typeof spec === 'string') return c.json({ error: 'invalid', message: spec }, 400);
+		const sharp = spec && resizable.has(media.mimeType) ? await loadSharp() : undefined;
+		if (spec && sharp) {
+			const variant = await makeVariant(sharp, { path: file, ...media }, spec, join(dir, media.id, 'variants'));
+			const type = `image/${spec.format ?? media.mimeType.split('/')[1]}`;
+			if ('bytes' in variant) return c.body(new Uint8Array(variant.bytes), 200, headers(type, 'inline'));
+			return c.body(Readable.toWeb(createReadStream(variant.path)) as ReadableStream, 200, headers(type, 'inline'));
+		}
+
+		return c.body(Readable.toWeb(createReadStream(file)) as ReadableStream, 200, {
+			...headers(inline ? media.mimeType : 'application/octet-stream'),
+			'content-length': String(media.size),
 		});
 	});
 

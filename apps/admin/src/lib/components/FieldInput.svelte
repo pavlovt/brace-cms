@@ -261,7 +261,7 @@
 								li class="relative w-28" {
 									div class="flex aspect-square items-center justify-center overflow-hidden rounded-md border bg-muted" {
 										if item && isImage(item) {
-											img src={item.url} alt={item.alt ?? ''} class="size-full object-cover"
+											img src="{item.url}?w=400" alt={item.alt ?? ''} class="size-full object-cover"
 										} else {
 											FileIcon class="size-6 text-muted-foreground"
 										}

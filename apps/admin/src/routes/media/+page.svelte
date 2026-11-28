@@ -71,7 +71,7 @@
 					button type=button onclick={() => open(item)} class="group grid w-full gap-1 rounded-md text-start focus-visible:outline-2" {
 						div class="flex aspect-square items-center justify-center overflow-hidden rounded-md border bg-muted" {
 							if isImage(item) {
-								img src={item.url} alt={item.alt ?? ''} loading=lazy class="size-full object-cover transition-transform group-hover:scale-105"
+								img src="{item.url}?w=400" alt={item.alt ?? ''} loading=lazy class="size-full object-cover transition-transform group-hover:scale-105"
 							} else {
 								FileIcon class="size-8 text-muted-foreground"
 							}

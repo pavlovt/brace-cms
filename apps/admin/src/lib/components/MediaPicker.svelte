@@ -81,7 +81,7 @@
 										) {
 											div class="flex aspect-square items-center justify-center overflow-hidden rounded-md border bg-muted group-aria-pressed:ring-2 group-aria-pressed:ring-primary" {
 												if isImage(item) {
-													img src={item.url} alt={item.alt ?? ''} loading=lazy class="size-full object-cover"
+													img src="{item.url}?w=400" alt={item.alt ?? ''} loading=lazy class="size-full object-cover"
 												} else {
 													FileIcon class="size-8 text-muted-foreground"
 												}

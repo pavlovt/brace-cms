@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.2.5
+
+### Patch Changes
+
+- Resized images: `?w=`, `?h=`, `?fit=` and `?format=` on an uploaded image give a resized copy, cropped around the focal point, made by sharp when it is installed and cached on disk. Without sharp the original is sent. The admin's thumbnails ask for small copies.
+
 ## 0.2.4
 
 ### Patch Changes

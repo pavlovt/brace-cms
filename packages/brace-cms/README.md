@@ -183,10 +183,34 @@ size, alt text and focal point. Upload fields store media ids; `depth=1` replace
 | `POST /api/media` | Uploads `multipart/form-data` with a `file` and optionally `alt`. |
 | `PATCH /api/media/:id` | Changes `alt`, `focalX` and `focalY` (0 to 1, or null). |
 | `DELETE /api/media/:id` | Deletes the file. |
-| `GET /uploads/:id/:filename` | The file itself. |
+| `GET /uploads/:id/:filename` | The file itself, or a resized copy of an image; see below. |
 
 To restore uploads with a database backup, copy the `uploads` folder too; `brace-cms backup`
 copies only the database.
+
+### Resized images
+
+Install [sharp](https://sharp.pixelplumbing.com) next to brace-cms to get resized copies of JPEG,
+PNG, WebP and AVIF images:
+
+```sh
+npm install sharp
+```
+
+```html
+<img src="/uploads/…/sea.jpg?w=800&format=webp" alt="…">
+<img src="/uploads/…/sea.jpg?w=400&h=400" alt="…">  <!-- a square, cropped around the focal point -->
+```
+
+| Query | Does |
+|---|---|
+| `w`, `h` | Width and height, 1 to 4000 pixels. With only one, the image keeps its shape. Images are never made larger. |
+| `fit` | With both sizes: `cover` (the default) fills the box and crops around the focal point; `inside` fits the whole image in the box. |
+| `format` | `webp`, `avif`, `jpeg` or `png`. |
+
+Each copy is made once and kept in the file's `variants` folder, up to 30 per file; others are
+made each time they are asked for. Without sharp, the original is sent and brace-cms says once
+that sharp is missing. SVG and GIF are always sent as they are.
 
 ## Singletons
 

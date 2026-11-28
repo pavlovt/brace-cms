@@ -8,6 +8,7 @@ import config from '../../../cms.config.ts';
 import { createApp } from './app.ts';
 import { backup } from './backup.ts';
 import { imageInfo, safeFilename } from './media.ts';
+import { coverCrop, parseVariant } from './variants.ts';
 import { openDb } from './db.ts';
 
 let app: ReturnType<typeof createApp>;
@@ -695,5 +696,55 @@ describe('media library', () => {
 		const post = await create('posts', { title: 'With cover', cover: noAlt.id });
 		const deep = await (await get(`/api/posts/${post.id}?depth=1`)).json();
 		expect(deep.cover).toMatchObject({ id: noAlt.id, alt: 'A square', url: noAlt.url });
+	});
+});
+
+describe('image variants', () => {
+	it('reads the query', () => {
+		expect(parseVariant({})).toBeUndefined();
+		expect(parseVariant({ w: '800' })).toEqual({ width: 800, height: undefined, fit: 'inside', format: undefined });
+		expect(parseVariant({ w: '800', h: '600', format: 'webp' })).toEqual({ width: 800, height: 600, fit: 'cover', format: 'webp' });
+		expect(parseVariant({ w: '800', h: '600', fit: 'inside' })).toMatchObject({ fit: 'inside' });
+		expect(parseVariant({ w: '0' })).toMatch(/whole number/);
+		expect(parseVariant({ w: '5000' })).toMatch(/whole number/);
+		expect(parseVariant({ w: '1.5' })).toMatch(/whole number/);
+		expect(parseVariant({ format: 'gif' })).toMatch(/format/);
+		expect(parseVariant({ w: '1', fit: 'fill' })).toMatch(/fit/);
+	});
+
+	it('crops around the focal point, inside the image', () => {
+		const wide = { width: 2000, height: 1000 };
+		const square = { width: 500, height: 500 };
+		// scaled to 1000 x 500, then a 500 square cut out
+		expect(coverCrop(wide, square, { x: 0.5, y: 0.5 })).toEqual({
+			resize: { width: 1000, height: 500 },
+			extract: { left: 250, top: 0, width: 500, height: 500 },
+		});
+		expect(coverCrop(wide, square, { x: 0.75, y: 0.5 }).extract.left).toBe(500);
+		// a point near the edge doesn't push the box out of the image
+		expect(coverCrop(wide, square, { x: 1, y: 0 }).extract).toEqual({ left: 500, top: 0, width: 500, height: 500 });
+		expect(coverCrop(wide, square, { x: 0, y: 1 }).extract).toEqual({ left: 0, top: 0, width: 500, height: 500 });
+	});
+
+	it('serves the original when sharp is not installed, and rejects a bad query', async () => {
+		const dir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
+		try {
+			app = createApp({ config, db: openDb(':memory:'), uploadsDir: dir });
+			token = undefined;
+			token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
+			const form = new FormData();
+			form.set('file', new File([new Uint8Array(png(40, 20))], 'a.png', { type: 'image/png' }));
+			const file = await (
+				await app.request('/api/media', { method: 'POST', body: form, headers: { authorization: `Bearer ${token}` } })
+			).json();
+
+			// this repository doesn't install sharp, so the original comes back
+			const res = await app.request(`${file.url}?w=10&format=webp`);
+			expect(res.status).toBe(200);
+			expect(res.headers.get('content-type')).toBe('image/png');
+			expect((await app.request(`${file.url}?w=99999`)).status).toBe(400);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });
