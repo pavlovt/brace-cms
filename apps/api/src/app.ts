@@ -21,6 +21,7 @@ import { createBackups } from './backup.ts';
 import { syncUniqueIndexes, uniqueIndexName, type Row } from './db.ts';
 import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
 import { createMedia, typeAllowed } from './media.ts';
+import { createPreview, previewPrefix } from './preview.ts';
 import { createReleases } from './releases.ts';
 import { createScheduler } from './schedules.ts';
 import { createVersions, type VersionKind } from './versions.ts';
@@ -62,12 +63,18 @@ const toDoc = (row: Row, view: View): Doc =>
 const maxLimit = 100;
 
 /** Who is calling: a logged-in user, an API key, or anyone (no token). */
-export type Principal = { type: 'user'; user: User } | { type: 'key'; key: ApiKey } | { type: 'anonymous' };
+export type Principal =
+	| { type: 'user'; user: User }
+	| { type: 'key'; key: ApiKey }
+	/** A preview link's token: reads drafts and published entries, nothing else. */
+	| { type: 'preview' }
+	| { type: 'anonymous' };
 
 type Env = { Variables: { collection: Collection; principal: Principal; view: View } };
 
 const canRead = (p: Principal, collection: Collection) =>
 	p.type === 'user' ||
+	p.type === 'preview' ||
 	collection.access?.read === 'public' ||
 	(p.type === 'key' && (p.key.collections?.includes(collection.slug) ?? true));
 
@@ -96,6 +103,7 @@ export function createApp({
 	const media = createMedia(db, { uploadsDir, maxSize: config.media?.maxSize });
 	const versions = createVersions(db, config.versions?.max);
 	const webhooks = createWebhooks(db, { fetchFn: webhookFetch });
+	const preview = createPreview(db);
 
 	const getRow = db.prepare('SELECT * FROM entries WHERE collection = ? AND id = ?');
 	const insertRow = db.prepare(
@@ -301,6 +309,8 @@ export function createApp({
 			if (token?.startsWith(keyPrefix)) {
 				const key = keys.keyForToken(token);
 				if (key) principal = { type: 'key', key };
+			} else if (token?.startsWith(previewPrefix)) {
+				if (preview.verify(token)) principal = { type: 'preview' };
 			} else if (token) {
 				const user = auth.userForToken(token);
 				if (user) principal = { type: 'user', user };
@@ -341,7 +351,12 @@ export function createApp({
 	app.route('/uploads', media.serve);
 
 	app.get('/api/collections', (c) =>
-		c.json(config.collections.filter((collection) => canRead(c.get('principal'), collection))),
+		c.json(
+			config.collections
+				.filter((collection) => canRead(c.get('principal'), collection))
+				// the preview function stays on the server; the admin only needs to know there is one
+				.map((collection) => ({ ...collection, preview: collection.preview ? true : undefined })),
+		),
 	);
 
 	const api = new Hono<Env>();
@@ -352,8 +367,9 @@ export function createApp({
 		const principal = c.get('principal');
 		// drafts are unfinished work, so reading them takes the same rights as writing
 		const view: View = c.req.query('draft') === '1' ? 'draft' : 'published';
+		// a preview token reads drafts too, which is what it is for
 		const allowed =
-			c.req.method === 'GET' && view === 'published'
+			c.req.method === 'GET' && (view === 'published' || principal.type === 'preview')
 				? canRead(principal, collection)
 				: canWrite(principal, collection);
 		if (!allowed) return deny(principal);
@@ -516,6 +532,27 @@ export function createApp({
 		return version ? c.json(version) : c.json({ error: 'not_found' }, 404);
 	};
 
+	/** A link to the entry's page on the site, with a token that lets the site read drafts for an hour. */
+	const previewLink = (c: C, id: string) => {
+		const denied = writersOnly(c);
+		if (denied) return denied;
+		const collection = c.get('collection');
+		if (typeof collection.preview !== 'function') return c.json({ error: 'no_preview' }, 404);
+		const doc = findDoc(collection.slug, id, 'draft');
+		if (!doc) return c.json({ error: 'not_found' }, 404);
+		const page = collection.preview(doc);
+		let url: URL;
+		try {
+			url = new URL(String(page));
+			if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error();
+		} catch {
+			return c.json({ error: 'bad_preview_url', message: `The preview function returned "${page}", not an http(s) URL` }, 500);
+		}
+		const { token, expiresAt } = preview.issue();
+		url.searchParams.set('preview', token);
+		return c.json({ url: url.href, token, expiresAt });
+	};
+
 	const scheduleInput = v.object({
 		action: v.picklist(['publish', 'unpublish'], 'Must be publish or unpublish'),
 		at: v.pipe(
@@ -599,6 +636,8 @@ export function createApp({
 
 	const single = (handler: (c: C, id: string) => Response | Promise<Response>) => (c: C) =>
 		c.get('collection').single ? handler(c, c.get('collection').slug) : c.json({ error: 'not_found' }, 404);
+	api.post('/:collection/preview', single(previewLink));
+	api.post('/:collection/:id/preview', notSingle, (c) => previewLink(c, c.req.param('id')));
 	api.get('/:collection/schedule', single(listSchedules));
 	api.post('/:collection/schedule', single(addSchedule));
 	api.delete('/:collection/schedule/:schedule', single(removeSchedule));

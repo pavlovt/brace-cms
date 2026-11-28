@@ -4,7 +4,9 @@
 	import { toast } from 'svelte-sonner';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import { collectionLabel } from '@brace-cms/schema';
+	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import HistoryIcon from '@lucide/svelte/icons/history';
+	import PanelRightIcon from '@lucide/svelte/icons/panel-right';
 	import EntryFields from '#lib/components/EntryFields.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -32,6 +34,59 @@
 	);
 	let saving = $state(false);
 	let showHistory = $state(false);
+
+	// Preview: a link to the entry's page on the site, with a token that reads drafts. Live
+	// preview shows it beside the form and sends each change to it, only to its own origin.
+	let live = $state(false);
+	let previewUrl = $state<string | null>(null);
+	let frame = $state<HTMLIFrameElement | null>(null);
+	let latest: Record<string, unknown> | null = null;
+
+	async function previewLink() {
+		const res = await fetch(`${page.url.pathname.replace(/\/$/, '')}/preview`, { method: 'POST' });
+		const body = await res.json();
+		if (!res.ok) {
+			toast.error(body.error ?? m.load_failed());
+			return null;
+		}
+		return body.url as string;
+	}
+	async function openPreview() {
+		// opened first, so the browser doesn't block it as a pop-up
+		const tab = window.open('', '_blank');
+		const url = await previewLink();
+		if (url && tab) tab.location.href = url;
+		else tab?.close();
+	}
+	async function toggleLive() {
+		if (live) {
+			live = false;
+			return;
+		}
+		previewUrl = await previewLink();
+		live = previewUrl !== null;
+	}
+	function sendPreview() {
+		if (!live || !previewUrl || !frame?.contentWindow || !latest) return;
+		frame.contentWindow.postMessage(
+			{ type: 'brace-cms:preview', collection: collection.slug, id: data.doc?.id, doc: latest },
+			new URL(previewUrl).origin,
+		);
+	}
+	function onChange(doc: Record<string, unknown>) {
+		latest = doc;
+		sendPreview();
+	}
+	$effect(() => {
+		if (!live || !previewUrl) return;
+		const origin = new URL(previewUrl).origin;
+		// the site says when it is ready, so it gets the entry as it is now
+		const listener = (event: MessageEvent) => {
+			if (event.origin === origin && event.source === frame?.contentWindow && event.data?.type === 'brace-cms:ready') sendPreview();
+		};
+		window.addEventListener('message', listener);
+		return () => window.removeEventListener('message', listener);
+	});
 	let scheduleIssues = $derived<Record<string, string[]>>(
 		(form && 'scheduleIssues' in form ? (form.scheduleIssues as Record<string, string[]>) : null) ?? {},
 	);
@@ -82,9 +137,82 @@
 		h1 class="text-2xl font-semibold tracking-tight" '{heading}'
 		if data.doc {
 			StatusBadge status={liveStatus}
-			Button variant=ghost size=sm class="ms-auto" onclick={() => (showHistory = true)} {
-				HistoryIcon class="size-4"
-				'{m.history()}'
+			div class="ms-auto flex gap-1" {
+				if collection.preview {
+					Button variant=ghost size=sm onclick={openPreview} {
+						ExternalLinkIcon class="size-4"
+						'{m.open_preview()}'
+					}
+					Button variant=ghost size=sm onclick={toggleLive} aria-pressed={live} class="hidden lg:inline-flex" {
+						PanelRightIcon class="size-4"
+						'{m.live_preview()}'
+					}
+				}
+				Button variant=ghost size=sm onclick={() => (showHistory = true)} {
+					HistoryIcon class="size-4"
+					'{m.history()}'
+				}
+			}
+		}
+	}
+
+	div class="mt-6 grid gap-6 data-[live=true]:lg:grid-cols-2" data-live={live} {
+		form(
+			method=POST
+			action="?/save"
+			class="grid max-w-3xl content-start gap-6"
+			novalidate
+			use:enhance={({ formElement, submitter, cancel }) => {
+				const unpublishing = submitter?.getAttribute('formaction') === '?/unpublish';
+				const broken = formElement.querySelector<HTMLElement>('[data-json]:invalid');
+				if (broken && !unpublishing) {
+					cancel();
+					broken.focus();
+					toast.error(m.fix_errors());
+					return;
+				}
+				saving = true;
+				return async ({ result, update }) => {
+					saving = false;
+					// keep what the user typed when the save fails
+					await update({ reset: false });
+					if (result.type === 'success') {
+						const data = result.data ?? {};
+						toast.success(data.unpublished ? m.unpublished() : data.published ? m.status_published() : m.saved());
+					} else if (result.type === 'failure') toast.error(m.fix_errors());
+				};
+			}}
+		) {
+			if issues[''] {
+				p role=alert class="text-sm text-destructive" '{issues[""].join(" ")}'
+			}
+
+			key values {
+				EntryFields collection={collection} initial={values} issues={issues} relationOptions={data.relationOptions} onpause={data.doc ? autosaveNow : undefined} onchange={onChange}
+			}
+
+			div class="flex flex-wrap gap-2" {
+				Button type=submit variant=outline disabled={saving} '{saving ? m.saving() : m.save_draft()}'
+				Button type=submit formaction="?/publish" disabled={saving} '{m.publish()}'
+				span class="self-center text-sm text-muted-foreground data-[bad=true]:text-destructive" aria-live=polite data-bad={autosave.state === 'invalid' || autosave.state === 'failed'} {
+					if autosave.state === 'saving' {
+						'{m.autosaving()}'
+					} else if autosave.state === 'saved' {
+						'{m.autosaved({ time: timeFormat.format(autosave.at) })}'
+					} else if autosave.state === 'invalid' {
+						'{m.autosave_invalid()}'
+					} else if autosave.state === 'failed' {
+						'{m.autosave_failed()}'
+					}
+				}
+				if data.doc && liveStatus !== 'draft' {
+					Button type=submit formaction="?/unpublish" formnovalidate variant=ghost class="ms-auto" disabled={saving} '{m.unpublish()}'
+				}
+			}
+		}
+		if live && previewUrl {
+			aside class="sticky top-4 hidden h-[calc(100svh-6rem)] lg:block" aria-label={m.live_preview()} {
+				iframe bind:this={frame} src={previewUrl} title={m.live_preview()} class="size-full rounded-md border bg-white" onload={sendPreview}
 			}
 		}
 	}
@@ -184,60 +312,6 @@
 					'{m.no_open_releases()} '
 					a href={localizeHref('/releases')} class="underline" '{m.new_release()}'
 				}
-			}
-		}
-	}
-
-	form(
-		method=POST
-		action="?/save"
-		class="mt-6 grid max-w-3xl gap-6"
-		novalidate
-		use:enhance={({ formElement, submitter, cancel }) => {
-			const unpublishing = submitter?.getAttribute('formaction') === '?/unpublish';
-			const broken = formElement.querySelector<HTMLElement>('[data-json]:invalid');
-			if (broken && !unpublishing) {
-				cancel();
-				broken.focus();
-				toast.error(m.fix_errors());
-				return;
-			}
-			saving = true;
-			return async ({ result, update }) => {
-				saving = false;
-				// keep what the user typed when the save fails
-				await update({ reset: false });
-				if (result.type === 'success') {
-					const data = result.data ?? {};
-					toast.success(data.unpublished ? m.unpublished() : data.published ? m.status_published() : m.saved());
-				} else if (result.type === 'failure') toast.error(m.fix_errors());
-			};
-		}}
-	) {
-		if issues[''] {
-			p role=alert class="text-sm text-destructive" '{issues[""].join(" ")}'
-		}
-
-		key values {
-			EntryFields collection={collection} initial={values} issues={issues} relationOptions={data.relationOptions} onpause={data.doc ? autosaveNow : undefined}
-		}
-
-		div class="flex flex-wrap gap-2" {
-			Button type=submit variant=outline disabled={saving} '{saving ? m.saving() : m.save_draft()}'
-			Button type=submit formaction="?/publish" disabled={saving} '{m.publish()}'
-			span class="self-center text-sm text-muted-foreground data-[bad=true]:text-destructive" aria-live=polite data-bad={autosave.state === 'invalid' || autosave.state === 'failed'} {
-				if autosave.state === 'saving' {
-					'{m.autosaving()}'
-				} else if autosave.state === 'saved' {
-					'{m.autosaved({ time: timeFormat.format(autosave.at) })}'
-				} else if autosave.state === 'invalid' {
-					'{m.autosave_invalid()}'
-				} else if autosave.state === 'failed' {
-					'{m.autosave_failed()}'
-				}
-			}
-			if data.doc && liveStatus !== 'draft' {
-				Button type=submit formaction="?/unpublish" formnovalidate variant=ghost class="ms-auto" disabled={saving} '{m.unpublish()}'
 			}
 		}
 	}

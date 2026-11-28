@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.4.0
+
+### Minor Changes
+
+- Preview links and live preview: a `preview` function on a collection gives the editor a Preview button, with a signed token that reads drafts for an hour, and a Live preview pane that sends each change to the site; `onPreview` and `previewToken` in `brace-cms` are the site's side. This completes 0.4, "Publishing workflow": version history, autosave, webhooks, scheduling, releases and preview.
+
 ## 0.3.5
 
 ### Patch Changes

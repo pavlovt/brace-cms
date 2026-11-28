@@ -7,12 +7,29 @@ setup. Dates are release dates.
 Only `brace-cms` is published. Its short release notes, written by Changesets, are in
 [packages/brace-cms/CHANGELOG.md](packages/brace-cms/CHANGELOG.md). The roadmap is in [ROADMAP.md](ROADMAP.md).
 
-Only 0.1.0 is on npm so far. 0.1.1 to 0.3.4 are versioned in git but not published yet, and none of the
+Only 0.1.0 is on npm so far. 0.1.1 to 0.3.5 are versioned in git but not published yet, and none of the
 versions has a git tag or a GitHub release.
 
 ## Unreleased
 
 Nothing yet.
+
+## 0.3.5 - 2026-11-28
+
+### Added
+
+- Releases: a release groups one publish or unpublish per entry and is published in one SQLite transaction, each
+  draft as it is then, skipping entries deleted since. `releases` and `release_items` tables. ([5d83abc])
+- A release can have a time, and the scheduler watches release times too. ([5d83abc])
+- Publishing a release fires each entry's webhook and `release.publish`, and the history says "Release: <name>". A
+  published release stays as a read-only record. ([5d83abc])
+- API: `/api/releases`, for users. ([5d83abc])
+- Admin: Releases pages (create, items, publish now with a confirmation, schedule, delete) and "Add to release" in
+  the editor. ([5d83abc])
+
+### Changed
+
+- `releases` is a reserved slug. ([5d83abc])
 
 ## 0.3.4 - 2026-11-28
 
@@ -334,3 +351,4 @@ The first version, published to npm.
 [ff48bd8]: https://github.com/pavlovt/brace-cms/commit/ff48bd8
 [5dd329b]: https://github.com/pavlovt/brace-cms/commit/5dd329b
 [4a3e0d4]: https://github.com/pavlovt/brace-cms/commit/4a3e0d4
+[5d83abc]: https://github.com/pavlovt/brace-cms/commit/5d83abc

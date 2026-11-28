@@ -185,6 +185,12 @@ export interface Collection {
 	 * and writes it at `/api/<slug>`, without an id.
 	 */
 	single?: boolean;
+	/**
+	 * The page that shows an entry on your site, for previews and live preview, such as
+	 * `(doc) => 'https://example.com/blog/' + doc.slug`. Runs on the server only; the admin
+	 * gets `preview: true`.
+	 */
+	preview?: ((doc: Record<string, unknown>) => string | null | undefined) | true;
 	/** Who may use the collection without logging in. By default only users and API keys can. */
 	access?: { read?: 'public' };
 	fields: Field[];

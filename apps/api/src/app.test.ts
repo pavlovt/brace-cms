@@ -1047,3 +1047,46 @@ describe('releases', () => {
 		expect((await send('GET', '/api/releases', undefined, key)).status).toBe(403);
 	});
 });
+
+describe('preview links', () => {
+	it('gives a link with a token that reads drafts and nothing more', async () => {
+		const res = await send('POST', '/api/posts', { title: 'Coming soon' });
+		const post = await res.json();
+		const link = await send('POST', `/api/posts/${post.id}/preview`);
+		expect(link.status).toBe(200);
+		const { url, token, expiresAt } = await link.json();
+		expect(url).toBe(`http://localhost:5173/blog/coming-soon?preview=${token}`);
+		expect(token).toMatch(/^bp_\d+\.[\w-]+$/);
+		expect(Date.parse(expiresAt) - Date.now()).toBeGreaterThan(3500_000);
+
+		// drafts of any collection, published entries too
+		expect(await (await send('GET', `/api/posts/${post.id}?draft=1`, undefined, token)).json()).toMatchObject({ title: 'Coming soon' });
+		const author = await (await send('POST', '/api/authors', { name: 'Draft author' })).json();
+		expect((await send('GET', `/api/authors/${author.id}?draft=1`, undefined, token)).status).toBe(200);
+		// and nothing else
+		expect((await send('PATCH', `/api/posts/${post.id}`, { title: 'x' }, token)).status).toBe(403);
+		expect((await send('POST', `/api/posts/${post.id}/publish`, undefined, token)).status).toBe(403);
+		expect((await send('GET', `/api/posts/${post.id}/versions`, undefined, token)).status).toBe(403);
+		expect((await send('POST', `/api/posts/${post.id}/preview`, undefined, token)).status).toBe(403);
+		expect((await send('GET', '/api/keys', undefined, token)).status).toBe(403);
+	});
+
+	it('refuses a changed, expired or foreign token', async () => {
+		const post = await (await send('POST', '/api/posts', { title: 'x' })).json();
+		const { token } = await (await send('POST', `/api/posts/${post.id}/preview`)).json();
+		const [payload, sig] = token.slice(3).split('.');
+		const later = `bp_${Number(payload) + 3600_000}.${sig}`;
+		const expired = `bp_${Date.now() - 1000}.${sig}`;
+		for (const bad of [later, expired, 'bp_123.abc']) {
+			expect((await send('GET', `/api/posts/${post.id}?draft=1`, undefined, bad)).status).toBe(401);
+		}
+	});
+
+	it('is only for collections with a preview function', async () => {
+		const author = await (await send('POST', '/api/authors', { name: 'x' })).json();
+		expect((await send('POST', `/api/authors/${author.id}/preview`)).status).toBe(404);
+		const listed = (await (await get('/api/collections')).json()) as { slug: string; preview?: boolean }[];
+		expect(listed.find((c) => c.slug === 'posts')?.preview).toBe(true);
+		expect(listed.find((c) => c.slug === 'authors')?.preview).toBeUndefined();
+	});
+});

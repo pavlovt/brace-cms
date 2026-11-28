@@ -152,6 +152,7 @@ group or array whole.
 | `useAsTitle` | The field shown as the entry's title. |
 | `access` | `{ read: 'public' }` lets anyone read the collection without a key. Writing always needs one. |
 | `single` | `true` for a collection with exactly one entry, such as site settings or the footer. See [Singletons](#singletons). |
+| `preview` | `(doc) => url`: the page that shows an entry on your site. Turns on preview links and live preview; see [Preview](#preview). |
 | `fields` | See above. |
 
 ## Blocks
@@ -363,6 +364,40 @@ a `status`:
 | `changed` | Published, and the draft has changed since. |
 
 Entries saved before 0.1.3, when brace-cms had no drafts, count as published.
+
+### Preview
+
+Give a collection a `preview` function that returns the URL of an entry's page on your site:
+
+```ts
+{ slug: 'posts', preview: (doc) => `https://example.com/blog/${doc.slug}`, fields: [/* … */] }
+```
+
+The editor then has two buttons:
+
+- **Preview** opens that page with `?preview=bp_…` added. The token in it can read drafts of
+  any collection for an hour, and nothing else: no writing, no history, no keys. Your site reads
+  it with `previewToken()` and sends it with `?draft=1` while it is there.
+- **Live preview** shows the page next to the form and sends it the entry on every change,
+  before it is saved. On the site, `onPreview` receives it; messages from any origin but the
+  admin's are ignored.
+
+```ts
+import { onPreview, previewToken } from 'brace-cms';
+
+const token = previewToken(); // from ?preview=, or null
+const post = await fetch(`${api}/api/posts/${id}?draft=1`, { headers: { authorization: `Bearer ${token}` } }).then((r) => r.json());
+onPreview('https://cms.example.com', ({ doc }) => render(doc));
+```
+
+In live preview, relations and uploads arrive as ids, as the editor holds them. The site's page
+must allow being framed by the admin (no `X-Frame-Options: DENY`, or a `frame-ancestors` that
+names it). The API sends no CORS headers, so read drafts from your site's server, not from the
+browser on another origin.
+
+| Request | Does |
+|---|---|
+| `POST /api/:collection/:id/preview` | `{ url, token, expiresAt }` for the entry, for writers. A singleton's is `/api/<slug>/preview`. |
 
 ### Scheduling
 

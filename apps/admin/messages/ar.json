@@ -212,5 +212,7 @@
 	"release": "الإصدار",
 	"add_to_release": "إضافة إلى إصدار",
 	"added_to_release": "أُضيف إلى الإصدار",
-	"no_open_releases": "لا توجد إصدارات مفتوحة."
+	"no_open_releases": "لا توجد إصدارات مفتوحة.",
+	"open_preview": "معاينة",
+	"live_preview": "معاينة مباشرة"
 }

@@ -64,7 +64,7 @@ first: security, then editing, then the publishing workflow.
 | Conditional fields | Payload `admin.condition` | Show a field only when another field has a given value. |
 | Singletons ("globals") | Payload globals, Strapi single types | One-entry collections for site settings, navigation and footer. |
 
-## 0.4: Publishing workflow
+## 0.4: Publishing workflow (done)
 
 **Goal:** a team can work on content safely and see it before it goes live.
 

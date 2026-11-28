@@ -212,5 +212,7 @@
 	"release": "Release",
 	"add_to_release": "Add to release",
 	"added_to_release": "Added to the release",
-	"no_open_releases": "No open releases."
+	"no_open_releases": "No open releases.",
+	"open_preview": "Preview",
+	"live_preview": "Live preview"
 }

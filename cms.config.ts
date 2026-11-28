@@ -28,6 +28,7 @@ export default defineConfig({
 			useAsTitle: 'title',
 			// websites can read posts without a key; authors need one
 			access: { read: 'public' },
+			preview: (doc) => `http://localhost:5173/blog/${doc.slug}`,
 			fields: [
 				{ name: 'title', type: 'text', required: true, maxLength: 200 },
 				{ name: 'slug', type: 'slug' },

@@ -48,12 +48,12 @@ a Next.js app (Payload), or GraphQL today (most of the others).
 | | brace-cms | Payload | Strapi | Contentful | SveltyCMS | PocketBase | Directus | Sanity |
 |---|---|---|---|---|---|---|---|---|
 | Drafts and publishing | ✓ | ✓ | ✓ | ✓ | ✓ | — | ~ (status field) | ✓ |
-| Version history and restore | 0.4 | ✓ | ~ | ✓ | ? | — | ✓ | ✓ |
-| Autosave | 0.4 | ✓ | — | ✓ | ? | — | — | ✓ |
-| Preview links | 0.4 | ✓ | ✓ | ✓ | ? | — | ~ | ✓ |
-| Live / visual preview | 0.4 | ✓ | ~ | ~ | ? | — | ~ | ✓ |
-| Scheduled publishing | 0.4 | ✓ | ~ | ✓ | ? | — | ~ (flows) | ✓ |
-| Releases (publish a group together) | 0.4 | — | ✓ | ~ | ? | — | — | ✓ |
+| Version history and restore | ✓ | ✓ | ~ | ✓ | ? | — | ✓ | ✓ |
+| Autosave | ✓ | ✓ | — | ✓ | ? | — | — | ✓ |
+| Preview links | ✓ | ✓ | ✓ | ✓ | ? | — | ~ | ✓ |
+| Live / visual preview | ✓ | ✓ | ~ | ~ | ? | — | ~ | ✓ |
+| Scheduled publishing | ✓ | ✓ | ~ | ✓ | ? | — | ~ (flows) | ✓ |
+| Releases (publish a group together) | ✓ | — | ✓ | ~ | ? | — | — | ✓ |
 | Review workflow | 0.5 | — | ~ | ~ | ? | — | ~ (flows) | ~ |
 | Comments and tasks | 1.0 | — | — | ✓ | — | — | ~ | ✓ |
 | Real-time co-editing | — | — | — | ~ | — | — | — | ✓ |
@@ -84,7 +84,7 @@ a Next.js app (Payload), or GraphQL today (most of the others).
 | Generated TypeScript types | 0.6 | ✓ | ✓ | ~ | ✓ | ~ (community) | ~ | ✓ |
 | Hooks / server-side logic | 0.6 | ✓ | ✓ | ~ (functions) | ✓ | ✓ | ✓ (flows) | ~ (functions) |
 | Realtime updates | 0.6 | — | — | — | ? | ✓ | ✓ | ✓ |
-| Webhooks | 0.4 | ~ (hooks) | ✓ | ✓ | ? | ~ (hooks) | ✓ | ✓ |
+| Webhooks | ✓ | ~ (hooks) | ✓ | ✓ | ? | ~ (hooks) | ✓ | ✓ |
 | OpenAPI description | 0.6 | ~ (plugin) | ~ (plugin) | — | ? | — | ✓ | — |
 
 ## What brace-cms takes from each

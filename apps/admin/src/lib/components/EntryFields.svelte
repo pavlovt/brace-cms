@@ -15,6 +15,7 @@
 		issues,
 		relationOptions,
 		onpause,
+		onchange,
 	}: {
 		collection: Collection;
 		initial: Record<string, unknown>;
@@ -23,10 +24,17 @@
 		relationOptions: Record<string, Option[]>;
 		/** Called with the entry two seconds after it last changed. */
 		onpause?: (doc: Record<string, unknown>) => void;
+		/** Called with the entry on every change, for live preview. */
+		onchange?: (doc: Record<string, unknown>) => void;
 	} = $props();
 
 	const start = () => Object.fromEntries(collection.fields.map((f) => [f.name, blankValue(f, structuredClone(initial[f.name]))]));
 	let doc = $state<Record<string, unknown>>(start());
+
+	$effect(() => {
+		const now = $state.snapshot(doc);
+		onchange?.(now);
+	});
 
 	// the entry as last reported, so only real changes are reported
 	let reported = JSON.stringify(doc);

@@ -212,5 +212,7 @@
 	"release": "Издание",
 	"add_to_release": "Добавяне към издание",
 	"added_to_release": "Добавено към изданието",
-	"no_open_releases": "Няма отворени издания."
+	"no_open_releases": "Няма отворени издания.",
+	"open_preview": "Преглед",
+	"live_preview": "Преглед на живо"
 }
