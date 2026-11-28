@@ -15,6 +15,8 @@ export default defineConfig({
 			slug: 'posts',
 			labels: { singular: 'Post', plural: 'Posts' },
 			useAsTitle: 'title',
+			// websites can read posts without a key; authors need one
+			access: { read: 'public' },
 			fields: [
 				{ name: 'title', type: 'text', required: true, maxLength: 200 },
 				{ name: 'body', type: 'textarea' },

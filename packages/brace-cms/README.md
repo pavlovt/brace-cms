@@ -9,8 +9,8 @@ brace-cms serves a REST API and an admin UI for it, with the data in a single SQ
   relations filled in on request.
 - **Admin UI:** lists, generated edit forms and validation, in English, Bulgarian and Arabic.
   It is written in [BraceML](https://github.com/pavlovt/braceml).
-- **Login:** admin accounts with scrypt-hashed passwords, sessions, and a first-run screen that
-  creates the first admin.
+- **Login and API keys:** admin accounts with scrypt-hashed passwords and a first-run screen;
+  read-only or read-write API keys for websites and scripts; collections that anyone can read.
 - **SQLite:** Node's built-in `node:sqlite`, so there is nothing native to install.
 
 Needs Node 24 or later. MIT licensed.
@@ -90,10 +90,33 @@ Behind a TLS proxy, pass `X-Forwarded-Proto: https`.
 Every field takes `label` and `required`. `id`, `createdAt`, `updatedAt` and `status` are
 reserved names.
 
+## Collections
+
+| Option | Does |
+|---|---|
+| `slug` | The name in API paths: `/api/<slug>`. Lowercase letters, digits and `-`. `collections`, `auth`, `keys`, `login`, `setup` and `backups` are taken. |
+| `labels` | `{ singular, plural }` for the admin. |
+| `useAsTitle` | The field shown as the entry's title. |
+| `access` | `{ read: 'public' }` lets anyone read the collection without a key. Writing always needs one. |
+| `fields` | See above. |
+
+## API keys
+
+Create keys in the admin, under **API keys**. A key is shown once, when it is created; only a
+hash is stored. Each key is read-only or read-write, and can be limited to some collections.
+Send it like a session token:
+
+```sh
+curl -H "Authorization: Bearer bk_..." http://localhost:4000/api/posts
+```
+
+A key can't create or revoke keys; only someone logged in to the admin can.
+
 ## API
 
-Every request except those under `/api/auth` needs a session token in an
-`Authorization: Bearer <token>` header. Without one, the API returns `401`.
+Requests send a session token or an [API key](#api-keys) in an `Authorization: Bearer <token>`
+header. Without one, only `/api/auth` and public collections answer; the rest return `401`. A
+token that doesn't allow the request gets `403`, and an unknown or expired one `401`.
 
 | Request | Does |
 |---|---|
@@ -102,8 +125,11 @@ Every request except those under `/api/auth` needs a session token in an
 | `POST /api/auth/login` | `{ email, password }` returns `{ token, user }`. Sessions last 30 days. After 5 failed attempts the email is locked for 15 minutes (`429`, with `Retry-After`). |
 | `POST /api/auth/logout` | Ends the session in the `Authorization` header. |
 | `GET /api/auth/me` | The current user. |
-| `GET /api/collections` | The content model. |
-| `GET /api/:collection` | A page of entries. `limit` (max 100), `page`, `sort=name` or `sort=-name`, `q` (searches the title field), `depth=1` (fills in relations). |
+| `GET /api/keys` | The API keys (without the keys themselves). Session only. |
+| `POST /api/keys` | `{ name, access: 'read' \| 'write', collections? }` returns the new key, once, in `key`. Session only. |
+| `DELETE /api/keys/:id` | Revokes a key. Session only. |
+| `GET /api/collections` | The content model: the collections the caller may read. |
+| `GET /api/:collection` | A page of entries. `limit` (max 100), `page`, `sort=name` or `sort=-name`, `q` (searches the title field), `depth=1` (fills in relations the caller may read; others stay ids). |
 | `GET /api/:collection/:id` | One entry. Takes `depth=1`. |
 | `POST /api/:collection` | Creates an entry. |
 | `PATCH /api/:collection/:id` | Changes the fields sent. `null` clears an optional field. |
@@ -111,4 +137,4 @@ Every request except those under `/api/auth` needs a session token in an
 
 Invalid input returns `400` with `{ "error": "invalid", "issues": { "field": ["message"] } }`.
 
-Sessions are meant for the admin. API keys for websites and scripts, and drafts, are next on the roadmap.
+Drafts and publishing are next on the roadmap.

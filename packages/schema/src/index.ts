@@ -60,6 +60,8 @@ export interface Collection {
 	labels?: { singular?: string; plural?: string };
 	/** The field shown as the entry's title in lists and relation pickers. */
 	useAsTitle?: string;
+	/** Who may use the collection without logging in. By default only users and API keys can. */
+	access?: { read?: 'public' };
 	fields: Field[];
 }
 
@@ -69,6 +71,8 @@ export interface Config {
 
 const slugPattern = /^[a-z][a-z0-9-]*$/;
 const namePattern = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+/** Paths the API (`/api/<slug>`) or the admin (`/<slug>`) use for something else. */
+const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups']);
 /** Keys the API adds to every document. */
 const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'status']);
 
@@ -80,8 +84,7 @@ export function defineConfig(config: Config): Config {
 		if (!slugPattern.test(collection.slug)) {
 			throw new Error(`${where}: the slug must match ${slugPattern}`);
 		}
-		// GET /api/collections lists the config
-		if (collection.slug === 'collections') throw new Error(`${where}: the slug is reserved`);
+		if (reservedSlugs.has(collection.slug)) throw new Error(`${where}: the slug is reserved`);
 		if (slugs.has(collection.slug)) throw new Error(`${where} is defined twice`);
 		slugs.add(collection.slug);
 
@@ -98,6 +101,10 @@ export function defineConfig(config: Config): Config {
 			if (field.type === 'select' && field.options.length === 0) {
 				throw new Error(`${where}: select field "${field.name}" has no options`);
 			}
+		}
+		const read = collection.access?.read;
+		if (read !== undefined && read !== 'public') {
+			throw new Error(`${where}: access.read must be 'public' or left out`);
 		}
 		if (collection.useAsTitle && !names.has(collection.useAsTitle)) {
 			throw new Error(`${where}: useAsTitle "${collection.useAsTitle}" is not a field`);

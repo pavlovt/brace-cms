@@ -31,6 +31,16 @@ export function openDb(path: string): DatabaseSync {
 			user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
 			expires_at TEXT NOT NULL
 		);
+		CREATE TABLE IF NOT EXISTS api_keys (
+			id TEXT PRIMARY KEY,
+			name TEXT NOT NULL,
+			prefix TEXT NOT NULL,
+			key_hash TEXT NOT NULL UNIQUE,
+			access TEXT NOT NULL CHECK (access IN ('read', 'write')),
+			collections TEXT CHECK (collections IS NULL OR json_valid(collections)),
+			created_at TEXT NOT NULL,
+			last_used_at TEXT
+		);
 	`);
 	return db;
 }

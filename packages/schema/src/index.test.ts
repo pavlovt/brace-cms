@@ -35,6 +35,21 @@ describe('defineConfig', () => {
 		expect(() => defineConfig({ collections: [{ slug: 'Bad Slug', fields: [] }] })).toThrow(/slug/);
 	});
 
+	it('rejects slugs the API or the admin use', () => {
+		for (const slug of ['collections', 'auth', 'keys', 'login', 'setup', 'backups']) {
+			expect(() => defineConfig({ collections: [{ slug, fields: [] }] })).toThrow(/reserved/);
+		}
+	});
+
+	it('accepts only public as the read access', () => {
+		expect(() =>
+			defineConfig({ collections: [{ slug: 'a', access: { read: 'public' }, fields: [] }] }),
+		).not.toThrow();
+		expect(() =>
+			defineConfig({ collections: [{ slug: 'a', access: { read: 'everyone' as 'public' }, fields: [] }] }),
+		).toThrow(/access.read/);
+	});
+
 	it('rejects useAsTitle that is not a field', () => {
 		expect(() =>
 			defineConfig({ collections: [{ slug: 'a', useAsTitle: 'nope', fields: [] }] }),

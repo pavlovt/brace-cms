@@ -6,6 +6,7 @@
 	import SunIcon from '@lucide/svelte/icons/sun';
 	import DatabaseIcon from '@lucide/svelte/icons/database';
 	import LayoutDashboardIcon from '@lucide/svelte/icons/layout-dashboard';
+	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
 	import LogOutIcon from '@lucide/svelte/icons/log-out';
 	import { collectionLabel } from '@brace-cms/schema';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -109,6 +110,19 @@
 								SidebarMenuItem > SidebarMenuButton isActive={isActive(href)} {
 									snippet child({ props }) {
 										a href={localizeHref(href)} {...props} > span '{collectionLabel(collection)}'
+									}
+								}
+							}
+						}
+					}
+					SidebarGroup {
+						SidebarGroupLabel '{m.nav_settings()}'
+						SidebarGroupContent > SidebarMenu > SidebarMenuItem {
+							SidebarMenuButton isActive={isActive(resolve('/keys'))} {
+								snippet child({ props }) {
+									a href={localizeHref(resolve('/keys'))} {...props} {
+										KeyRoundIcon
+										span '{m.nav_api_keys()}'
 									}
 								}
 							}
