@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { defineConfig } from '@brace-cms/schema';
 import config from '../../../cms.config.ts';
 import { createApp } from './app.ts';
 import { backup } from './backup.ts';
@@ -396,5 +397,84 @@ describe('backups', () => {
 			db.close();
 			rmSync(dir, { recursive: true, force: true });
 		}
+	});
+});
+
+describe('slugs, unique fields and custom validation', () => {
+	it('fills in a slug from the title, avoiding ones in use', async () => {
+		const first = await create('posts', { title: 'Hello, World!' });
+		const second = await create('posts', { title: 'Hello world' });
+		expect(first.slug).toBe('hello-world');
+		expect(second.slug).toBe('hello-world-2');
+
+		// a slug that is set stays, even when the title changes
+		const renamed = await (await send('PATCH', `/api/posts/${first.id}`, { title: 'Other' })).json();
+		expect(renamed.slug).toBe('hello-world');
+		// clearing it makes a new one
+		const cleared = await (await send('PATCH', `/api/posts/${first.id}`, { slug: '' })).json();
+		expect(cleared.slug).toBe('other');
+	});
+
+	it('refuses a slug or unique value that is taken', async () => {
+		await create('posts', { title: 'A', slug: 'taken' });
+		const res = await send('POST', '/api/posts', { title: 'B', slug: 'taken' });
+		expect(res.status).toBe(400);
+		expect((await res.json()).issues).toEqual({ slug: ['Another entry already has this value'] });
+
+		const ana = await create('authors', { name: 'Ana', email: 'ana@example.com' });
+		const bob = await create('authors', { name: 'Bob' });
+		const clash = await send('PATCH', `/api/authors/${bob.id}`, { email: 'ana@example.com' });
+		expect((await clash.json()).issues).toEqual({ email: ['Another entry already has this value'] });
+		// saving an entry with its own value is fine
+		expect((await send('PATCH', `/api/authors/${ana.id}`, { name: 'Ana B' })).status).toBe(200);
+	});
+
+	it('runs custom validators on create and update', async () => {
+		const custom = defineConfig({
+			collections: [
+				{
+					slug: 'events',
+					fields: [
+						{ name: 'starts', type: 'datetime', required: true },
+						{
+							name: 'ends',
+							type: 'datetime',
+							validate: (value, doc) =>
+								value == null || String(value) > String(doc.starts) ? true : 'Must be after the start',
+						},
+					],
+				},
+			],
+		});
+		app = createApp({ config: custom, db: openDb(':memory:') });
+		token = undefined;
+		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
+
+		const bad = await send('POST', '/api/events', { starts: '2026-12-01T10:00:00Z', ends: '2026-12-01T09:00:00Z' });
+		expect((await bad.json()).issues).toEqual({ ends: ['Must be after the start'] });
+		const ok = await (await send('POST', '/api/events', { starts: '2026-12-01T10:00:00+02:00' })).json();
+		expect(ok.starts).toBe('2026-12-01T08:00:00.000Z');
+		const patched = await send('PATCH', `/api/events/${ok.id}`, { ends: '2026-12-01T07:00:00Z' });
+		expect(patched.status).toBe(400);
+	});
+
+	it('keeps the unique indexes in step with the config', () => {
+		const db = openDb(':memory:');
+		const indexes = () =>
+			(db.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND name GLOB 'uniq_*'`).all() as {
+				name: string;
+			}[]).map((row) => row.name);
+		const withEmail = (unique: boolean) =>
+			defineConfig({ collections: [{ slug: 'people', fields: [{ name: 'email', type: 'email', unique }] }] });
+
+		createApp({ config: withEmail(true), db });
+		expect(indexes()).toEqual(['uniq_people_email']);
+		createApp({ config: withEmail(false), db });
+		expect(indexes()).toEqual([]);
+
+		const insert = db.prepare(`INSERT INTO entries (id, collection, data, created_at, updated_at) VALUES (?, 'people', ?, '', '')`);
+		insert.run('a', '{"email":"x@example.com"}');
+		insert.run('b', '{"email":"x@example.com"}');
+		expect(() => createApp({ config: withEmail(true), db })).toThrow(/same value in more than one entry/);
 	});
 });

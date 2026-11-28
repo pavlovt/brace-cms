@@ -4,7 +4,7 @@
 	import { toast } from 'svelte-sonner';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import { collectionLabel } from '@brace-cms/schema';
-	import FieldInput from '#lib/components/FieldInput.svelte';
+	import EntryFields from '#lib/components/EntryFields.svelte';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { entryTitle } from '#lib/fields.js';
@@ -48,7 +48,15 @@
 		action="?/save"
 		class="mt-6 grid max-w-3xl gap-6"
 		novalidate
-		use:enhance={() => {
+		use:enhance={({ formElement, submitter, cancel }) => {
+			const unpublishing = submitter?.getAttribute('formaction') === '?/unpublish';
+			const broken = formElement.querySelector<HTMLElement>('[data-json]:invalid');
+			if (broken && !unpublishing) {
+				cancel();
+				broken.focus();
+				toast.error(m.fix_errors());
+				return;
+			}
 			saving = true;
 			return async ({ result, update }) => {
 				saving = false;
@@ -66,9 +74,7 @@
 		}
 
 		key values {
-			each collection.fields as field (field.name) {
-				FieldInput field={field} value={values[field.name]} errors={issues[field.name]} relationOptions={data.relationOptions[field.name]}
-			}
+			EntryFields collection={collection} initial={values} issues={issues} relationOptions={data.relationOptions}
 		}
 
 		div class="flex flex-wrap gap-2" {

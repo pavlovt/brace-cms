@@ -8,6 +8,8 @@ export default defineConfig({
 			useAsTitle: 'name',
 			fields: [
 				{ name: 'name', type: 'text', required: true, maxLength: 100 },
+				{ name: 'email', type: 'email', unique: true },
+				{ name: 'website', type: 'url' },
 				{ name: 'bio', type: 'textarea' },
 			],
 		},
@@ -19,6 +21,7 @@ export default defineConfig({
 			access: { read: 'public' },
 			fields: [
 				{ name: 'title', type: 'text', required: true, maxLength: 200 },
+				{ name: 'slug', type: 'slug' },
 				{ name: 'body', type: 'textarea' },
 				{
 					name: 'category',

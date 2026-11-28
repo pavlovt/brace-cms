@@ -101,9 +101,21 @@ there, and copy the backup over `cms.db`.
 | `date` | `YYYY-MM-DD` | |
 | `select` | one of the option values | `options: [{ value, label? }]` |
 | `relation` | an entry id, or a list with `many: true` | `to: '<collection slug>'`, `many` |
+| `slug` | a URL-safe name: lowercase letters, digits and single dashes | `from` (default: the `useAsTitle` field). Filled in from it when left empty; unique unless `unique: false`. Bulgarian is written in Latin letters; other scripts are kept. |
+| `email` | an email address | |
+| `url` | an `http:` or `https:` URL | |
+| `json` | any JSON value | |
+| `color` | `#rrggbb` | |
+| `datetime` | an ISO 8601 time in UTC, like `2026-11-28T10:00:00.000Z` | Sent with any offset; the admin shows local time. |
 
-Every field takes `label` and `required`. `id`, `createdAt`, `updatedAt` and `status` are
-reserved names.
+Every field takes `label` and `required`, and these:
+
+| Option | Does |
+|---|---|
+| `unique: true` | No two entries may have the same value. Kept by a SQLite index, so it also holds for two saves at once. Not for `boolean`, `json` and `many` relations. |
+| `validate(value, doc)` | Your own check, run on the server after the built-in ones. Return `true` (or nothing) when the value is fine, or a message. May be `async`. |
+
+`id`, `createdAt`, `updatedAt`, `publishedAt` and `status` are reserved names.
 
 ## Collections
 

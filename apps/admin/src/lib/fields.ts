@@ -15,7 +15,7 @@ export function entryTitle(collection: Collection, doc: Record<string, unknown>,
 export function listColumns(collection: Collection): Field[] {
 	const title = titleField(collection);
 	return collection.fields
-		.filter((f) => f.name !== title && f.type !== 'textarea' && !(f.type === 'relation' && f.many))
+		.filter((f) => f.name !== title && f.type !== 'textarea' && f.type !== 'json' && !(f.type === 'relation' && f.many))
 		.slice(0, 3);
 }
 
@@ -29,6 +29,9 @@ export function cellText(field: Field, value: unknown, relationTitle?: string): 
 			return field.options.find((o) => o.value === value)?.label ?? String(value);
 		case 'relation':
 			return relationTitle ?? String(value);
+		case 'datetime':
+			// the same text on the server and in the browser, whatever their time zones
+			return String(value).slice(0, 16).replace('T', ' ') + ' UTC';
 		default:
 			return String(value);
 	}

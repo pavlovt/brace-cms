@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.2.1
+
+### Patch Changes
+
+- New field types `slug`, `email`, `url`, `json`, `color` and `datetime`; `unique: true` on fields, kept by SQLite; and `validate(value, doc)` for your own checks. A slug left empty is made from its source field. The admin edit form now sends the entry as JSON, and `publishedAt` is now a reserved field name.
+
 ## 0.2.0
 
 ### Minor Changes

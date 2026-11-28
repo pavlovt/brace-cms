@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { isUnique, type Config } from '@brace-cms/schema';
 
 /**
  * Every collection shares one table: the fields live in the `data` JSON column,
@@ -72,4 +73,42 @@ export interface Row {
 	/** The published copy of `data`, or null when the entry isn't published. */
 	published: string | null;
 	published_at: string | null;
+}
+
+/** The name of the index that keeps a field unique. */
+export const uniqueIndexName = (collection: string, field: string) => `uniq_${collection}_${field}`;
+
+/**
+ * Makes the database's unique indexes match the config: one partial index on the JSON value
+ * for each unique field, and none left over from fields that are no longer unique.
+ */
+export function syncUniqueIndexes(db: DatabaseSync, config: Config) {
+	const wanted = new Map<string, { collection: string; field: string }>();
+	for (const collection of config.collections) {
+		for (const field of collection.fields) {
+			if (isUnique(field)) {
+				wanted.set(uniqueIndexName(collection.slug, field.name), { collection: collection.slug, field: field.name });
+			}
+		}
+	}
+	const existing = new Set(
+		(db.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND name GLOB 'uniq_*'`).all() as { name: string }[]).map(
+			(row) => row.name,
+		),
+	);
+	for (const name of existing) if (!wanted.has(name)) db.exec(`DROP INDEX "${name}"`);
+	for (const [name, { collection, field }] of wanted) {
+		if (existing.has(name)) continue;
+		// slugs and field names are checked by defineConfig, so they are safe inside the SQL text
+		try {
+			db.exec(
+				`CREATE UNIQUE INDEX "${name}" ON entries (json_extract(data, '$.${field}')) WHERE collection = '${collection}'`,
+			);
+		} catch (e) {
+			if (!String((e as Error).message).includes('UNIQUE')) throw e;
+			throw new Error(
+				`collection "${collection}": field "${field}" has the same value in more than one entry, so it can't be unique. Fix those entries first.`,
+			);
+		}
+	}
 }

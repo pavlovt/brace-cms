@@ -2,10 +2,19 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
-import { validate, type Collection, type Config, type Issues } from '@brace-cms/schema';
+import {
+	isUnique,
+	slugify,
+	slugSource,
+	validate,
+	validateCustom,
+	type Collection,
+	type Config,
+	type Issues,
+} from '@brace-cms/schema';
 import { bearer, createAuth, type User } from './auth.ts';
 import { createBackups } from './backup.ts';
-import type { Row } from './db.ts';
+import { syncUniqueIndexes, uniqueIndexName, type Row } from './db.ts';
 import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
 
 export type Doc = Record<string, unknown> & { id: string; createdAt: string; updatedAt: string };
@@ -59,6 +68,7 @@ const canWrite = (p: Principal, collection: Collection) =>
 
 export function createApp({ config, db }: { config: Config; db: DatabaseSync }) {
 	const bySlug = new Map(config.collections.map((c) => [c.slug, c]));
+	syncUniqueIndexes(db, config);
 
 	const getRow = db.prepare('SELECT * FROM entries WHERE collection = ? AND id = ?');
 	const insertRow = db.prepare(
@@ -83,6 +93,42 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 		const row = getRow.get(collection, id) as unknown as Row;
 		setPublished.run(row.data, new Date().toISOString(), collection, id);
 	};
+
+	const valueTaken = db.prepare(
+		`SELECT 1 FROM entries WHERE collection = ? AND json_extract(data, '$.' || ?) = ? AND id IS NOT ?`,
+	);
+
+	/**
+	 * Fills in empty slug fields from their source field, adding -2, -3… while the slug is taken.
+	 * An empty string counts as empty, so a client can ask for a new slug by clearing it.
+	 */
+	const fillSlugs = (collection: Collection, doc: Record<string, unknown>, id: string | null) => {
+		for (const field of collection.fields) {
+			if (field.type !== 'slug' || (doc[field.name] != null && doc[field.name] !== '')) continue;
+			const source = doc[slugSource(collection, field)!];
+			const base = typeof source === 'string' ? slugify(source) : '';
+			let slug = base;
+			for (let n = 2; slug && isUnique(field) && valueTaken.get(collection.slug, field.name, slug, id); n++) {
+				slug = `${base}-${n}`;
+			}
+			doc[field.name] = slug || null;
+		}
+	};
+
+	/** Runs a write; a clash with a unique index becomes an issue on that field. */
+	const writeUnique = (collection: Collection, write: () => void): Issues | undefined => {
+		try {
+			write();
+		} catch (e) {
+			const message = String((e as Error).message);
+			if (!message.includes('UNIQUE constraint failed')) throw e;
+			const field = collection.fields.find((f) => message.includes(uniqueIndexName(collection.slug, f.name)));
+			return { [field?.name ?? '']: ['Another entry already has this value'] };
+		}
+	};
+
+	const isObject = (value: unknown): value is Record<string, unknown> =>
+		typeof value === 'object' && value !== null && !Array.isArray(value);
 
 	/** Adds an issue for every relation id that doesn't name an existing entry. */
 	const checkRelations = (collection: Collection, data: Record<string, unknown>): Issues => {
@@ -250,14 +296,19 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 
 	api.post('/:collection', async (c) => {
 		const collection = c.get('collection');
-		const result = validate(collection, await c.req.json());
+		const input = await c.req.json();
+		if (isObject(input)) fillSlugs(collection, input, null);
+		const result = validate(collection, input);
 		if (!result.ok) return c.json({ error: 'invalid', issues: result.issues }, 400);
-		const issues = checkRelations(collection, result.data);
+		const issues = { ...checkRelations(collection, result.data), ...(await validateCustom(collection, result.data)) };
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
 
 		const id = randomUUID();
 		const now = new Date().toISOString();
-		insertRow.run(id, collection.slug, JSON.stringify(result.data), now, now);
+		const clash = writeUnique(collection, () =>
+			insertRow.run(id, collection.slug, JSON.stringify(result.data), now, now),
+		);
+		if (clash) return c.json({ error: 'invalid', issues: clash }, 400);
 		if (c.req.query('publish') === '1') publish(collection.slug, id);
 		return c.json(findDoc(collection.slug, id, 'draft'), 201);
 	});
@@ -267,18 +318,29 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 		const existing = findDoc(collection.slug, c.req.param('id'), 'draft');
 		if (!existing) return c.json({ error: 'not_found' }, 404);
 
-		const result = validate(collection, await c.req.json(), { partial: true });
+		const input = await c.req.json();
+		// an empty slug means "make one", which only the merged document can do
+		if (isObject(input)) {
+			for (const field of collection.fields) if (field.type === 'slug' && input[field.name] === '') input[field.name] = null;
+		}
+		const result = validate(collection, input, { partial: true });
 		if (!result.ok) return c.json({ error: 'invalid', issues: result.issues }, 400);
 		const issues = checkRelations(collection, result.data);
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
 
 		const { id, createdAt, updatedAt, status, publishedAt, ...data } = existing;
 		const merged = { ...data, ...result.data };
+		fillSlugs(collection, merged, id);
 		// the merged document must still have every required field
 		const full = validate(collection, merged);
 		if (!full.ok) return c.json({ error: 'invalid', issues: full.issues }, 400);
+		const custom = await validateCustom(collection, full.data);
+		if (Object.keys(custom).length) return c.json({ error: 'invalid', issues: custom }, 400);
 
-		updateRow.run(JSON.stringify(full.data), new Date().toISOString(), collection.slug, id);
+		const clash = writeUnique(collection, () =>
+			updateRow.run(JSON.stringify(full.data), new Date().toISOString(), collection.slug, id),
+		);
+		if (clash) return c.json({ error: 'invalid', issues: clash }, 400);
 		if (c.req.query('publish') === '1') publish(collection.slug, id);
 		return c.json(findDoc(collection.slug, id, 'draft'));
 	});

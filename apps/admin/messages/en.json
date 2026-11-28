@@ -87,5 +87,7 @@
 	"backup_failed": "The backup failed",
 	"size": "Size",
 	"download": "Download",
-	"no_backups": "No backups yet."
+	"no_backups": "No backups yet.",
+	"json_invalid": "Not valid JSON.",
+	"clear": "Clear"
 }

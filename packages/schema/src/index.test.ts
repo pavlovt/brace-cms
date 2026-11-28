@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defineConfig, fieldLabel, validate, type Collection } from './index.ts';
+import { defineConfig, fieldLabel, slugify, validate, validateCustom, type Collection } from './index.ts';
 
 const posts: Collection = {
 	slug: 'posts',
@@ -104,5 +104,110 @@ describe('fieldLabel', () => {
 		expect(fieldLabel({ name: 'publishedOn', type: 'date' })).toBe('Published on');
 		expect(fieldLabel({ name: 'read_time', type: 'number' })).toBe('Read time');
 		expect(fieldLabel({ name: 'x', type: 'text', label: 'Custom' })).toBe('Custom');
+	});
+});
+
+describe('slugify', () => {
+	it('makes URL-safe names', () => {
+		expect(slugify('Hello, World!')).toBe('hello-world');
+		expect(slugify('Café crème')).toBe('cafe-creme');
+		expect(slugify('  --x--  ')).toBe('x');
+	});
+
+	it('writes Bulgarian in Latin letters and keeps other scripts', () => {
+		expect(slugify('Здравей, свят — щастие')).toBe('zdravey-svyat-shtastie');
+		expect(slugify('مرحبا بالعالم')).toBe('مرحبا-بالعالم');
+	});
+});
+
+describe('more field types', () => {
+	const kinds: Collection = {
+		slug: 'kinds',
+		useAsTitle: 'title',
+		fields: [
+			{ name: 'title', type: 'text' },
+			{ name: 'slug', type: 'slug' },
+			{ name: 'email', type: 'email' },
+			{ name: 'site', type: 'url' },
+			{ name: 'meta', type: 'json' },
+			{ name: 'tint', type: 'color' },
+			{ name: 'at', type: 'datetime' },
+		],
+	};
+	const issues = (doc: Record<string, unknown>) => {
+		const result = validate(kinds, doc);
+		return result.ok ? {} : result.issues;
+	};
+
+	it('accepts good values and normalises some', () => {
+		const result = validate(kinds, {
+			slug: 'hello-world',
+			email: ' a@example.com ',
+			site: 'https://example.com',
+			meta: { any: ['json', 1] },
+			tint: '#ABCDEF',
+			at: '2026-11-28T12:00:00+02:00',
+		});
+		expect(result).toEqual({
+			ok: true,
+			data: {
+				slug: 'hello-world',
+				email: 'a@example.com',
+				site: 'https://example.com',
+				meta: { any: ['json', 1] },
+				tint: '#abcdef',
+				at: '2026-11-28T10:00:00.000Z',
+			},
+		});
+	});
+
+	it('rejects bad values', () => {
+		expect(Object.keys(issues({
+			slug: 'Hello World',
+			email: 'nope',
+			site: 'javascript:alert(1)',
+			tint: 'red',
+			at: '2026-11-28 12:00',
+		})).sort()).toEqual(['at', 'email', 'site', 'slug', 'tint']);
+		expect(issues({ slug: 'a--b' })).toHaveProperty('slug');
+	});
+
+	it('requires a required JSON value', () => {
+		const c: Collection = { slug: 'c', fields: [{ name: 'meta', type: 'json', required: true }] };
+		expect(validate(c, {}).ok).toBe(false);
+		expect(validate(c, { meta: null }).ok).toBe(false);
+		expect(validate(c, { meta: false }).ok).toBe(true);
+	});
+});
+
+describe('defineConfig for the new options', () => {
+	it('needs a source for a slug', () => {
+		expect(() => defineConfig({ collections: [{ slug: 'a', fields: [{ name: 's', type: 'slug' }] }] })).toThrow(/needs `from`/);
+		expect(() =>
+			defineConfig({ collections: [{ slug: 'a', fields: [{ name: 's', type: 'slug', from: 'nope' }] }] }),
+		).toThrow(/unknown field "nope"/);
+	});
+
+	it('allows unique only where values compare', () => {
+		expect(() =>
+			defineConfig({ collections: [{ slug: 'a', fields: [{ name: 'b', type: 'boolean', unique: true }] }] }),
+		).toThrow(/can't be unique/);
+		expect(() =>
+			defineConfig({ collections: [{ slug: 'a', fields: [{ name: 'e', type: 'email', unique: true }] }] }),
+		).not.toThrow();
+	});
+});
+
+describe('validateCustom', () => {
+	it('collects the messages of failing validators', async () => {
+		const c: Collection = {
+			slug: 'c',
+			fields: [
+				{ name: 'a', type: 'number', validate: (value) => (Number(value) % 2 === 0 ? true : 'Must be even') },
+				{ name: 'b', type: 'text', validate: async (value, doc) => (value === doc.a ? 'Same as a' : undefined) },
+			],
+		};
+		expect(await validateCustom(c, { a: 2, b: 'x' })).toEqual({});
+		expect(await validateCustom(c, { a: 3, b: 3 })).toEqual({ a: ['Must be even'], b: ['Same as a'] });
 	});
 });

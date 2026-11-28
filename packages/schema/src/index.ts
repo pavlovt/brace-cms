@@ -1,10 +1,20 @@
 import * as v from 'valibot';
 
+/** What a custom validator returns: `true` or nothing when the value is fine, a message when not. */
+export type ValidateResult = string | true | undefined | void;
+
 interface BaseField {
 	/** Key in the stored document. */
 	name: string;
 	label?: string;
 	required?: boolean;
+	/** No two entries of the collection may have the same value. Enforced by SQLite. */
+	unique?: boolean;
+	/**
+	 * Runs on the server after the built-in checks pass, with the whole document. Not sent to
+	 * the admin, which shows the message the server returns.
+	 */
+	validate?: (value: unknown, doc: Record<string, unknown>) => ValidateResult | Promise<ValidateResult>;
 }
 
 export interface TextField extends BaseField {
@@ -43,6 +53,40 @@ export interface RelationField extends BaseField {
 	many?: boolean;
 }
 
+/**
+ * A URL-safe name such as `hello-world`, filled in from another field when left empty.
+ * Unique unless `unique: false`.
+ */
+export interface SlugField extends BaseField {
+	type: 'slug';
+	/** The field it is made from. Defaults to the collection's `useAsTitle`. */
+	from?: string;
+}
+
+export interface EmailField extends BaseField {
+	type: 'email';
+}
+
+/** An absolute `http:` or `https:` URL. */
+export interface UrlField extends BaseField {
+	type: 'url';
+}
+
+/** Any JSON value. */
+export interface JsonField extends BaseField {
+	type: 'json';
+}
+
+/** A colour as `#rrggbb`. */
+export interface ColorField extends BaseField {
+	type: 'color';
+}
+
+/** A moment in time, stored as an ISO 8601 string in UTC. The admin shows it in local time. */
+export interface DatetimeField extends BaseField {
+	type: 'datetime';
+}
+
 export type Field =
 	| TextField
 	| TextareaField
@@ -50,7 +94,13 @@ export type Field =
 	| BooleanField
 	| DateField
 	| SelectField
-	| RelationField;
+	| RelationField
+	| SlugField
+	| EmailField
+	| UrlField
+	| JsonField
+	| ColorField
+	| DatetimeField;
 
 export type FieldType = Field['type'];
 
@@ -70,11 +120,13 @@ export interface Config {
 }
 
 const slugPattern = /^[a-z][a-z0-9-]*$/;
+/** Field types whose values can be compared for `unique`. */
+const uniqueTypes = new Set<FieldType>(['text', 'number', 'date', 'select', 'relation', 'slug', 'email', 'url', 'datetime']);
 const namePattern = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 /** Paths the API (`/api/<slug>`) or the admin (`/<slug>`) use for something else. */
 const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups']);
 /** Keys the API adds to every document. */
-const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'status']);
+const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'publishedAt', 'status']);
 
 /** Checks the config and returns it unchanged. Throws on the first problem found. */
 export function defineConfig(config: Config): Config {
@@ -101,6 +153,15 @@ export function defineConfig(config: Config): Config {
 			if (field.type === 'select' && field.options.length === 0) {
 				throw new Error(`${where}: select field "${field.name}" has no options`);
 			}
+			if (field.unique && (!uniqueTypes.has(field.type) || (field.type === 'relation' && field.many))) {
+				throw new Error(`${where}: field "${field.name}" can't be unique`);
+			}
+		}
+		for (const field of collection.fields) {
+			if (field.type !== 'slug') continue;
+			const from = slugSource(collection, field);
+			if (!from) throw new Error(`${where}: slug field "${field.name}" needs \`from\` or a useAsTitle`);
+			if (!names.has(from)) throw new Error(`${where}: slug field "${field.name}" is made from unknown field "${from}"`);
 		}
 		const read = collection.access?.read;
 		if (read !== undefined && read !== 'public') {
@@ -123,6 +184,39 @@ export function defineConfig(config: Config): Config {
 }
 
 const required = 'Required';
+
+/** The field a slug field is made from. */
+export function slugSource(collection: Collection, field: SlugField): string | undefined {
+	return field.from ?? collection.useAsTitle;
+}
+
+/** Whether a field must be unique: slugs are unless they say otherwise. */
+export const isUnique = (field: Field) => field.unique ?? field.type === 'slug';
+
+// Bulgarian Cyrillic to Latin, as in the official streamlined system
+const cyrillic: Record<string, string> = {
+	а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k',
+	л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h',
+	ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sht', ъ: 'a', ь: 'y', ю: 'yu', я: 'ya',
+};
+
+/**
+ * `Hello, World!` → `hello-world`. Accents are dropped and Cyrillic becomes Latin; other
+ * letters, such as Arabic, are kept.
+ */
+export function slugify(text: string): string {
+	return text
+		.toLowerCase()
+		// before NFKD, which would split й into и and a mark
+		.replace(/[а-я]/g, (ch) => cyrillic[ch] ?? ch)
+		.normalize('NFKD')
+		.replace(/\p{M}/gu, '')
+		.replace(/[^\p{L}\p{N}]+/gu, '-')
+		.replace(/^-+|-+$/g, '');
+}
+
+const slugValue = /^[\p{Ll}\p{Lo}\p{N}]+(?:-[\p{Ll}\p{Lo}\p{N}]+)*$/u;
+const colorValue = /^#[0-9a-fA-F]{6}$/;
 
 function fieldSchema(field: Field): v.GenericSchema {
 	switch (field.type) {
@@ -153,7 +247,43 @@ function fieldSchema(field: Field): v.GenericSchema {
 			return field.many
 				? v.array(v.string('Must be an entry id'), 'Must be a list of entry ids')
 				: v.string('Must be an entry id');
+		case 'slug':
+			return v.pipe(
+				v.string('Must be text'),
+				v.regex(slugValue, 'Only lowercase letters, digits and single dashes'),
+			);
+		case 'email':
+			return v.pipe(v.string('Must be text'), v.trim(), v.email('Must be an email address'));
+		case 'url':
+			return v.pipe(
+				v.string('Must be text'),
+				v.trim(),
+				v.url('Must be a URL'),
+				v.check((url) => /^https?:/i.test(url), 'Must start with http:// or https://'),
+			);
+		case 'json':
+			// optional() lets an undefined key through, so a required value must be checked here
+			return v.custom((value) => value !== undefined && value !== null, required);
+		case 'color':
+			return v.pipe(v.string('Must be text'), v.regex(colorValue, 'Must be a colour like #1a2b3c'), v.toLowerCase());
+		case 'datetime':
+			return v.pipe(
+				v.string('Must be a date and time'),
+				v.isoTimestamp('Must be an ISO 8601 date and time'),
+				v.transform((value) => new Date(value).toISOString()),
+			);
 	}
+}
+
+/** Runs the fields' own `validate` functions on a document that passed `validate()`. */
+export async function validateCustom(collection: Collection, doc: Record<string, unknown>): Promise<Issues> {
+	const issues: Issues = {};
+	for (const field of collection.fields) {
+		if (!field.validate) continue;
+		const result = await field.validate(doc[field.name], doc);
+		if (typeof result === 'string') (issues[field.name] ??= []).push(result);
+	}
+	return issues;
 }
 
 /**
