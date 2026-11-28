@@ -79,16 +79,20 @@ first: security, then editing, then the publishing workflow.
 | Webhooks | All of them | On publish, unpublish and delete, with retries and a delivery log in the admin. Lets a static site rebuild itself. |
 | Review workflow (optional) | Strapi review workflows | Stages such as draft, in review and approved, with who can move entries between them. |
 
-## 0.5: Localisation and permissions
+## 0.5: Localisation, multi-site and permissions
 
-**Goal:** multilingual sites and teams with different roles.
+**Goal:** multilingual sites, several sites from one install, and teams with different roles.
+
+Locales and sites are both dimensions of an entry, so they share one design: a query parameter
+on the API, a switcher in the admin, and access rules that can name them.
 
 | Feature | Taken from | Notes |
 |---|---|---|
 | Per-field localisation | Payload `localized: true`, SveltyCMS, Contentful | Marked per field; values stored per locale in the entry JSON. API: `?locale=bg&fallback=en`. Kept separate from the admin's Paraglide translations. |
 | Locale tabs and translation status in the editor | Contentful, Strapi | Shows which locales are missing or out of date. |
+| Multi-site | Payload multi-tenant plugin, Directus, Storyblok spaces | Sites listed in the config, each with its own domain, locales and settings singletons. A collection is per site or shared; per-site entries carry a `site` value. API: `?site=shop`, or picked from the request's host. A site switcher in the admin. One organisation's sites, not isolation between customers (see multi-tenancy below). |
 | Roles | Directus, Strapi | Admin, editor and author by default, plus custom roles. |
-| Access rules per collection and per field | Payload access functions, PocketBase rule expressions, SveltyCMS | Functions in the config: `access: { update: ({ user, doc }) => doc.author === user.id }`. Field-level read and update. |
+| Access rules per collection and per field | Payload access functions, PocketBase rule expressions, SveltyCMS | Functions in the config: `access: { update: ({ user, doc }) => doc.author === user.id }`. Field-level read and update. Rules see the site, so an editor can be limited to one site. |
 | Audit log | Directus activity | Who changed what, when, from where. |
 
 ## 0.6: Developer experience
@@ -136,7 +140,7 @@ TypeScript keeps one file.
 |---|---|
 | Databases other than SQLite | SQLite is the point. An adapter layer would double the work (SveltyCMS supports four). |
 | GraphQL | REST with filters and generated types covers most needs. Could come after 1.0 as an optional layer. |
-| Multi-tenancy, SAML/SCIM | Enterprise features, each a project of its own. |
+| Multi-tenancy, SAML/SCIM | Enterprise features, each a project of its own. Multi-site (0.5) covers one organisation's several sites; for separate customers, run one instance and one database each. |
 | Content environments (Contentful) | A database copy (`brace-cms backup` plus `--db`) covers most cases. |
 | A plugin marketplace | Hooks and custom endpoints first; a plugin API only once they have settled. |
 | Real-time co-editing (Sanity) | Too large for now. Version history and autosave cover the risk of overwriting someone's work. |
@@ -150,7 +154,7 @@ Each phase uses template patterns the earlier ones didn't:
 | 0.2 | Forms with `use:enhance`, auth layouts, guarded routes |
 | 0.3 | Recursive field components (blocks, groups, arrays); `animate:` and drag-and-drop in keyed `each`; `{@attach}` for the rich text editor; `await` for uploads |
 | 0.4 | Side-by-side diffs; iframes and `postMessage`; long `if`/`else if` chains for the status of each entry |
-| 0.5 | Locale tabs, right-to-left text inside the same form, many `class:` directives |
+| 0.5 | Locale tabs, right-to-left text inside the same form, many `class:` directives; a site switcher held in layout state |
 | 0.7 | The builder: deeply nested snippets and dynamic components |
 
 Bugs found go to [BUGS.md](BUGS.md) and then into braceml's `spec/fixtures`.
