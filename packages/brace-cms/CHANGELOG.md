@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.2.2
+
+### Patch Changes
+
+- Group and array fields, at any depth, and `condition` to show a field only when another has a given value. Relations, `depth=1` and custom validators work inside groups and arrays, and errors name nested fields by path (`links.0.url`). An empty required field now says "Required", and conditional fields are checked in the same round as the rest.
+
 ## 0.2.1
 
 ### Patch Changes

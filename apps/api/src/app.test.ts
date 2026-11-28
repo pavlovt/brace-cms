@@ -478,3 +478,23 @@ describe('slugs, unique fields and custom validation', () => {
 		expect(() => createApp({ config: withEmail(true), db })).toThrow(/same value in more than one entry/);
 	});
 });
+
+describe('groups and arrays', () => {
+	it('stores rows with ids and checks relations inside them', async () => {
+		const ana = await create('authors', { name: 'Ana' });
+		const post = await create('posts', {
+			title: 'Nested',
+			seo: { title: 'Nested | Blog' },
+			credits: [{ role: 'Photos', person: ana.id }, { id: 'given', role: 'Text' }],
+		});
+		const credits = post.credits as { id: string; role: string }[];
+		expect(credits[0].id).toMatch(/^[a-z0-9]{8}$/);
+		expect(credits[1].id).toBe('given');
+
+		const deep = await (await get(`/api/posts/${post.id}?depth=1`)).json();
+		expect(deep.credits[0].person).toMatchObject({ name: 'Ana' });
+
+		const bad = await send('POST', '/api/posts', { title: 'x', credits: [{ role: 'r', person: 'missing' }] });
+		expect((await bad.json()).issues).toEqual({ 'credits.0.person': ['No authors entry with id "missing"'] });
+	});
+});

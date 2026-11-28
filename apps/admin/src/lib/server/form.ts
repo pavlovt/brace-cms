@@ -1,4 +1,4 @@
-import type { Collection } from '@brace-cms/schema';
+import type { Collection, Field } from '@brace-cms/schema';
 
 /**
  * Reads the entry the edit form submits as JSON in its `doc` field. Only the collection's
@@ -12,11 +12,28 @@ export function formToDoc(collection: Collection, form: FormData): Record<string
 	} catch {
 		// a broken submission saves nothing new; the API then reports the required fields
 	}
+	return clean(collection.fields, input);
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+	typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Keeps only the fields, at every depth, with empty optional values as null. */
+function clean(fields: Field[], input: Record<string, unknown>): Record<string, unknown> {
 	const doc: Record<string, unknown> = {};
-	for (const field of collection.fields) {
+	for (const field of fields) {
 		const value = input[field.name];
-		const empty = value === undefined || value === null || (value === '' && !field.required);
-		doc[field.name] = empty ? null : value;
+		if (field.type === 'group') {
+			doc[field.name] = clean(field.fields, isObject(value) ? value : {});
+		} else if (field.type === 'array') {
+			doc[field.name] = (Array.isArray(value) ? value.filter(isObject) : []).map((row) => ({
+				id: row.id,
+				...clean(field.fields, row),
+			}));
+		} else {
+			const empty = value === undefined || value === null || (value === '' && !field.required);
+			doc[field.name] = empty ? null : value;
+		}
 	}
 	return doc;
 }

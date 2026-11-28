@@ -107,6 +107,8 @@ there, and copy the backup over `cms.db`.
 | `json` | any JSON value | |
 | `color` | `#rrggbb` | |
 | `datetime` | an ISO 8601 time in UTC, like `2026-11-28T10:00:00.000Z` | Sent with any offset; the admin shows local time. |
+| `group` | an object of its own `fields` | `fields` |
+| `array` | a list of rows, each an object of its `fields` plus an `id` | `fields`, `minRows`, `maxRows`. `required` means at least one row. |
 
 Every field takes `label` and `required`, and these:
 
@@ -114,6 +116,26 @@ Every field takes `label` and `required`, and these:
 |---|---|
 | `unique: true` | No two entries may have the same value. Kept by a SQLite index, so it also holds for two saves at once. Not for `boolean`, `json` and `many` relations. |
 | `validate(value, doc)` | Your own check, run on the server after the built-in ones. Return `true` (or nothing) when the value is fine, or a message. May be `async`. |
+| `condition` | When the field applies, judged on the fields next to it: `{ field: 'kind', equals: 'video' }`, `{ field: 'kind', in: ['video', 'audio'] }`, or `{ field: 'external' }` for "has a value". Otherwise the admin hides it and it isn't required; a value it already has is kept. |
+
+Groups and arrays can hold any fields, groups and arrays included, except `slug` and `unique`
+ones. Array rows get an `id` when they don't have one, so a site can key them. Error messages
+name nested fields by path, such as `seo.title` or `links.0.url`, and a `PATCH` replaces a
+group or array whole.
+
+```ts
+{ name: 'seo', type: 'group', fields: [{ name: 'title', type: 'text' }, { name: 'description', type: 'textarea' }] },
+{
+	name: 'links',
+	type: 'array',
+	maxRows: 5,
+	fields: [
+		{ name: 'label', type: 'text', required: true },
+		{ name: 'external', type: 'boolean' },
+		{ name: 'url', type: 'url', required: true, condition: { field: 'external' } },
+	],
+},
+```
 
 `id`, `createdAt`, `updatedAt`, `publishedAt` and `status` are reserved names.
 

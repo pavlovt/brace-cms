@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
-import type { Collection, Issues } from '@brace-cms/schema';
+import { eachFieldDeep, type Collection, type Issues } from '@brace-cms/schema';
 import { entryTitle } from '#lib/fields.js';
 import { m } from '#lib/paraglide/messages.js';
 import { localizeHref } from '#lib/paraglide/runtime.js';
@@ -16,16 +16,16 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	const isNew = params.id === 'new';
 	const doc = isNew ? null : await apiOrError<Doc>(`/api/${collection.slug}/${params.id}?draft=1`);
 
-	// the entries a relation field can point to
+	// the entries relation fields can point to, at any depth, by collection
+	const targets = new Set<string>();
+	eachFieldDeep(collection.fields, (field) => {
+		if (field.type === 'relation') targets.add(field.to);
+	});
 	const relationOptions: Record<string, RelationOption[]> = {};
-	for (const field of collection.fields) {
-		if (field.type !== 'relation') continue;
-		const target = findCollection(collections, field.to);
+	for (const slug of targets) {
+		const target = findCollection(collections, slug);
 		const list = await apiOrError<ListResult>(`/api/${target.slug}?limit=100&draft=1`);
-		relationOptions[field.name] = list.docs.map((d) => ({
-			value: d.id,
-			label: entryTitle(target, d, m.untitled()),
-		}));
+		relationOptions[slug] = list.docs.map((d) => ({ value: d.id, label: entryTitle(target, d, m.untitled()) }));
 	}
 	return { collection, doc, relationOptions };
 };

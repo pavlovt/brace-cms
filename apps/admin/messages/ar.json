@@ -89,5 +89,10 @@
 	"download": "تنزيل",
 	"no_backups": "لا توجد نسخ احتياطية بعد.",
 	"json_invalid": "ليس JSON صالحًا.",
-	"clear": "مسح"
+	"clear": "مسح",
+	"add_row": "إضافة صف",
+	"row_number": "الصف {n}",
+	"move_up": "نقل لأعلى",
+	"move_down": "نقل لأسفل",
+	"remove_row": "إزالة الصف {n}"
 }

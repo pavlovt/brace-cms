@@ -15,7 +15,12 @@ export function entryTitle(collection: Collection, doc: Record<string, unknown>,
 export function listColumns(collection: Collection): Field[] {
 	const title = titleField(collection);
 	return collection.fields
-		.filter((f) => f.name !== title && f.type !== 'textarea' && f.type !== 'json' && !(f.type === 'relation' && f.many))
+		.filter(
+			(f) =>
+				f.name !== title &&
+				!['textarea', 'json', 'group', 'array'].includes(f.type) &&
+				!(f.type === 'relation' && f.many),
+		)
 		.slice(0, 3);
 }
 
@@ -35,4 +40,23 @@ export function cellText(field: Field, value: unknown, relationTitle?: string): 
 		default:
 			return String(value);
 	}
+}
+
+/**
+ * A value ready to edit: groups become objects and arrays lists, all the way down, so every
+ * input has something to bind to. Other values stay as they are, or null.
+ */
+export function blankValue(field: Field, value: unknown): unknown {
+	const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+	if (field.type === 'group') {
+		const group = isObject(value) ? value : {};
+		return Object.fromEntries(field.fields.map((f) => [f.name, blankValue(f, group[f.name])]));
+	}
+	if (field.type === 'array') {
+		return (Array.isArray(value) ? value.filter(isObject) : []).map((row) => ({
+			id: row.id,
+			...Object.fromEntries(field.fields.map((f) => [f.name, blankValue(f, row[f.name])])),
+		}));
+	}
+	return value ?? null;
 }

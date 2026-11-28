@@ -3,6 +3,7 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import {
+	fillRowIds,
 	isUnique,
 	slugify,
 	slugSource,
@@ -10,6 +11,7 @@ import {
 	validateCustom,
 	type Collection,
 	type Config,
+	type Field,
 	type Issues,
 } from '@brace-cms/schema';
 import { bearer, createAuth, type User } from './auth.ts';
@@ -130,18 +132,26 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 	const isObject = (value: unknown): value is Record<string, unknown> =>
 		typeof value === 'object' && value !== null && !Array.isArray(value);
 
-	/** Adds an issue for every relation id that doesn't name an existing entry. */
+	/** Adds an issue for every relation id, at any depth, that doesn't name an existing entry. */
 	const checkRelations = (collection: Collection, data: Record<string, unknown>): Issues => {
 		const issues: Issues = {};
-		for (const field of collection.fields) {
-			if (field.type !== 'relation' || data[field.name] == null) continue;
-			const ids = field.many ? (data[field.name] as string[]) : [data[field.name] as string];
-			for (const id of ids) {
-				if (!getRow.get(field.to, id)) {
-					(issues[field.name] ??= []).push(`No ${field.to} entry with id "${id}"`);
+		const visit = (fields: Field[], values: Record<string, unknown>, prefix: string) => {
+			for (const field of fields) {
+				const value = values[field.name];
+				const path = prefix + field.name;
+				if (value == null) continue;
+				if (field.type === 'group') visit(field.fields, value as Record<string, unknown>, `${path}.`);
+				if (field.type === 'array') {
+					(value as Record<string, unknown>[]).forEach((row, i) => visit(field.fields, row, `${path}.${i}.`));
+				}
+				if (field.type !== 'relation') continue;
+				const ids = field.many ? (value as string[]) : [value as string];
+				for (const id of ids) {
+					if (!getRow.get(field.to, id)) (issues[path] ??= []).push(`No ${field.to} entry with id "${id}"`);
 				}
 			}
-		}
+		};
+		visit(collection.fields, data, '');
 		return issues;
 	};
 
@@ -150,15 +160,23 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 	 * Ids that point into a collection the caller can't read stay ids.
 	 */
 	const populate = (collection: Collection, doc: Doc, principal: Principal, view: View): Doc => {
-		const out: Doc = { ...doc };
-		for (const field of collection.fields) {
-			if (field.type !== 'relation' || doc[field.name] == null) continue;
-			if (!canRead(principal, bySlug.get(field.to)!)) continue;
-			out[field.name] = field.many
-				? (doc[field.name] as string[]).map((id) => findDoc(field.to, id, view) ?? null)
-				: (findDoc(field.to, doc[field.name] as string, view) ?? null);
-		}
-		return out;
+		const fill = (fields: Field[], values: Record<string, unknown>): Record<string, unknown> => {
+			const out = { ...values };
+			for (const field of fields) {
+				const value = values[field.name];
+				if (value == null) continue;
+				if (field.type === 'group') out[field.name] = fill(field.fields, value as Record<string, unknown>);
+				if (field.type === 'array') {
+					out[field.name] = (value as Record<string, unknown>[]).map((row) => fill(field.fields, row));
+				}
+				if (field.type !== 'relation' || !canRead(principal, bySlug.get(field.to)!)) continue;
+				out[field.name] = field.many
+					? (value as string[]).map((id) => findDoc(field.to, id, view) ?? null)
+					: (findDoc(field.to, value as string, view) ?? null);
+			}
+			return out;
+		};
+		return fill(collection.fields, doc) as Doc;
 	};
 
 	const app = new Hono<Env>();
@@ -297,7 +315,10 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 	api.post('/:collection', async (c) => {
 		const collection = c.get('collection');
 		const input = await c.req.json();
-		if (isObject(input)) fillSlugs(collection, input, null);
+		if (isObject(input)) {
+			fillSlugs(collection, input, null);
+			fillRowIds(collection.fields, input);
+		}
 		const result = validate(collection, input);
 		if (!result.ok) return c.json({ error: 'invalid', issues: result.issues }, 400);
 		const issues = { ...checkRelations(collection, result.data), ...(await validateCustom(collection, result.data)) };
@@ -322,6 +343,7 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 		// an empty slug means "make one", which only the merged document can do
 		if (isObject(input)) {
 			for (const field of collection.fields) if (field.type === 'slug' && input[field.name] === '') input[field.name] = null;
+			fillRowIds(collection.fields, input);
 		}
 		const result = validate(collection, input, { partial: true });
 		if (!result.ok) return c.json({ error: 'invalid', issues: result.issues }, 400);

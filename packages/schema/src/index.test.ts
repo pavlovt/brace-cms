@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { defineConfig, fieldLabel, slugify, validate, validateCustom, type Collection } from './index.ts';
+import {
+	conditionMet,
+	defineConfig,
+	fieldLabel,
+	fillRowIds,
+	slugify,
+	validate,
+	validateCustom,
+	type Collection,
+} from './index.ts';
 
 const posts: Collection = {
 	slug: 'posts',
@@ -209,5 +218,131 @@ describe('validateCustom', () => {
 		};
 		expect(await validateCustom(c, { a: 2, b: 'x' })).toEqual({});
 		expect(await validateCustom(c, { a: 3, b: 3 })).toEqual({ a: ['Must be even'], b: ['Same as a'] });
+	});
+});
+
+describe('groups, arrays and conditions', () => {
+	const page: Collection = {
+		slug: 'pages',
+		fields: [
+			{ name: 'kind', type: 'select', options: [{ value: 'text' }, { value: 'video' }] },
+			{ name: 'videoUrl', type: 'url', required: true, condition: { field: 'kind', equals: 'video' } },
+			{
+				name: 'seo',
+				type: 'group',
+				fields: [
+					{ name: 'title', type: 'text', required: true },
+					{ name: 'noindex', type: 'boolean' },
+				],
+			},
+			{
+				name: 'links',
+				type: 'array',
+				maxRows: 2,
+				fields: [
+					{ name: 'label', type: 'text', required: true },
+					{ name: 'href', type: 'url' },
+				],
+			},
+		],
+	};
+	const issues = (doc: unknown, options?: { partial?: boolean }) => {
+		const result = validate(page, doc, options);
+		return result.ok ? {} : result.issues;
+	};
+
+	it('reports nested problems by path', () => {
+		expect(
+			issues({
+				seo: {},
+				links: [{ label: '' }, { id: 'a', label: 'ok', href: 'nope' }, { label: 'c' }],
+			}),
+		).toEqual({
+			'seo.title': ['Required'],
+			'links.0.label': ['Required'],
+			'links.1.href': ['Must be a URL starting with http:// or https://'],
+			links: ['At most 2 rows'],
+		});
+		expect(issues({ seo: { title: 't' }, links: [{ label: 'x', extra: 1 }] })).toEqual({
+			'links.0.extra': ['Unknown field'],
+		});
+	});
+
+	it('treats a missing group or array as an empty one', () => {
+		expect(issues({})).toEqual({ 'seo.title': ['Required'] });
+		expect(validate(page, { seo: { title: 't' } })).toEqual({
+			ok: true,
+			data: { seo: { title: 't' }, links: [] },
+		});
+	});
+
+	it('replaces a group or array whole in a partial update', () => {
+		expect(validate(page, { seo: { title: 'y' } }, { partial: true })).toEqual({ ok: true, data: { seo: { title: 'y' } } });
+		expect(issues({ seo: {} }, { partial: true })).toEqual({ 'seo.title': ['Required'] });
+	});
+
+	it('requires a conditional field only while its condition holds', () => {
+		expect(issues({ kind: 'text', seo: { title: 'x' } })).toEqual({});
+		expect(issues({ kind: 'video', seo: { title: 'x' } })).toEqual({ videoUrl: ['Required'] });
+		expect(issues({ kind: 'video', videoUrl: 'https://example.com/v', seo: { title: 'x' } })).toEqual({});
+	});
+
+	it('reports every missing value in one round, as Required', () => {
+		expect(
+			issues({
+				kind: 'video',
+				videoUrl: null,
+				seo: { title: null },
+				links: [{ id: 'a', label: null, href: null }],
+			}),
+		).toEqual({ 'seo.title': ['Required'], 'links.0.label': ['Required'], videoUrl: ['Required'] });
+	});
+
+	it('judges conditions', () => {
+		expect(conditionMet(undefined, {})).toBe(true);
+		expect(conditionMet({ field: 'a', equals: 1 }, { a: 1 })).toBe(true);
+		expect(conditionMet({ field: 'a', in: ['x', 'y'] }, { a: 'y' })).toBe(true);
+		expect(conditionMet({ field: 'a' }, { a: '' })).toBe(false);
+		expect(conditionMet({ field: 'a' }, { a: [] })).toBe(false);
+		expect(conditionMet({ field: 'a' }, { a: 'x' })).toBe(true);
+	});
+
+	it('gives rows ids at any depth', () => {
+		const fields = [
+			{
+				name: 'sections',
+				type: 'array' as const,
+				fields: [{ name: 'items', type: 'array' as const, fields: [{ name: 'x', type: 'text' as const }] }],
+			},
+		];
+		const doc = { sections: [{ id: 'keep', items: [{ x: 'a' }] }] };
+		fillRowIds(fields, doc);
+		expect(doc.sections[0].id).toBe('keep');
+		expect((doc.sections[0].items[0] as { id?: string }).id).toMatch(/^[a-z0-9]{8}$/);
+	});
+
+	it('checks nested fields in the config', () => {
+		const bad = (fields: Collection['fields']) => () => defineConfig({ collections: [{ slug: 'a', fields }] });
+		expect(bad([{ name: 'g', type: 'group', fields: [] }])).toThrow(/has no fields/);
+		expect(bad([{ name: 'g', type: 'group', fields: [{ name: 'x', type: 'text', unique: true }] }])).toThrow(/can't be unique/);
+		expect(bad([{ name: 'l', type: 'array', fields: [{ name: 'id', type: 'text' }] }])).toThrow(/reserved/);
+		expect(bad([{ name: 'x', type: 'text', condition: { field: 'nope' } }])).toThrow(/isn't a field next to it/);
+		expect(bad([{ name: 'g', type: 'group', fields: [{ name: 'r', type: 'relation', to: 'nope' }] }])).toThrow(
+			/unknown collection "nope"/,
+		);
+	});
+
+	it('runs custom validators inside groups and arrays', async () => {
+		const c: Collection = {
+			slug: 'c',
+			fields: [
+				{
+					name: 'rows',
+					type: 'array',
+					fields: [{ name: 'n', type: 'number', validate: (value) => (Number(value) > 0 ? true : 'Must be positive') }],
+				},
+			],
+		};
+		expect(await validateCustom(c, { rows: [{ n: 1 }, { n: -1 }] })).toEqual({ 'rows.1.n': ['Must be positive'] });
 	});
 });

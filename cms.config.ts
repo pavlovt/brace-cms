@@ -35,6 +35,30 @@ export default defineConfig({
 				{ name: 'readingTime', label: 'Reading time (min)', type: 'number', min: 0 },
 				{ name: 'featured', type: 'boolean' },
 				{ name: 'author', type: 'relation', to: 'authors' },
+				{
+					name: 'seo',
+					label: 'SEO',
+					type: 'group',
+					fields: [
+						{ name: 'title', type: 'text', maxLength: 70 },
+						{ name: 'description', type: 'textarea' },
+					],
+				},
+				{
+					name: 'credits',
+					type: 'array',
+					fields: [
+						{ name: 'role', type: 'text', required: true },
+						{ name: 'person', type: 'relation', to: 'authors' },
+					],
+				},
+				{
+					name: 'video',
+					type: 'url',
+					required: true,
+					// only asked for when the post is a guide
+					condition: { field: 'category', equals: 'guide' },
+				},
 			],
 		},
 	],

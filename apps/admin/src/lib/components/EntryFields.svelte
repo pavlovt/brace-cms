@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { slugify, slugSource, type Collection } from '@brace-cms/schema';
+	import { conditionMet, slugify, slugSource, type Collection } from '@brace-cms/schema';
 	import FieldInput from '#lib/components/FieldInput.svelte';
+	import { blankValue } from '#lib/fields.js';
 
 	type Option = { value: string; label: string };
 
@@ -17,10 +18,11 @@
 		collection: Collection;
 		initial: Record<string, unknown>;
 		issues: Record<string, string[]>;
+		/** Entries to pick from, by collection slug. */
 		relationOptions: Record<string, Option[]>;
 	} = $props();
 
-	const start = () => Object.fromEntries(collection.fields.map((f) => [f.name, structuredClone(initial[f.name] ?? null)]));
+	const start = () => Object.fromEntries(collection.fields.map((f) => [f.name, blankValue(f, structuredClone(initial[f.name]))]));
 	let doc = $state<Record<string, unknown>>(start());
 
 	/** What an empty slug becomes on save, shown as its placeholder. */
@@ -36,12 +38,15 @@
 	input type=hidden name=doc value={JSON.stringify(doc)}
 
 	each collection.fields as field (field.name) {
-		FieldInput(
-			field={field}
-			bind:value={doc[field.name]}
-			errors={issues[field.name]}
-			relationOptions={relationOptions[field.name]}
-			placeholder={slugPlaceholder(field.name)}
-		)
+		if conditionMet(field.condition, doc) {
+			FieldInput(
+				field={field}
+				bind:value={doc[field.name]}
+				path={field.name}
+				issues={issues}
+				relationOptions={relationOptions}
+				placeholder={slugPlaceholder(field.name)}
+			)
+		}
 	}
 </template>

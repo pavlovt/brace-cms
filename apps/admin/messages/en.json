@@ -89,5 +89,10 @@
 	"download": "Download",
 	"no_backups": "No backups yet.",
 	"json_invalid": "Not valid JSON.",
-	"clear": "Clear"
+	"clear": "Clear",
+	"add_row": "Add a row",
+	"row_number": "Row {n}",
+	"move_up": "Move up",
+	"move_down": "Move down",
+	"remove_row": "Remove row {n}"
 }

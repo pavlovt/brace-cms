@@ -3,11 +3,19 @@ import * as v from 'valibot';
 /** What a custom validator returns: `true` or nothing when the value is fine, a message when not. */
 export type ValidateResult = string | true | undefined | void;
 
+/**
+ * When a field applies, judged on its sibling fields: `{ field, equals }`, `{ field, in }`, or
+ * `{ field }` for "has a value". A field whose condition fails is hidden in the admin and isn't
+ * required; its value is kept.
+ */
+export type Condition = { field: string; equals?: unknown; in?: unknown[] };
+
 interface BaseField {
 	/** Key in the stored document. */
 	name: string;
 	label?: string;
 	required?: boolean;
+	condition?: Condition;
 	/** No two entries of the collection may have the same value. Enforced by SQLite. */
 	unique?: boolean;
 	/**
@@ -87,7 +95,26 @@ export interface DatetimeField extends BaseField {
 	type: 'datetime';
 }
 
+/** Fields kept together as one object, such as `seo: { title, description }`. */
+export interface GroupField extends BaseField {
+	type: 'group';
+	fields: Field[];
+}
+
+/**
+ * A list of rows with the same fields, such as links or FAQ items. Each row also has an `id`,
+ * filled in when missing, so a row can be told apart when the list is reordered.
+ */
+export interface ArrayField extends BaseField {
+	type: 'array';
+	fields: Field[];
+	minRows?: number;
+	maxRows?: number;
+}
+
 export type Field =
+	| GroupField
+	| ArrayField
 	| TextField
 	| TextareaField
 	| NumberField
@@ -140,23 +167,8 @@ export function defineConfig(config: Config): Config {
 		if (slugs.has(collection.slug)) throw new Error(`${where} is defined twice`);
 		slugs.add(collection.slug);
 
-		const names = new Set<string>();
-		for (const field of collection.fields) {
-			if (!namePattern.test(field.name)) {
-				throw new Error(`${where}: field name "${field.name}" must match ${namePattern}`);
-			}
-			if (reservedNames.has(field.name)) {
-				throw new Error(`${where}: field name "${field.name}" is reserved`);
-			}
-			if (names.has(field.name)) throw new Error(`${where}: field "${field.name}" is defined twice`);
-			names.add(field.name);
-			if (field.type === 'select' && field.options.length === 0) {
-				throw new Error(`${where}: select field "${field.name}" has no options`);
-			}
-			if (field.unique && (!uniqueTypes.has(field.type) || (field.type === 'relation' && field.many))) {
-				throw new Error(`${where}: field "${field.name}" can't be unique`);
-			}
-		}
+		checkFields(where, collection.fields, true);
+		const names = new Set(collection.fields.map((f) => f.name));
 		for (const field of collection.fields) {
 			if (field.type !== 'slug') continue;
 			const from = slugSource(collection, field);
@@ -172,16 +184,90 @@ export function defineConfig(config: Config): Config {
 		}
 	}
 	for (const collection of config.collections) {
-		for (const field of collection.fields) {
+		eachFieldDeep(collection.fields, (field) => {
 			if (field.type === 'relation' && !slugs.has(field.to)) {
 				throw new Error(
 					`collection "${collection.slug}": relation "${field.name}" points to unknown collection "${field.to}"`,
 				);
 			}
-		}
+		});
 	}
 	return config;
 }
+
+/** Checks one level of fields, then the fields inside groups and arrays. */
+function checkFields(where: string, fields: Field[], top: boolean) {
+	const names = new Set<string>();
+	for (const field of fields) {
+		if (!namePattern.test(field.name)) {
+			throw new Error(`${where}: field name "${field.name}" must match ${namePattern}`);
+		}
+		// rows of an array get an id, so it is taken there too
+		if (top ? reservedNames.has(field.name) : field.name === 'id') {
+			throw new Error(`${where}: field name "${field.name}" is reserved`);
+		}
+		if (names.has(field.name)) throw new Error(`${where}: field "${field.name}" is defined twice`);
+		names.add(field.name);
+		if (field.type === 'select' && field.options.length === 0) {
+			throw new Error(`${where}: select field "${field.name}" has no options`);
+		}
+		if (field.unique && (!top || !uniqueTypes.has(field.type) || (field.type === 'relation' && field.many))) {
+			throw new Error(`${where}: field "${field.name}" can't be unique`);
+		}
+		if (field.type === 'slug' && !top) {
+			throw new Error(`${where}: slug field "${field.name}" must be a top-level field`);
+		}
+		if (field.type === 'group' || field.type === 'array') {
+			if (field.fields.length === 0) throw new Error(`${where}: ${field.type} "${field.name}" has no fields`);
+			checkFields(`${where}, ${field.type} "${field.name}"`, field.fields, false);
+		}
+	}
+	for (const field of fields) {
+		const on = field.condition?.field;
+		if (on === undefined) continue;
+		if (on === field.name || !names.has(on)) {
+			throw new Error(`${where}: the condition of field "${field.name}" names "${on}", which isn't a field next to it`);
+		}
+	}
+}
+
+/** Calls `visit` for every field, including those inside groups and arrays. */
+export function eachFieldDeep(fields: Field[], visit: (field: Field) => void) {
+	for (const field of fields) {
+		visit(field);
+		if (field.type === 'group' || field.type === 'array') eachFieldDeep(field.fields, visit);
+	}
+}
+
+/** Whether a field's condition holds for these sibling values. A field without one always applies. */
+export function conditionMet(condition: Condition | undefined, siblings: Record<string, unknown>): boolean {
+	if (!condition) return true;
+	const value = siblings[condition.field];
+	if ('equals' in condition) return value === condition.equals;
+	if (condition.in) return condition.in.includes(value);
+	return value != null && value !== '' && value !== false && !(Array.isArray(value) && value.length === 0);
+}
+
+/** A short random id for an array row. Not for security. */
+export const rowId = () => Math.random().toString(36).slice(2, 10).padEnd(8, '0');
+
+/** Gives every array row without an `id` one, at any depth. Changes `doc` in place. */
+export function fillRowIds(fields: Field[], doc: Record<string, unknown>) {
+	for (const field of fields) {
+		const value = doc[field.name];
+		if (field.type === 'group' && isPlainObject(value)) fillRowIds(field.fields, value);
+		if (field.type === 'array' && Array.isArray(value)) {
+			for (const row of value) {
+				if (!isPlainObject(row)) continue;
+				if (typeof row.id !== 'string' || row.id === '') row.id = rowId();
+				fillRowIds(field.fields, row);
+			}
+		}
+	}
+}
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+	typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const required = 'Required';
 
@@ -218,12 +304,35 @@ export function slugify(text: string): string {
 const slugValue = /^[\p{Ll}\p{Lo}\p{N}]+(?:-[\p{Ll}\p{Lo}\p{N}]+)*$/u;
 const colorValue = /^#[0-9a-fA-F]{6}$/;
 
-function fieldSchema(field: Field): v.GenericSchema {
+function isWebUrl(text: string): boolean {
+	try {
+		const { protocol } = new URL(text);
+		return protocol === 'http:' || protocol === 'https:';
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * The schema of one value. With `conditional`, `required` is left to the object's check, which
+ * knows whether the condition holds.
+ */
+function fieldSchema(field: Field, conditional = false): v.GenericSchema {
 	switch (field.type) {
+		case 'group':
+			return objectSchema(field.fields);
+		case 'array': {
+			const actions: v.PipeItem<unknown[], unknown[], v.BaseIssue<unknown>>[] = [];
+			const min = Math.max(field.minRows ?? 0, field.required && !conditional ? 1 : 0);
+			if (min > 0) actions.push(v.minLength(min, min === 1 ? required : `At least ${min} rows`));
+			if (field.maxRows !== undefined) actions.push(v.maxLength(field.maxRows, `At most ${field.maxRows} rows`));
+			const row = objectSchema(field.fields, { id: v.optional(v.string()) });
+			return v.pipe(v.array(row, 'Must be a list'), ...actions);
+		}
 		case 'text':
 		case 'textarea': {
 			const actions: v.PipeItem<string, string, v.BaseIssue<unknown>>[] = [];
-			if (field.required) actions.push(v.nonEmpty(required));
+			if (field.required && !conditional) actions.push(v.nonEmpty(required));
 			if (field.type === 'text' && field.maxLength !== undefined) {
 				actions.push(v.maxLength(field.maxLength, `At most ${field.maxLength} characters`));
 			}
@@ -255,12 +364,7 @@ function fieldSchema(field: Field): v.GenericSchema {
 		case 'email':
 			return v.pipe(v.string('Must be text'), v.trim(), v.email('Must be an email address'));
 		case 'url':
-			return v.pipe(
-				v.string('Must be text'),
-				v.trim(),
-				v.url('Must be a URL'),
-				v.check((url) => /^https?:/i.test(url), 'Must start with http:// or https://'),
-			);
+			return v.pipe(v.string('Must be text'), v.trim(), v.check(isWebUrl, 'Must be a URL starting with http:// or https://'));
 		case 'json':
 			// optional() lets an undefined key through, so a required value must be checked here
 			return v.custom((value) => value !== undefined && value !== null, required);
@@ -275,30 +379,80 @@ function fieldSchema(field: Field): v.GenericSchema {
 	}
 }
 
-/** Runs the fields' own `validate` functions on a document that passed `validate()`. */
+/**
+ * Runs the fields' own `validate` functions on a document that passed `validate()`, including
+ * those inside groups and arrays. Each gets its value and the whole document.
+ */
 export async function validateCustom(collection: Collection, doc: Record<string, unknown>): Promise<Issues> {
 	const issues: Issues = {};
-	for (const field of collection.fields) {
-		if (!field.validate) continue;
-		const result = await field.validate(doc[field.name], doc);
-		if (typeof result === 'string') (issues[field.name] ??= []).push(result);
-	}
+	const visit = async (fields: Field[], values: Record<string, unknown>, prefix: string) => {
+		for (const field of fields) {
+			const value = values[field.name];
+			const path = prefix + field.name;
+			if (field.validate) {
+				const result = await field.validate(value, doc);
+				if (typeof result === 'string') (issues[path] ??= []).push(result);
+			}
+			if (field.type === 'group' && isPlainObject(value)) await visit(field.fields, value, `${path}.`);
+			if (field.type === 'array' && Array.isArray(value)) {
+				for (const [i, row] of value.entries()) if (isPlainObject(row)) await visit(field.fields, row, `${path}.${i}.`);
+			}
+		}
+	};
+	await visit(collection.fields, doc, '');
 	return issues;
 }
 
+/** Empty for `required`: missing, null, an empty string or an empty list. */
+const isEmpty = (value: unknown) =>
+	value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0);
+
 /**
- * The schema of a whole document. Unknown keys are rejected. With `partial`,
- * every field is optional, for updates that send only the changed fields.
+ * The schema of an object of fields: unknown keys are rejected, null clears an optional field,
+ * and a required field with a condition is checked once the other values are known.
+ */
+function objectSchema(
+	fields: Field[],
+	extra: Record<string, v.GenericSchema> = {},
+	{ partial = false } = {},
+): v.GenericSchema {
+	const entries: Record<string, v.GenericSchema> = { ...extra };
+	for (const field of fields) {
+		const conditional = field.condition !== undefined;
+		const schema = fieldSchema(field, conditional);
+		if (partial) entries[field.name] = v.optional(v.nullable(schema));
+		// a missing group or array is an empty one, so its own required fields still count
+		else if (field.type === 'group') entries[field.name] = v.optional(schema, {});
+		else if (field.type === 'array') entries[field.name] = v.optional(schema, []);
+		else entries[field.name] = field.required && !conditional ? schema : v.optional(v.nullable(schema));
+	}
+	const checks = partial ? [] : fields.filter((f) => f.required && f.condition);
+	if (!checks.length) return v.strictObject(entries);
+	return v.pipe(
+		v.strictObject(entries),
+		// partialCheck runs once the two fields it reads are valid, even if others aren't, so these
+		// errors come in the same round as the rest
+		...checks.map(
+			(field) =>
+				// the paths are only known at runtime, which valibot's types can't follow
+				v.forward(
+					v.partialCheck(
+						[[field.condition!.field], [field.name]],
+						(values: Record<string, unknown>) => !conditionMet(field.condition, values) || !isEmpty(values[field.name]),
+						required,
+					),
+					[field.name],
+				) as unknown as v.PipeItem<Record<string, unknown>, Record<string, unknown>, v.BaseIssue<unknown>>,
+		),
+	);
+}
+
+/**
+ * The schema of a whole document. With `partial`, every top-level field is optional, for
+ * updates that send only the changed fields; a group or array that is sent is replaced whole.
  */
 export function documentSchema(collection: Collection, { partial = false } = {}) {
-	const entries: Record<string, v.GenericSchema> = {};
-	for (const field of collection.fields) {
-		const schema = fieldSchema(field);
-		// null clears an optional field
-		entries[field.name] =
-			field.required && !partial ? schema : v.optional(v.nullable(schema));
-	}
-	return v.strictObject(entries);
+	return objectSchema(collection.fields, {}, { partial });
 }
 
 export type Issues = Record<string, string[]>;
@@ -310,13 +464,15 @@ export function validate(
 	options?: { partial?: boolean },
 ): { ok: true; data: Record<string, unknown> } | { ok: false; issues: Issues } {
 	const result = v.safeParse(documentSchema(collection, options), input);
-	if (result.success) return { ok: true, data: result.output };
+	if (result.success) return { ok: true, data: result.output as Record<string, unknown> };
 	const issues: Issues = {};
 	for (const issue of result.issues) {
 		const key = v.getDotPath(issue) ?? '';
 		let message = issue.message;
 		// strictObject reports both missing and unknown keys itself
 		if (issue.type === 'strict_object') message = issue.input === undefined ? required : 'Unknown field';
+		// a type error on a missing value, like null for a required text, means it's required
+		else if (issue.kind === 'schema' && issue.input == null) message = required;
 		(issues[key] ??= []).push(message);
 	}
 	return { ok: false, issues };

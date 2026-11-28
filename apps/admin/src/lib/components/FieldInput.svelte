@@ -1,6 +1,13 @@
 <script lang="ts">
-	import { fieldLabel, type Field } from '@brace-cms/schema';
+	import { flip } from 'svelte/animate';
+	import { conditionMet, fieldLabel, rowId, type Field } from '@brace-cms/schema';
+	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
+	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import XIcon from '@lucide/svelte/icons/x';
+	import FieldInput from './FieldInput.svelte';
+	import { blankValue } from '#lib/fields.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -11,30 +18,53 @@
 
 	type Option = { value: string; label: string };
 
+	/**
+	 * One field of an entry, bound to its value. Groups and arrays render their own fields with
+	 * this component again. `path` names the value in the API's issues, like `links.0.url`.
+	 */
 	let {
 		field,
 		value = $bindable(),
-		errors = [],
-		relationOptions = [],
+		path,
+		issues = {},
+		relationOptions = {},
 		placeholder,
 	}: {
 		field: Field;
 		value: unknown;
-		errors?: string[];
-		relationOptions?: Option[];
+		path: string;
+		issues?: Record<string, string[]>;
+		/** Entries to pick from, by collection slug. */
+		relationOptions?: Record<string, Option[]>;
 		placeholder?: string;
 	} = $props();
 
 	const id = $props.id();
 	let inputId = $derived(`${id}-${field.name}`);
 	let errorId = $derived(`${inputId}-error`);
+	let errors = $derived(issues[path] ?? []);
 	let invalid = $derived(errors.length > 0);
 
 	let options = $derived<Option[]>(
 		field.type === 'select'
 			? field.options.map((o) => ({ value: o.value, label: o.label ?? o.value }))
-			: relationOptions,
+			: field.type === 'relation'
+				? (relationOptions[field.to] ?? [])
+				: [],
 	);
+
+	// groups and arrays: the parent always passes an object or a list
+	let group = $derived(value as Record<string, unknown>);
+	let rows = $derived(value as Record<string, unknown>[]);
+
+	function addRow() {
+		if (field.type !== 'array') return;
+		rows.push({ id: rowId(), ...Object.fromEntries(field.fields.map((f) => [f.name, blankValue(f, undefined)])) });
+	}
+	function moveRow(from: number, to: number) {
+		const [row] = rows.splice(from, 1);
+		rows.splice(to, 0, row);
+	}
 	const optionLabel = (v: string) => options.find((o) => o.value === v)?.label ?? v;
 
 	const inputTypes: Partial<Record<Field['type'], string>> = {
@@ -75,110 +105,160 @@
 </script>
 
 <template lang="braceml">
-	div class="grid gap-2" {
-		if field.type === 'boolean' {
-			div class="flex items-center gap-2" {
-				Checkbox id={inputId} checked={value === true} onCheckedChange={(checked) => (value = checked)} aria-invalid={invalid || undefined}
-				Label for={inputId} '{fieldLabel(field)}'
+	snippet subFields(fields: Field[], values: Record<string, unknown>, prefix: string) {
+		each fields as sub (sub.name) {
+			if conditionMet(sub.condition, values) {
+				FieldInput field={sub} bind:value={values[sub.name]} path="{prefix}.{sub.name}" issues={issues} relationOptions={relationOptions}
 			}
-		} else {
-			Label for={inputId} {
+		}
+	}
+
+	if field.type === 'group' {
+		fieldset class="grid gap-4 rounded-md border p-4" {
+			legend class="px-1 text-sm font-medium" '{fieldLabel(field)}'
+			@render subFields(field.fields, group, path)
+		}
+	} else if field.type === 'array' {
+		fieldset class="grid gap-3" aria-describedby={invalid ? errorId : undefined} {
+			legend class="mb-1 text-sm font-medium" {
 				'{fieldLabel(field)}'
 				if field.required {
 					span class="text-destructive" aria-hidden=true '*'
 				}
 			}
-
-			if field.type === 'textarea' {
-				Textarea(
-					id={inputId}
-					bind:value
-					rows={6}
-					required={field.required}
-					aria-invalid={invalid || undefined}
-					aria-describedby={invalid ? errorId : undefined}
-				)
-			} else if field.type === 'json' {
-				Textarea(
-					id={inputId}
-					value={jsonText}
-					oninput={onJsonInput}
-					rows={8}
-					spellcheck=false
-					dir=ltr
-					data-json
-					class="font-mono text-xs"
-					aria-invalid={invalid || jsonError || undefined}
-					aria-describedby={invalid || jsonError ? errorId : undefined}
-				)
-			} else if field.type === 'select' || (field.type === 'relation' && !field.many) {
-				Select type=single bind:value={() => (value as string | null) ?? '', (v) => (value = v || null)} {
-					SelectTrigger id={inputId} class="w-full sm:w-72" aria-invalid={invalid || undefined} {
-						if value {
-							'{optionLabel(value as string)}'
-						} else {
-							span class="text-muted-foreground" '{m.select_placeholder()}'
+			each rows as row, i (row.id) {
+				div class="grid gap-4 rounded-md border p-4" animate:flip={{ duration: 200 }} {
+					div class="-mb-2 flex items-center gap-1" {
+						span class="me-auto text-sm text-muted-foreground" '{m.row_number({ n: i + 1 })}'
+						Button type=button variant=ghost size=icon disabled={i === 0} onclick={() => moveRow(i, i - 1)} aria-label={m.move_up()} {
+							ArrowUpIcon class="size-4"
+						}
+						Button type=button variant=ghost size=icon disabled={i === rows.length - 1} onclick={() => moveRow(i, i + 1)} aria-label={m.move_down()} {
+							ArrowDownIcon class="size-4"
+						}
+						Button type=button variant=ghost size=icon onclick={() => rows.splice(i, 1)} aria-label={m.remove_row({ n: i + 1 })} {
+							Trash2Icon class="size-4"
 						}
 					}
-					SelectContent {
-						if !field.required {
-							SelectItem value="" label={m.none()} '{m.none()}'
-						}
-						each options as option (option.value) {
-							SelectItem value={option.value} label={option.label} '{option.label}'
-						}
-					}
+					@render subFields(field.fields, row, `${path}.${i}`)
 				}
-			} else if field.type === 'relation' {
-				Select type=multiple bind:value={() => (value as string[] | null) ?? [], (v) => (value = v)} {
-					SelectTrigger id={inputId} class="w-full sm:w-72" aria-invalid={invalid || undefined} {
-						if Array.isArray(value) && value.length {
-							'{value.map(optionLabel).join(", ")}'
-						} else {
-							span class="text-muted-foreground" '{m.select_placeholder()}'
-						}
-					}
-					SelectContent {
-						each options as option (option.value) {
-							SelectItem value={option.value} label={option.label} '{option.label}'
-						}
-					}
+			}
+			div {
+				Button type=button variant=outline size=sm onclick={addRow} disabled={field.maxRows !== undefined && rows.length >= field.maxRows} {
+					PlusIcon class="size-4"
+					'{m.add_row()}'
 				}
-			} else if field.type === 'datetime' {
-				Input id={inputId} type=datetime-local value={localTime} oninput={onTimeInput} class="sm:max-w-xs" aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined}
-			} else if field.type === 'color' {
-				div class="flex items-center gap-2" {
-					Input id={inputId} type=color bind:value={() => (value as string | null) ?? '#000000', (v) => (value = v)} class="h-9 w-14 p-1" aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined}
-					span class="font-mono text-sm text-muted-foreground" dir=ltr '{value ?? m.none()}'
-					if value != null && !field.required {
-						Button type=button variant=ghost size=icon onclick={() => (value = null)} aria-label={m.clear()} {
-							XIcon class="size-4"
-						}
-					}
-				}
-			} else {
-				Input(
-					id={inputId}
-					bind:value
-					type={inputTypes[field.type] ?? 'text'}
-					step={field.type === 'number' ? 'any' : undefined}
-					min={field.type === 'number' ? field.min : undefined}
-					max={field.type === 'number' ? field.max : undefined}
-					maxlength={field.type === 'text' ? field.maxLength : undefined}
-					placeholder={placeholder}
-					dir={field.type === 'slug' || field.type === 'url' || field.type === 'email' ? 'ltr' : undefined}
-					required={field.required}
-					class="sm:max-w-md"
-					aria-invalid={invalid || undefined}
-					aria-describedby={invalid ? errorId : undefined}
-				)
+			}
+			if invalid {
+				p id={errorId} class="text-sm text-destructive" '{errors.join(" ")}'
 			}
 		}
+	} else {
+		div class="grid gap-2" {
+			if field.type === 'boolean' {
+				div class="flex items-center gap-2" {
+					Checkbox id={inputId} checked={value === true} onCheckedChange={(checked) => (value = checked)} aria-invalid={invalid || undefined}
+					Label for={inputId} '{fieldLabel(field)}'
+				}
+			} else {
+				Label for={inputId} {
+					'{fieldLabel(field)}'
+					if field.required {
+						span class="text-destructive" aria-hidden=true '*'
+					}
+				}
 
-		if jsonError {
-			p id={errorId} class="text-sm text-destructive" '{m.json_invalid()}'
-		} else if invalid {
-			p id={errorId} class="text-sm text-destructive" '{errors.join(" ")}'
+				if field.type === 'textarea' {
+					Textarea(
+						id={inputId}
+						bind:value
+						rows={6}
+						required={field.required}
+						aria-invalid={invalid || undefined}
+						aria-describedby={invalid ? errorId : undefined}
+					)
+				} else if field.type === 'json' {
+					Textarea(
+						id={inputId}
+						value={jsonText}
+						oninput={onJsonInput}
+						rows={8}
+						spellcheck=false
+						dir=ltr
+						data-json
+						class="font-mono text-xs"
+						aria-invalid={invalid || jsonError || undefined}
+						aria-describedby={invalid || jsonError ? errorId : undefined}
+					)
+				} else if field.type === 'select' || (field.type === 'relation' && !field.many) {
+					Select type=single bind:value={() => (value as string | null) ?? '', (v) => (value = v || null)} {
+						SelectTrigger id={inputId} class="w-full sm:w-72" aria-invalid={invalid || undefined} {
+							if value {
+								'{optionLabel(value as string)}'
+							} else {
+								span class="text-muted-foreground" '{m.select_placeholder()}'
+							}
+						}
+						SelectContent {
+							if !field.required {
+								SelectItem value="" label={m.none()} '{m.none()}'
+							}
+							each options as option (option.value) {
+								SelectItem value={option.value} label={option.label} '{option.label}'
+							}
+						}
+					}
+				} else if field.type === 'relation' {
+					Select type=multiple bind:value={() => (value as string[] | null) ?? [], (v) => (value = v)} {
+						SelectTrigger id={inputId} class="w-full sm:w-72" aria-invalid={invalid || undefined} {
+							if Array.isArray(value) && value.length {
+								'{value.map(optionLabel).join(", ")}'
+							} else {
+								span class="text-muted-foreground" '{m.select_placeholder()}'
+							}
+						}
+						SelectContent {
+							each options as option (option.value) {
+								SelectItem value={option.value} label={option.label} '{option.label}'
+							}
+						}
+					}
+				} else if field.type === 'datetime' {
+					Input id={inputId} type=datetime-local value={localTime} oninput={onTimeInput} class="sm:max-w-xs" aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined}
+				} else if field.type === 'color' {
+					div class="flex items-center gap-2" {
+						Input id={inputId} type=color bind:value={() => (value as string | null) ?? '#000000', (v) => (value = v)} class="h-9 w-14 p-1" aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined}
+						span class="font-mono text-sm text-muted-foreground" dir=ltr '{value ?? m.none()}'
+						if value != null && !field.required {
+							Button type=button variant=ghost size=icon onclick={() => (value = null)} aria-label={m.clear()} {
+								XIcon class="size-4"
+							}
+						}
+					}
+				} else {
+					Input(
+						id={inputId}
+						bind:value
+						type={inputTypes[field.type] ?? 'text'}
+						step={field.type === 'number' ? 'any' : undefined}
+						min={field.type === 'number' ? field.min : undefined}
+						max={field.type === 'number' ? field.max : undefined}
+						maxlength={field.type === 'text' ? field.maxLength : undefined}
+						placeholder={placeholder}
+						dir={field.type === 'slug' || field.type === 'url' || field.type === 'email' ? 'ltr' : undefined}
+						required={field.required}
+						class="sm:max-w-md"
+						aria-invalid={invalid || undefined}
+						aria-describedby={invalid ? errorId : undefined}
+					)
+				}
+			}
+
+			if jsonError {
+				p id={errorId} class="text-sm text-destructive" '{m.json_invalid()}'
+			} else if invalid {
+				p id={errorId} class="text-sm text-destructive" '{errors.join(" ")}'
+			}
 		}
 	}
 </template>
