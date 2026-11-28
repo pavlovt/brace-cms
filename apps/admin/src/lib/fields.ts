@@ -60,3 +60,7 @@ export function blankValue(field: Field, value: unknown): unknown {
 	}
 	return value ?? null;
 }
+
+/** The admin path a collection opens at: its list, or the editor for a singleton. */
+export const collectionPath = (collection: Collection) =>
+	collection.single ? `/${collection.slug}/edit` : `/${collection.slug}`;

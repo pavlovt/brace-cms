@@ -147,7 +147,21 @@ group or array whole.
 | `labels` | `{ singular, plural }` for the admin. |
 | `useAsTitle` | The field shown as the entry's title. |
 | `access` | `{ read: 'public' }` lets anyone read the collection without a key. Writing always needs one. |
+| `single` | `true` for a collection with exactly one entry, such as site settings or the footer. See [Singletons](#singletons). |
 | `fields` | See above. |
+
+## Singletons
+
+A collection with `single: true` has one entry and no list. The API uses the collection's path
+for it, without an id, and the admin opens it straight in the editor:
+
+| Request | Does |
+|---|---|
+| `GET /api/settings` | The entry, published or with `draft=1`. `404` until it is saved (or published). |
+| `PATCH /api/settings` | Creates the entry the first time (every required field needed), then changes it. Takes `?publish=1`. |
+| `POST /api/settings/publish`, `/unpublish` | As for other entries. |
+
+Relations can't point to a singleton.
 
 ## API keys
 

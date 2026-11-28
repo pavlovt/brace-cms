@@ -94,5 +94,6 @@
 	"row_number": "Ред {n}",
 	"move_up": "Нагоре",
 	"move_down": "Надолу",
-	"remove_row": "Премахване на ред {n}"
+	"remove_row": "Премахване на ред {n}",
+	"single_entry": "Един запис"
 }

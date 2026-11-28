@@ -1,4 +1,4 @@
-import { fail, redirect } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { eachFieldDeep, type Collection, type Issues } from '@brace-cms/schema';
 import { entryTitle } from '#lib/fields.js';
@@ -13,8 +13,17 @@ export type RelationOption = { value: string; label: string };
 export const load: PageServerLoad = async ({ params, parent }) => {
 	const { collections } = await parent();
 	const collection = findCollection(collections, params.collection);
-	const isNew = params.id === 'new';
-	const doc = isNew ? null : await apiOrError<Doc>(`/api/${collection.slug}/${params.id}?draft=1`);
+	const isNew = !collection.single && params.id === 'new';
+	let doc: Doc | null = null;
+	if (collection.single) {
+		if (params.id !== 'edit') redirect(307, localizeHref(`/${collection.slug}/edit`));
+		// a singleton that was never saved starts empty
+		const found = await api<Doc>(`/api/${collection.slug}?draft=1`);
+		if (found.ok) doc = found.data;
+		else if (found.status !== 404) error(found.status, `API error ${found.status}`);
+	} else if (!isNew) {
+		doc = await apiOrError<Doc>(`/api/${collection.slug}/${params.id}?draft=1`);
+	}
 
 	// the entries relation fields can point to, at any depth, by collection
 	const targets = new Set<string>();
@@ -36,8 +45,9 @@ async function save(params: { collection: string; id: string }, request: Request
 	const collections = await apiOrError<Collection[]>('/api/collections');
 	const collection = findCollection(collections, params.collection);
 	const values = formToDoc(collection, await request.formData());
-	const isNew = params.id === 'new';
-	const path = isNew ? `/api/${collection.slug}` : `/api/${collection.slug}/${params.id}`;
+	const isNew = !collection.single && params.id === 'new';
+	// a singleton is saved, created or not, with PATCH on the collection path
+	const path = isNew || collection.single ? `/api/${collection.slug}` : `/api/${collection.slug}/${params.id}`;
 	const result = await api<Doc>(publish ? `${path}?publish=1` : path, {
 		method: isNew ? 'POST' : 'PATCH',
 		body: values,
@@ -58,9 +68,10 @@ export const actions: Actions = {
 	save: ({ params, request }) => save(params, request, false),
 	publish: ({ params, request }) => save(params, request, true),
 	unpublish: async ({ params }) => {
-		const result = await api(`/api/${params.collection}/${encodeURIComponent(params.id)}/unpublish`, {
-			method: 'POST',
-		});
+		const collections = await apiOrError<Collection[]>('/api/collections');
+		const single = findCollection(collections, params.collection).single;
+		const path = single ? `/api/${params.collection}` : `/api/${params.collection}/${encodeURIComponent(params.id)}`;
+		const result = await api(`${path}/unpublish`, { method: 'POST' });
 		if (!result.ok) return fail(result.status, { values: null, issues: {} as Issues });
 		return { unpublished: true };
 	},

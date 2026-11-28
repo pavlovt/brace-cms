@@ -10,6 +10,7 @@
 	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
 	import LogOutIcon from '@lucide/svelte/icons/log-out';
 	import { collectionLabel } from '@brace-cms/schema';
+	import { collectionPath } from '#lib/fields.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import {
 		SidebarProvider,
@@ -107,7 +108,7 @@
 						SidebarGroupLabel '{m.nav_collections()}'
 						SidebarGroupContent > SidebarMenu {
 							each data.collections as collection (collection.slug) {
-								@const href = resolve('/[collection]', { collection: collection.slug })
+								@const href = collectionPath(collection)
 								SidebarMenuItem > SidebarMenuButton isActive={isActive(href)} {
 									snippet child({ props }) {
 										a href={localizeHref(href)} {...props} > span '{collectionLabel(collection)}'

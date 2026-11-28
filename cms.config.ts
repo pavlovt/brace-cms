@@ -3,6 +3,15 @@ import { defineConfig } from '@brace-cms/schema';
 export default defineConfig({
 	collections: [
 		{
+			slug: 'settings',
+			labels: { singular: 'Site settings', plural: 'Site settings' },
+			single: true,
+			fields: [
+				{ name: 'siteName', type: 'text', required: true },
+				{ name: 'tagline', type: 'text' },
+			],
+		},
+		{
 			slug: 'authors',
 			labels: { singular: 'Author', plural: 'Authors' },
 			useAsTitle: 'name',

@@ -19,9 +19,11 @@
 	let values = $derived<Record<string, unknown>>((form && 'values' in form ? form.values : null) ?? data.doc ?? {});
 	let issues = $derived<Record<string, string[]>>((form && 'issues' in form ? form.issues : null) ?? {});
 	let heading = $derived(
-		data.doc
-			? m.edit_entry({ name: entryTitle(collection, data.doc, m.untitled()) })
-			: m.new_entry({ name: collectionLabel(collection, false) }),
+		collection.single
+			? collectionLabel(collection, false)
+			: data.doc
+				? m.edit_entry({ name: entryTitle(collection, data.doc, m.untitled()) })
+				: m.new_entry({ name: collectionLabel(collection, false) }),
 	);
 	let saving = $state(false);
 </script>
@@ -29,14 +31,16 @@
 <template lang="braceml">
 	svelte:head > title '{heading} · {m.app_name()}'
 
-	a(
-		href={localizeHref(resolve('/[collection]', { collection: collection.slug }))}
-		class="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-	) {
-		ArrowLeftIcon class="size-4 rtl:rotate-180"
-		'{m.back_to_list({ name: collectionLabel(collection) })}'
+	if !collection.single {
+		a(
+			href={localizeHref(resolve('/[collection]', { collection: collection.slug }))}
+			class="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+		) {
+			ArrowLeftIcon class="size-4 rtl:rotate-180"
+			'{m.back_to_list({ name: collectionLabel(collection) })}'
+		}
 	}
-	div class="mt-2 flex flex-wrap items-center gap-3" {
+	div class="flex flex-wrap items-center gap-3" {
 		h1 class="text-2xl font-semibold tracking-tight" '{heading}'
 		if data.doc {
 			StatusBadge status={data.doc.status}

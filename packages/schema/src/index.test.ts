@@ -59,6 +59,17 @@ describe('defineConfig', () => {
 		).toThrow(/access.read/);
 	});
 
+	it('rejects a relation to a singleton', () => {
+		expect(() =>
+			defineConfig({
+				collections: [
+					{ slug: 'settings', single: true, fields: [] },
+					{ slug: 'a', fields: [{ name: 's', type: 'relation', to: 'settings' }] },
+				],
+			}),
+		).toThrow(/has a single entry/);
+	});
+
 	it('rejects useAsTitle that is not a field', () => {
 		expect(() =>
 			defineConfig({ collections: [{ slug: 'a', useAsTitle: 'nope', fields: [] }] }),

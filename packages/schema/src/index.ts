@@ -137,6 +137,11 @@ export interface Collection {
 	labels?: { singular?: string; plural?: string };
 	/** The field shown as the entry's title in lists and relation pickers. */
 	useAsTitle?: string;
+	/**
+	 * A collection with exactly one entry, such as site settings or the footer: the API reads
+	 * and writes it at `/api/<slug>`, without an id.
+	 */
+	single?: boolean;
 	/** Who may use the collection without logging in. By default only users and API keys can. */
 	access?: { read?: 'public' };
 	fields: Field[];
@@ -188,6 +193,11 @@ export function defineConfig(config: Config): Config {
 			if (field.type === 'relation' && !slugs.has(field.to)) {
 				throw new Error(
 					`collection "${collection.slug}": relation "${field.name}" points to unknown collection "${field.to}"`,
+				);
+			}
+			if (field.type === 'relation' && config.collections.find((c) => c.slug === field.to)?.single) {
+				throw new Error(
+					`collection "${collection.slug}": relation "${field.name}" points to "${field.to}", which has a single entry`,
 				);
 			}
 		});

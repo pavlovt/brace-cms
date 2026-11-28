@@ -1,4 +1,5 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
+import { localizeHref } from '#lib/paraglide/runtime.js';
 import { api, apiOrError, findCollection, type ListResult } from '#lib/server/api.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -6,6 +7,8 @@ const limit = 20;
 
 export const load: PageServerLoad = async ({ params, parent, url }) => {
 	const collection = findCollection((await parent()).collections, params.collection);
+	// a singleton has no list, only its one entry
+	if (collection.single) redirect(307, localizeHref(`/${collection.slug}/edit`));
 	const q = url.searchParams.get('q') ?? '';
 	const sort = url.searchParams.get('sort') ?? '-updatedAt';
 	const page = Number(url.searchParams.get('page')) || 1;

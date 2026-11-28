@@ -42,7 +42,7 @@ describe('content API', () => {
 	it('lists the collections', async () => {
 		const res = await get('/api/collections');
 		const body = (await res.json()) as { slug: string }[];
-		expect(body.map((c) => c.slug)).toEqual(['authors', 'posts']);
+		expect(body.map((c) => c.slug)).toEqual(['settings', 'authors', 'posts']);
 	});
 
 	it('creates, reads, updates and deletes an entry', async () => {
@@ -496,5 +496,59 @@ describe('groups and arrays', () => {
 
 		const bad = await send('POST', '/api/posts', { title: 'x', credits: [{ role: 'r', person: 'missing' }] });
 		expect((await bad.json()).issues).toEqual({ 'credits.0.person': ['No authors entry with id "missing"'] });
+	});
+});
+
+describe('singletons', () => {
+	beforeEach(async () => {
+		const withSettings = defineConfig({
+			collections: [
+				...config.collections.filter((c) => c.slug !== 'settings'),
+				{
+					slug: 'settings',
+					single: true,
+					access: { read: 'public' },
+					fields: [
+						{ name: 'siteName', type: 'text', required: true },
+						{ name: 'tagline', type: 'text' },
+					],
+				},
+			],
+		});
+		app = createApp({ config: withSettings, db: openDb(':memory:') });
+		token = undefined;
+		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
+	});
+
+	it('is created and changed with PATCH on the collection path', async () => {
+		expect((await get('/api/settings?draft=1')).status).toBe(404);
+		// the first save needs every required field
+		expect((await send('PATCH', '/api/settings', { tagline: 'x' })).status).toBe(400);
+
+		const created = await send('PATCH', '/api/settings', { siteName: 'Example' });
+		expect(created.status).toBe(201);
+		expect(await created.json()).toMatchObject({ id: 'settings', siteName: 'Example', status: 'draft' });
+
+		const changed = await (await send('PATCH', '/api/settings', { tagline: 'Hello' })).json();
+		expect(changed).toMatchObject({ siteName: 'Example', tagline: 'Hello' });
+	});
+
+	it('is published like any entry, and read without an id', async () => {
+		await send('PATCH', '/api/settings', { siteName: 'Example' });
+		expect((await send('GET', '/api/settings', undefined, '')).status).toBe(404);
+		expect((await send('POST', '/api/settings/publish')).status).toBe(200);
+		expect(await (await send('GET', '/api/settings', undefined, '')).json()).toMatchObject({ siteName: 'Example' });
+		expect((await send('POST', '/api/settings/unpublish')).status).toBe(200);
+		expect((await send('GET', '/api/settings', undefined, '')).status).toBe(404);
+	});
+
+	it('has no item paths', async () => {
+		await send('PATCH', '/api/settings', { siteName: 'Example' });
+		expect((await send('POST', '/api/settings', { siteName: 'x' })).status).toBe(404);
+		expect((await get('/api/settings/settings?draft=1')).status).toBe(404);
+		expect((await send('DELETE', '/api/settings/settings')).status).toBe(404);
+		// and a normal collection has no singleton paths
+		expect((await send('PATCH', '/api/posts', { title: 'x' })).status).toBe(404);
+		expect((await send('POST', '/api/posts/publish')).status).toBe(404);
 	});
 });

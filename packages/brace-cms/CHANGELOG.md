@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.2.3
+
+### Patch Changes
+
+- Singletons: `single: true` on a collection gives it exactly one entry, read and written at `/api/<slug>` without an id, with drafts and publishing as usual. The admin opens it straight in the editor.
+
 ## 0.2.2
 
 ### Patch Changes

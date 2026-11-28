@@ -94,5 +94,6 @@
 	"row_number": "الصف {n}",
 	"move_up": "نقل لأعلى",
 	"move_down": "نقل لأسفل",
-	"remove_row": "إزالة الصف {n}"
+	"remove_row": "إزالة الصف {n}",
+	"single_entry": "إدخال واحد"
 }

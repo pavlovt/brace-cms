@@ -94,5 +94,6 @@
 	"row_number": "Row {n}",
 	"move_up": "Move up",
 	"move_down": "Move down",
-	"remove_row": "Remove row {n}"
+	"remove_row": "Remove row {n}",
+	"single_entry": "One entry"
 }

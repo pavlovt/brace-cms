@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import {
 	fillRowIds,
@@ -253,6 +253,7 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 
 	api.get('/:collection', (c) => {
 		const collection = c.get('collection');
+		if (collection.single) return readOne(c, collection.slug);
 		const view = c.get('view');
 		const column = view === 'draft' ? 'data' : 'published';
 		const limit = Math.min(Math.max(Number(c.req.query('limit')) || 20, 1), maxLimit);
@@ -304,15 +305,18 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 		return c.json({ docs, total, page, limit });
 	});
 
-	api.get('/:collection/:id', (c) => {
+	// The handlers below take the entry's id, so a singleton can use them with its slug.
+	type C = Context<Env>;
+
+	const readOne = (c: C, id: string) => {
 		const collection = c.get('collection');
 		const view = c.get('view');
-		const doc = findDoc(collection.slug, c.req.param('id'), view);
+		const doc = findDoc(collection.slug, id, view);
 		if (!doc) return c.json({ error: 'not_found' }, 404);
 		return c.json(c.req.query('depth') === '1' ? populate(collection, doc, c.get('principal'), view) : doc);
-	});
+	};
 
-	api.post('/:collection', async (c) => {
+	const create = async (c: C, id: string) => {
 		const collection = c.get('collection');
 		const input = await c.req.json();
 		if (isObject(input)) {
@@ -324,7 +328,6 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 		const issues = { ...checkRelations(collection, result.data), ...(await validateCustom(collection, result.data)) };
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
 
-		const id = randomUUID();
 		const now = new Date().toISOString();
 		const clash = writeUnique(collection, () =>
 			insertRow.run(id, collection.slug, JSON.stringify(result.data), now, now),
@@ -332,13 +335,10 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 		if (clash) return c.json({ error: 'invalid', issues: clash }, 400);
 		if (c.req.query('publish') === '1') publish(collection.slug, id);
 		return c.json(findDoc(collection.slug, id, 'draft'), 201);
-	});
+	};
 
-	api.patch('/:collection/:id', async (c) => {
+	const update = async (c: C, existing: Doc) => {
 		const collection = c.get('collection');
-		const existing = findDoc(collection.slug, c.req.param('id'), 'draft');
-		if (!existing) return c.json({ error: 'not_found' }, 404);
-
 		const input = await c.req.json();
 		// an empty slug means "make one", which only the merged document can do
 		if (isObject(input)) {
@@ -365,25 +365,44 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 		if (clash) return c.json({ error: 'invalid', issues: clash }, 400);
 		if (c.req.query('publish') === '1') publish(collection.slug, id);
 		return c.json(findDoc(collection.slug, id, 'draft'));
-	});
+	};
 
-	api.post('/:collection/:id/publish', (c) => {
+	const setLive = (c: C, id: string, live: boolean) => {
 		const collection = c.get('collection');
-		const id = c.req.param('id');
 		if (!getRow.get(collection.slug, id)) return c.json({ error: 'not_found' }, 404);
-		publish(collection.slug, id);
+		if (live) publish(collection.slug, id);
+		else setPublished.run(null, null, collection.slug, id);
 		return c.json(findDoc(collection.slug, id, 'draft'));
+	};
+
+	// a singleton is used through its collection's path; its item paths don't exist
+	const notSingle = createMiddleware<Env>(async (c, next) => {
+		if (c.get('collection').single) return c.json({ error: 'not_found' }, 404);
+		await next();
 	});
 
-	api.post('/:collection/:id/unpublish', (c) => {
+	api.patch('/:collection', (c) => {
 		const collection = c.get('collection');
-		const id = c.req.param('id');
-		const { changes } = setPublished.run(null, null, collection.slug, id);
-		if (!changes) return c.json({ error: 'not_found' }, 404);
-		return c.json(findDoc(collection.slug, id, 'draft'));
+		if (!collection.single) return c.json({ error: 'not_found' }, 404);
+		const existing = findDoc(collection.slug, collection.slug, 'draft');
+		return existing ? update(c, existing) : create(c, collection.slug);
 	});
+	api.post('/:collection/publish', (c) =>
+		c.get('collection').single ? setLive(c, c.get('collection').slug, true) : c.json({ error: 'not_found' }, 404),
+	);
+	api.post('/:collection/unpublish', (c) =>
+		c.get('collection').single ? setLive(c, c.get('collection').slug, false) : c.json({ error: 'not_found' }, 404),
+	);
 
-	api.delete('/:collection/:id', (c) => {
+	api.get('/:collection/:id', notSingle, (c) => readOne(c, c.req.param('id')));
+	api.post('/:collection', notSingle, (c) => create(c, randomUUID()));
+	api.patch('/:collection/:id', notSingle, (c) => {
+		const existing = findDoc(c.get('collection').slug, c.req.param('id'), 'draft');
+		return existing ? update(c, existing) : c.json({ error: 'not_found' }, 404);
+	});
+	api.post('/:collection/:id/publish', notSingle, (c) => setLive(c, c.req.param('id'), true));
+	api.post('/:collection/:id/unpublish', notSingle, (c) => setLive(c, c.req.param('id'), false));
+	api.delete('/:collection/:id', notSingle, (c) => {
 		const collection = c.get('collection');
 		const { changes } = deleteRow.run(collection.slug, c.req.param('id'));
 		if (!changes) return c.json({ error: 'not_found' }, 404);
