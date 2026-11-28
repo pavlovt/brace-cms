@@ -82,7 +82,7 @@ move an entry between stages depends on roles.
 | Releases | Strapi Releases, Sanity content releases, Contentful Launch | Group changes to several entries and publish them together. |
 | Webhooks | All of them | On publish, unpublish and delete, with retries and a delivery log in the admin. Lets a static site rebuild itself. |
 
-## Milestone: documentation site on pavlovt.github.io
+## Milestone: documentation site on pavlovt.github.io (built; live after the next push)
 
 **Goal:** someone who has never seen brace-cms can learn it from a website, the way BraceML is
 learned from [its site](https://pavlovt.github.io/braceml/). It comes after 0.4, once drafts,
