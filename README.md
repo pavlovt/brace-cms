@@ -15,6 +15,8 @@ for how to use it. This file is about working on it.
 | `packages/schema` | `defineConfig`, the field types and validation (Valibot). |
 | `apps/api` | The content API: Hono on Node, SQLite through `node:sqlite`. |
 | `apps/admin` | The admin UI: SvelteKit, BraceML, Tailwind v4, shadcn-svelte, Paraglide (en, bg, ar). |
+| `apps/site` | The documentation site at https://pavlovt.github.io/brace-cms/: SvelteKit with adapter-static and BraceML, rendering the guides in `docs/guide`. `pnpm --filter @brace-cms/site dev` runs it. |
+| `docs/guide` | The guides, in markdown. |
 | `packages/brace-cms` | The npm package: bundles the schema and API, ships the built admin, and has the `brace-cms` command that serves both on one port. |
 
 All entries share one `entries` table with the fields in a JSON column, so adding a collection

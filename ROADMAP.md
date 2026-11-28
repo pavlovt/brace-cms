@@ -90,7 +90,7 @@ media, blocks and the publishing workflow are there to document.
 
 | Item | Notes |
 |---|---|
-| Documentation site at `pavlovt.github.io/brace-cms/` | Built like the BraceML playground: SvelteKit with adapter-static, page templates in BraceML, Tailwind and shadcn-svelte, Paraglide in English and Bulgarian. Its source lives in this repo (`site/`), and a GitHub Pages workflow deploys it. |
+| Documentation site at `pavlovt.github.io/brace-cms/` | Built like the BraceML playground: SvelteKit with adapter-static, page templates in BraceML, Tailwind and shadcn-svelte, Paraglide in English and Bulgarian. Its source lives in this repo (`apps/site`), and a GitHub Pages workflow deploys it. |
 | Guides | Getting started; the content model (every field type and option); drafts, publishing and the workflow; media and images; API keys and access; backups and deployment. Written as markdown in `docs/` and rendered at build time, so the repo and the site say the same thing. |
 | Reference | The REST API, generated from the config where it can be (the OpenAPI document of 0.6 can take over later), the CLI and the config options. |
 | A tour of the admin | Screenshots of the main screens in light and dark, and in a right-to-left language. A static site can't run the CMS itself. |

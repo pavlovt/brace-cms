@@ -27,6 +27,17 @@ added attachments as the successor to actions, and the roadmap planned the rich 
 place in the attribute syntax, perhaps `div({@attach mount})`. The editor uses an action,
 `div use:mount`, for now.
 
+### Whitespace inside `<pre>`
+
+```
+pre > code '{source}'
+```
+
+The Svelte output puts `<code>` on its own indented line inside `<pre>`, and in `<pre>`
+whitespace shows, so the code gets a blank first line and indented text. The documentation site
+(0.4.1) writes those blocks with `@html` instead. Inside `pre` and `textarea`, children could be
+printed without the line breaks and indentation added around them.
+
 ## Suggestions
 
 ### Svelte's attribute shorthand gets a misleading hint
