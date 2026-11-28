@@ -7,10 +7,25 @@ listed in braceml's `playground/BUGS.md` are only referenced here.
 
 - **Dotted component names (playground bug 1).** shadcn-svelte's docs write `Sidebar.Provider`,
   `Table.Row` and `AlertDialog.Content`. The admin imports the aliases (`SidebarProvider`,
-  `TableRow`, …) instead.
+  `TableRow`, …) instead. The rich text toolbar (0.3) met it again with a component held in
+  data, `tool.icon`; it uses `@const Icon = tool.icon` and then `Icon`.
 - **No type-checking for templates (playground bug 4).** `svelte-check` reports one parse error
   per BraceML file (6 in the admin), so the admin has no `check` script yet. The `.ts` files
   are checked.
+
+## New
+
+### `{@attach}` isn't supported
+
+```
+div {@attach mount}
+```
+
+reports "Unknown special tag '@attach'. Expected @render, @html, @const or @debug". Svelte 5.29
+added attachments as the successor to actions, and the roadmap planned the rich text editor
+(0.3) around one. BraceML reads `{` after an element as its children, so an attachment needs a
+place in the attribute syntax, perhaps `div({@attach mount})`. The editor uses an action,
+`div use:mount`, for now.
 
 ## Suggestions
 

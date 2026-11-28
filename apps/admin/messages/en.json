@@ -121,5 +121,22 @@
 	"remove": "Remove",
 	"done": "Done",
 	"loading": "Loading…",
-	"load_failed": "Couldn't load the files."
+	"load_failed": "Couldn't load the files.",
+	"rt_toolbar": "Formatting for {field}",
+	"rt_bold": "Bold",
+	"rt_italic": "Italic",
+	"rt_underline": "Underline",
+	"rt_strike": "Strikethrough",
+	"rt_code": "Code",
+	"rt_link": "Link",
+	"rt_heading": "Heading {level}",
+	"rt_bullets": "Bulleted list",
+	"rt_numbers": "Numbered list",
+	"rt_quote": "Quote",
+	"rt_code_block": "Code block",
+	"rt_rule": "Dividing line",
+	"rt_undo": "Undo",
+	"rt_redo": "Redo",
+	"link_prompt": "Link address (leave empty to remove the link)",
+	"link_unsafe": "Links must start with http://, https://, mailto:, tel: or /."
 }

@@ -121,5 +121,22 @@
 	"remove": "إزالة",
 	"done": "تم",
 	"loading": "جارٍ التحميل…",
-	"load_failed": "تعذّر تحميل الملفات."
+	"load_failed": "تعذّر تحميل الملفات.",
+	"rt_toolbar": "تنسيق {field}",
+	"rt_bold": "عريض",
+	"rt_italic": "مائل",
+	"rt_underline": "تسطير",
+	"rt_strike": "يتوسطه خط",
+	"rt_code": "رمز",
+	"rt_link": "رابط",
+	"rt_heading": "عنوان {level}",
+	"rt_bullets": "قائمة نقطية",
+	"rt_numbers": "قائمة مرقمة",
+	"rt_quote": "اقتباس",
+	"rt_code_block": "كتلة رموز",
+	"rt_rule": "خط فاصل",
+	"rt_undo": "تراجع",
+	"rt_redo": "إعادة",
+	"link_prompt": "عنوان الرابط (اتركه فارغًا لإزالة الرابط)",
+	"link_unsafe": "يجب أن تبدأ الروابط بـ http:// أو https:// أو mailto: أو tel: أو /."
 }

@@ -108,6 +108,7 @@ there, and copy the backup over `cms.db`.
 | `json` | any JSON value | |
 | `color` | `#rrggbb` | |
 | `datetime` | an ISO 8601 time in UTC, like `2026-11-28T10:00:00.000Z` | Sent with any offset; the admin shows local time. |
+| `richText` | a document tree; see [Rich text](#rich-text) | |
 | `upload` | a media id, or a list with `many: true` | `many`, `mimeTypes` (like `['image/*']` or `['application/pdf']`). An image must have alt text before it can be used. |
 | `group` | an object of its own `fields` | `fields` |
 | `array` | a list of rows, each an object of its `fields` plus an `id` | `fields`, `minRows`, `maxRows`. `required` means at least one row. |
@@ -151,6 +152,38 @@ group or array whole.
 | `access` | `{ read: 'public' }` lets anyone read the collection without a key. Writing always needs one. |
 | `single` | `true` for a collection with exactly one entry, such as site settings or the footer. See [Singletons](#singletons). |
 | `fields` | See above. |
+
+## Rich text
+
+A `richText` field is edited with a toolbar in the admin and stored as a document tree, in the
+shape [Tiptap](https://tiptap.dev) and ProseMirror use, not as HTML:
+
+```json
+{ "type": "doc", "content": [
+  { "type": "heading", "attrs": { "level": 2 }, "content": [{ "type": "text", "text": "Who we are" }] },
+  { "type": "paragraph", "content": [
+    { "type": "text", "text": "We build " },
+    { "type": "text", "text": "small", "marks": [{ "type": "link", "attrs": { "href": "/about" } }, { "type": "bold" }] }
+  ] }
+] }
+```
+
+It may hold paragraphs, headings 2 to 4, bulleted and numbered lists, quotes, code blocks,
+dividing lines and line breaks, with bold, italic, underline, strikethrough, code and links. The
+API refuses anything else, and links that don't go to `http(s):`, `mailto:`, `tel:` or a path;
+other attributes are dropped.
+
+To show it on a site, `brace-cms` exports two helpers that work in the browser too:
+
+```ts
+import { renderRichText, richTextToText } from 'brace-cms';
+
+renderRichText(post.body); // '<h2>Who we are</h2><p>We build <a href="/about"><strong>small</strong></a></p>'
+richTextToText(post.body); // 'Who we are\nWe build small', for excerpts and search
+```
+
+`renderRichText` escapes all text and writes only the elements above, so its output is safe to
+insert into a page.
 
 ## Media
 

@@ -18,7 +18,7 @@ export function listColumns(collection: Collection): Field[] {
 		.filter(
 			(f) =>
 				f.name !== title &&
-				!['textarea', 'json', 'group', 'array', 'upload'].includes(f.type) &&
+				!['textarea', 'richText', 'json', 'group', 'array', 'upload'].includes(f.type) &&
 				!(f.type === 'relation' && f.many),
 		)
 		.slice(0, 3);

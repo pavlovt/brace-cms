@@ -9,6 +9,7 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import FieldInput from './FieldInput.svelte';
 	import MediaPicker from './MediaPicker.svelte';
+	import RichTextEditor from './RichTextEditor.svelte';
 	import { isImage, listMedia, type MediaItem } from '#lib/media.js';
 	import { blankValue } from '#lib/fields.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -253,6 +254,8 @@
 							}
 						}
 					}
+				} else if field.type === 'richText' {
+					RichTextEditor bind:value id={inputId} label={fieldLabel(field)} invalid={invalid} describedby={invalid ? errorId : undefined}
 				} else if field.type === 'upload' {
 					if fileIds.length {
 						ul class="flex flex-wrap gap-3" {

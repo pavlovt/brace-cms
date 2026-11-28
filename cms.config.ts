@@ -32,7 +32,7 @@ export default defineConfig({
 				{ name: 'title', type: 'text', required: true, maxLength: 200 },
 				{ name: 'slug', type: 'slug' },
 				{ name: 'cover', type: 'upload', mimeTypes: ['image/*'] },
-				{ name: 'body', type: 'textarea' },
+				{ name: 'body', type: 'richText' },
 				{
 					name: 'category',
 					type: 'select',

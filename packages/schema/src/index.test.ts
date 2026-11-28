@@ -4,6 +4,8 @@ import {
 	defineConfig,
 	fieldLabel,
 	fillRowIds,
+	renderRichText,
+	richTextToText,
 	slugify,
 	validate,
 	validateCustom,
@@ -355,5 +357,62 @@ describe('groups, arrays and conditions', () => {
 			],
 		};
 		expect(await validateCustom(c, { rows: [{ n: 1 }, { n: -1 }] })).toEqual({ 'rows.1.n': ['Must be positive'] });
+	});
+});
+
+describe('rich text', () => {
+	const c: Collection = { slug: 'c', fields: [{ name: 'body', type: 'richText', required: true }] };
+	const doc = (...content: unknown[]) => ({ type: 'doc', content });
+	const p = (...content: unknown[]) => ({ type: 'paragraph', content });
+	const text = (t: string, marks?: unknown[]) => (marks ? { type: 'text', text: t, marks } : { type: 'text', text: t });
+
+	it('keeps known parts and drops unknown attributes', () => {
+		const result = validate(c, {
+			body: doc(
+				{ type: 'heading', attrs: { level: 2, textAlign: 'left' }, content: [text('Title')] },
+				p(text('Read '), text('this', [{ type: 'link', attrs: { href: 'https://example.com', target: '_blank', class: 'x' } }, { type: 'bold' }])),
+			),
+		});
+		expect(result).toEqual({
+			ok: true,
+			data: {
+				body: doc(
+					{ type: 'heading', attrs: { level: 2 }, content: [text('Title')] },
+					p(text('Read '), text('this', [{ type: 'link', attrs: { href: 'https://example.com' } }, { type: 'bold' }])),
+				),
+			},
+		});
+	});
+
+	it('refuses what it does not know or trust', () => {
+		const problem = (body: unknown) => {
+			const result = validate(c, { body });
+			return result.ok ? undefined : result.issues.body?.[0];
+		};
+		expect(problem('<p>html</p>')).toBe('Every part of the text needs a type');
+		expect(problem(doc({ type: 'iframe' }))).toBe('Unknown element "iframe"');
+		expect(problem(doc(p(text('x', [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }]))))).toMatch(/A link must go to/);
+		expect(problem(doc({ type: 'heading', attrs: { level: 1 }, content: [text('x')] }))).toMatch(/Headings must be level/);
+		expect(problem(doc(p()))).toBe('Required');
+		expect(problem(doc({ type: 'horizontalRule' }))).toBeUndefined();
+	});
+
+	it('renders escaped HTML', () => {
+		const body = doc(
+			{ type: 'heading', attrs: { level: 3 }, content: [text('<b>Hi</b> & bye')] },
+			p(text('Go '), text('here', [{ type: 'bold' }, { type: 'link', attrs: { href: '/a?b="c"' } }]), { type: 'hardBreak' }, text('x', [{ type: 'code' }])),
+			{ type: 'orderedList', attrs: { start: 3 }, content: [{ type: 'listItem', content: [p(text('three'))] }] },
+			{ type: 'codeBlock', attrs: { language: 'ts' }, content: [text('let a = 1 < 2;')] },
+			{ type: 'horizontalRule' },
+		);
+		expect(renderRichText(body)).toBe(
+			'<h3>&lt;b&gt;Hi&lt;/b&gt; &amp; bye</h3>' +
+				'<p>Go <a href="/a?b=&quot;c&quot;"><strong>here</strong></a><br><code>x</code></p>' +
+				'<ol start="3"><li><p>three</p></li></ol>' +
+				'<pre><code class="language-ts">let a = 1 &lt; 2;</code></pre>' +
+				'<hr>',
+		);
+		expect(renderRichText({ type: 'doc', content: [{ type: 'script' }] })).toBe('');
+		expect(richTextToText(body)).toBe('<b>Hi</b> & bye\nGo here\nx\nthree\nlet a = 1 < 2;');
 	});
 });

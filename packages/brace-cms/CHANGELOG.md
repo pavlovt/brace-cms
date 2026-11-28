@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.2.6
+
+### Patch Changes
+
+- Rich text: a `richText` field stored as a checked document tree, edited in the admin with a Tiptap toolbar, and `renderRichText()` and `richTextToText()` in `brace-cms` to show it on a site.
+
 ## 0.2.5
 
 ### Patch Changes

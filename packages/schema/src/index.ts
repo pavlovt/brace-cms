@@ -1,4 +1,7 @@
 import * as v from 'valibot';
+import { cleanRichText, isRichTextEmpty, type RichTextNode } from './richtext.ts';
+
+export * from './richtext.ts';
 
 /** What a custom validator returns: `true` or nothing when the value is fine, a message when not. */
 export type ValidateResult = string | true | undefined | void;
@@ -105,6 +108,14 @@ export interface UploadField extends BaseField {
 	mimeTypes?: string[];
 }
 
+/**
+ * Formatted text stored as a document tree (see `renderRichText`): paragraphs, headings 2 to 4,
+ * lists, quotes, code, rules, and bold, italic, underline, strikethrough, code and links.
+ */
+export interface RichTextField extends BaseField {
+	type: 'richText';
+}
+
 /** Fields kept together as one object, such as `seo: { title, description }`. */
 export interface GroupField extends BaseField {
 	type: 'group';
@@ -123,6 +134,7 @@ export interface ArrayField extends BaseField {
 }
 
 export type Field =
+	| RichTextField
 	| UploadField
 	| GroupField
 	| ArrayField
@@ -385,6 +397,20 @@ function fieldSchema(field: Field, conditional = false): v.GenericSchema {
 			return field.many
 				? v.array(v.string('Must be an entry id'), 'Must be a list of entry ids')
 				: v.string('Must be an entry id');
+		case 'richText': {
+			const doc = v.pipe(
+				v.unknown(),
+				v.rawTransform(({ dataset, addIssue, NEVER }) => {
+					const result = cleanRichText(dataset.value);
+					if (result.ok) return result.value;
+					addIssue({ message: result.message });
+					return NEVER;
+				}),
+			);
+			return field.required && !conditional
+				? v.pipe(doc, v.check((value: RichTextNode) => !isRichTextEmpty(value), required))
+				: doc;
+		}
 		case 'upload':
 			return field.many
 				? v.array(v.string('Must be a media id'), 'Must be a list of media ids')
@@ -436,9 +462,13 @@ export async function validateCustom(collection: Collection, doc: Record<string,
 	return issues;
 }
 
-/** Empty for `required`: missing, null, an empty string or an empty list. */
+/** Empty for `required`: missing, null, an empty string, an empty list or a document without text. */
 const isEmpty = (value: unknown) =>
-	value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0);
+	value === undefined ||
+	value === null ||
+	value === '' ||
+	(Array.isArray(value) && value.length === 0) ||
+	(isPlainObject(value) && value.type === 'doc' && isRichTextEmpty(value as RichTextNode));
 
 /**
  * The schema of an object of fields: unknown keys are rejected, null clears an optional field,
