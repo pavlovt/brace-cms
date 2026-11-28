@@ -10,6 +10,8 @@
 </script>
 
 <template lang="braceml">
+	svelte:head > title '{m.dashboard_title()} · {m.app_name()}'
+
 	h1 class="text-2xl font-semibold tracking-tight" '{m.dashboard_title()}'
 	p class="mt-1 text-muted-foreground" '{m.dashboard_intro()}'
 

@@ -6,6 +6,7 @@
 	import SunIcon from '@lucide/svelte/icons/sun';
 	import DatabaseIcon from '@lucide/svelte/icons/database';
 	import LayoutDashboardIcon from '@lucide/svelte/icons/layout-dashboard';
+	import LogOutIcon from '@lucide/svelte/icons/log-out';
 	import { collectionLabel } from '@brace-cms/schema';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import {
@@ -46,70 +47,98 @@
 	ModeWatcher
 	Toaster
 
-	SidebarProvider {
-		Sidebar {
-			SidebarHeader {
-				a href={localizeHref(resolve('/'))} class="flex items-center gap-2 px-2 py-1.5 font-semibold tracking-tight" {
-					DatabaseIcon class="size-4"
-					span '{m.app_name()}'
-				}
+	snippet languages() {
+		nav aria-label={m.language()} class="flex gap-1 text-sm" {
+			each locales as locale (locale) {
+				a(
+					href={localizeHref(page.url.pathname, { locale })}
+					hreflang={locale}
+					lang={locale}
+					data-sveltekit-reload
+					class="rounded px-2 py-1 text-muted-foreground hover:text-foreground aria-[current=true]:bg-muted aria-[current=true]:text-foreground"
+					aria-current={locale === getLocale()}
+				) '{languageNames[locale]}'
 			}
-			SidebarContent {
-				SidebarGroup {
-					SidebarGroupContent > SidebarMenu > SidebarMenuItem {
-						SidebarMenuButton isActive={path === resolve('/')} {
-							snippet child({ props }) {
-								a href={localizeHref(resolve('/'))} {...props} {
-									LayoutDashboardIcon
-									span '{m.nav_dashboard()}'
-								}
-							}
-						}
-					}
-				}
-				SidebarGroup {
-					SidebarGroupLabel '{m.nav_collections()}'
-					SidebarGroupContent > SidebarMenu {
-						each data.collections as collection (collection.slug) {
-							@const href = resolve('/[collection]', { collection: collection.slug })
-							SidebarMenuItem > SidebarMenuButton isActive={isActive(href)} {
-								snippet child({ props }) {
-									a href={localizeHref(href)} {...props} > span '{collectionLabel(collection)}'
-								}
-							}
-						}
-					}
+		}
+	}
+
+	snippet apiAlert(message: string) {
+		p role=alert class="rounded-md border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive" '{message}'
+	}
+
+	if !data.user {
+		div class="flex min-h-svh flex-col" {
+			header class="flex justify-end p-4" {
+				@render languages()
+			}
+			main class="flex flex-1 items-start justify-center px-4 pt-[10vh]" {
+				if data.apiError {
+					@render apiAlert(data.apiError)
+				} else {
+					@render children()
 				}
 			}
 		}
-
-		SidebarInset {
-			header class="flex h-12 items-center gap-2 border-b px-4" {
-				SidebarTrigger aria-label={m.toggle_sidebar()}
-				div class="ms-auto flex items-center gap-1" {
-					nav aria-label={m.language()} class="flex gap-1 text-sm" {
-						each locales as locale (locale) {
-							a(
-								href={localizeHref(page.url.pathname, { locale })}
-								hreflang={locale}
-								lang={locale}
-								data-sveltekit-reload
-								class="rounded px-2 py-1 text-muted-foreground hover:text-foreground aria-[current=true]:bg-muted aria-[current=true]:text-foreground"
-								aria-current={locale === getLocale()}
-							) '{languageNames[locale]}'
+	} else {
+		SidebarProvider {
+			Sidebar {
+				SidebarHeader {
+					a href={localizeHref(resolve('/'))} class="flex items-center gap-2 px-2 py-1.5 font-semibold tracking-tight" {
+						DatabaseIcon class="size-4"
+						span '{m.app_name()}'
+					}
+				}
+				SidebarContent {
+					SidebarGroup {
+						SidebarGroupContent > SidebarMenu > SidebarMenuItem {
+							SidebarMenuButton isActive={path === resolve('/')} {
+								snippet child({ props }) {
+									a href={localizeHref(resolve('/'))} {...props} {
+										LayoutDashboardIcon
+										span '{m.nav_dashboard()}'
+									}
+								}
+							}
 						}
 					}
-					Button variant=ghost size=icon onclick={toggleMode} aria-label={m.toggle_theme()} {
-						SunIcon class="size-4 dark:hidden"
-						MoonIcon class="hidden size-4 dark:block"
+					SidebarGroup {
+						SidebarGroupLabel '{m.nav_collections()}'
+						SidebarGroupContent > SidebarMenu {
+							each data.collections as collection (collection.slug) {
+								@const href = resolve('/[collection]', { collection: collection.slug })
+								SidebarMenuItem > SidebarMenuButton isActive={isActive(href)} {
+									snippet child({ props }) {
+										a href={localizeHref(href)} {...props} > span '{collectionLabel(collection)}'
+									}
+								}
+							}
+						}
 					}
 				}
 			}
-			main class="flex-1 p-4 md:p-6" {
-				if data.apiError {
-					p role=alert class="rounded-md border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive" '{data.apiError}'
-				} else {
-					@render children()
+
+			SidebarInset {
+				header class="flex h-12 items-center gap-2 border-b px-4" {
+					SidebarTrigger aria-label={m.toggle_sidebar()}
+					div class="ms-auto flex items-center gap-1" {
+						@render languages()
+						Button variant=ghost size=icon onclick={toggleMode} aria-label={m.toggle_theme()} {
+							SunIcon class="size-4 dark:hidden"
+							MoonIcon class="hidden size-4 dark:block"
+						}
+						form method=POST action="{localizeHref(resolve('/'))}?/logout" {
+							Button type=submit variant=ghost size=icon aria-label={m.log_out()} title="{m.log_out()} ({data.user.email})" {
+								LogOutIcon class="size-4 rtl:rotate-180"
+							}
+						}
+					}
+				}
+				main class="flex-1 p-4 md:p-6" {
+					if data.apiError {
+						@render apiAlert(data.apiError)
+					} else {
+						@render children()
+					}
 				}
 			}
 		}

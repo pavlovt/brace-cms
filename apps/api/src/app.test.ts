@@ -4,17 +4,27 @@ import { createApp } from './app.ts';
 import { openDb } from './db.ts';
 
 let app: ReturnType<typeof createApp>;
+let token: string | undefined;
 
-beforeEach(() => {
-	app = createApp({ config, db: openDb(':memory:') });
-});
-
-const send = (method: string, path: string, body?: unknown) =>
+const send = (method: string, path: string, body?: unknown, as = token) =>
 	app.request(path, {
 		method,
-		headers: body === undefined ? {} : { 'content-type': 'application/json' },
+		headers: {
+			...(body === undefined ? {} : { 'content-type': 'application/json' }),
+			...(as ? { authorization: `Bearer ${as}` } : {}),
+		},
 		body: body === undefined ? undefined : JSON.stringify(body),
 	});
+const get = (path: string) => send('GET', path);
+
+const admin = { email: 'admin@example.com', password: 'correct horse' };
+
+beforeEach(async () => {
+	app = createApp({ config, db: openDb(':memory:') });
+	token = undefined;
+	const res = await send('POST', '/api/auth/setup', admin);
+	token = ((await res.json()) as { token: string }).token;
+});
 
 const create = async (collection: string, body: unknown) => {
 	const res = await send('POST', `/api/${collection}`, body);
@@ -24,7 +34,7 @@ const create = async (collection: string, body: unknown) => {
 
 describe('content API', () => {
 	it('lists the collections', async () => {
-		const res = await app.request('/api/collections');
+		const res = await get('/api/collections');
 		const body = (await res.json()) as { slug: string }[];
 		expect(body.map((c) => c.slug)).toEqual(['authors', 'posts']);
 	});
@@ -34,7 +44,7 @@ describe('content API', () => {
 		expect(post).toMatchObject({ title: 'Hello', featured: true });
 		expect(post.createdAt).toBe(post.updatedAt);
 
-		const read = await app.request(`/api/posts/${post.id}`);
+		const read = await get(`/api/posts/${post.id}`);
 		expect(await read.json()).toEqual(post);
 
 		const patched = await send('PATCH', `/api/posts/${post.id}`, { title: 'Bye', featured: null });
@@ -42,7 +52,7 @@ describe('content API', () => {
 		expect(await patched.json()).toMatchObject({ title: 'Bye', featured: null });
 
 		expect((await send('DELETE', `/api/posts/${post.id}`)).status).toBe(204);
-		expect((await app.request(`/api/posts/${post.id}`)).status).toBe(404);
+		expect((await get(`/api/posts/${post.id}`)).status).toBe(404);
 		expect((await send('DELETE', `/api/posts/${post.id}`)).status).toBe(404);
 	});
 
@@ -62,15 +72,15 @@ describe('content API', () => {
 	it('rejects broken JSON', async () => {
 		const res = await app.request('/api/posts', {
 			method: 'POST',
-			headers: { 'content-type': 'application/json' },
+			headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
 			body: '{',
 		});
 		expect(res.status).toBe(400);
 	});
 
 	it('returns 404 for an unknown collection', async () => {
-		expect((await app.request('/api/nope')).status).toBe(404);
-		expect((await app.request('/api/nope/1')).status).toBe(404);
+		expect((await get('/api/nope')).status).toBe(404);
+		expect((await get('/api/nope/1')).status).toBe(404);
 	});
 
 	it('checks and populates relations', async () => {
@@ -79,21 +89,76 @@ describe('content API', () => {
 
 		const author = await create('authors', { name: 'Ana' });
 		const post = await create('posts', { title: 'x', author: author.id });
-		const res = await app.request(`/api/posts/${post.id}?depth=1`);
+		const res = await get(`/api/posts/${post.id}?depth=1`);
 		expect(await res.json()).toMatchObject({ author: { id: author.id, name: 'Ana' } });
 	});
 
 	it('paginates, sorts and searches', async () => {
 		for (const title of ['b', 'a', 'c', 'a_c']) await create('posts', { title });
 
-		const sorted = await (await app.request('/api/posts?sort=title&limit=2&page=2')).json();
+		const sorted = await (await get('/api/posts?sort=title&limit=2&page=2')).json();
 		expect(sorted).toMatchObject({ total: 4, page: 2, limit: 2 });
 		expect(sorted.docs.map((d: { title: string }) => d.title)).toEqual(['b', 'c']);
 
 		// `_` is matched literally, not as a LIKE wildcard
-		const found = await (await app.request('/api/posts?q=a_')).json();
+		const found = await (await get('/api/posts?q=a_')).json();
 		expect(found.docs.map((d: { title: string }) => d.title)).toEqual(['a_c']);
 
-		expect((await app.request('/api/posts?sort=nope')).status).toBe(400);
+		expect((await get('/api/posts?sort=nope')).status).toBe(400);
+	});
+});
+
+describe('auth', () => {
+	it('needs a session for the content API', async () => {
+		for (const path of ['/api/collections', '/api/posts']) {
+			expect((await send('GET', path, undefined, '')).status).toBe(401);
+			expect((await send('GET', path, undefined, 'wrong')).status).toBe(401);
+		}
+		expect((await send('POST', '/api/posts', { title: 'x' }, '')).status).toBe(401);
+	});
+
+	it('allows setup only once', async () => {
+		expect(await (await send('GET', '/api/auth/status', undefined, '')).json()).toEqual({
+			setupRequired: false,
+		});
+		const again = await send('POST', '/api/auth/setup', { email: 'x@example.com', password: 'password1' }, '');
+		expect(again.status).toBe(409);
+	});
+
+	it('rejects a weak first password', async () => {
+		app = createApp({ config, db: openDb(':memory:') });
+		expect(await (await send('GET', '/api/auth/status', undefined, '')).json()).toEqual({
+			setupRequired: true,
+		});
+		const res = await send('POST', '/api/auth/setup', { email: 'a@example.com', password: 'short' }, '');
+		expect(res.status).toBe(400);
+		expect(Object.keys((await res.json()).issues)).toEqual(['password']);
+	});
+
+	it('logs in and out', async () => {
+		const res = await send('POST', '/api/auth/login', { email: ' Admin@Example.com ', password: admin.password }, '');
+		expect(res.status).toBe(200);
+		const { token: session, user } = await res.json();
+		expect(user.email).toBe(admin.email);
+		expect((await send('GET', '/api/auth/me', undefined, session)).status).toBe(200);
+
+		expect((await send('POST', '/api/auth/logout', undefined, session)).status).toBe(204);
+		expect((await send('GET', '/api/auth/me', undefined, session)).status).toBe(401);
+		expect((await send('GET', '/api/posts', undefined, session)).status).toBe(401);
+	});
+
+	it('locks an email after too many failed logins', async () => {
+		const login = (password: string) => send('POST', '/api/auth/login', { email: admin.email, password }, '');
+		for (let i = 0; i < 5; i++) expect((await login('wrong password')).status).toBe(401);
+		const locked = await login(admin.password);
+		expect(locked.status).toBe(429);
+		expect(Number(locked.headers.get('retry-after'))).toBeGreaterThan(0);
+	});
+
+	it('gives the same answer for an unknown email and a wrong password', async () => {
+		const unknown = await send('POST', '/api/auth/login', { email: 'nobody@example.com', password: 'x' }, '');
+		const wrong = await send('POST', '/api/auth/login', { email: admin.email, password: 'x' }, '');
+		expect(unknown.status).toBe(401);
+		expect(await unknown.json()).toEqual(await wrong.json());
 	});
 });

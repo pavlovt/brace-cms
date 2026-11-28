@@ -36,6 +36,11 @@ jobs:
           export default defineConfig({ collections: [{ slug: 'pages', fields: [{ name: 'title', type: 'text', required: true }] }] });
           CONFIG
           npx brace-cms -p 4100 &
-          for i in $(seq 1 30); do curl -sf localhost:4100/api/collections && break; sleep 1; done
-          curl -sf -X POST localhost:4100/api/pages -H 'content-type: application/json' -d '{"title":"Home"}'
-          curl -sf localhost:4100/pages | grep -q Home
+          for i in $(seq 1 30); do curl -sf localhost:4100/api/auth/status && break; sleep 1; done
+          curl -sf localhost:4100/api/auth/status | grep -q '"setupRequired":true'
+          token=$(curl -sf -X POST localhost:4100/api/auth/setup -H 'content-type: application/json'             -d '{"email":"ci@example.com","password":"ci-password"}' | sed -E 's/.*"token":"([^"]+)".*//')
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:4100/api/pages)" = 401
+          curl -sf -X POST localhost:4100/api/pages -H "authorization: Bearer $token"             -H 'content-type: application/json' -d '{"title":"Home"}'
+          curl -sf localhost:4100/api/pages -H "authorization: Bearer $token" | grep -q Home
+          # the admin sends visitors without a session to the login page
+          curl -s -o /dev/null -w '%{redirect_url}' localhost:4100/pages | grep -q /login

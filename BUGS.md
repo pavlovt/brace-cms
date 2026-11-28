@@ -24,3 +24,13 @@ Svelte users write `{field}` for `field={field}`. BraceML reads `{` as a childre
 reports "Unknown element 'field'. Text and expressions must be quoted, e.g. '{field}'".
 The error is correct, but quoting is the wrong fix here. When the block holds a single bare
 identifier right after attributes, the hint could suggest `field={field}`.
+
+### `>` doesn't accept `@render`
+
+```
+header class="flex justify-end p-4" > @render languages()
+```
+
+reports "Expected an element or text after '>'". `>` takes one child, and a snippet render
+is a single child too, so this could be allowed. Found in 0.2's logged-out layout; it uses a
+block instead.

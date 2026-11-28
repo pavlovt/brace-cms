@@ -36,5 +36,17 @@
 	"required": "Required",
 	"fix_errors": "Some fields need fixing.",
 	"api_unreachable": "The content API at {url} is not reachable. Start it with pnpm --filter @brace-cms/api dev.",
-	"not_found": "Not found"
+	"not_found": "Not found",
+	"login_title": "Log in",
+	"login_intro": "Log in to edit content.",
+	"email": "Email",
+	"password": "Password",
+	"login": "Log in",
+	"logging_in": "Logging in…",
+	"login_failed": "Wrong email or password.",
+	"login_locked": "Too many failed attempts. Try again in {minutes} minutes.",
+	"setup_title": "Create the first admin",
+	"setup_intro": "There are no users yet. The account you create here can edit everything.",
+	"setup_submit": "Create account",
+	"log_out": "Log out"
 }

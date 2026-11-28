@@ -3,6 +3,7 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { validate, type Collection, type Config, type Issues } from '@brace-cms/schema';
+import { bearer, createAuth, type User } from './auth.ts';
 import type { Row } from './db.ts';
 
 export type Doc = Record<string, unknown> & { id: string; createdAt: string; updatedAt: string };
@@ -16,7 +17,7 @@ const toDoc = (row: Row): Doc => ({
 
 const maxLimit = 100;
 
-type Env = { Variables: { collection: Collection } };
+type Env = { Variables: { collection: Collection; user: User } };
 
 export function createApp({ config, db }: { config: Config; db: DatabaseSync }) {
 	const bySlug = new Map(config.collections.map((c) => [c.slug, c]));
@@ -69,6 +70,21 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 		console.error(err);
 		return c.json({ error: 'internal' }, 500);
 	});
+
+	const auth = createAuth(db);
+	app.route('/api/auth', auth.routes);
+
+	// everything else under /api needs a session
+	app.use(
+		'/api/*',
+		createMiddleware<Env>(async (c, next) => {
+			const token = bearer(c.req.header('authorization'));
+			const user = token && auth.userForToken(token);
+			if (!user) return c.json({ error: 'unauthorized' }, 401);
+			c.set('user', user);
+			await next();
+		}),
+	);
 
 	app.get('/api/collections', (c) => c.json(config.collections));
 

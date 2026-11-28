@@ -1,17 +1,36 @@
 import { CMS_API_URL } from '$app/env/private';
-import { error } from '@sveltejs/kit';
+import { getRequestEvent } from '$app/server';
+import { error, redirect, type Cookies } from '@sveltejs/kit';
 import type { Collection, Issues } from '@brace-cms/schema';
 import { m } from '#lib/paraglide/messages.js';
+import { localizeHref } from '#lib/paraglide/runtime.js';
 
 export const apiUrl = () => CMS_API_URL;
 
 export type Doc = Record<string, unknown> & { id: string; createdAt: string; updatedAt: string };
 export type ListResult = { docs: Doc[]; total: number; page: number; limit: number };
 
-type ApiResult<T> = { ok: true; data: T } | { ok: false; status: number; issues?: Issues };
+type ApiResult<T> =
+	| { ok: true; data: T }
+	| { ok: false; status: number; issues?: Issues; body: Record<string, unknown> };
+
+export const sessionCookie = 'brace_session';
+
+/** Keeps the API's session token in an http-only cookie on the admin's origin. */
+export function setSessionCookie(cookies: Cookies, url: URL, token: string) {
+	cookies.set(sessionCookie, token, {
+		path: '/',
+		httpOnly: true,
+		sameSite: 'lax',
+		// set from the request: `brace-cms` serves plain http on any host, where a secure cookie is dropped
+		secure: url.protocol === 'https:',
+		maxAge: 30 * 86_400,
+	});
+}
 
 /**
- * Calls the content API. A network failure becomes a 503 error page.
+ * Calls the content API with the session token of the current request.
+ * A network failure becomes a 503 error page.
  *
  * Uses the global fetch, not SvelteKit's event.fetch: when the API shares the admin's
  * origin (the brace-cms command serves both), event.fetch would route the call to the
@@ -21,11 +40,15 @@ export async function api<T>(
 	path: string,
 	init?: { method?: string; body?: unknown },
 ): Promise<ApiResult<T>> {
+	const token = getRequestEvent().locals.token;
 	let res: Response;
 	try {
 		res = await fetch(apiUrl() + path, {
 			method: init?.method ?? 'GET',
-			headers: init?.body === undefined ? {} : { 'content-type': 'application/json' },
+			headers: {
+				...(init?.body === undefined ? {} : { 'content-type': 'application/json' }),
+				...(token ? { authorization: `Bearer ${token}` } : {}),
+			},
 			body: init?.body === undefined ? undefined : JSON.stringify(init.body),
 		});
 	} catch {
@@ -34,12 +57,13 @@ export async function api<T>(
 	if (res.status === 204) return { ok: true, data: undefined as T };
 	const body = await res.json();
 	if (res.ok) return { ok: true, data: body as T };
-	return { ok: false, status: res.status, issues: body.issues };
+	return { ok: false, status: res.status, issues: body.issues, body };
 }
 
-/** Like api(), but any failure becomes an error page. */
+/** Like api(), but any failure becomes an error page, and an expired session goes to the login page. */
 export async function apiOrError<T>(path: string): Promise<T> {
 	const result = await api<T>(path);
+	if (!result.ok && result.status === 401) redirect(303, localizeHref('/login'));
 	if (!result.ok) error(result.status, result.status === 404 ? m.not_found() : `API error ${result.status}`);
 	return result.data;
 }

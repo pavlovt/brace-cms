@@ -98,6 +98,9 @@ importers:
       hono:
         specifier: ^4.13.23
         version: 4.13.23
+      valibot:
+        specifier: ^1.5.0
+        version: 1.5.0(typescript@6.0.3)
     devDependencies:
       '@types/node':
         specifier: ^26.6.6

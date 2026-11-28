@@ -9,6 +9,8 @@ brace-cms serves a REST API and an admin UI for it, with the data in a single SQ
   relations filled in on request.
 - **Admin UI:** lists, generated edit forms and validation, in English, Bulgarian and Arabic.
   It is written in [BraceML](https://github.com/pavlovt/braceml).
+- **Login:** admin accounts with scrypt-hashed passwords, sessions, and a first-run screen that
+  creates the first admin.
 - **SQLite:** Node's built-in `node:sqlite`, so there is nothing native to install.
 
 Needs Node 24 or later. MIT licensed.
@@ -59,6 +61,9 @@ npx brace-cms
 The admin is at http://localhost:4000 and the API at http://localhost:4000/api. Node runs the
 `.ts` config directly, so use only syntax that can be stripped (types, not `enum`).
 
+The first time you open the admin, it asks you to create the first admin account. Do that
+before the server is reachable by anyone else: until then, whoever opens it first gets the account.
+
 ## Options
 
 | Option | Environment | Default |
@@ -87,8 +92,16 @@ reserved names.
 
 ## API
 
+Every request except those under `/api/auth` needs a session token in an
+`Authorization: Bearer <token>` header. Without one, the API returns `401`.
+
 | Request | Does |
 |---|---|
+| `GET /api/auth/status` | `{ "setupRequired": true }` while there are no users yet. |
+| `POST /api/auth/setup` | `{ email, password }` creates the first admin and returns `{ token, user }`. Only works while there are no users. Passwords need at least 8 characters. |
+| `POST /api/auth/login` | `{ email, password }` returns `{ token, user }`. Sessions last 30 days. After 5 failed attempts the email is locked for 15 minutes (`429`, with `Retry-After`). |
+| `POST /api/auth/logout` | Ends the session in the `Authorization` header. |
+| `GET /api/auth/me` | The current user. |
 | `GET /api/collections` | The content model. |
 | `GET /api/:collection` | A page of entries. `limit` (max 100), `page`, `sort=name` or `sort=-name`, `q` (searches the title field), `depth=1` (fills in relations). |
 | `GET /api/:collection/:id` | One entry. Takes `depth=1`. |
@@ -98,5 +111,4 @@ reserved names.
 
 Invalid input returns `400` with `{ "error": "invalid", "issues": { "field": ["message"] } }`.
 
-The API has no authentication yet, so don't expose it to the internet. API keys and drafts are
-next on the roadmap.
+Sessions are meant for the admin. API keys for websites and scripts, and drafts, are next on the roadmap.
