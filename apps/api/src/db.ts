@@ -17,7 +17,9 @@ export function openDb(path: string): DatabaseSync {
 			collection TEXT NOT NULL,
 			data TEXT NOT NULL CHECK (json_valid(data)),
 			created_at TEXT NOT NULL,
-			updated_at TEXT NOT NULL
+			updated_at TEXT NOT NULL,
+			published TEXT CHECK (published IS NULL OR json_valid(published)),
+			published_at TEXT
 		);
 		CREATE INDEX IF NOT EXISTS entries_collection ON entries (collection, updated_at);
 		CREATE TABLE IF NOT EXISTS users (
@@ -42,7 +44,23 @@ export function openDb(path: string): DatabaseSync {
 			last_used_at TEXT
 		);
 	`);
+	migrate(db);
 	return db;
+}
+
+/** Brings a database made by an older version up to date. */
+function migrate(db: DatabaseSync) {
+	const columns = db.prepare(`SELECT name FROM pragma_table_info('entries')`).all() as { name: string }[];
+	if (!columns.some((c) => c.name === 'published')) {
+		// 0.1.x had no drafts: everything it stored was live, so it stays published
+		db.exec(`
+			BEGIN;
+			ALTER TABLE entries ADD COLUMN published TEXT CHECK (published IS NULL OR json_valid(published));
+			ALTER TABLE entries ADD COLUMN published_at TEXT;
+			UPDATE entries SET published = data, published_at = updated_at;
+			COMMIT;
+		`);
+	}
 }
 
 export interface Row {
@@ -51,4 +69,7 @@ export interface Row {
 	data: string;
 	created_at: string;
 	updated_at: string;
+	/** The published copy of `data`, or null when the entry isn't published. */
+	published: string | null;
+	published_at: string | null;
 }

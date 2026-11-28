@@ -27,6 +27,7 @@
 		TableHead,
 		TableCell,
 	} from '#lib/components/ui/table/index.js';
+	import StatusBadge from '#lib/components/StatusBadge.svelte';
 	import { cellText, entryTitle, listColumns, titleField } from '#lib/fields.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale, localizeHref } from '#lib/paraglide/runtime.js';
@@ -120,6 +121,7 @@
 						}
 					}
 				}
+				TableHead '{m.status()}'
 				TableHead class="w-0" > span class="sr-only" '{m.actions()}'
 			}
 			TableBody {
@@ -132,6 +134,7 @@
 							TableCell class="text-muted-foreground" '{cellText(field, doc[field.name], relationText(field, doc[field.name]))}'
 						}
 						TableCell class="whitespace-nowrap text-muted-foreground" '{dateFormat.format(new Date(doc.updatedAt))}'
+						TableCell > StatusBadge status={doc.status}
 						TableCell class="text-end" {
 							Button variant=ghost size=icon aria-label={m.delete()} onclick={() => (pendingDelete = doc)} {
 								Trash2Icon class="size-4"
@@ -139,7 +142,7 @@
 						}
 					}
 				} else {
-					TableRow > TableCell colspan={headers.length + 1} class="h-24 text-center text-muted-foreground" {
+					TableRow > TableCell colspan={headers.length + 2} class="h-24 text-center text-muted-foreground" {
 						if data.q {
 							'{m.no_matches({ q: data.q })}'
 						} else {

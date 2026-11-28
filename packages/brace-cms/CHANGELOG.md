@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.1.3
+
+### Patch Changes
+
+- Drafts and publishing. Saving an entry changes its draft; the API returns the published version unless `?draft=1` is sent with a session or a read-write key. New endpoints `POST /api/:collection/:id/publish` and `/unpublish`, and `?publish=1` on create and update. The admin shows each entry's status and has Publish and Unpublish buttons. Entries in an existing database stay published.
+
 ## 0.1.2
 
 ### Patch Changes

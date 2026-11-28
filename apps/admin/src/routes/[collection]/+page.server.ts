@@ -10,7 +10,7 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 	const sort = url.searchParams.get('sort') ?? '-updatedAt';
 	const page = Number(url.searchParams.get('page')) || 1;
 
-	const query = new URLSearchParams({ limit: String(limit), page: String(page), sort, depth: '1' });
+	const query = new URLSearchParams({ limit: String(limit), page: String(page), sort, depth: '1', draft: '1' });
 	if (q) query.set('q', q);
 	const list = await apiOrError<ListResult>(`/api/${collection.slug}?${query}`);
 	return { collection, list, q, sort };

@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it } from 'vitest';
 import config from '../../../cms.config.ts';
 import { createApp } from './app.ts';
@@ -27,7 +31,7 @@ beforeEach(async () => {
 });
 
 const create = async (collection: string, body: unknown) => {
-	const res = await send('POST', `/api/${collection}`, body);
+	const res = await send('POST', `/api/${collection}?publish=1`, body);
 	expect(res.status).toBe(201);
 	return (await res.json()) as { id: string } & Record<string, unknown>;
 };
@@ -44,7 +48,7 @@ describe('content API', () => {
 		expect(post).toMatchObject({ title: 'Hello', featured: true });
 		expect(post.createdAt).toBe(post.updatedAt);
 
-		const read = await get(`/api/posts/${post.id}`);
+		const read = await get(`/api/posts/${post.id}?draft=1`);
 		expect(await read.json()).toEqual(post);
 
 		const patched = await send('PATCH', `/api/posts/${post.id}`, { title: 'Bye', featured: null });
@@ -233,5 +237,108 @@ describe('API keys and public access', () => {
 		// depth=1 doesn't reveal the author, which isn't public
 		const deep = await (await anon('GET', `/api/posts/${post.id}?depth=1`)).json();
 		expect(deep.author).toBe(author.id);
+	});
+});
+
+describe('drafts and publishing', () => {
+	const draft = async (body: unknown) => {
+		const res = await send('POST', '/api/posts', body);
+		expect(res.status).toBe(201);
+		return (await res.json()) as { id: string; status: string };
+	};
+
+	it('creates drafts that only the draft view shows', async () => {
+		const post = await draft({ title: 'Soon' });
+		expect(post.status).toBe('draft');
+		expect((await get(`/api/posts/${post.id}`)).status).toBe(404);
+		expect((await (await get('/api/posts')).json()).total).toBe(0);
+		expect((await get(`/api/posts/${post.id}?draft=1`)).status).toBe(200);
+		expect((await (await get('/api/posts?draft=1')).json()).total).toBe(1);
+	});
+
+	it('keeps the published copy until the next publish', async () => {
+		const post = await draft({ title: 'One' });
+		const published = await (await send('POST', `/api/posts/${post.id}/publish`)).json();
+		expect(published).toMatchObject({ status: 'published', title: 'One' });
+
+		const edited = await (await send('PATCH', `/api/posts/${post.id}`, { title: 'Two' })).json();
+		expect(edited).toMatchObject({ status: 'changed', title: 'Two' });
+		expect(await (await get(`/api/posts/${post.id}`)).json()).toMatchObject({ title: 'One' });
+		// search and sort use the published copy too
+		expect((await (await get('/api/posts?q=Two')).json()).total).toBe(0);
+		expect((await (await get('/api/posts?q=Two&draft=1')).json()).total).toBe(1);
+
+		await send('POST', `/api/posts/${post.id}/publish`);
+		expect(await (await get(`/api/posts/${post.id}`)).json()).toMatchObject({ title: 'Two' });
+	});
+
+	it('publishes in the same request with publish=1', async () => {
+		const res = await send('POST', '/api/posts?publish=1', { title: 'Now' });
+		const post = await res.json();
+		expect(post.status).toBe('published');
+		const patched = await send('PATCH', `/api/posts/${post.id}?publish=1`, { title: 'Later' });
+		expect((await patched.json()).status).toBe('published');
+		expect(await (await get(`/api/posts/${post.id}`)).json()).toMatchObject({ title: 'Later' });
+	});
+
+	it('unpublishes', async () => {
+		const post = await create('posts', { title: 'Gone' });
+		const res = await send('POST', `/api/posts/${post.id}/unpublish`);
+		expect((await res.json()).status).toBe('draft');
+		expect((await get(`/api/posts/${post.id}`)).status).toBe(404);
+		expect((await send('POST', '/api/posts/missing/publish')).status).toBe(404);
+	});
+
+	it('populates relations from the same view', async () => {
+		const { id: authorId } = await (await send('POST', '/api/authors', { name: 'Ana' })).json();
+		const post = await create('posts', { title: 'Hi', author: authorId });
+		// the author is only a draft, so the published post shows no author
+		expect((await (await get(`/api/posts/${post.id}?depth=1`)).json()).author).toBeNull();
+		expect((await (await get(`/api/posts/${post.id}?depth=1&draft=1`)).json()).author).toMatchObject({
+			name: 'Ana',
+		});
+	});
+
+	it('shows drafts only to users and write keys', async () => {
+		const post = await draft({ title: 'Secret' });
+		const keyFor = async (access: string) =>
+			((await (await send('POST', '/api/keys', { name: access, access })).json()) as { key: string }).key;
+		const reader = await keyFor('read');
+		const writer = await keyFor('write');
+
+		expect((await send('GET', `/api/posts/${post.id}?draft=1`, undefined, '')).status).toBe(401);
+		expect((await send('GET', `/api/posts/${post.id}?draft=1`, undefined, reader)).status).toBe(403);
+		expect((await send('GET', `/api/posts/${post.id}?draft=1`, undefined, writer)).status).toBe(200);
+		expect((await send('POST', `/api/posts/${post.id}/publish`, undefined, reader)).status).toBe(403);
+	});
+});
+
+describe('database migration', () => {
+	it('publishes the entries of a 0.1 database', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
+		const path = join(dir, 'old.db');
+		try {
+			const old = new DatabaseSync(path);
+			old.exec(`
+				CREATE TABLE entries (
+					id TEXT PRIMARY KEY, collection TEXT NOT NULL,
+					data TEXT NOT NULL CHECK (json_valid(data)),
+					created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+				);
+				INSERT INTO entries VALUES ('p1', 'posts', '{"title":"Old"}', '2026-01-01', '2026-01-02');
+			`);
+			old.close();
+
+			const db = openDb(path);
+			expect(db.prepare('SELECT published, published_at FROM entries').get()).toEqual({
+				published: '{"title":"Old"}',
+				published_at: '2026-01-02',
+			});
+			db.close();
+			// opening it again changes nothing
+			openDb(path).close();
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });

@@ -9,19 +9,43 @@ import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
 
 export type Doc = Record<string, unknown> & { id: string; createdAt: string; updatedAt: string };
 
-const toDoc = (row: Row): Doc => ({
-	id: row.id,
-	...JSON.parse(row.data),
-	createdAt: row.created_at,
-	updatedAt: row.updated_at,
-});
+/**
+ * Which copy of an entry a request sees. `published` is what websites get; `draft` is the latest
+ * saved version, which the admin edits.
+ */
+type View = 'published' | 'draft';
+
+/** `draft`: never published; `published`: live and unchanged since; `changed`: live, with newer edits. */
+export type Status = 'draft' | 'published' | 'changed';
+
+const statusOf = (row: Row): Status =>
+	row.published === null ? 'draft' : row.published === row.data ? 'published' : 'changed';
+
+const toDoc = (row: Row, view: View): Doc =>
+	view === 'draft'
+		? {
+				id: row.id,
+				...JSON.parse(row.data),
+				status: statusOf(row),
+				publishedAt: row.published_at,
+				createdAt: row.created_at,
+				updatedAt: row.updated_at,
+			}
+		: {
+				id: row.id,
+				...JSON.parse(row.published!),
+				publishedAt: row.published_at,
+				createdAt: row.created_at,
+				// when the published content last changed
+				updatedAt: row.published_at!,
+			};
 
 const maxLimit = 100;
 
 /** Who is calling: a logged-in user, an API key, or anyone (no token). */
 export type Principal = { type: 'user'; user: User } | { type: 'key'; key: ApiKey } | { type: 'anonymous' };
 
-type Env = { Variables: { collection: Collection; principal: Principal } };
+type Env = { Variables: { collection: Collection; principal: Principal; view: View } };
 
 const canRead = (p: Principal, collection: Collection) =>
 	p.type === 'user' ||
@@ -43,10 +67,20 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 		'UPDATE entries SET data = ?, updated_at = ? WHERE collection = ? AND id = ?',
 	);
 	const deleteRow = db.prepare('DELETE FROM entries WHERE collection = ? AND id = ?');
+	const setPublished = db.prepare(
+		'UPDATE entries SET published = ?, published_at = ? WHERE collection = ? AND id = ?',
+	);
 
-	const findDoc = (collection: string, id: string) => {
+	/** The entry as the view sees it; an entry that was never published doesn't exist for `published`. */
+	const findDoc = (collection: string, id: string, view: View) => {
 		const row = getRow.get(collection, id) as Row | undefined;
-		return row ? toDoc(row) : undefined;
+		if (!row || (view === 'published' && row.published === null)) return undefined;
+		return toDoc(row, view);
+	};
+
+	const publish = (collection: string, id: string) => {
+		const row = getRow.get(collection, id) as unknown as Row;
+		setPublished.run(row.data, new Date().toISOString(), collection, id);
 	};
 
 	/** Adds an issue for every relation id that doesn't name an existing entry. */
@@ -65,17 +99,17 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 	};
 
 	/**
-	 * Replaces relation ids with the entries they point to (one level deep). Ids that point into
-	 * a collection the caller can't read stay ids.
+	 * Replaces relation ids with the entries they point to (one level deep), in the same view.
+	 * Ids that point into a collection the caller can't read stay ids.
 	 */
-	const populate = (collection: Collection, doc: Doc, principal: Principal): Doc => {
+	const populate = (collection: Collection, doc: Doc, principal: Principal, view: View): Doc => {
 		const out: Doc = { ...doc };
 		for (const field of collection.fields) {
 			if (field.type !== 'relation' || doc[field.name] == null) continue;
 			if (!canRead(principal, bySlug.get(field.to)!)) continue;
 			out[field.name] = field.many
-				? (doc[field.name] as string[]).map((id) => findDoc(field.to, id) ?? null)
-				: (findDoc(field.to, doc[field.name] as string) ?? null);
+				? (doc[field.name] as string[]).map((id) => findDoc(field.to, id, view) ?? null)
+				: (findDoc(field.to, doc[field.name] as string, view) ?? null);
 		}
 		return out;
 	};
@@ -135,9 +169,15 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 		const collection = bySlug.get(c.req.param('collection') ?? '');
 		if (!collection) return c.json({ error: 'not_found' }, 404);
 		const principal = c.get('principal');
-		const allowed = c.req.method === 'GET' ? canRead(principal, collection) : canWrite(principal, collection);
+		// drafts are unfinished work, so reading them takes the same rights as writing
+		const view: View = c.req.query('draft') === '1' ? 'draft' : 'published';
+		const allowed =
+			c.req.method === 'GET' && view === 'published'
+				? canRead(principal, collection)
+				: canWrite(principal, collection);
 		if (!allowed) return deny(principal);
 		c.set('collection', collection);
+		c.set('view', view);
 		await next();
 	});
 	api.use('/:collection', withCollection);
@@ -145,14 +185,17 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 
 	api.get('/:collection', (c) => {
 		const collection = c.get('collection');
+		const view = c.get('view');
+		const column = view === 'draft' ? 'data' : 'published';
 		const limit = Math.min(Math.max(Number(c.req.query('limit')) || 20, 1), maxLimit);
 		const page = Math.max(Number(c.req.query('page')) || 1, 1);
 		const q = c.req.query('q')?.trim();
 
 		const where = ['collection = ?'];
 		const whereParams: SQLInputValue[] = [collection.slug];
+		if (view === 'published') where.push('published IS NOT NULL');
 		if (q && collection.useAsTitle) {
-			where.push(`json_extract(data, '$.' || ?) LIKE ? ESCAPE '\\'`);
+			where.push(`json_extract(${column}, '$.' || ?) LIKE ? ESCAPE '\\'`);
 			whereParams.push(collection.useAsTitle, `%${q.replace(/[\\%_]/g, '\\$&')}%`);
 		}
 
@@ -160,13 +203,17 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 		const sortParam = c.req.query('sort') ?? '-updatedAt';
 		const desc = sortParam.startsWith('-');
 		const sortName = desc ? sortParam.slice(1) : sortParam;
-		const system: Record<string, string> = { createdAt: 'created_at', updatedAt: 'updated_at' };
+		const system: Record<string, string> = {
+			createdAt: 'created_at',
+			updatedAt: view === 'draft' ? 'updated_at' : 'published_at',
+			publishedAt: 'published_at',
+		};
 		const orderParams: SQLInputValue[] = [];
 		let orderBy: string;
 		if (system[sortName]) {
 			orderBy = system[sortName];
 		} else if (collection.fields.some((f) => f.name === sortName)) {
-			orderBy = `json_extract(data, '$.' || ?)`;
+			orderBy = `json_extract(${column}, '$.' || ?)`;
 			orderParams.push(sortName);
 		} else {
 			return c.json({ error: 'invalid', issues: { sort: [`Unknown field "${sortName}"`] } }, 400);
@@ -182,16 +229,19 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 			)
 			.all(...whereParams, ...orderParams, limit, (page - 1) * limit) as unknown as Row[];
 
-		let docs = rows.map(toDoc);
-		if (c.req.query('depth') === '1') docs = docs.map((doc) => populate(collection, doc, c.get('principal')));
+		let docs = rows.map((row) => toDoc(row, view));
+		if (c.req.query('depth') === '1') {
+			docs = docs.map((doc) => populate(collection, doc, c.get('principal'), view));
+		}
 		return c.json({ docs, total, page, limit });
 	});
 
 	api.get('/:collection/:id', (c) => {
 		const collection = c.get('collection');
-		const doc = findDoc(collection.slug, c.req.param('id'));
+		const view = c.get('view');
+		const doc = findDoc(collection.slug, c.req.param('id'), view);
 		if (!doc) return c.json({ error: 'not_found' }, 404);
-		return c.json(c.req.query('depth') === '1' ? populate(collection, doc, c.get('principal')) : doc);
+		return c.json(c.req.query('depth') === '1' ? populate(collection, doc, c.get('principal'), view) : doc);
 	});
 
 	api.post('/:collection', async (c) => {
@@ -204,12 +254,13 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 		const id = randomUUID();
 		const now = new Date().toISOString();
 		insertRow.run(id, collection.slug, JSON.stringify(result.data), now, now);
-		return c.json(findDoc(collection.slug, id), 201);
+		if (c.req.query('publish') === '1') publish(collection.slug, id);
+		return c.json(findDoc(collection.slug, id, 'draft'), 201);
 	});
 
 	api.patch('/:collection/:id', async (c) => {
 		const collection = c.get('collection');
-		const existing = findDoc(collection.slug, c.req.param('id'));
+		const existing = findDoc(collection.slug, c.req.param('id'), 'draft');
 		if (!existing) return c.json({ error: 'not_found' }, 404);
 
 		const result = validate(collection, await c.req.json(), { partial: true });
@@ -217,14 +268,31 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 		const issues = checkRelations(collection, result.data);
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
 
-		const { id, createdAt, updatedAt, ...data } = existing;
+		const { id, createdAt, updatedAt, status, publishedAt, ...data } = existing;
 		const merged = { ...data, ...result.data };
 		// the merged document must still have every required field
 		const full = validate(collection, merged);
 		if (!full.ok) return c.json({ error: 'invalid', issues: full.issues }, 400);
 
 		updateRow.run(JSON.stringify(full.data), new Date().toISOString(), collection.slug, id);
-		return c.json(findDoc(collection.slug, id));
+		if (c.req.query('publish') === '1') publish(collection.slug, id);
+		return c.json(findDoc(collection.slug, id, 'draft'));
+	});
+
+	api.post('/:collection/:id/publish', (c) => {
+		const collection = c.get('collection');
+		const id = c.req.param('id');
+		if (!getRow.get(collection.slug, id)) return c.json({ error: 'not_found' }, 404);
+		publish(collection.slug, id);
+		return c.json(findDoc(collection.slug, id, 'draft'));
+	});
+
+	api.post('/:collection/:id/unpublish', (c) => {
+		const collection = c.get('collection');
+		const id = c.req.param('id');
+		const { changes } = setPublished.run(null, null, collection.slug, id);
+		if (!changes) return c.json({ error: 'not_found' }, 404);
+		return c.json(findDoc(collection.slug, id, 'draft'));
 	});
 
 	api.delete('/:collection/:id', (c) => {

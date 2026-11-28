@@ -7,6 +7,8 @@ brace-cms serves a REST API and an admin UI for it, with the data in a single SQ
   and relation fields.
 - **REST API:** list, read, create, update and delete, with paging, sorting, search and
   relations filled in on request.
+- **Drafts and publishing:** edits stay in a draft until they are published; websites see only
+  the published version.
 - **Admin UI:** lists, generated edit forms and validation, in English, Bulgarian and Arabic.
   It is written in [BraceML](https://github.com/pavlovt/braceml).
 - **Login and API keys:** admin accounts with scrypt-hashed passwords and a first-run screen;
@@ -112,6 +114,24 @@ curl -H "Authorization: Bearer bk_..." http://localhost:4000/api/posts
 
 A key can't create or revoke keys; only someone logged in to the admin can.
 
+## Drafts and publishing
+
+Every entry has a draft, which is what you save, and a published version, which is what the API
+returns by default. Saving changes only the draft. **Publish** copies the draft to the published
+version; **Unpublish** removes the published version, so the entry disappears from the API.
+
+Add `?draft=1` to a read to get drafts instead. Drafts can be read only with a session or a
+read-write key, so a read-only key is safe to put in a website. In the draft view every entry has
+a `status`:
+
+| `status` | Means |
+|---|---|
+| `draft` | Never published, or unpublished. |
+| `published` | Published, with no changes since. |
+| `changed` | Published, and the draft has changed since. |
+
+Entries saved before 0.1.3, when brace-cms had no drafts, count as published.
+
 ## API
 
 Requests send a session token or an [API key](#api-keys) in an `Authorization: Bearer <token>`
@@ -129,12 +149,16 @@ token that doesn't allow the request gets `403`, and an unknown or expired one `
 | `POST /api/keys` | `{ name, access: 'read' \| 'write', collections? }` returns the new key, once, in `key`. Session only. |
 | `DELETE /api/keys/:id` | Revokes a key. Session only. |
 | `GET /api/collections` | The content model: the collections the caller may read. |
-| `GET /api/:collection` | A page of entries. `limit` (max 100), `page`, `sort=name` or `sort=-name`, `q` (searches the title field), `depth=1` (fills in relations the caller may read; others stay ids). |
-| `GET /api/:collection/:id` | One entry. Takes `depth=1`. |
-| `POST /api/:collection` | Creates an entry. |
-| `PATCH /api/:collection/:id` | Changes the fields sent. `null` clears an optional field. |
-| `DELETE /api/:collection/:id` | Deletes an entry. |
+| `GET /api/:collection` | A page of published entries. `limit` (max 100), `page`, `sort=name` or `sort=-name` (also `createdAt`, `updatedAt`, `publishedAt`), `q` (searches the title field), `depth=1` (fills in relations the caller may read; others stay ids), `draft=1` (drafts instead). |
+| `GET /api/:collection/:id` | One published entry. Takes `depth=1` and `draft=1`. |
+| `POST /api/:collection` | Creates an entry as a draft. `?publish=1` publishes it too. |
+| `PATCH /api/:collection/:id` | Changes the fields sent, in the draft. `null` clears an optional field. `?publish=1` publishes the result. |
+| `POST /api/:collection/:id/publish` | Makes the draft the published version. |
+| `POST /api/:collection/:id/unpublish` | Removes the published version; the draft stays. |
+| `DELETE /api/:collection/:id` | Deletes the entry, draft and published version. |
+
+Published entries have `publishedAt`; their `updatedAt` is when the published version last changed.
 
 Invalid input returns `400` with `{ "error": "invalid", "issues": { "field": ["message"] } }`.
 
-Drafts and publishing are next on the roadmap.
+Backups are next on the roadmap.

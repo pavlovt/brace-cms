@@ -5,6 +5,7 @@
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import { collectionLabel } from '@brace-cms/schema';
 	import FieldInput from '#lib/components/FieldInput.svelte';
+	import StatusBadge from '#lib/components/StatusBadge.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { entryTitle } from '#lib/fields.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -15,8 +16,8 @@
 
 	let collection = $derived(data.collection);
 	// after a failed save, show what was sent rather than the stored entry
-	let values = $derived<Record<string, unknown>>(form?.values ?? data.doc ?? {});
-	let issues = $derived<Record<string, string[]>>(form?.issues ?? {});
+	let values = $derived<Record<string, unknown>>((form && 'values' in form ? form.values : null) ?? data.doc ?? {});
+	let issues = $derived<Record<string, string[]>>((form && 'issues' in form ? form.issues : null) ?? {});
 	let heading = $derived(
 		data.doc
 			? m.edit_entry({ name: entryTitle(collection, data.doc, m.untitled()) })
@@ -35,7 +36,12 @@
 		ArrowLeftIcon class="size-4 rtl:rotate-180"
 		'{m.back_to_list({ name: collectionLabel(collection) })}'
 	}
-	h1 class="mt-2 text-2xl font-semibold tracking-tight" '{heading}'
+	div class="mt-2 flex flex-wrap items-center gap-3" {
+		h1 class="text-2xl font-semibold tracking-tight" '{heading}'
+		if data.doc {
+			StatusBadge status={data.doc.status}
+		}
+	}
 
 	form(
 		method=POST
@@ -48,8 +54,10 @@
 				saving = false;
 				// keep what the user typed when the save fails
 				await update({ reset: false });
-				if (result.type === 'success') toast.success(m.saved());
-				else if (result.type === 'failure') toast.error(m.fix_errors());
+				if (result.type === 'success') {
+					const data = result.data ?? {};
+					toast.success(data.unpublished ? m.unpublished() : data.published ? m.status_published() : m.saved());
+				} else if (result.type === 'failure') toast.error(m.fix_errors());
 			};
 		}}
 	) {
@@ -63,8 +71,12 @@
 			}
 		}
 
-		div class="flex gap-2" {
-			Button type=submit disabled={saving} '{saving ? m.saving() : m.save()}'
+		div class="flex flex-wrap gap-2" {
+			Button type=submit variant=outline disabled={saving} '{saving ? m.saving() : m.save_draft()}'
+			Button type=submit formaction="?/publish" disabled={saving} '{m.publish()}'
+			if data.doc && data.doc.status !== 'draft' {
+				Button type=submit formaction="?/unpublish" formnovalidate variant=ghost class="ms-auto" disabled={saving} '{m.unpublish()}'
+			}
 		}
 	}
 </template>

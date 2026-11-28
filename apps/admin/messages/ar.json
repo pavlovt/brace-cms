@@ -70,5 +70,13 @@
 	"revoke_title": "إلغاء هذا المفتاح؟",
 	"revoke_description": "سيتوقف \"{name}\" عن العمل فورًا. لا يمكن التراجع عن ذلك.",
 	"revoked": "تم الإلغاء",
-	"no_keys": "لا توجد مفاتيح API بعد."
+	"no_keys": "لا توجد مفاتيح API بعد.",
+	"status": "الحالة",
+	"status_draft": "مسودة",
+	"status_published": "منشور",
+	"status_changed": "معدّل",
+	"publish": "نشر",
+	"save_draft": "حفظ كمسودة",
+	"unpublish": "إلغاء النشر",
+	"unpublished": "أُلغي النشر"
 }

@@ -70,5 +70,13 @@
 	"revoke_title": "Revoke this key?",
 	"revoke_description": "\"{name}\" stops working at once. This cannot be undone.",
 	"revoked": "Revoked",
-	"no_keys": "No API keys yet."
+	"no_keys": "No API keys yet.",
+	"status": "Status",
+	"status_draft": "Draft",
+	"status_published": "Published",
+	"status_changed": "Changed",
+	"publish": "Publish",
+	"save_draft": "Save draft",
+	"unpublish": "Unpublish",
+	"unpublished": "Unpublished"
 }

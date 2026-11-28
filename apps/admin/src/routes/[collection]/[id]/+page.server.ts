@@ -14,14 +14,14 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	const { collections } = await parent();
 	const collection = findCollection(collections, params.collection);
 	const isNew = params.id === 'new';
-	const doc = isNew ? null : await apiOrError<Doc>(`/api/${collection.slug}/${params.id}`);
+	const doc = isNew ? null : await apiOrError<Doc>(`/api/${collection.slug}/${params.id}?draft=1`);
 
 	// the entries a relation field can point to
 	const relationOptions: Record<string, RelationOption[]> = {};
 	for (const field of collection.fields) {
 		if (field.type !== 'relation') continue;
 		const target = findCollection(collections, field.to);
-		const list = await apiOrError<ListResult>(`/api/${target.slug}?limit=100`);
+		const list = await apiOrError<ListResult>(`/api/${target.slug}?limit=100&draft=1`);
 		relationOptions[field.name] = list.docs.map((d) => ({
 			value: d.id,
 			label: entryTitle(target, d, m.untitled()),
@@ -30,26 +30,38 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	return { collection, doc, relationOptions };
 };
 
-export const actions: Actions = {
-	save: async ({ params, request }) => {
-		// actions get no parent(), so read the config again
-		const collections = await apiOrError<Collection[]>('/api/collections');
-		const collection = findCollection(collections, params.collection);
-		const values = formToDoc(collection, await request.formData());
-		const isNew = params.id === 'new';
-		const result = await api<Doc>(
-			isNew ? `/api/${collection.slug}` : `/api/${collection.slug}/${params.id}`,
-			{ method: isNew ? 'POST' : 'PATCH', body: values },
+/** Saves the form; with `publish`, also makes the saved version the published one. */
+async function save(params: { collection: string; id: string }, request: Request, publish: boolean) {
+	// actions get no parent(), so read the config again
+	const collections = await apiOrError<Collection[]>('/api/collections');
+	const collection = findCollection(collections, params.collection);
+	const values = formToDoc(collection, await request.formData());
+	const isNew = params.id === 'new';
+	const path = isNew ? `/api/${collection.slug}` : `/api/${collection.slug}/${params.id}`;
+	const result = await api<Doc>(publish ? `${path}?publish=1` : path, {
+		method: isNew ? 'POST' : 'PATCH',
+		body: values,
+	});
+	if (!result.ok) {
+		return fail(result.status, { values, issues: result.issues ?? ({} as Issues) });
+	}
+	if (isNew) {
+		redirect(
+			303,
+			localizeHref(resolve('/[collection]/[id]', { collection: collection.slug, id: result.data.id })),
 		);
-		if (!result.ok) {
-			return fail(result.status, { values, issues: result.issues ?? ({} as Issues) });
-		}
-		if (isNew) {
-			redirect(
-				303,
-				localizeHref(resolve('/[collection]/[id]', { collection: collection.slug, id: result.data.id })),
-			);
-		}
-		return { saved: true };
+	}
+	return { saved: true, published: publish };
+}
+
+export const actions: Actions = {
+	save: ({ params, request }) => save(params, request, false),
+	publish: ({ params, request }) => save(params, request, true),
+	unpublish: async ({ params }) => {
+		const result = await api(`/api/${params.collection}/${encodeURIComponent(params.id)}/unpublish`, {
+			method: 'POST',
+		});
+		if (!result.ok) return fail(result.status, { values: null, issues: {} as Issues });
+		return { unpublished: true };
 	},
 };

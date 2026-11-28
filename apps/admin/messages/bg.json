@@ -70,5 +70,13 @@
 	"revoke_title": "Да се отнеме ли ключът?",
 	"revoke_description": "„{name}“ спира да работи веднага. Това не може да бъде отменено.",
 	"revoked": "Отнет",
-	"no_keys": "Все още няма API ключове."
+	"no_keys": "Все още няма API ключове.",
+	"status": "Статус",
+	"status_draft": "Чернова",
+	"status_published": "Публикуван",
+	"status_changed": "Променен",
+	"publish": "Публикуване",
+	"save_draft": "Запазване като чернова",
+	"unpublish": "Сваляне от публикация",
+	"unpublished": "Свален от публикация"
 }
