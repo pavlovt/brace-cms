@@ -1,0 +1,117 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import { ModeWatcher, toggleMode } from 'mode-watcher';
+	import MoonIcon from '@lucide/svelte/icons/moon';
+	import SunIcon from '@lucide/svelte/icons/sun';
+	import DatabaseIcon from '@lucide/svelte/icons/database';
+	import LayoutDashboardIcon from '@lucide/svelte/icons/layout-dashboard';
+	import { collectionLabel } from '@brace-cms/schema';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import {
+		SidebarProvider,
+		Sidebar,
+		SidebarHeader,
+		SidebarContent,
+		SidebarGroup,
+		SidebarGroupLabel,
+		SidebarGroupContent,
+		SidebarMenu,
+		SidebarMenuItem,
+		SidebarMenuButton,
+		SidebarInset,
+		SidebarTrigger,
+	} from '#lib/components/ui/sidebar/index.js';
+	import { Toaster } from '#lib/components/ui/sonner/index.js';
+	import { m } from '#lib/paraglide/messages.js';
+	import { deLocalizeHref, getLocale, locales, localizeHref } from '#lib/paraglide/runtime.js';
+	import favicon from '#lib/assets/favicon.svg';
+	import './layout.css';
+	import type { LayoutProps } from './$types';
+
+	let { data, children }: LayoutProps = $props();
+
+	const languageNames: Record<string, string> = { en: 'English', bg: 'Български', ar: 'العربية' };
+
+	let path = $derived(deLocalizeHref(page.url.pathname));
+	const isActive = (href: string) => path === href || path.startsWith(href + '/');
+</script>
+
+<template lang="braceml">
+	svelte:head {
+		link rel=icon href={favicon}
+		title '{m.app_name()}'
+	}
+
+	ModeWatcher
+	Toaster
+
+	SidebarProvider {
+		Sidebar {
+			SidebarHeader {
+				a href={localizeHref(resolve('/'))} class="flex items-center gap-2 px-2 py-1.5 font-semibold tracking-tight" {
+					DatabaseIcon class="size-4"
+					span '{m.app_name()}'
+				}
+			}
+			SidebarContent {
+				SidebarGroup {
+					SidebarGroupContent > SidebarMenu > SidebarMenuItem {
+						SidebarMenuButton isActive={path === resolve('/')} {
+							snippet child({ props }) {
+								a href={localizeHref(resolve('/'))} {...props} {
+									LayoutDashboardIcon
+									span '{m.nav_dashboard()}'
+								}
+							}
+						}
+					}
+				}
+				SidebarGroup {
+					SidebarGroupLabel '{m.nav_collections()}'
+					SidebarGroupContent > SidebarMenu {
+						each data.collections as collection (collection.slug) {
+							@const href = resolve('/[collection]', { collection: collection.slug })
+							SidebarMenuItem > SidebarMenuButton isActive={isActive(href)} {
+								snippet child({ props }) {
+									a href={localizeHref(href)} {...props} > span '{collectionLabel(collection)}'
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+
+		SidebarInset {
+			header class="flex h-12 items-center gap-2 border-b px-4" {
+				SidebarTrigger aria-label={m.toggle_sidebar()}
+				div class="ms-auto flex items-center gap-1" {
+					nav aria-label={m.language()} class="flex gap-1 text-sm" {
+						each locales as locale (locale) {
+							a(
+								href={localizeHref(page.url.pathname, { locale })}
+								hreflang={locale}
+								lang={locale}
+								data-sveltekit-reload
+								class="rounded px-2 py-1 text-muted-foreground hover:text-foreground aria-[current=true]:bg-muted aria-[current=true]:text-foreground"
+								aria-current={locale === getLocale()}
+							) '{languageNames[locale]}'
+						}
+					}
+					Button variant=ghost size=icon onclick={toggleMode} aria-label={m.toggle_theme()} {
+						SunIcon class="size-4 dark:hidden"
+						MoonIcon class="hidden size-4 dark:block"
+					}
+				}
+			}
+			main class="flex-1 p-4 md:p-6" {
+				if data.apiError {
+					p role=alert class="rounded-md border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive" '{data.apiError}'
+				} else {
+					@render children()
+				}
+			}
+		}
+	}
+</template>

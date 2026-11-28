@@ -1,0 +1,29 @@
+import { fail } from '@sveltejs/kit';
+import { api, apiOrError, findCollection, type ListResult } from '#lib/server/api.js';
+import type { Actions, PageServerLoad } from './$types';
+
+const limit = 20;
+
+export const load: PageServerLoad = async ({ fetch, params, parent, url }) => {
+	const collection = findCollection((await parent()).collections, params.collection);
+	const q = url.searchParams.get('q') ?? '';
+	const sort = url.searchParams.get('sort') ?? '-updatedAt';
+	const page = Number(url.searchParams.get('page')) || 1;
+
+	const query = new URLSearchParams({ limit: String(limit), page: String(page), sort, depth: '1' });
+	if (q) query.set('q', q);
+	const list = await apiOrError<ListResult>(fetch, `/api/${collection.slug}?${query}`);
+	return { collection, list, q, sort };
+};
+
+export const actions: Actions = {
+	delete: async ({ fetch, params, request }) => {
+		const id = (await request.formData()).get('id');
+		if (typeof id !== 'string') return fail(400);
+		const result = await api(fetch, `/api/${params.collection}/${encodeURIComponent(id)}`, {
+			method: 'DELETE',
+		});
+		if (!result.ok) return fail(result.status);
+		return { deleted: true };
+	},
+};
