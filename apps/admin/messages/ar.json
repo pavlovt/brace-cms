@@ -180,5 +180,13 @@
 	"webhook_resend": "إعادة الإرسال",
 	"webhook_resent": "أُرسل مجددًا",
 	"no_deliveries": "لم يُرسل شيء بعد.",
-	"no_webhooks": "لا توجد خطافات ويب بعد."
+	"no_webhooks": "لا توجد خطافات ويب بعد.",
+	"schedule_title": "الجدولة",
+	"schedule_action": "الإجراء",
+	"schedule_when": "متى",
+	"schedule_submit": "جدولة",
+	"scheduled": "تمت الجدولة",
+	"schedule_cancelled": "أُلغي",
+	"schedule_publish_at": "يُنشر في {time}",
+	"schedule_unpublish_at": "يُلغى نشره في {time}"
 }

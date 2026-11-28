@@ -6,6 +6,8 @@
 	import { collectionLabel } from '@brace-cms/schema';
 	import HistoryIcon from '@lucide/svelte/icons/history';
 	import EntryFields from '#lib/components/EntryFields.svelte';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
 	import HistoryPanel from '#lib/components/HistoryPanel.svelte';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -30,6 +32,10 @@
 	);
 	let saving = $state(false);
 	let showHistory = $state(false);
+	let scheduleIssues = $derived<Record<string, string[]>>(
+		(form && 'scheduleIssues' in form ? (form.scheduleIssues as Record<string, string[]>) : null) ?? {},
+	);
+	let dateTimeFormat = $derived(new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium', timeStyle: 'short' }));
 
 	// Autosave, for entries that exist: "saved" also brings the status the save gave the entry,
 	// since the page doesn't reload while you type
@@ -85,6 +91,56 @@
 
 	if data.doc {
 		HistoryPanel bind:open={showHistory} collection={collection} current={data.doc}
+
+		section class="mt-8 max-w-3xl rounded-md border p-4" aria-labelledby="schedule-heading" {
+			h2 id="schedule-heading" class="text-sm font-medium" '{m.schedule_title()}'
+			if data.schedules.length {
+				ul class="mt-2 grid gap-1 text-sm" {
+					each data.schedules as item (item.id) {
+						li class="flex flex-wrap items-center gap-2" {
+							span '{item.action === "publish" ? m.schedule_publish_at({ time: dateTimeFormat.format(new Date(item.at)) }) : m.schedule_unpublish_at({ time: dateTimeFormat.format(new Date(item.at)) })}'
+							if item.author {
+								span class="text-xs text-muted-foreground" '{item.author}'
+							}
+							form method=POST action="?/unschedule" use:enhance={() => async ({ update }) => { toast.success(m.schedule_cancelled()); await update({ reset: false }); }} {
+								input type=hidden name=schedule value={item.id}
+								Button type=submit variant=ghost size=sm '{m.cancel()}'
+							}
+						}
+					}
+				}
+			}
+			form(
+				method=POST
+				action="?/schedule"
+				class="mt-3 flex flex-wrap items-end gap-2"
+				use:enhance={({ formData }) => {
+					// the browser knows the time zone the time was picked in
+					const local = String(formData.get('local') ?? '');
+					formData.set('at', local ? new Date(local).toISOString() : '');
+					return async ({ result, update }) => {
+						if (result.type === 'success') toast.success(m.scheduled());
+						await update({ reset: result.type === 'success' });
+					};
+				}}
+			) {
+				div class="grid gap-1" {
+					Label for="schedule-action" class="text-xs" '{m.schedule_action()}'
+					select id="schedule-action" name=action class="h-9 rounded-md border bg-transparent px-2 text-sm" {
+						option value=publish '{m.publish()}'
+						option value=unpublish '{m.unpublish()}'
+					}
+				}
+				div class="grid gap-1" {
+					Label for="schedule-at" class="text-xs" '{m.schedule_when()}'
+					Input id="schedule-at" name=local type=datetime-local required class="w-auto" aria-invalid={scheduleIssues.at ? true : undefined} aria-describedby={scheduleIssues.at ? 'schedule-error' : undefined}
+				}
+				Button type=submit variant=outline '{m.schedule_submit()}'
+				if scheduleIssues.at {
+					p id="schedule-error" class="basis-full text-sm text-destructive" '{scheduleIssues.at.join(" ")}'
+				}
+			}
+		}
 	}
 
 	form(

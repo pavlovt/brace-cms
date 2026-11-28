@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.3.4
+
+### Patch Changes
+
+- Scheduled publishing: publish or unpublish an entry at a set time, from a Schedule box in the editor or `/schedule` in the API. Items run on time, or at startup if the server was down. `schedules` is now a reserved slug.
+
 ## 0.3.3
 
 ### Patch Changes

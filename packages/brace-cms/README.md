@@ -147,7 +147,7 @@ group or array whole.
 
 | Option | Does |
 |---|---|
-| `slug` | The name in API paths: `/api/<slug>`. Lowercase letters, digits and `-`. `collections`, `auth`, `keys`, `login`, `setup`, `backups`, `media`, `uploads` and `webhooks` are taken. |
+| `slug` | The name in API paths: `/api/<slug>`. Lowercase letters, digits and `-`. `collections`, `auth`, `keys`, `login`, `setup`, `backups`, `media`, `uploads`, `webhooks` and `schedules` are taken. |
 | `labels` | `{ singular, plural }` for the admin. |
 | `useAsTitle` | The field shown as the entry's title. |
 | `access` | `{ read: 'public' }` lets anyone read the collection without a key. Writing always needs one. |
@@ -363,6 +363,23 @@ a `status`:
 | `changed` | Published, and the draft has changed since. |
 
 Entries saved before 0.1.3, when brace-cms had no drafts, count as published.
+
+### Scheduling
+
+An entry can be set to publish or unpublish at a time, from the **Schedule** box in the editor or
+the API. Each entry has at most one pending publish and one pending unpublish; setting a new time
+replaces the old one. The brace-cms process does the work on time; if it was stopped at that
+moment, it does it when it starts. A scheduled publish publishes the draft as it is then, calls
+webhooks, and appears in the history as "Scheduled by" whoever set it.
+
+| Request | Does |
+|---|---|
+| `GET /api/:collection/:id/schedule` | The entry's pending times. |
+| `POST /api/:collection/:id/schedule` | `{ action: 'publish' \| 'unpublish', at }`, with `at` an ISO time in the future. |
+| `DELETE /api/:collection/:id/schedule/:schedule` | Cancels one. |
+| `GET /api/schedules` | Everything pending, soonest first. Session only. |
+
+These need a session or a read-write key, like drafts. A singleton's are at `/api/<slug>/schedule`.
 
 ### History
 

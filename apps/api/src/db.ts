@@ -66,6 +66,16 @@ export function openDb(path: string): DatabaseSync {
 			created_at TEXT NOT NULL
 		);
 		CREATE INDEX IF NOT EXISTS versions_entry ON versions (collection, entry_id, id);
+		CREATE TABLE IF NOT EXISTS schedules (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			collection TEXT NOT NULL,
+			entry_id TEXT NOT NULL,
+			action TEXT NOT NULL CHECK (action IN ('publish', 'unpublish')),
+			at TEXT NOT NULL,
+			author TEXT,
+			created_at TEXT NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS schedules_at ON schedules (at);
 		CREATE TABLE IF NOT EXISTS webhooks (
 			id TEXT PRIMARY KEY,
 			name TEXT NOT NULL,

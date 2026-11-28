@@ -945,3 +945,47 @@ describe('webhooks', () => {
 		expect((await send('GET', '/api/webhooks', undefined, key)).status).toBe(403);
 	});
 });
+
+describe('scheduled publishing', () => {
+	const soon = (ms: number) => new Date(Date.now() + ms).toISOString();
+	const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+	it('publishes and unpublishes at the set time', async () => {
+		const res = await send('POST', '/api/posts', { title: 'Later' });
+		const post = await res.json();
+		const scheduled = await send('POST', `/api/posts/${post.id}/schedule`, { action: 'publish', at: soon(150) });
+		expect(scheduled.status).toBe(201);
+		expect(await scheduled.json()).toMatchObject({ action: 'publish', author: admin.email });
+		expect((await get(`/api/posts/${post.id}`)).status).toBe(404);
+
+		await wait(400);
+		expect(await (await get(`/api/posts/${post.id}`)).json()).toMatchObject({ title: 'Later' });
+		expect(await (await get(`/api/posts/${post.id}/schedule`)).json()).toEqual([]);
+		const history = (await (await get(`/api/posts/${post.id}/versions`)).json()) as { kind: string; author: string }[];
+		expect(history[0]).toMatchObject({ kind: 'publish', author: `Scheduled by ${admin.email}` });
+
+		await send('POST', `/api/posts/${post.id}/schedule`, { action: 'unpublish', at: soon(150) });
+		await wait(400);
+		expect((await get(`/api/posts/${post.id}`)).status).toBe(404);
+	});
+
+	it('replaces, lists and cancels', async () => {
+		const post = await (await send('POST', '/api/posts', { title: 'x' })).json();
+		await send('POST', `/api/posts/${post.id}/schedule`, { action: 'publish', at: soon(3600_000) });
+		const second = await (await send('POST', `/api/posts/${post.id}/schedule`, { action: 'publish', at: soon(7200_000) })).json();
+		expect(await (await get(`/api/posts/${post.id}/schedule`)).json()).toEqual([second]);
+		expect(await (await get('/api/schedules')).json()).toEqual([second]);
+
+		expect((await send('DELETE', `/api/posts/${post.id}/schedule/${second.id}`)).status).toBe(204);
+		expect(await (await get('/api/schedules')).json()).toEqual([]);
+	});
+
+	it('refuses a time in the past, and readers', async () => {
+		const post = await (await send('POST', '/api/posts', { title: 'x' })).json();
+		const past = await send('POST', `/api/posts/${post.id}/schedule`, { action: 'publish', at: soon(-1000) });
+		expect((await past.json()).issues).toEqual({ at: ['Must be in the future'] });
+		const reader = (await (await send('POST', '/api/keys', { name: 'r', access: 'read' })).json()).key;
+		expect((await send('POST', `/api/posts/${post.id}/schedule`, { action: 'publish', at: soon(1000) }, reader)).status).toBe(403);
+		expect((await send('GET', '/api/schedules', undefined, reader)).status).toBe(403);
+	});
+});

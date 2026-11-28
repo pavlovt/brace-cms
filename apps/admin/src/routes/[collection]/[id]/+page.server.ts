@@ -36,8 +36,20 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		const list = await apiOrError<ListResult>(`/api/${target.slug}?limit=100&draft=1`);
 		relationOptions[slug] = list.docs.map((d) => ({ value: d.id, label: entryTitle(target, d, m.untitled()) }));
 	}
-	return { collection, doc, relationOptions };
+	// what is set to happen to the entry later
+	const entry = collection.single ? `/api/${collection.slug}` : `/api/${collection.slug}/${encodeURIComponent(params.id)}`;
+	const schedules = doc ? await apiOrError<Schedule[]>(`${entry}/schedule`) : [];
+	return { collection, doc, relationOptions, schedules };
 };
+
+export type Schedule = { id: number; action: 'publish' | 'unpublish'; at: string; author: string | null };
+
+/** The API path of the entry an action is for. */
+async function entryPath(params: { collection: string; id: string }) {
+	const collections = await apiOrError<Collection[]>('/api/collections');
+	const single = findCollection(collections, params.collection).single;
+	return single ? `/api/${params.collection}` : `/api/${params.collection}/${encodeURIComponent(params.id)}`;
+}
 
 /** Saves the form; with `publish`, also makes the saved version the published one. */
 async function save(params: { collection: string; id: string }, request: Request, publish: boolean) {
@@ -75,6 +87,20 @@ export const actions: Actions = {
 		const result = await api(`${entry}/versions/${encodeURIComponent(version)}/restore`, { method: 'POST' });
 		if (!result.ok) return fail(result.status, { values: null, issues: {} as Issues, restoreIssues: result.issues ?? {} });
 		return { restored: true };
+	},
+	schedule: async ({ params, request }) => {
+		const form = await request.formData();
+		const result = await api(`${await entryPath(params)}/schedule`, {
+			method: 'POST',
+			body: { action: String(form.get('action') ?? ''), at: String(form.get('at') ?? '') },
+		});
+		if (!result.ok) return fail(result.status, { values: null, issues: {} as Issues, scheduleIssues: result.issues ?? {} });
+		return { scheduled: true };
+	},
+	unschedule: async ({ params, request }) => {
+		const schedule = encodeURIComponent(String((await request.formData()).get('schedule') ?? ''));
+		const result = await api(`${await entryPath(params)}/schedule/${schedule}`, { method: 'DELETE' });
+		return result.ok ? { unscheduled: true } : fail(result.status, { values: null, issues: {} as Issues });
 	},
 	unpublish: async ({ params }) => {
 		const collections = await apiOrError<Collection[]>('/api/collections');

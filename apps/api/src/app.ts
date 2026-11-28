@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { Hono, type Context } from 'hono';
+import * as v from 'valibot';
 import { createMiddleware } from 'hono/factory';
 import {
 	fillRowIds,
@@ -20,6 +21,7 @@ import { createBackups } from './backup.ts';
 import { syncUniqueIndexes, uniqueIndexName, type Row } from './db.ts';
 import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
 import { createMedia, typeAllowed } from './media.ts';
+import { createScheduler } from './schedules.ts';
 import { createVersions, type VersionKind } from './versions.ts';
 import { createWebhooks } from './webhooks.ts';
 
@@ -123,6 +125,22 @@ export function createApp({
 		setPublished.run(null, null, collection, id);
 		webhooks.emit('entry.unpublish', { collection, id, entry: null });
 	};
+
+	/** Keeps a copy of the entry as it is now: its draft, or for a publish its published copy. */
+	const keep = (collection: string, id: string, kind: VersionKind, author: string | null) => {
+		const row = getRow.get(collection, id) as unknown as Row;
+		versions.record(collection, id, kind === 'publish' ? row.published! : row.data, kind, author);
+	};
+
+	const scheduler = createScheduler(db, ({ collection, entryId, action, author }) => {
+		// the entry or its collection may have gone since the time was set
+		if (!bySlug.has(collection) || !getRow.get(collection, entryId)) return;
+		const by = author ? `Scheduled by ${author}` : 'Scheduled';
+		if (action === 'publish') {
+			publish(collection, entryId);
+			keep(collection, entryId, 'publish', by);
+		} else unpublish(collection, entryId);
+	});
 
 	const valueTaken = db.prepare(
 		`SELECT 1 FROM entries WHERE collection = ? AND json_extract(data, '$.' || ?) = ? AND id IS NOT ?`,
@@ -271,6 +289,8 @@ export function createApp({
 	});
 	app.use('/api/keys/*', usersOnly);
 	app.route('/api/keys', keys.routes);
+	app.use('/api/schedules', usersOnly);
+	app.get('/api/schedules', (c) => c.json(scheduler.all()));
 	app.use('/api/webhooks/*', usersOnly);
 	app.route('/api/webhooks', webhooks.routes);
 	app.use('/api/backups/*', usersOnly);
@@ -377,12 +397,7 @@ export function createApp({
 	const authorOf = (p: Principal) =>
 		p.type === 'user' ? p.user.email : p.type === 'key' ? `API key: ${p.key.name}` : null;
 
-	/** Keeps a copy of the entry as it is now: its draft, or for a publish its published copy. */
-	const keepVersion = (c: C, id: string, kind: VersionKind) => {
-		const collection = c.get('collection');
-		const row = getRow.get(collection.slug, id) as unknown as Row;
-		versions.record(collection.slug, id, kind === 'publish' ? row.published! : row.data, kind, authorOf(c.get('principal')));
-	};
+	const keepVersion = (c: C, id: string, kind: VersionKind) => keep(c.get('collection').slug, id, kind, authorOf(c.get('principal')));
 
 	const create = async (c: C, id: string) => {
 		const collection = c.get('collection');
@@ -465,6 +480,39 @@ export function createApp({
 		return version ? c.json(version) : c.json({ error: 'not_found' }, 404);
 	};
 
+	const scheduleInput = v.object({
+		action: v.picklist(['publish', 'unpublish'], 'Must be publish or unpublish'),
+		at: v.pipe(
+			v.string('Required'),
+			v.isoTimestamp('Must be an ISO 8601 date and time'),
+			v.check((at) => Date.parse(at) > Date.now(), 'Must be in the future'),
+		),
+	});
+
+	const listSchedules = (c: C, id: string) => {
+		const denied = writersOnly(c);
+		if (denied) return denied;
+		if (!getRow.get(c.get('collection').slug, id)) return c.json({ error: 'not_found' }, 404);
+		return c.json(scheduler.forEntry(c.get('collection').slug, id));
+	};
+
+	const addSchedule = async (c: C, id: string) => {
+		const denied = writersOnly(c);
+		if (denied) return denied;
+		if (!getRow.get(c.get('collection').slug, id)) return c.json({ error: 'not_found' }, 404);
+		const parsed = v.safeParse(scheduleInput, await c.req.json());
+		if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
+		const { action, at } = parsed.output;
+		return c.json(scheduler.add(c.get('collection').slug, id, action, new Date(at), authorOf(c.get('principal'))), 201);
+	};
+
+	const removeSchedule = (c: C, id: string) => {
+		const denied = writersOnly(c);
+		if (denied) return denied;
+		const removed = scheduler.remove(c.get('collection').slug, id, Number(c.req.param('schedule')));
+		return removed ? c.body(null, 204) : c.json({ error: 'not_found' }, 404);
+	};
+
 	/** Makes an old version the draft again, if it still fits the content model. */
 	const restore = async (c: C, id: string) => {
 		const denied = writersOnly(c);
@@ -515,6 +563,12 @@ export function createApp({
 
 	const single = (handler: (c: C, id: string) => Response | Promise<Response>) => (c: C) =>
 		c.get('collection').single ? handler(c, c.get('collection').slug) : c.json({ error: 'not_found' }, 404);
+	api.get('/:collection/schedule', single(listSchedules));
+	api.post('/:collection/schedule', single(addSchedule));
+	api.delete('/:collection/schedule/:schedule', single(removeSchedule));
+	api.get('/:collection/:id/schedule', notSingle, (c) => listSchedules(c, c.req.param('id')));
+	api.post('/:collection/:id/schedule', notSingle, (c) => addSchedule(c, c.req.param('id')));
+	api.delete('/:collection/:id/schedule/:schedule', notSingle, (c) => removeSchedule(c, c.req.param('id')));
 	api.get('/:collection/versions', single(listVersions));
 	api.get('/:collection/versions/:version', single(readVersion));
 	api.post('/:collection/versions/:version/restore', single(restore));
@@ -535,6 +589,7 @@ export function createApp({
 		const { changes } = deleteRow.run(collection.slug, c.req.param('id'));
 		if (!changes) return c.json({ error: 'not_found' }, 404);
 		versions.removeAll(collection.slug, c.req.param('id'));
+		scheduler.removeEntry(collection.slug, c.req.param('id'));
 		webhooks.emit('entry.delete', { collection: collection.slug, id: c.req.param('id'), entry: null });
 		return c.body(null, 204);
 	});

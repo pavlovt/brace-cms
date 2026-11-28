@@ -180,5 +180,13 @@
 	"webhook_resend": "Resend",
 	"webhook_resent": "Sent again",
 	"no_deliveries": "Nothing sent yet.",
-	"no_webhooks": "No webhooks yet."
+	"no_webhooks": "No webhooks yet.",
+	"schedule_title": "Schedule",
+	"schedule_action": "Action",
+	"schedule_when": "When",
+	"schedule_submit": "Schedule",
+	"scheduled": "Scheduled",
+	"schedule_cancelled": "Cancelled",
+	"schedule_publish_at": "Publishes {time}",
+	"schedule_unpublish_at": "Unpublishes {time}"
 }

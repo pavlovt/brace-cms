@@ -180,5 +180,13 @@
 	"webhook_resend": "Повторно изпращане",
 	"webhook_resent": "Изпратено отново",
 	"no_deliveries": "Още нищо не е изпратено.",
-	"no_webhooks": "Все още няма уебхукове."
+	"no_webhooks": "Все още няма уебхукове.",
+	"schedule_title": "График",
+	"schedule_action": "Действие",
+	"schedule_when": "Кога",
+	"schedule_submit": "Планиране",
+	"scheduled": "Планирано",
+	"schedule_cancelled": "Отменено",
+	"schedule_publish_at": "Публикува се на {time}",
+	"schedule_unpublish_at": "Сваля се от публикация на {time}"
 }
