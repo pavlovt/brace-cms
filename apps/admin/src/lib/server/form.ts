@@ -1,4 +1,4 @@
-import type { Collection, Field } from '@brace-cms/schema';
+import { rowFields, type Collection, type Field } from '@brace-cms/schema';
 
 /**
  * Reads the entry the edit form submits as JSON in its `doc` field. Only the collection's
@@ -25,10 +25,11 @@ function clean(fields: Field[], input: Record<string, unknown>): Record<string, 
 		const value = input[field.name];
 		if (field.type === 'group') {
 			doc[field.name] = clean(field.fields, isObject(value) ? value : {});
-		} else if (field.type === 'array') {
+		} else if (field.type === 'array' || field.type === 'blocks') {
 			doc[field.name] = (Array.isArray(value) ? value.filter(isObject) : []).map((row) => ({
 				id: row.id,
-				...clean(field.fields, row),
+				...(field.type === 'blocks' ? { blockType: row.blockType } : {}),
+				...clean(rowFields(field, row) ?? [], row),
 			}));
 		} else {
 			const empty = value === undefined || value === null || (value === '' && !field.required);

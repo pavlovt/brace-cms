@@ -112,6 +112,7 @@ there, and copy the backup over `cms.db`.
 | `upload` | a media id, or a list with `many: true` | `many`, `mimeTypes` (like `['image/*']` or `['application/pdf']`). An image must have alt text before it can be used. |
 | `group` | an object of its own `fields` | `fields` |
 | `array` | a list of rows, each an object of its `fields` plus an `id` | `fields`, `minRows`, `maxRows`. `required` means at least one row. |
+| `blocks` | a list of blocks, each `{ id, blockType, ...its fields }` | `blocks: [{ slug, label?, fields }]`, `minRows`, `maxRows`. See [Blocks](#blocks). |
 
 Every field takes `label` and `required`, and these:
 
@@ -152,6 +153,36 @@ group or array whole.
 | `access` | `{ read: 'public' }` lets anyone read the collection without a key. Writing always needs one. |
 | `single` | `true` for a collection with exactly one entry, such as site settings or the footer. See [Singletons](#singletons). |
 | `fields` | See above. |
+
+## Blocks
+
+A `blocks` field is a page builder: an ordered list of blocks, each of one of the types you
+define. Editors add blocks by type and reorder them by dragging or with the arrow buttons.
+
+```ts
+{
+	name: 'content',
+	type: 'blocks',
+	blocks: [
+		{ slug: 'hero', label: 'Hero', fields: [{ name: 'heading', type: 'text', required: true }, { name: 'image', type: 'upload' }] },
+		{ slug: 'text', label: 'Text', fields: [{ name: 'body', type: 'richText', required: true }] },
+		{ slug: 'divider', fields: [] },
+	],
+},
+```
+
+is stored, and returned by the API, as:
+
+```json
+[
+  { "id": "k3v9x0a1", "blockType": "hero", "heading": "Welcome", "image": null },
+  { "id": "p2m8c4d7", "blockType": "divider" }
+]
+```
+
+A site renders a block by its `blockType`. Block fields can be any fields, blocks included,
+except `slug` and `unique` ones; `blockType` is a reserved name in them. Errors name a block's
+fields by position, such as `content.0.heading`.
 
 ## Rich text
 

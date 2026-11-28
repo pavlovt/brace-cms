@@ -35,12 +35,12 @@ a Next.js app (Payload), or GraphQL today (most of the others).
 | Schema as code | ✓ | ✓ | ~ (generated files) | ~ (migrations) | ✓ | ~ (migrations) | ~ (snapshots) | ✓ |
 | Visual schema builder | 0.7 | — | ✓ | ✓ | ✓ | ✓ | ✓ | — |
 | References between entries | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Rich text as structured data | 0.3 | ✓ (Lexical) | ✓ (blocks editor) | ✓ | ✓ | — (HTML) | ~ | ✓ (Portable Text) |
-| Blocks / page builder | 0.3 | ✓ | ✓ (dynamic zones) | ~ | ✓ | — | ~ | ✓ |
-| Nested groups and repeaters | 0.3 | ✓ | ✓ (components) | ~ | ✓ | ~ (JSON) | ✓ | ✓ |
-| Singletons (site settings) | 0.3 | ✓ (globals) | ✓ (single types) | ~ | ✓ | — | ✓ | ✓ |
-| Custom validation | 0.3 | ✓ | ✓ | ✓ | ✓ | ~ (hooks) | ✓ | ✓ |
-| Media library and image transforms | 0.3 | ✓ | ✓ | ✓ | ✓ | ~ (thumbnails) | ✓ | ✓ |
+| Rich text as structured data | ✓ | ✓ (Lexical) | ✓ (blocks editor) | ✓ | ✓ | — (HTML) | ~ | ✓ (Portable Text) |
+| Blocks / page builder | ✓ | ✓ | ✓ (dynamic zones) | ~ | ✓ | — | ~ | ✓ |
+| Nested groups and repeaters | ✓ | ✓ | ✓ (components) | ~ | ✓ | ~ (JSON) | ✓ | ✓ |
+| Singletons (site settings) | ✓ | ✓ (globals) | ✓ (single types) | ~ | ✓ | — | ✓ | ✓ |
+| Custom validation | ✓ | ✓ | ✓ | ✓ | ✓ | ~ (hooks) | ✓ | ✓ |
+| Media library and image transforms | ✓ | ✓ | ✓ | ✓ | ✓ | ~ (thumbnails) | ✓ | ✓ |
 | Per-field localisation | 0.5 | ✓ | ~ (per entry) | ✓ | ✓ | — | ✓ | ~ (plugins) |
 
 ## Editorial workflow

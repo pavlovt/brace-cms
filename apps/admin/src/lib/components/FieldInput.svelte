@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { flip } from 'svelte/animate';
-	import { conditionMet, fieldLabel, rowId, type Field } from '@brace-cms/schema';
+	import { conditionMet, fieldLabel, rowFields, rowId, type Field } from '@brace-cms/schema';
 	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
 	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
 	import FileIcon from '@lucide/svelte/icons/file';
+	import GripVerticalIcon from '@lucide/svelte/icons/grip-vertical';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -57,14 +58,36 @@
 				: [],
 	);
 
-	// groups and arrays: the parent always passes an object or a list
+	// groups, arrays and blocks: the parent always passes an object or a list
 	let group = $derived(value as Record<string, unknown>);
 	let rows = $derived(value as Record<string, unknown>[]);
 
-	function addRow() {
-		if (field.type !== 'array') return;
-		rows.push({ id: rowId(), ...Object.fromEntries(field.fields.map((f) => [f.name, blankValue(f, undefined)])) });
+	/** Adds an array row, or a block of the given type. */
+	function addRow(blockType?: string) {
+		if (field.type !== 'array' && field.type !== 'blocks') return;
+		const row: Record<string, unknown> = { id: rowId() };
+		if (blockType) row.blockType = blockType;
+		for (const f of rowFields(field, row) ?? []) row[f.name] = blankValue(f, undefined);
+		rows.push(row);
 	}
+
+	const blockLabel = (row: Record<string, unknown>) => {
+		const block = field.type === 'blocks' ? field.blocks.find((b) => b.slug === row.blockType) : undefined;
+		return block?.label ?? String(row.blockType);
+	};
+
+	// Dragging: holding the handle makes its row draggable, so text in the row's inputs can
+	// still be selected. Each list keeps its own drag, and its events stop at its rows, so a
+	// list inside a block doesn't move the blocks.
+	let armed = $state<number | null>(null);
+	let dragFrom = $state<number | null>(null);
+	let dropAt = $state<number | null>(null);
+	let listFull = $derived(
+		(field.type === 'array' || field.type === 'blocks') && field.maxRows !== undefined && rows.length >= field.maxRows,
+	);
+	const endDrag = () => {
+		armed = dragFrom = dropAt = null;
+	};
 	// upload: the chosen media ids, and what is known about each for the thumbnails
 	let picking = $state(false);
 	let known = $state<Record<string, MediaItem>>({});
@@ -149,7 +172,7 @@
 			legend class="px-1 text-sm font-medium" '{fieldLabel(field)}'
 			@render subFields(field.fields, group, path)
 		}
-	} else if field.type === 'array' {
+	} else if field.type === 'array' || field.type === 'blocks' {
 		fieldset class="grid gap-3" aria-describedby={invalid ? errorId : undefined} {
 			legend class="mb-1 text-sm font-medium" {
 				'{fieldLabel(field)}'
@@ -158,9 +181,50 @@
 				}
 			}
 			each rows as row, i (row.id) {
-				div class="grid gap-4 rounded-md border p-4" animate:flip={{ duration: 200 }} {
+				div(
+					class="grid gap-4 rounded-md border bg-background p-4 data-[dragging=true]:opacity-50 data-[drop=true]:ring-2 data-[drop=true]:ring-primary"
+					animate:flip={{ duration: 200 }}
+					draggable={armed === i}
+					data-dragging={dragFrom === i}
+					data-drop={dropAt === i && dragFrom !== i}
+					ondragstart={(e) => {
+						e.stopPropagation();
+						dragFrom = i;
+						e.dataTransfer?.setData('text/plain', String(row.id));
+						if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+					}}
+					ondragover={(e) => {
+						if (dragFrom === null) return;
+						e.preventDefault();
+						e.stopPropagation();
+						dropAt = i;
+					}}
+					ondrop={(e) => {
+						if (dragFrom === null) return;
+						e.preventDefault();
+						e.stopPropagation();
+						if (dragFrom !== i) moveRow(dragFrom, i);
+						endDrag();
+					}}
+					ondragend={endDrag}
+				) {
 					div class="-mb-2 flex items-center gap-1" {
-						span class="me-auto text-sm text-muted-foreground" '{m.row_number({ n: i + 1 })}'
+						span(
+							class="-ms-2 cursor-grab touch-none p-1 text-muted-foreground active:cursor-grabbing"
+							aria-hidden=true
+							onpointerdown={() => (armed = i)}
+							onpointerup={() => (armed = null)}
+						) {
+							GripVerticalIcon class="size-4"
+						}
+						span class="me-auto text-sm text-muted-foreground" {
+							if field.type === 'blocks' {
+								'{i + 1}. '
+								span class="font-medium text-foreground" '{blockLabel(row)}'
+							} else {
+								'{m.row_number({ n: i + 1 })}'
+							}
+						}
 						Button type=button variant=ghost size=icon disabled={i === 0} onclick={() => moveRow(i, i - 1)} aria-label={m.move_up()} {
 							ArrowUpIcon class="size-4"
 						}
@@ -171,13 +235,22 @@
 							Trash2Icon class="size-4"
 						}
 					}
-					@render subFields(field.fields, row, `${path}.${i}`)
+					@render subFields(rowFields(field, row) ?? [], row, `${path}.${i}`)
 				}
 			}
-			div {
-				Button type=button variant=outline size=sm onclick={addRow} disabled={field.maxRows !== undefined && rows.length >= field.maxRows} {
-					PlusIcon class="size-4"
-					'{m.add_row()}'
+			div class="flex flex-wrap gap-2" {
+				if field.type === 'blocks' {
+					each field.blocks as block (block.slug) {
+						Button type=button variant=outline size=sm onclick={() => addRow(block.slug)} disabled={listFull} {
+							PlusIcon class="size-4"
+							'{block.label ?? block.slug}'
+						}
+					}
+				} else {
+					Button type=button variant=outline size=sm onclick={() => addRow()} disabled={listFull} {
+						PlusIcon class="size-4"
+						'{m.add_row()}'
+					}
 				}
 			}
 			if invalid {

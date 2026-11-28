@@ -1,4 +1,4 @@
-import type { Collection, Field } from '@brace-cms/schema';
+import { rowFields, type Collection, type Field } from '@brace-cms/schema';
 
 /** The field shown as an entry's title. */
 export function titleField(collection: Collection): string | undefined {
@@ -18,7 +18,7 @@ export function listColumns(collection: Collection): Field[] {
 		.filter(
 			(f) =>
 				f.name !== title &&
-				!['textarea', 'richText', 'json', 'group', 'array', 'upload'].includes(f.type) &&
+				!['textarea', 'richText', 'json', 'group', 'array', 'blocks', 'upload'].includes(f.type) &&
 				!(f.type === 'relation' && f.many),
 		)
 		.slice(0, 3);
@@ -52,10 +52,11 @@ export function blankValue(field: Field, value: unknown): unknown {
 		const group = isObject(value) ? value : {};
 		return Object.fromEntries(field.fields.map((f) => [f.name, blankValue(f, group[f.name])]));
 	}
-	if (field.type === 'array') {
+	if (field.type === 'array' || field.type === 'blocks') {
 		return (Array.isArray(value) ? value.filter(isObject) : []).map((row) => ({
 			id: row.id,
-			...Object.fromEntries(field.fields.map((f) => [f.name, blankValue(f, row[f.name])])),
+			...(field.type === 'blocks' ? { blockType: row.blockType } : {}),
+			...Object.fromEntries((rowFields(field, row) ?? []).map((f) => [f.name, blankValue(f, row[f.name])])),
 		}));
 	}
 	return value ?? null;

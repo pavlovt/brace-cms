@@ -133,7 +133,27 @@ export interface ArrayField extends BaseField {
 	maxRows?: number;
 }
 
+/** One kind of block in a blocks field, such as a hero, a quote or a gallery. */
+export interface BlockType {
+	/** Stored in each block as `blockType`. Lowercase letters, digits and `-`. */
+	slug: string;
+	label?: string;
+	fields: Field[];
+}
+
+/**
+ * A page builder: an ordered list of blocks of the given types, each stored as
+ * `{ id, blockType, ...its fields }`.
+ */
+export interface BlocksField extends BaseField {
+	type: 'blocks';
+	blocks: BlockType[];
+	minRows?: number;
+	maxRows?: number;
+}
+
 export type Field =
+	| BlocksField
 	| RichTextField
 	| UploadField
 	| GroupField
@@ -262,6 +282,19 @@ function checkFields(where: string, fields: Field[], top: boolean) {
 			if (field.fields.length === 0) throw new Error(`${where}: ${field.type} "${field.name}" has no fields`);
 			checkFields(`${where}, ${field.type} "${field.name}"`, field.fields, false);
 		}
+		if (field.type === 'blocks') {
+			if (field.blocks.length === 0) throw new Error(`${where}: blocks "${field.name}" has no block types`);
+			const blockSlugs = new Set<string>();
+			for (const block of field.blocks) {
+				const at = `${where}, block "${block.slug}"`;
+				if (!slugPattern.test(block.slug)) throw new Error(`${at}: the slug must match ${slugPattern}`);
+				if (blockSlugs.has(block.slug)) throw new Error(`${at} is defined twice`);
+				blockSlugs.add(block.slug);
+				if (block.fields.some((f) => f.name === 'blockType')) throw new Error(`${at}: field name "blockType" is reserved`);
+				// a block may have no fields, such as a divider
+				checkFields(at, block.fields, false);
+			}
+		}
 	}
 	for (const field of fields) {
 		const on = field.condition?.field;
@@ -277,6 +310,7 @@ export function eachFieldDeep(fields: Field[], visit: (field: Field) => void) {
 	for (const field of fields) {
 		visit(field);
 		if (field.type === 'group' || field.type === 'array') eachFieldDeep(field.fields, visit);
+		if (field.type === 'blocks') for (const block of field.blocks) eachFieldDeep(block.fields, visit);
 	}
 }
 
@@ -292,16 +326,25 @@ export function conditionMet(condition: Condition | undefined, siblings: Record<
 /** A short random id for an array row. Not for security. */
 export const rowId = () => Math.random().toString(36).slice(2, 10).padEnd(8, '0');
 
-/** Gives every array row without an `id` one, at any depth. Changes `doc` in place. */
+/**
+ * The fields of one row of an array, or of one block by its `blockType`. Undefined for a block
+ * of an unknown type.
+ */
+export function rowFields(field: ArrayField | BlocksField, row: Record<string, unknown>): Field[] | undefined {
+	return field.type === 'array' ? field.fields : field.blocks.find((b) => b.slug === row.blockType)?.fields;
+}
+
+/** Gives every array row and block without an `id` one, at any depth. Changes `doc` in place. */
 export function fillRowIds(fields: Field[], doc: Record<string, unknown>) {
 	for (const field of fields) {
 		const value = doc[field.name];
 		if (field.type === 'group' && isPlainObject(value)) fillRowIds(field.fields, value);
-		if (field.type === 'array' && Array.isArray(value)) {
+		if ((field.type === 'array' || field.type === 'blocks') && Array.isArray(value)) {
 			for (const row of value) {
 				if (!isPlainObject(row)) continue;
 				if (typeof row.id !== 'string' || row.id === '') row.id = rowId();
-				fillRowIds(field.fields, row);
+				const fields = rowFields(field, row);
+				if (fields) fillRowIds(fields, row);
 			}
 		}
 	}
@@ -369,6 +412,24 @@ function fieldSchema(field: Field, conditional = false): v.GenericSchema {
 			if (field.maxRows !== undefined) actions.push(v.maxLength(field.maxRows, `At most ${field.maxRows} rows`));
 			const row = objectSchema(field.fields, { id: v.optional(v.string()) });
 			return v.pipe(v.array(row, 'Must be a list'), ...actions);
+		}
+		case 'blocks': {
+			const actions: v.PipeItem<unknown[], unknown[], v.BaseIssue<unknown>>[] = [];
+			const min = Math.max(field.minRows ?? 0, field.required && !conditional ? 1 : 0);
+			if (min > 0) actions.push(v.minLength(min, min === 1 ? required : `At least ${min} blocks`));
+			if (field.maxRows !== undefined) actions.push(v.maxLength(field.maxRows, `At most ${field.maxRows} blocks`));
+			const kinds = field.blocks.map((block) =>
+				objectSchema(block.fields, { id: v.optional(v.string()), blockType: v.literal(block.slug) }),
+			);
+			const slugs = field.blocks.map((b) => b.slug).join(', ');
+			// variant picks the block's schema by its blockType; objectSchema may wrap an object in a
+			// pipe, which variant handles but its types don't
+			const block = v.variant(
+				'blockType',
+				kinds as never,
+				`Must be one of these blocks: ${slugs}`,
+			) as unknown as v.GenericSchema;
+			return v.pipe(v.array(block, 'Must be a list'), ...actions);
 		}
 		case 'text':
 		case 'textarea': {
@@ -453,8 +514,11 @@ export async function validateCustom(collection: Collection, doc: Record<string,
 				if (typeof result === 'string') (issues[path] ??= []).push(result);
 			}
 			if (field.type === 'group' && isPlainObject(value)) await visit(field.fields, value, `${path}.`);
-			if (field.type === 'array' && Array.isArray(value)) {
-				for (const [i, row] of value.entries()) if (isPlainObject(row)) await visit(field.fields, row, `${path}.${i}.`);
+			if ((field.type === 'array' || field.type === 'blocks') && Array.isArray(value)) {
+				for (const [i, row] of value.entries()) {
+					const fields = isPlainObject(row) ? rowFields(field, row) : undefined;
+					if (fields) await visit(fields, row, `${path}.${i}.`);
+				}
 			}
 		}
 	};
@@ -486,7 +550,7 @@ function objectSchema(
 		if (partial) entries[field.name] = v.optional(v.nullable(schema));
 		// a missing group or array is an empty one, so its own required fields still count
 		else if (field.type === 'group') entries[field.name] = v.optional(schema, {});
-		else if (field.type === 'array') entries[field.name] = v.optional(schema, []);
+		else if (field.type === 'array' || field.type === 'blocks') entries[field.name] = v.optional(schema, []);
 		else entries[field.name] = field.required && !conditional ? schema : v.optional(v.nullable(schema));
 	}
 	const checks = partial ? [] : fields.filter((f) => f.required && f.condition);

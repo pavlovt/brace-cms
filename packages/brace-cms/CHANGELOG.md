@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.3.0
+
+### Minor Changes
+
+- Blocks: a `blocks` field holds an ordered list of typed blocks, each with its own fields, reordered in the admin by dragging. Array rows can be dragged too. This completes 0.3, "Richer content": more field types, unique fields and custom validation, groups, arrays and conditional fields, singletons, the media library with resized images, rich text and blocks.
+
 ## 0.2.6
 
 ### Patch Changes

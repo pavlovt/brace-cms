@@ -34,6 +34,30 @@ export default defineConfig({
 				{ name: 'cover', type: 'upload', mimeTypes: ['image/*'] },
 				{ name: 'body', type: 'richText' },
 				{
+					name: 'content',
+					label: 'Page content',
+					type: 'blocks',
+					blocks: [
+						{
+							slug: 'hero',
+							label: 'Hero',
+							fields: [
+								{ name: 'heading', type: 'text', required: true },
+								{ name: 'image', type: 'upload', mimeTypes: ['image/*'] },
+							],
+						},
+						{ slug: 'text', label: 'Text', fields: [{ name: 'body', type: 'richText', required: true }] },
+						{
+							slug: 'quote',
+							label: 'Quote',
+							fields: [
+								{ name: 'text', type: 'textarea', required: true },
+								{ name: 'by', type: 'relation', to: 'authors' },
+							],
+						},
+					],
+				},
+				{
 					name: 'category',
 					type: 'select',
 					options: [

@@ -5,6 +5,7 @@ import { createMiddleware } from 'hono/factory';
 import {
 	fillRowIds,
 	isUnique,
+	rowFields,
 	slugify,
 	slugSource,
 	validate,
@@ -155,8 +156,8 @@ export function createApp({
 				const path = prefix + field.name;
 				if (value == null) continue;
 				if (field.type === 'group') visit(field.fields, value as Record<string, unknown>, `${path}.`);
-				if (field.type === 'array') {
-					(value as Record<string, unknown>[]).forEach((row, i) => visit(field.fields, row, `${path}.${i}.`));
+				if (field.type === 'array' || field.type === 'blocks') {
+					(value as Record<string, unknown>[]).forEach((row, i) => visit(rowFields(field, row)!, row, `${path}.${i}.`));
 				}
 				if (field.type === 'upload') {
 					for (const id of field.many ? (value as string[]) : [value as string]) {
@@ -193,8 +194,8 @@ export function createApp({
 				const value = values[field.name];
 				if (value == null) continue;
 				if (field.type === 'group') out[field.name] = fill(field.fields, value as Record<string, unknown>);
-				if (field.type === 'array') {
-					out[field.name] = (value as Record<string, unknown>[]).map((row) => fill(field.fields, row));
+				if (field.type === 'array' || field.type === 'blocks') {
+					out[field.name] = (value as Record<string, unknown>[]).map((row) => fill(rowFields(field, row) ?? [], row));
 				}
 				// files are public, so they are always filled in
 				if (field.type === 'upload') {

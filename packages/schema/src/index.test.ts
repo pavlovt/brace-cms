@@ -416,3 +416,75 @@ describe('rich text', () => {
 		expect(richTextToText(body)).toBe('<b>Hi</b> & bye\nGo here\nx\nthree\nlet a = 1 < 2;');
 	});
 });
+
+describe('blocks', () => {
+	const page: Collection = {
+		slug: 'pages',
+		fields: [
+			{
+				name: 'content',
+				type: 'blocks',
+				blocks: [
+					{ slug: 'hero', fields: [{ name: 'heading', type: 'text', required: true }, { name: 'sub', type: 'text' }] },
+					{
+						slug: 'quote',
+						fields: [
+							{ name: 'text', type: 'textarea', required: true },
+							{ name: 'cite', type: 'text', validate: (value) => (value === 'anon' ? 'Name a person' : true) },
+						],
+					},
+					{ slug: 'divider', fields: [] },
+				],
+			},
+		],
+	};
+	const issues = (doc: unknown) => {
+		const result = validate(page, doc);
+		return result.ok ? {} : result.issues;
+	};
+
+	it('validates each block against its own type', () => {
+		expect(
+			validate(page, {
+				content: [{ id: 'a', blockType: 'hero', heading: 'Hi' }, { blockType: 'divider' }, { blockType: 'quote', text: 'q' }],
+			}),
+		).toEqual({
+			ok: true,
+			data: {
+				content: [{ id: 'a', blockType: 'hero', heading: 'Hi' }, { blockType: 'divider' }, { blockType: 'quote', text: 'q' }],
+			},
+		});
+		expect(
+			issues({
+				content: [
+					{ blockType: 'hero', heading: '' },
+					{ blockType: 'nope' },
+					{ blockType: 'quote', text: 'x', heading: 'not a quote field' },
+					{ heading: 'no type' },
+				],
+			}),
+		).toEqual({
+			'content.0.heading': ['Required'],
+			'content.1.blockType': ['Must be one of these blocks: hero, quote, divider'],
+			'content.2.heading': ['Unknown field'],
+			'content.3.blockType': ['Required'],
+		});
+	});
+
+	it('runs custom validators and gives ids inside blocks', async () => {
+		const doc = { content: [{ blockType: 'hero', heading: 'a' }, { blockType: 'quote', text: 'q', cite: 'anon' }] };
+		expect(await validateCustom(page, doc)).toEqual({ 'content.1.cite': ['Name a person'] });
+		fillRowIds(page.fields, doc);
+		expect((doc.content[0] as { id?: string }).id).toMatch(/^[a-z0-9]{8}$/);
+	});
+
+	it('checks block types in the config', () => {
+		const bad = (blocks: unknown[]) => () =>
+			defineConfig({ collections: [{ slug: 'a', fields: [{ name: 'b', type: 'blocks', blocks } as never] }] });
+		expect(bad([])).toThrow(/has no block types/);
+		expect(bad([{ slug: 'Hero', fields: [] }])).toThrow(/slug must match/);
+		expect(bad([{ slug: 'x', fields: [] }, { slug: 'x', fields: [] }])).toThrow(/defined twice/);
+		expect(bad([{ slug: 'x', fields: [{ name: 'blockType', type: 'text' }] }])).toThrow(/reserved/);
+		expect(bad([{ slug: 'x', fields: [{ name: 'r', type: 'relation', to: 'nope' }] }])).toThrow(/unknown collection/);
+	});
+});

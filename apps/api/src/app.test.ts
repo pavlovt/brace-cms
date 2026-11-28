@@ -748,3 +748,30 @@ describe('image variants', () => {
 		}
 	});
 });
+
+describe('blocks in the API', () => {
+	it('stores blocks with ids and fills in relations inside them', async () => {
+		const ana = await create('authors', { name: 'Ana' });
+		const post = await create('posts', {
+			title: 'Built from blocks',
+			content: [
+				{ blockType: 'hero', heading: 'Welcome' },
+				{ blockType: 'quote', text: 'Small is beautiful', by: ana.id },
+			],
+		});
+		const content = post.content as { id: string; blockType: string }[];
+		expect(content.map((b) => b.blockType)).toEqual(['hero', 'quote']);
+		expect(content.every((b) => /^[a-z0-9]{8}$/.test(b.id))).toBe(true);
+
+		const deep = await (await get(`/api/posts/${post.id}?depth=1`)).json();
+		expect(deep.content[1].by).toMatchObject({ name: 'Ana' });
+
+		const bad = await send('POST', '/api/posts', {
+			title: 'x',
+			content: [{ blockType: 'quote', text: 'q', by: 'missing' }, { blockType: 'video' }],
+		});
+		expect((await bad.json()).issues).toEqual({ 'content.1.blockType': ['Must be one of these blocks: hero, text, quote'] });
+		const missing = await send('POST', '/api/posts', { title: 'x', content: [{ blockType: 'quote', text: 'q', by: 'missing' }] });
+		expect((await missing.json()).issues).toEqual({ 'content.0.by': ['No authors entry with id "missing"'] });
+	});
+});
