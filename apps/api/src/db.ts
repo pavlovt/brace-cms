@@ -66,6 +66,34 @@ export function openDb(path: string): DatabaseSync {
 			created_at TEXT NOT NULL
 		);
 		CREATE INDEX IF NOT EXISTS versions_entry ON versions (collection, entry_id, id);
+		CREATE TABLE IF NOT EXISTS webhooks (
+			id TEXT PRIMARY KEY,
+			name TEXT NOT NULL,
+			url TEXT NOT NULL,
+			events TEXT NOT NULL CHECK (json_valid(events)),
+			secret TEXT NOT NULL,
+			enabled INTEGER NOT NULL DEFAULT 1,
+			created_at TEXT NOT NULL
+		);
+		CREATE TABLE IF NOT EXISTS webhook_deliveries (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			webhook_id TEXT NOT NULL,
+			event TEXT NOT NULL,
+			payload TEXT NOT NULL,
+			status TEXT NOT NULL CHECK (status IN ('pending', 'success', 'failed')),
+			attempts INTEGER NOT NULL,
+			next_attempt_at TEXT,
+			created_at TEXT NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS webhook_deliveries_due ON webhook_deliveries (status, next_attempt_at);
+		CREATE TABLE IF NOT EXISTS webhook_attempts (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			delivery_id INTEGER NOT NULL,
+			at TEXT NOT NULL,
+			status_code INTEGER,
+			error TEXT,
+			duration_ms INTEGER NOT NULL
+		);
 	`);
 	migrate(db);
 	return db;

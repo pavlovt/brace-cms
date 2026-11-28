@@ -147,7 +147,7 @@ group or array whole.
 
 | Option | Does |
 |---|---|
-| `slug` | The name in API paths: `/api/<slug>`. Lowercase letters, digits and `-`. `collections`, `auth`, `keys`, `login`, `setup`, `backups`, `media` and `uploads` are taken. |
+| `slug` | The name in API paths: `/api/<slug>`. Lowercase letters, digits and `-`. `collections`, `auth`, `keys`, `login`, `setup`, `backups`, `media`, `uploads` and `webhooks` are taken. |
 | `labels` | `{ singular, plural }` for the admin. |
 | `useAsTitle` | The field shown as the entry's title. |
 | `access` | `{ read: 'public' }` lets anyone read the collection without a key. Writing always needs one. |
@@ -215,6 +215,51 @@ richTextToText(post.body); // 'Who we are\nWe build small', for excerpts and sea
 
 `renderRichText` escapes all text and writes only the elements above, so its output is safe to
 insert into a page.
+
+## Webhooks
+
+Webhooks tell another service when content changes, for example to rebuild a static site. Add
+them in the admin under **Webhooks**: a URL and the events to send.
+
+| Event | When |
+|---|---|
+| `entry.publish` | An entry is published, also with `?publish=1` |
+| `entry.unpublish` | An entry is unpublished |
+| `entry.delete` | An entry is deleted |
+| `release.publish` | A release is published (0.4) |
+| `ping` | **Send a test** in the admin |
+
+Each call is a `POST` with a JSON body:
+
+```json
+{ "event": "entry.publish", "collection": "posts", "id": "…", "entry": { "title": "…" }, "occurredAt": "2026-11-28T18:22:24.000Z" }
+```
+
+`entry` is the published entry for `entry.publish`, and `null` otherwise. The headers say which
+event it is (`X-Brace-Event`), which delivery (`X-Brace-Delivery`), and sign the body:
+`X-Brace-Signature: sha256=<HMAC-SHA256 of the raw body with the webhook's secret>`. Check it
+before trusting the call:
+
+```ts
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+const expected = 'sha256=' + createHmac('sha256', secret).update(rawBody).digest('hex');
+const ok = signature.length === expected.length && timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
+```
+
+A call that doesn't get a `2xx` answer within 10 seconds is tried again after 1 minute, 5 minutes,
+30 minutes and 2 hours, then marked failed. The admin shows every delivery with its tries, and
+can send one again. Calls are made by the brace-cms process; ones still waiting when it stops
+are sent when it starts again.
+
+| Request | Does |
+|---|---|
+| `GET /api/webhooks` | The webhooks, with their secrets. Session only, like everything here. |
+| `POST /api/webhooks` | `{ name, url, events, enabled? }` adds one; a secret is made for it. |
+| `PATCH /api/webhooks/:id`, `DELETE /api/webhooks/:id` | Changes or removes one. |
+| `POST /api/webhooks/:id/test` | Sends a `ping`. |
+| `GET /api/webhooks/:id/deliveries` | The newest 50 deliveries with their tries. |
+| `POST /api/webhooks/deliveries/:delivery/resend` | Sends a delivery again. |
 
 ## Media
 

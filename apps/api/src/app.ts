@@ -21,6 +21,7 @@ import { syncUniqueIndexes, uniqueIndexName, type Row } from './db.ts';
 import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
 import { createMedia, typeAllowed } from './media.ts';
 import { createVersions, type VersionKind } from './versions.ts';
+import { createWebhooks } from './webhooks.ts';
 
 export type Doc = Record<string, unknown> & { id: string; createdAt: string; updatedAt: string };
 
@@ -78,16 +79,20 @@ export function createApp({
 	config,
 	db,
 	uploadsDir,
+	webhookFetch,
 }: {
 	config: Config;
 	db: DatabaseSync;
 	/** Where uploads are stored. Default: `uploads` next to the database file. */
 	uploadsDir?: string;
+	/** How webhooks are called; for tests. */
+	webhookFetch?: typeof fetch;
 }) {
 	const bySlug = new Map(config.collections.map((c) => [c.slug, c]));
 	syncUniqueIndexes(db, config);
 	const media = createMedia(db, { uploadsDir, maxSize: config.media?.maxSize });
 	const versions = createVersions(db, config.versions?.max);
+	const webhooks = createWebhooks(db, { fetchFn: webhookFetch });
 
 	const getRow = db.prepare('SELECT * FROM entries WHERE collection = ? AND id = ?');
 	const insertRow = db.prepare(
@@ -111,6 +116,12 @@ export function createApp({
 	const publish = (collection: string, id: string) => {
 		const row = getRow.get(collection, id) as unknown as Row;
 		setPublished.run(row.data, new Date().toISOString(), collection, id);
+		webhooks.emit('entry.publish', { collection, id, entry: findDoc(collection, id, 'published') });
+	};
+
+	const unpublish = (collection: string, id: string) => {
+		setPublished.run(null, null, collection, id);
+		webhooks.emit('entry.unpublish', { collection, id, entry: null });
 	};
 
 	const valueTaken = db.prepare(
@@ -260,6 +271,8 @@ export function createApp({
 	});
 	app.use('/api/keys/*', usersOnly);
 	app.route('/api/keys', keys.routes);
+	app.use('/api/webhooks/*', usersOnly);
+	app.route('/api/webhooks', webhooks.routes);
 	app.use('/api/backups/*', usersOnly);
 	app.route('/api/backups', createBackups(db).routes);
 
@@ -477,7 +490,7 @@ export function createApp({
 		if (live) {
 			publish(collection.slug, id);
 			keepVersion(c, id, 'publish');
-		} else setPublished.run(null, null, collection.slug, id);
+		} else unpublish(collection.slug, id);
 		return c.json(findDoc(collection.slug, id, 'draft'));
 	};
 
@@ -522,6 +535,7 @@ export function createApp({
 		const { changes } = deleteRow.run(collection.slug, c.req.param('id'));
 		if (!changes) return c.json({ error: 'not_found' }, 404);
 		versions.removeAll(collection.slug, c.req.param('id'));
+		webhooks.emit('entry.delete', { collection: collection.slug, id: c.req.param('id'), entry: null });
 		return c.body(null, 204);
 	});
 

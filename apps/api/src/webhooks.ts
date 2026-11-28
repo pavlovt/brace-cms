@@ -1,0 +1,242 @@
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
+import { Hono } from 'hono';
+import * as v from 'valibot';
+
+export const webhookEvents = ['entry.publish', 'entry.unpublish', 'entry.delete', 'release.publish'] as const;
+export type WebhookEvent = (typeof webhookEvents)[number] | 'ping';
+
+/** Waits before the 2nd, 3rd, 4th and 5th tries; after the 5th the delivery has failed. */
+export const retryDelaysMs = [60_000, 5 * 60_000, 30 * 60_000, 2 * 3600_000];
+const timeoutMs = 10_000;
+const checkEveryMs = 30_000;
+
+type WebhookRow = {
+	id: string;
+	name: string;
+	url: string;
+	events: string;
+	secret: string;
+	enabled: number;
+	created_at: string;
+};
+type DeliveryRow = {
+	id: number;
+	webhook_id: string;
+	event: string;
+	payload: string;
+	status: 'pending' | 'success' | 'failed';
+	attempts: number;
+	next_attempt_at: string | null;
+	created_at: string;
+};
+type AttemptRow = { at: string; status_code: number | null; error: string | null; duration_ms: number };
+
+const toWebhook = (row: WebhookRow) => ({
+	id: row.id,
+	name: row.name,
+	url: row.url,
+	events: JSON.parse(row.events) as string[],
+	secret: row.secret,
+	enabled: row.enabled === 1,
+	createdAt: row.created_at,
+});
+
+const isWebUrl = (url: string) => {
+	try {
+		return ['http:', 'https:'].includes(new URL(url).protocol);
+	} catch {
+		return false;
+	}
+};
+
+const webhookInput = v.object({
+	name: v.pipe(v.string('Required'), v.trim(), v.nonEmpty('Required'), v.maxLength(100)),
+	url: v.pipe(v.string('Required'), v.trim(), v.check(isWebUrl, 'Must be a URL starting with http:// or https://')),
+	events: v.pipe(
+		v.array(v.picklist(webhookEvents, 'Unknown event'), 'Must be a list of events'),
+		v.minLength(1, 'Pick at least one event'),
+	),
+	enabled: v.optional(v.boolean(), true),
+});
+
+/** The signature a receiver checks: HMAC-SHA256 of the raw body with the webhook's secret. */
+export const sign = (secret: string, body: string) => `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
+
+/**
+ * Webhooks: who to call on which events, and the calls themselves with every try, retried with
+ * waits that grow. `fetchFn` is for tests.
+ */
+export function createWebhooks(db: DatabaseSync, { fetchFn = fetch }: { fetchFn?: typeof fetch } = {}) {
+	const listRows = db.prepare('SELECT * FROM webhooks ORDER BY created_at');
+	const getRow = db.prepare('SELECT * FROM webhooks WHERE id = ?');
+	const insertDelivery = db.prepare(
+		"INSERT INTO webhook_deliveries (webhook_id, event, payload, status, attempts, next_attempt_at, created_at) VALUES (?, ?, ?, 'pending', 0, ?, ?)",
+	);
+	const dueRows = db.prepare(
+		"SELECT * FROM webhook_deliveries WHERE status = 'pending' AND next_attempt_at <= ? ORDER BY id LIMIT 20",
+	);
+	const insertAttempt = db.prepare(
+		'INSERT INTO webhook_attempts (delivery_id, at, status_code, error, duration_ms) VALUES (?, ?, ?, ?, ?)',
+	);
+	const finishDelivery = db.prepare('UPDATE webhook_deliveries SET status = ?, attempts = ?, next_attempt_at = ? WHERE id = ?');
+
+	/** Deliveries being sent now, so the timer doesn't send one twice. */
+	const sending = new Set<number>();
+
+	async function attempt(delivery: DeliveryRow) {
+		const hook = getRow.get(delivery.webhook_id) as WebhookRow | undefined;
+		if (!hook) return;
+		const started = Date.now();
+		let statusCode: number | null = null;
+		let error: string | null = null;
+		try {
+			const res = await fetchFn(hook.url, {
+				method: 'POST',
+				headers: {
+					'content-type': 'application/json',
+					'user-agent': 'brace-cms',
+					'x-brace-event': delivery.event,
+					'x-brace-delivery': String(delivery.id),
+					'x-brace-signature': sign(hook.secret, delivery.payload),
+				},
+				body: delivery.payload,
+				signal: AbortSignal.timeout(timeoutMs),
+				redirect: 'manual',
+			});
+			statusCode = res.status;
+			if (!res.ok) error = `HTTP ${res.status}`;
+		} catch (e) {
+			error = (e as Error).name === 'TimeoutError' ? `No answer within ${timeoutMs / 1000} s` : (e as Error).message;
+		}
+		const now = new Date();
+		insertAttempt.run(delivery.id, now.toISOString(), statusCode, error, now.getTime() - started);
+		const attempts = delivery.attempts + 1;
+		if (!error) finishDelivery.run('success', attempts, null, delivery.id);
+		else if (attempts > retryDelaysMs.length) finishDelivery.run('failed', attempts, null, delivery.id);
+		else finishDelivery.run('pending', attempts, new Date(now.getTime() + retryDelaysMs[attempts - 1]).toISOString(), delivery.id);
+	}
+
+	/** Sends every delivery that is due. Returns when they have all been tried. */
+	async function sendDue(now = new Date()) {
+		const due = (dueRows.all(now.toISOString()) as unknown as DeliveryRow[]).filter((d) => !sending.has(d.id));
+		await Promise.all(
+			due.map(async (delivery) => {
+				sending.add(delivery.id);
+				try {
+					await attempt(delivery);
+				} finally {
+					sending.delete(delivery.id);
+				}
+			}),
+		);
+	}
+
+	/** Queues a call to every enabled webhook that listens for the event, and starts sending. */
+	function emit(event: WebhookEvent, data: Record<string, unknown>, onlyWebhook?: string) {
+		const payload = JSON.stringify({ event, ...data, occurredAt: new Date().toISOString() });
+		const now = new Date().toISOString();
+		for (const row of listRows.all() as unknown as WebhookRow[]) {
+			const hook = toWebhook(row);
+			const wanted = onlyWebhook ? hook.id === onlyWebhook : hook.enabled && hook.events.includes(event);
+			if (wanted) insertDelivery.run(hook.id, event, payload, now, now);
+		}
+		void sendDue();
+	}
+
+	// deliveries waiting for a retry, or left over from before a restart
+	const timer = setInterval(() => void sendDue(), checkEveryMs);
+	timer.unref();
+	void sendDue();
+
+	/** Managing webhooks and reading their deliveries; mounted for logged-in users only. */
+	const routes = new Hono();
+
+	routes.get('/', (c) => c.json((listRows.all() as unknown as WebhookRow[]).map(toWebhook)));
+
+	routes.post('/', async (c) => {
+		const parsed = v.safeParse(webhookInput, await c.req.json());
+		if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
+		const { name, url, events, enabled } = parsed.output;
+		const id = randomUUID();
+		db.prepare('INSERT INTO webhooks (id, name, url, events, secret, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+			id,
+			name,
+			url,
+			JSON.stringify(events),
+			randomBytes(24).toString('base64url'),
+			enabled ? 1 : 0,
+			new Date().toISOString(),
+		);
+		return c.json(toWebhook(getRow.get(id) as WebhookRow), 201);
+	});
+
+	routes.patch('/:id', async (c) => {
+		const row = getRow.get(c.req.param('id')) as WebhookRow | undefined;
+		if (!row) return c.json({ error: 'not_found' }, 404);
+		const parsed = v.safeParse(v.partial(webhookInput), await c.req.json());
+		if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
+		const next = { ...toWebhook(row), ...parsed.output };
+		db.prepare('UPDATE webhooks SET name = ?, url = ?, events = ?, enabled = ? WHERE id = ?').run(
+			next.name,
+			next.url,
+			JSON.stringify(next.events),
+			next.enabled ? 1 : 0,
+			row.id,
+		);
+		return c.json(toWebhook(getRow.get(row.id) as WebhookRow));
+	});
+
+	routes.delete('/:id', (c) => {
+		const id = c.req.param('id');
+		db.prepare('DELETE FROM webhook_attempts WHERE delivery_id IN (SELECT id FROM webhook_deliveries WHERE webhook_id = ?)').run(id);
+		db.prepare('DELETE FROM webhook_deliveries WHERE webhook_id = ?').run(id);
+		const { changes } = db.prepare('DELETE FROM webhooks WHERE id = ?').run(id);
+		return changes ? c.body(null, 204) : c.json({ error: 'not_found' }, 404);
+	});
+
+	routes.post('/:id/test', (c) => {
+		const id = c.req.param('id');
+		if (!getRow.get(id)) return c.json({ error: 'not_found' }, 404);
+		emit('ping', {}, id);
+		return c.json({ ok: true }, 202);
+	});
+
+	/** The newest 50 deliveries of a webhook, each with its tries. */
+	routes.get('/:id/deliveries', (c) => {
+		const rows = db
+			.prepare('SELECT * FROM webhook_deliveries WHERE webhook_id = ? ORDER BY id DESC LIMIT 50')
+			.all(c.req.param('id')) as unknown as DeliveryRow[];
+		const attemptsOf = db.prepare('SELECT at, status_code, error, duration_ms FROM webhook_attempts WHERE delivery_id = ? ORDER BY id');
+		return c.json(
+			rows.map((d) => ({
+				id: d.id,
+				event: d.event,
+				status: d.status,
+				attempts: (attemptsOf.all(d.id) as unknown as AttemptRow[]).map((a) => ({
+					at: a.at,
+					statusCode: a.status_code,
+					error: a.error,
+					durationMs: a.duration_ms,
+				})),
+				nextAttemptAt: d.next_attempt_at,
+				createdAt: d.created_at,
+				payload: JSON.parse(d.payload),
+			})),
+		);
+	});
+
+	/** Sends a delivery's payload again, as a new delivery. */
+	routes.post('/deliveries/:delivery/resend', (c) => {
+		const old = db.prepare('SELECT * FROM webhook_deliveries WHERE id = ?').get(Number(c.req.param('delivery'))) as
+			| DeliveryRow
+			| undefined;
+		if (!old) return c.json({ error: 'not_found' }, 404);
+		const now = new Date().toISOString();
+		insertDelivery.run(old.webhook_id, old.event, old.payload, now, now);
+		void sendDue();
+		return c.json({ ok: true }, 202);
+	});
+
+	return { routes, emit, sendDue };
+}

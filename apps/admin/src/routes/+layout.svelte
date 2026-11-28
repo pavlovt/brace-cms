@@ -9,6 +9,7 @@
 	import ArchiveIcon from '@lucide/svelte/icons/archive';
 	import ImagesIcon from '@lucide/svelte/icons/images';
 	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
+	import WebhookIcon from '@lucide/svelte/icons/webhook';
 	import LogOutIcon from '@lucide/svelte/icons/log-out';
 	import { collectionLabel } from '@brace-cms/schema';
 	import { collectionPath } from '#lib/fields.js';
@@ -134,6 +135,14 @@
 									a href={localizeHref(resolve('/keys'))} {...props} {
 										KeyRoundIcon
 										span '{m.nav_api_keys()}'
+									}
+								}
+							}
+							SidebarMenuItem > SidebarMenuButton isActive={isActive(resolve('/webhooks'))} {
+								snippet child({ props }) {
+									a href={localizeHref(resolve('/webhooks'))} {...props} {
+										WebhookIcon
+										span '{m.nav_webhooks()}'
 									}
 								}
 							}

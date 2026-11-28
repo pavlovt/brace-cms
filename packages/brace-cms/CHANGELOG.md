@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.3.3
+
+### Patch Changes
+
+- Webhooks: on publish, unpublish and delete, signed with HMAC-SHA256, retried for about two and a half hours, with a delivery log, Resend and Send a test in a new Webhooks page. `webhooks` is now a reserved slug.
+
 ## 0.3.2
 
 ### Patch Changes

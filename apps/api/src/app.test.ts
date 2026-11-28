@@ -9,6 +9,7 @@ import { createApp } from './app.ts';
 import { backup } from './backup.ts';
 import { imageInfo, safeFilename } from './media.ts';
 import { coverCrop, parseVariant } from './variants.ts';
+import { sign } from './webhooks.ts';
 import { openDb } from './db.ts';
 
 let app: ReturnType<typeof createApp>;
@@ -852,5 +853,95 @@ describe('autosave', () => {
 		const post = await create('posts', { title: 'Start' });
 		const res = await send('PATCH', `/api/posts/${post.id}?autosave=1`, { title: '' });
 		expect(res.status).toBe(400);
+	});
+});
+
+describe('webhooks', () => {
+	type Call = { url: string; headers: Record<string, string>; body: string };
+	let calls: Call[];
+	let answer: number;
+
+	beforeEach(async () => {
+		calls = [];
+		answer = 200;
+		const webhookFetch = (async (url: string, init: RequestInit) => {
+			calls.push({ url, headers: init.headers as Record<string, string>, body: String(init.body) });
+			return new Response(null, { status: answer });
+		}) as unknown as typeof fetch;
+		app = createApp({ config, db: openDb(':memory:'), webhookFetch });
+		token = undefined;
+		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
+	});
+
+	/** Waits for the sends that publishing started. */
+	const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+	const hook = async (events: string[]) => {
+		const res = await send('POST', '/api/webhooks', { name: 'Site', url: 'https://example.com/hook', events });
+		expect(res.status).toBe(201);
+		return (await res.json()) as { id: string; secret: string };
+	};
+
+	it('calls a webhook on publish, signed, and logs the try', async () => {
+		const { id, secret } = await hook(['entry.publish', 'entry.delete']);
+		const post = await create('posts', { title: 'Hello' });
+		await settle();
+
+		expect(calls).toHaveLength(1);
+		const [call] = calls;
+		expect(call.headers['x-brace-event']).toBe('entry.publish');
+		expect(call.headers['x-brace-signature']).toBe(sign(secret, call.body));
+		expect(JSON.parse(call.body)).toMatchObject({ event: 'entry.publish', collection: 'posts', id: post.id, entry: { title: 'Hello' } });
+
+		const log = await (await get(`/api/webhooks/${id}/deliveries`)).json();
+		expect(log[0]).toMatchObject({ event: 'entry.publish', status: 'success', attempts: [{ statusCode: 200, error: null }] });
+
+		// a draft save isn't an event; a delete is
+		await send('PATCH', `/api/posts/${post.id}`, { title: 'Draft' });
+		await send('DELETE', `/api/posts/${post.id}`);
+		await settle();
+		expect(calls.map((c) => c.headers['x-brace-event'])).toEqual(['entry.publish', 'entry.delete']);
+	});
+
+	it('only calls enabled webhooks for their events', async () => {
+		const { id } = await hook(['entry.unpublish']);
+		await create('posts', { title: 'x' });
+		await settle();
+		expect(calls).toHaveLength(0);
+		await send('PATCH', `/api/webhooks/${id}`, { events: ['entry.publish'], enabled: false });
+		await create('posts', { title: 'y' });
+		await settle();
+		expect(calls).toHaveLength(0);
+	});
+
+	it('schedules a retry when the receiver fails, and can resend', async () => {
+		const { id } = await hook(['entry.publish']);
+		answer = 500;
+		await create('posts', { title: 'x' });
+		await settle();
+		const [delivery] = await (await get(`/api/webhooks/${id}/deliveries`)).json();
+		expect(delivery).toMatchObject({ status: 'pending', attempts: [{ statusCode: 500, error: 'HTTP 500' }] });
+		const wait = Date.parse(delivery.nextAttemptAt) - Date.now();
+		expect(wait).toBeGreaterThan(50_000);
+		expect(wait).toBeLessThanOrEqual(60_000);
+
+		answer = 204;
+		expect((await send('POST', `/api/webhooks/deliveries/${delivery.id}/resend`)).status).toBe(202);
+		await settle();
+		const log = await (await get(`/api/webhooks/${id}/deliveries`)).json();
+		expect(log[0]).toMatchObject({ status: 'success' });
+		expect(calls).toHaveLength(2);
+	});
+
+	it('sends a ping, checks input, and is for users only', async () => {
+		const { id } = await hook(['entry.publish']);
+		expect((await send('POST', `/api/webhooks/${id}/test`)).status).toBe(202);
+		await settle();
+		expect(calls[0].headers['x-brace-event']).toBe('ping');
+
+		const bad = await send('POST', '/api/webhooks', { name: '', url: 'ftp://x', events: ['nope'] });
+		expect(Object.keys((await bad.json()).issues).sort()).toEqual(['events.0', 'name', 'url']);
+		const key = (await (await send('POST', '/api/keys', { name: 'k', access: 'write' })).json()).key;
+		expect((await send('GET', '/api/webhooks', undefined, key)).status).toBe(403);
 	});
 });
