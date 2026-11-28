@@ -1,0 +1,192 @@
+# The content model
+
+Your content is described in `cms.config.ts`, in TypeScript. brace-cms checks it when it starts
+and stops with a clear message if something is wrong, such as a relation to a collection that
+doesn't exist.
+
+Entries are stored as JSON, so adding a collection or a field needs no migration: restart, and
+it's there.
+
+## Collections
+
+```ts
+import { defineConfig } from 'brace-cms';
+
+export default defineConfig({
+	collections: [
+		{ slug: 'posts', labels: { singular: 'Post', plural: 'Posts' }, useAsTitle: 'title', fields: [/* … */] },
+	],
+});
+```
+
+| Option | Does |
+|---|---|
+| `slug` | The name in API paths: `/api/<slug>`. Lowercase letters, digits and `-`. `collections`, `auth`, `keys`, `login`, `setup`, `backups`, `media`, `uploads`, `webhooks`, `schedules` and `releases` are taken. |
+| `labels` | `{ singular, plural }` for the admin. |
+| `useAsTitle` | The field shown as the entry's title in lists and pickers. |
+| `access` | `{ read: 'public' }` lets anyone read the collection's published entries without a key. Writing always needs one. See [access](access.md). |
+| `single` | `true` for a collection with exactly one entry. See [singletons](#singletons). |
+| `preview` | `(doc) => url`: the page that shows an entry on your site, for preview links and live preview. See [publishing](publishing.md#preview). |
+| `fields` | The fields, below. |
+
+The config also takes `media: { maxSize }` (see [media](media.md)) and `versions: { max }`
+(see [publishing](publishing.md#history)).
+
+## Fields
+
+| Type | Stored as | Options |
+|---|---|---|
+| `text` | a string | `maxLength` |
+| `textarea` | a string | |
+| `richText` | a document tree; see [rich text](#rich-text) | |
+| `number` | a number | `min`, `max` |
+| `boolean` | `true` or `false` | |
+| `date` | `YYYY-MM-DD` | |
+| `datetime` | an ISO 8601 time in UTC, like `2026-11-28T10:00:00.000Z` | Sent with any offset; the admin shows local time. |
+| `select` | one of the option values | `options: [{ value, label? }]` |
+| `slug` | a URL-safe name: lowercase letters, digits and single dashes | `from`; see [slugs](#slugs). |
+| `email` | an email address | |
+| `url` | an `http:` or `https:` URL | |
+| `color` | `#rrggbb` | |
+| `json` | any JSON value | |
+| `relation` | an entry id, or a list with `many: true` | `to: '<collection slug>'`, `many` |
+| `upload` | a media id, or a list with `many: true` | `many`, `mimeTypes` (like `['image/*']`). See [media](media.md). |
+| `group` | an object of its own fields | `fields` |
+| `array` | a list of rows, each an object of its fields plus an `id` | `fields`, `minRows`, `maxRows` |
+| `blocks` | a list of typed blocks | `blocks`, `minRows`, `maxRows`; see [blocks](#blocks). |
+
+Every field takes these:
+
+| Option | Does |
+|---|---|
+| `name` | The key in the stored entry. Letters, digits and `_`. `id`, `createdAt`, `updatedAt`, `publishedAt` and `status` are taken. |
+| `label` | Shown in the admin. Defaults to the name as words: `publishedOn` → "Published on". |
+| `required` | The entry can't be saved without it. For an array or blocks: at least one row. |
+| `unique` | No two entries may have the same value. Kept by a SQLite index, so it holds even for two saves at once. Not for `boolean`, `json`, nested fields, and `many` relations or uploads. |
+| `validate(value, doc)` | Your own check, run on the server after the built-in ones, with the whole entry. Return `true` (or nothing) when the value is fine, or a message. May be `async`. |
+| `condition` | When the field applies; see [conditions](#conditions). |
+
+```ts
+{
+	name: 'ends',
+	type: 'datetime',
+	validate: (value, doc) => (value == null || value > doc.starts ? true : 'Must be after the start'),
+},
+```
+
+### Slugs
+
+A `slug` field is made from another field, `from`, or the collection's `useAsTitle`: "Hello,
+World!" becomes `hello-world`. It is filled in on save when it is empty, and gets `-2`, `-3`… when
+the name is taken; the editor shows what it will be as a placeholder. A slug that is set never
+changes by itself when the title changes, so links keep working; clear it to make a new one.
+Slugs are unique unless `unique: false`. Bulgarian is written in Latin letters (Здравей →
+`zdravey`); other scripts, such as Arabic, are kept.
+
+## Groups and arrays
+
+A `group` keeps fields together as one object; an `array` is a list of rows with the same
+fields. Both can hold any fields, groups and arrays included, except slugs and unique fields.
+
+```ts
+{ name: 'seo', label: 'SEO', type: 'group', fields: [{ name: 'title', type: 'text' }, { name: 'description', type: 'textarea' }] },
+{
+	name: 'links',
+	type: 'array',
+	maxRows: 5,
+	fields: [
+		{ name: 'label', type: 'text', required: true },
+		{ name: 'url', type: 'url', required: true },
+	],
+},
+```
+
+```json
+{ "seo": { "title": "…", "description": null }, "links": [{ "id": "k3v9x0a1", "label": "Docs", "url": "https://…" }] }
+```
+
+Rows get an `id` when they don't have one, so a site can key them. Errors name nested fields by
+path, such as `seo.title` or `links.0.url`. A `PATCH` that sends a group or array replaces it
+whole. In the admin, rows can be added, removed and reordered by dragging or with the arrows.
+
+## Blocks
+
+A `blocks` field is a page builder: an ordered list of blocks, each of a type you define with
+its own fields.
+
+```ts
+{
+	name: 'content',
+	type: 'blocks',
+	blocks: [
+		{ slug: 'hero', label: 'Hero', fields: [{ name: 'heading', type: 'text', required: true }, { name: 'image', type: 'upload' }] },
+		{ slug: 'text', label: 'Text', fields: [{ name: 'body', type: 'richText', required: true }] },
+		{ slug: 'divider', fields: [] },
+	],
+},
+```
+
+```json
+[
+  { "id": "k3v9x0a1", "blockType": "hero", "heading": "Welcome", "image": null },
+  { "id": "p2m8c4d7", "blockType": "divider" }
+]
+```
+
+A site renders each block by its `blockType`. Block fields can be any fields, blocks included,
+except slugs and unique fields; `blockType` is taken in them. Editors add blocks by type and
+reorder them by dragging.
+
+## Conditions
+
+A field with a `condition` applies only when a field next to it has a given value:
+
+| Condition | Applies when |
+|---|---|
+| `{ field: 'kind', equals: 'video' }` | `kind` is `'video'` |
+| `{ field: 'kind', in: ['video', 'audio'] }` | `kind` is one of these |
+| `{ field: 'external' }` | `external` has a value: not empty, not `false` |
+
+When it doesn't apply, the admin hides the field and it isn't required. A value it already has
+is kept.
+
+## Rich text
+
+A `richText` field is edited with a toolbar and stored as a document tree, in the shape
+[Tiptap](https://tiptap.dev) and ProseMirror use, not as HTML:
+
+```json
+{ "type": "doc", "content": [
+  { "type": "heading", "attrs": { "level": 2 }, "content": [{ "type": "text", "text": "Who we are" }] },
+  { "type": "paragraph", "content": [
+    { "type": "text", "text": "We build " },
+    { "type": "text", "text": "small", "marks": [{ "type": "link", "attrs": { "href": "/about" } }, { "type": "bold" }] }
+  ] }
+] }
+```
+
+It may hold paragraphs, headings 2 to 4, bulleted and numbered lists, quotes, code blocks,
+dividing lines and line breaks, with bold, italic, underline, strikethrough, code and links. The
+API refuses anything else, and links that don't go to `http(s):`, `mailto:`, `tel:` or a path;
+other attributes are dropped.
+
+```ts
+import { renderRichText, richTextToText } from 'brace-cms';
+
+renderRichText(post.body); // '<h2>Who we are</h2><p>We build <a href="/about"><strong>small</strong></a></p>'
+richTextToText(post.body); // 'Who we are\nWe build small', for excerpts and search
+```
+
+`renderRichText` escapes all text and writes only the elements above, so its output is safe to
+insert into a page. Both helpers work on a server and in the browser.
+
+## Singletons
+
+A collection with `single: true` has one entry and no list, for site settings, a footer or a home
+page. The API reads and writes it at the collection's path, without an id: `GET /api/settings`,
+and `PATCH /api/settings` to create or change it. The admin opens it straight in the editor.
+Relations can't point to a singleton.
+
+```ts
+{ slug: 'settings', labels: { singular: 'Site settings', plural: 'Site settings' }, single: true, fields: [{ name: 'siteName', type: 'text', required: true }] },
+```

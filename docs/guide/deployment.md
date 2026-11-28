@@ -1,0 +1,58 @@
+# Deployment
+
+Running brace-cms on a server, keeping backups, and upgrading.
+
+## What it needs
+
+- Node 24 or later. SQLite is Node's own `node:sqlite`, so there is nothing native to build.
+- One process and one folder: the database, `uploads` and `backups` live next to each other.
+- Optionally [sharp](media.md#resized-images), for resized images.
+
+## Options
+
+```sh
+npx brace-cms --port 8080 --db /var/lib/cms/cms.db
+```
+
+| Option | Environment | Default |
+|---|---|---|
+| `-c, --config <file>` | | `cms.config.ts`, `.mts`, `.js` or `.mjs` |
+| `-p, --port <port>` | `PORT` | `4000` |
+| `--db <file>` | `CMS_DB` | `data/cms.db` |
+| | `ORIGIN` | Taken from the request. Set it if a proxy changes the host. |
+
+The admin and the API share one port: the API under `/api`, files under `/uploads`, the admin
+everywhere else.
+
+## Behind a proxy
+
+Put brace-cms behind a proxy that handles TLS, such as Caddy or nginx, and pass
+`X-Forwarded-Proto: https`, so the admin's session cookie is marked secure. Allow request bodies
+as large as your upload limit (20 MB by default).
+
+The first admin account is made by whoever opens the admin first, so open it yourself before the
+server is reachable from outside.
+
+## Backups
+
+```sh
+npx brace-cms backup              # data/backups/brace-<time>.db
+npx brace-cms backup site.db      # or a file you name
+```
+
+The admin has the same under **Backups**, with downloads. A backup is a full copy of the database
+made with SQLite's `VACUUM INTO`, so it is consistent even while the server is writing. It
+doesn't include `uploads`: copy that folder too.
+
+To restore, stop brace-cms, delete `cms.db-wal` and `cms.db-shm` if they are there, copy the
+backup over `cms.db`, put `uploads` back, and start it again.
+
+## Upgrading
+
+```sh
+npm install brace-cms@latest
+```
+
+brace-cms updates its database when it starts, and keeps what you had: entries saved before
+drafts existed, for instance, count as published. Make a backup first all the same. The changes
+in each version are in the [changelog](https://github.com/pavlovt/brace-cms/blob/main/packages/brace-cms/CHANGELOG.md).

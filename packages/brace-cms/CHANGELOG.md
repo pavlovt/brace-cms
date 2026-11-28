@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.4.1
+
+### Patch Changes
+
+- The README is now a short introduction that links to the new documentation site, https://pavlovt.github.io/brace-cms/, where the guides and the API reference are.
+
 ## 0.4.0
 
 ### Minor Changes

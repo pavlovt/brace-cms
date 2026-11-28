@@ -1,0 +1,71 @@
+# brace-cms — reference for AI assistants
+
+> brace-cms is a small headless CMS in one Node 24 process: the content model in a TypeScript
+> file (cms.config.ts), a REST API, an admin UI written in BraceML, and the data in one SQLite
+> file. Install with `npm install brace-cms`, run with `npx brace-cms` (port 4000). MIT.
+> Full guides: https://pavlovt.github.io/brace-cms/docs/
+
+## Config
+
+```ts
+import { defineConfig } from 'brace-cms';
+export default defineConfig({
+  collections: [
+    { slug: 'posts', useAsTitle: 'title', access: { read: 'public' },
+      preview: (doc) => `https://example.com/blog/${doc.slug}`,
+      fields: [
+        { name: 'title', type: 'text', required: true },
+        { name: 'slug', type: 'slug' },
+        { name: 'body', type: 'richText' },
+        { name: 'cover', type: 'upload', mimeTypes: ['image/*'] },
+        { name: 'author', type: 'relation', to: 'authors' },
+      ] },
+    { slug: 'settings', single: true, fields: [{ name: 'siteName', type: 'text', required: true }] },
+  ],
+  media: { maxSize: 20_000_000 },   // optional
+  versions: { max: 100 },           // optional
+});
+```
+
+- Field types: text, textarea, richText, number, boolean, date, datetime, select, slug, email,
+  url, color, json, relation (to, many), upload (many, mimeTypes), group (fields), array (fields,
+  minRows, maxRows), blocks (blocks: [{ slug, label, fields }]).
+- Every field: name, label, required, unique, validate(value, doc) => true | message,
+  condition: { field, equals } | { field, in } | { field }.
+- Reserved field names: id, createdAt, updatedAt, publishedAt, status; in blocks also blockType;
+  in arrays and blocks also id.
+- Reserved collection slugs: collections, auth, keys, login, setup, backups, media, uploads,
+  webhooks, schedules, releases.
+- Use only strippable TypeScript in cms.config.ts (no enum, no namespace).
+
+## Reading content
+
+- `GET /api/:collection` → `{ docs, total, page, limit }`; `GET /api/:collection/:id`.
+- Queries: depth=1 (fill relations and uploads), draft=1 (drafts, needs write rights or a preview
+  token), limit (≤100), page, sort=field or -field, q (title search).
+- Public collections need no token; others need `Authorization: Bearer bk_…` (an API key from the
+  admin). Read-only keys can't read drafts.
+- Singletons: `GET /api/<slug>` without an id.
+- Rich text is a Tiptap/ProseMirror JSON tree; render it with
+  `import { renderRichText } from 'brace-cms'` (escaped, safe HTML) or `richTextToText`.
+- Media: upload fields hold ids; with depth=1 they become `{ url, alt, width, height, focalX, focalY, … }`.
+  Resized images: `<url>?w=800&h=600&format=webp` when sharp is installed.
+
+## Writing content
+
+- `POST /api/:collection` creates a draft; `PATCH /api/:collection/:id` changes the draft;
+  add `?publish=1` to publish in the same request; `POST …/publish`, `POST …/unpublish`.
+- Errors: 400 `{ error: 'invalid', issues: { 'path.to.field': ['message'] } }`.
+- Writing needs a session or a read-write API key.
+
+## Previews
+
+- A preview link carries `?preview=bp_…`, a token that reads drafts for an hour.
+- On the site: `import { onPreview, previewToken } from 'brace-cms'`;
+  `previewToken(url)` returns the token or null; `onPreview(adminOrigin, ({ doc }) => …)` follows
+  the editor live in an iframe.
+
+## Webhooks
+
+- Events: entry.publish, entry.unpublish, entry.delete, release.publish, ping.
+- POST JSON `{ event, collection, id, entry, occurredAt }`; header `X-Brace-Signature: sha256=<HMAC-SHA256 of the body with the secret>`.

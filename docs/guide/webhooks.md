@@ -1,0 +1,53 @@
+# Webhooks
+
+Tell another service when content changes, for example to rebuild a static site.
+
+Add webhooks in the admin under **Webhooks**: a name, a URL and the events to send. **Send a
+test** sends a `ping`, and each webhook shows its deliveries with every try.
+
+## Events
+
+| Event | When |
+|---|---|
+| `entry.publish` | An entry is published: by a click, with `?publish=1`, on schedule, or in a release. |
+| `entry.unpublish` | An entry is unpublished. |
+| `entry.delete` | An entry is deleted. |
+| `release.publish` | A release is published. Each entry in it also sends its own `entry.publish` or `entry.unpublish`. |
+| `ping` | **Send a test** in the admin. |
+
+Saving a draft isn't an event: nothing a site shows has changed.
+
+## The call
+
+Each call is a `POST` with a JSON body:
+
+```json
+{ "event": "entry.publish", "collection": "posts", "id": "…", "entry": { "title": "…" }, "occurredAt": "2026-11-28T18:22:24.000Z" }
+```
+
+`entry` is the published entry for `entry.publish`, and `null` otherwise. For `release.publish`
+the body has `release` and its `items` instead.
+
+| Header | Is |
+|---|---|
+| `X-Brace-Event` | The event. |
+| `X-Brace-Delivery` | The delivery's number, the same when it is sent again. |
+| `X-Brace-Signature` | `sha256=` and the HMAC-SHA256 of the raw body with the webhook's secret. |
+
+Check the signature before trusting the call. The secret is on the webhook in the admin.
+
+```ts
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+const expected = 'sha256=' + createHmac('sha256', secret).update(rawBody).digest('hex');
+const ok = signature.length === expected.length && timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
+```
+
+## Retries
+
+A call that doesn't get a `2xx` answer within 10 seconds is tried again after 1 minute, 5
+minutes, 30 minutes and 2 hours, then marked failed. The admin can send any delivery again.
+Calls are made by the brace-cms process; ones still waiting when it stops are sent when it
+starts again.
+
+The endpoints are in the [API reference](api.md#webhooks).

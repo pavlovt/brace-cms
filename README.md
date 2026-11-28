@@ -45,7 +45,8 @@ cd packages/brace-cms && pnpm pack   # brace-cms-<version>.tgz, to npm install e
 
 ## API
 
-The endpoints are listed in the [package README](packages/brace-cms/README.md#api).
+The endpoints are in the [API reference](docs/guide/api.md), with the rest of the [guides](docs/guide/), which the
+[documentation site](https://pavlovt.github.io/brace-cms/) shows.
 
 ## Checks
 
