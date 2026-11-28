@@ -6,6 +6,7 @@
 	import SunIcon from '@lucide/svelte/icons/sun';
 	import DatabaseIcon from '@lucide/svelte/icons/database';
 	import LayoutDashboardIcon from '@lucide/svelte/icons/layout-dashboard';
+	import ArchiveIcon from '@lucide/svelte/icons/archive';
 	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
 	import LogOutIcon from '@lucide/svelte/icons/log-out';
 	import { collectionLabel } from '@brace-cms/schema';
@@ -117,12 +118,20 @@
 					}
 					SidebarGroup {
 						SidebarGroupLabel '{m.nav_settings()}'
-						SidebarGroupContent > SidebarMenu > SidebarMenuItem {
-							SidebarMenuButton isActive={isActive(resolve('/keys'))} {
+						SidebarGroupContent > SidebarMenu {
+							SidebarMenuItem > SidebarMenuButton isActive={isActive(resolve('/keys'))} {
 								snippet child({ props }) {
 									a href={localizeHref(resolve('/keys'))} {...props} {
 										KeyRoundIcon
 										span '{m.nav_api_keys()}'
+									}
+								}
+							}
+							SidebarMenuItem > SidebarMenuButton isActive={isActive(resolve('/backups'))} {
+								snippet child({ props }) {
+									a href={localizeHref(resolve('/backups'))} {...props} {
+										ArchiveIcon
+										span '{m.nav_backups()}'
 									}
 								}
 							}

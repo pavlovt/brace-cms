@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it } from 'vitest';
 import config from '../../../cms.config.ts';
 import { createApp } from './app.ts';
+import { backup } from './backup.ts';
 import { openDb } from './db.ts';
 
 let app: ReturnType<typeof createApp>;
@@ -338,6 +339,61 @@ describe('database migration', () => {
 			// opening it again changes nothing
 			openDb(path).close();
 		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe('backups', () => {
+	it('is not available for an in-memory database', async () => {
+		expect((await get('/api/backups')).status).toBe(404);
+	});
+
+	it('makes, lists and downloads a backup, for users only', async () => {
+		const dir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
+		const db = openDb(join(dir, 'cms.db'));
+		try {
+			app = createApp({ config, db });
+			token = undefined;
+			token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
+			await create('posts', { title: 'Saved' });
+
+			expect(await (await get('/api/backups')).json()).toEqual([]);
+			const res = await send('POST', '/api/backups');
+			expect(res.status).toBe(201);
+			const made = (await res.json()) as { name: string; size: number };
+			expect(made.name).toMatch(/^brace-.+\.db$/);
+			expect(made.size).toBeGreaterThan(0);
+			expect(await (await get('/api/backups')).json()).toEqual([expect.objectContaining({ name: made.name })]);
+
+			const download = await get(`/api/backups/${made.name}`);
+			expect(download.headers.get('content-disposition')).toContain(made.name);
+			const bytes = Buffer.from(await download.arrayBuffer());
+			expect(bytes.subarray(0, 15).toString()).toBe('SQLite format 3');
+
+			// the backup is a working database with the entry in it
+			const copy = new DatabaseSync(join(dir, 'backups', made.name));
+			expect(copy.prepare('SELECT count(*) AS n FROM entries').get()).toEqual({ n: 1 });
+			copy.close();
+
+			expect((await get('/api/backups/..%2Fcms.db')).status).toBe(404);
+			const { key } = await (await send('POST', '/api/keys', { name: 'k', access: 'write' })).json();
+			expect((await send('POST', '/api/backups', undefined, key)).status).toBe(403);
+			expect((await send('GET', `/api/backups/${made.name}`, undefined, '')).status).toBe(401);
+		} finally {
+			db.close();
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it('refuses to overwrite a file', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
+		const db = openDb(':memory:');
+		try {
+			backup(db, join(dir, 'a.db'));
+			expect(() => backup(db, join(dir, 'a.db'))).toThrow(/already exists/);
+		} finally {
+			db.close();
 			rmSync(dir, { recursive: true, force: true });
 		}
 	});

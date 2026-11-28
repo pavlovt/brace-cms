@@ -33,7 +33,7 @@ first: security, then editing, then the publishing workflow.
   Arabic (right-to-left).
 - One npm package. `npx brace-cms` serves the API and the admin on one port.
 
-## 0.2: Safe to deploy
+## 0.2: Safe to deploy (done)
 
 **Goal:** someone can put brace-cms on a public server without leaving content open to anyone.
 

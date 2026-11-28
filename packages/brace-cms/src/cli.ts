@@ -1,16 +1,20 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { getRequestListener } from '@hono/node-server';
 import { defineConfig, type Config } from '@brace-cms/schema';
-import { createApp, openDb } from '@brace-cms/api';
+import { backup, backupDir, backupName, createApp, openDb } from '@brace-cms/api';
 
 const help = `Usage: brace-cms [start] [options]
+       brace-cms backup [file] [--db <file>]
 
-Starts the content API (/api) and the admin UI on one port.
+Commands:
+  start          Serve the content API (/api) and the admin UI on one port (the default)
+  backup [file]  Copy the database to file, safely even while the server runs
+                 (default: backups/brace-<time>.db next to the database)
 
 Options:
   -c, --config <file>  Content model (default: cms.config.ts, .mts, .js or .mjs)
@@ -53,6 +57,21 @@ if (values.version) {
 	process.exit(0);
 }
 const command = positionals[0] ?? 'start';
+const dbPath = resolve(values.db ?? process.env.CMS_DB ?? 'data/cms.db');
+
+if (command === 'backup' && positionals.length <= 2) {
+	// openDb would create a new, empty database
+	if (!existsSync(dbPath)) fail(`no database at ${dbPath}. Pass --db or set CMS_DB.`);
+	const db = openDb(dbPath);
+	const file = positionals[1] ? resolve(positionals[1]) : join(backupDir(db)!, backupName());
+	try {
+		backup(db, file);
+	} catch (e) {
+		fail((e as Error).message);
+	}
+	console.log(`Backed up ${dbPath} to ${file}`);
+	process.exit(0);
+}
 if (command !== 'start' || positionals.length > 1) fail(`unknown command "${positionals.join(' ')}"\n\n${help}`);
 
 const configPath = values.config
@@ -64,7 +83,6 @@ if (!configPath || !existsSync(configPath)) {
 
 const port = Number(values.port ?? process.env.PORT ?? 4000);
 if (!Number.isInteger(port) || port <= 0) fail(`invalid port "${values.port ?? process.env.PORT}"`);
-const dbPath = resolve(values.db ?? process.env.CMS_DB ?? 'data/cms.db');
 
 // Node 24 runs a .ts config directly by stripping its types
 const config: Config = await import(pathToFileURL(configPath).href).then(

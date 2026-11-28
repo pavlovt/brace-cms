@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { validate, type Collection, type Config, type Issues } from '@brace-cms/schema';
 import { bearer, createAuth, type User } from './auth.ts';
+import { createBackups } from './backup.ts';
 import type { Row } from './db.ts';
 import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
 
@@ -152,12 +153,15 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 		}),
 	);
 
-	// keys can't manage keys; only someone logged in to the admin can
-	app.use('/api/keys/*', async (c, next) => {
+	// keys can't manage keys or backups; only someone logged in to the admin can
+	const usersOnly = createMiddleware<Env>(async (c, next) => {
 		if (c.get('principal').type !== 'user') return deny(c.get('principal'));
 		await next();
 	});
+	app.use('/api/keys/*', usersOnly);
 	app.route('/api/keys', keys.routes);
+	app.use('/api/backups/*', usersOnly);
+	app.route('/api/backups', createBackups(db).routes);
 
 	app.get('/api/collections', (c) =>
 		c.json(config.collections.filter((collection) => canRead(c.get('principal'), collection))),

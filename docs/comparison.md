@@ -47,7 +47,7 @@ a Next.js app (Payload), or GraphQL today (most of the others).
 
 | | brace-cms | Payload | Strapi | Contentful | SveltyCMS | PocketBase | Directus | Sanity |
 |---|---|---|---|---|---|---|---|---|
-| Drafts and publishing | 0.2 | ✓ | ✓ | ✓ | ✓ | — | ~ (status field) | ✓ |
+| Drafts and publishing | ✓ | ✓ | ✓ | ✓ | ✓ | — | ~ (status field) | ✓ |
 | Version history and restore | 0.4 | ✓ | ~ | ✓ | ? | — | ✓ | ✓ |
 | Autosave | 0.4 | ✓ | — | ✓ | ? | — | — | ✓ |
 | Preview links | 0.4 | ✓ | ✓ | ✓ | ? | — | ~ | ✓ |
@@ -64,14 +64,14 @@ a Next.js app (Payload), or GraphQL today (most of the others).
 
 | | brace-cms | Payload | Strapi | Contentful | SveltyCMS | PocketBase | Directus | Sanity |
 |---|---|---|---|---|---|---|---|---|
-| Admin login | 0.2 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| First-run installer | 0.2 | ~ | ✓ | — | ✓ | ✓ | ✓ | — |
-| API keys | 0.2 | ✓ | ✓ | ✓ | ✓ | ~ | ✓ | ✓ |
+| Admin login | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| First-run installer | ✓ | ~ | ✓ | — | ✓ | ✓ | ✓ | — |
+| API keys | ✓ | ✓ | ✓ | ✓ | ✓ | ~ | ✓ | ✓ |
 | Roles | 0.5 | ✓ (as code) | ✓ | ✓ | ✓ | ~ (rules) | ✓ | ✓ |
 | Field-level permissions | 0.5 | ✓ | ~ | ~ | ✓ | ~ | ✓ | ~ |
 | Single sign-on (SAML, OIDC) | — | ~ | ~ | ~ | ✓ | ~ (OAuth2) | ✓ | ~ |
 | Audit log | 0.5 | ~ | ~ | ~ | ? | ~ (logs) | ✓ | ✓ |
-| Backups from the admin | 0.2 | — | — | n/a | ? | ✓ | — | n/a |
+| Backups from the admin | ✓ | — | — | n/a | ? | ✓ | — | n/a |
 
 ## API and developer experience
 
@@ -109,5 +109,5 @@ a Next.js app (Payload), or GraphQL today (most of the others).
    Business Source License; Strapi and Contentful keep some features for paid plans.
 4. **The admin is written in BraceML,** which also makes brace-cms a large test of BraceML.
 
-The trade-offs: no GraphQL, one database engine, and a young project. brace-cms 0.1 has no login
-yet, so don't expose it to the internet before 0.2.
+The trade-offs: no GraphQL, one database engine, and a young project. Login, API keys and drafts
+arrived in 0.2; roles and per-field access wait for 0.5, so every admin user can edit everything.

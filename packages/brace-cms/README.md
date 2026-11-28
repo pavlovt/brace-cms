@@ -13,7 +13,8 @@ brace-cms serves a REST API and an admin UI for it, with the data in a single SQ
   It is written in [BraceML](https://github.com/pavlovt/braceml).
 - **Login and API keys:** admin accounts with scrypt-hashed passwords and a first-run screen;
   read-only or read-write API keys for websites and scripts; collections that anyone can read.
-- **SQLite:** Node's built-in `node:sqlite`, so there is nothing native to install.
+- **SQLite:** Node's built-in `node:sqlite`, so there is nothing native to install. Backups
+  from the admin or the command line, while the server runs.
 
 Needs Node 24 or later. MIT licensed.
 
@@ -76,6 +77,18 @@ before the server is reachable by anyone else: until then, whoever opens it firs
 | | `ORIGIN` | Taken from the request. Set it if a proxy changes the host. |
 
 Behind a TLS proxy, pass `X-Forwarded-Proto: https`.
+
+## Backups
+
+```sh
+npx brace-cms backup              # data/backups/brace-<time>.db
+npx brace-cms backup site.db      # or a file you name
+```
+
+The admin has the same under **Backups**, with downloads. A backup is a full copy of the
+database made with SQLite's `VACUUM INTO`, so it is consistent even while the server is
+writing. To restore one, stop brace-cms, delete `cms.db-wal` and `cms.db-shm` if they are
+there, and copy the backup over `cms.db`.
 
 ## Fields
 
@@ -148,6 +161,9 @@ token that doesn't allow the request gets `403`, and an unknown or expired one `
 | `GET /api/keys` | The API keys (without the keys themselves). Session only. |
 | `POST /api/keys` | `{ name, access: 'read' \| 'write', collections? }` returns the new key, once, in `key`. Session only. |
 | `DELETE /api/keys/:id` | Revokes a key. Session only. |
+| `GET /api/backups` | The backups: `name`, `size`, `createdAt`. Session only. |
+| `POST /api/backups` | Makes a backup. Session only. |
+| `GET /api/backups/:name` | Downloads a backup. Session only. |
 | `GET /api/collections` | The content model: the collections the caller may read. |
 | `GET /api/:collection` | A page of published entries. `limit` (max 100), `page`, `sort=name` or `sort=-name` (also `createdAt`, `updatedAt`, `publishedAt`), `q` (searches the title field), `depth=1` (fills in relations the caller may read; others stay ids), `draft=1` (drafts instead). |
 | `GET /api/:collection/:id` | One published entry. Takes `depth=1` and `draft=1`. |
@@ -161,4 +177,4 @@ Published entries have `publishedAt`; their `updatedAt` is when the published ve
 
 Invalid input returns `400` with `{ "error": "invalid", "issues": { "field": ["message"] } }`.
 
-Backups are next on the roadmap.
+Next on the roadmap: media, rich text and blocks (0.3).

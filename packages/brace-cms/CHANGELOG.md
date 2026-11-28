@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.2.0
+
+### Minor Changes
+
+- Backups: `brace-cms backup [file]`, and a Backups page in the admin to make and download them. This completes 0.2, "Safe to deploy": login, API keys, public collections, drafts and publishing, and backups.
+
 ## 0.1.3
 
 ### Patch Changes
