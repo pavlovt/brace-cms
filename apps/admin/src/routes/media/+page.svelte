@@ -104,7 +104,7 @@
 	}
 
 	Sheet open={selected !== null} onOpenChange={(isOpen) => { if (!isOpen) selectedId = null; }} {
-		SheetContent class="w-full overflow-y-auto sm:max-w-md" {
+		SheetContent class="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md" {
 			if selected {
 				SheetHeader {
 					SheetTitle class="break-all" dir=ltr '{selected.filename}'

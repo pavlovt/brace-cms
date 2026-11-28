@@ -8,7 +8,8 @@
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "check": "pnpm -r check",
-    "changeset": "changeset"
+    "changeset": "changeset",
+    "screenshots": "node scripts/screenshots.mjs"
   },
   "devDependencies": {
     "@brace-cms/schema": "workspace:*",

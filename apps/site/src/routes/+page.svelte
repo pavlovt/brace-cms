@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
+	import { asset, resolve } from '$app/paths';
 	import { buttonVariants } from '#lib/components/ui/button/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { localizeHref } from '#lib/paraglide/runtime.js';
@@ -63,6 +63,13 @@ export default defineConfig({
 				@html code(config)
 				@html code(run)
 			}
+		}
+	}
+
+	section class="mx-auto w-full max-w-7xl px-4 pt-16" {
+		a href={localizeHref(resolve('/tour'))} class="block" aria-label={m.see_tour()} {
+			img src={asset('/tour/editor-light.webp')} alt="" width=1440 height=900 class="w-full rounded-lg border shadow-sm dark:hidden"
+			img src={asset('/tour/editor-dark.webp')} alt="" width=1440 height=900 class="hidden w-full rounded-lg border shadow-sm dark:block"
 		}
 	}
 

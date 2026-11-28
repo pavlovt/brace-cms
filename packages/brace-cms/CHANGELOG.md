@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.4.2
+
+### Patch Changes
+
+- The admin's side panels (History, the file picker, and a file's details) are as wide as intended; the Sheet's own width rule had kept them narrow, cutting off the History diff.
+
 ## 0.4.1
 
 ### Patch Changes

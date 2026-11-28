@@ -41,7 +41,7 @@
 
 <template lang="braceml">
 	Sheet bind:open onOpenChange={(isOpen) => { if (!isOpen) selectedId = null; }} {
-		SheetContent class="w-full overflow-y-auto sm:max-w-2xl" {
+		SheetContent class="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl" {
 			SheetHeader {
 				SheetTitle '{m.history()}'
 				SheetDescription '{m.history_intro()}'
