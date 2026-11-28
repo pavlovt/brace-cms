@@ -7,6 +7,7 @@
 	import DatabaseIcon from '@lucide/svelte/icons/database';
 	import LayoutDashboardIcon from '@lucide/svelte/icons/layout-dashboard';
 	import ArchiveIcon from '@lucide/svelte/icons/archive';
+	import ImagesIcon from '@lucide/svelte/icons/images';
 	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
 	import LogOutIcon from '@lucide/svelte/icons/log-out';
 	import { collectionLabel } from '@brace-cms/schema';
@@ -93,12 +94,20 @@
 				}
 				SidebarContent {
 					SidebarGroup {
-						SidebarGroupContent > SidebarMenu > SidebarMenuItem {
-							SidebarMenuButton isActive={path === resolve('/')} {
+						SidebarGroupContent > SidebarMenu {
+							SidebarMenuItem > SidebarMenuButton isActive={path === resolve('/')} {
 								snippet child({ props }) {
 									a href={localizeHref(resolve('/'))} {...props} {
 										LayoutDashboardIcon
 										span '{m.nav_dashboard()}'
+									}
+								}
+							}
+							SidebarMenuItem > SidebarMenuButton isActive={isActive(resolve('/media'))} {
+								snippet child({ props }) {
+									a href={localizeHref(resolve('/media'))} {...props} {
+										ImagesIcon
+										span '{m.nav_media()}'
 									}
 								}
 							}

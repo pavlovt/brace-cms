@@ -44,6 +44,18 @@ export function openDb(path: string): DatabaseSync {
 			created_at TEXT NOT NULL,
 			last_used_at TEXT
 		);
+		CREATE TABLE IF NOT EXISTS media (
+			id TEXT PRIMARY KEY,
+			filename TEXT NOT NULL,
+			mime_type TEXT NOT NULL,
+			size INTEGER NOT NULL,
+			width INTEGER,
+			height INTEGER,
+			alt TEXT,
+			focal_x REAL,
+			focal_y REAL,
+			created_at TEXT NOT NULL
+		);
 	`);
 	migrate(db);
 	return db;

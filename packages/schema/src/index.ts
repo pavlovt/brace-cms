@@ -95,6 +95,16 @@ export interface DatetimeField extends BaseField {
 	type: 'datetime';
 }
 
+/**
+ * Files from the media library, stored as media ids. `mimeTypes` limits what may be picked:
+ * `['image/*']`, or exact types such as `application/pdf`. Images must have alt text.
+ */
+export interface UploadField extends BaseField {
+	type: 'upload';
+	many?: boolean;
+	mimeTypes?: string[];
+}
+
 /** Fields kept together as one object, such as `seo: { title, description }`. */
 export interface GroupField extends BaseField {
 	type: 'group';
@@ -113,6 +123,7 @@ export interface ArrayField extends BaseField {
 }
 
 export type Field =
+	| UploadField
 	| GroupField
 	| ArrayField
 	| TextField
@@ -149,14 +160,18 @@ export interface Collection {
 
 export interface Config {
 	collections: Collection[];
+	media?: {
+		/** The largest upload in bytes. Default: 20 MB. */
+		maxSize?: number;
+	};
 }
 
 const slugPattern = /^[a-z][a-z0-9-]*$/;
 /** Field types whose values can be compared for `unique`. */
-const uniqueTypes = new Set<FieldType>(['text', 'number', 'date', 'select', 'relation', 'slug', 'email', 'url', 'datetime']);
+const uniqueTypes = new Set<FieldType>(['text', 'number', 'date', 'select', 'relation', 'upload', 'slug', 'email', 'url', 'datetime']);
 const namePattern = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 /** Paths the API (`/api/<slug>`) or the admin (`/<slug>`) use for something else. */
-const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups']);
+const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads']);
 /** Keys the API adds to every document. */
 const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'publishedAt', 'status']);
 
@@ -221,7 +236,11 @@ function checkFields(where: string, fields: Field[], top: boolean) {
 		if (field.type === 'select' && field.options.length === 0) {
 			throw new Error(`${where}: select field "${field.name}" has no options`);
 		}
-		if (field.unique && (!top || !uniqueTypes.has(field.type) || (field.type === 'relation' && field.many))) {
+		if (field.type === 'upload' && field.mimeTypes?.some((t) => !/^[\w.+-]+\/([\w.+-]+|\*)$/.test(t))) {
+			throw new Error(`${where}: upload field "${field.name}" has a bad mimeTypes entry`);
+		}
+		const many = (field.type === 'relation' || field.type === 'upload') && field.many;
+		if (field.unique && (!top || !uniqueTypes.has(field.type) || many)) {
 			throw new Error(`${where}: field "${field.name}" can't be unique`);
 		}
 		if (field.type === 'slug' && !top) {
@@ -366,6 +385,10 @@ function fieldSchema(field: Field, conditional = false): v.GenericSchema {
 			return field.many
 				? v.array(v.string('Must be an entry id'), 'Must be a list of entry ids')
 				: v.string('Must be an entry id');
+		case 'upload':
+			return field.many
+				? v.array(v.string('Must be a media id'), 'Must be a list of media ids')
+				: v.string('Must be a media id');
 		case 'slug':
 			return v.pipe(
 				v.string('Must be text'),

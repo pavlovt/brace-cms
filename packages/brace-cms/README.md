@@ -7,6 +7,7 @@ brace-cms serves a REST API and an admin UI for it, with the data in a single SQ
   and relation fields.
 - **REST API:** list, read, create, update and delete, with paging, sorting, search and
   relations filled in on request.
+- **Media library:** uploads with alt text and a focal point, picked from upload fields.
 - **Drafts and publishing:** edits stay in a draft until they are published; websites see only
   the published version.
 - **Admin UI:** lists, generated edit forms and validation, in English, Bulgarian and Arabic.
@@ -107,6 +108,7 @@ there, and copy the backup over `cms.db`.
 | `json` | any JSON value | |
 | `color` | `#rrggbb` | |
 | `datetime` | an ISO 8601 time in UTC, like `2026-11-28T10:00:00.000Z` | Sent with any offset; the admin shows local time. |
+| `upload` | a media id, or a list with `many: true` | `many`, `mimeTypes` (like `['image/*']` or `['application/pdf']`). An image must have alt text before it can be used. |
 | `group` | an object of its own `fields` | `fields` |
 | `array` | a list of rows, each an object of its `fields` plus an `id` | `fields`, `minRows`, `maxRows`. `required` means at least one row. |
 
@@ -143,12 +145,48 @@ group or array whole.
 
 | Option | Does |
 |---|---|
-| `slug` | The name in API paths: `/api/<slug>`. Lowercase letters, digits and `-`. `collections`, `auth`, `keys`, `login`, `setup` and `backups` are taken. |
+| `slug` | The name in API paths: `/api/<slug>`. Lowercase letters, digits and `-`. `collections`, `auth`, `keys`, `login`, `setup`, `backups`, `media` and `uploads` are taken. |
 | `labels` | `{ singular, plural }` for the admin. |
 | `useAsTitle` | The field shown as the entry's title. |
 | `access` | `{ read: 'public' }` lets anyone read the collection without a key. Writing always needs one. |
 | `single` | `true` for a collection with exactly one entry, such as site settings or the footer. See [Singletons](#singletons). |
 | `fields` | See above. |
+
+## Media
+
+Files uploaded in the admin's **Media** page, or through the API, are stored in `uploads/` next
+to the database, one folder per file, and listed in the database with their type, size, image
+size, alt text and focal point. Upload fields store media ids; `depth=1` replaces them with:
+
+```json
+{ "id": "…", "filename": "sea.jpg", "mimeType": "image/jpeg", "size": 248113, "width": 1200, "height": 800,
+  "alt": "The sea at sunset", "focalX": 0.75, "focalY": 0.3, "url": "/uploads/…/sea.jpg", "createdAt": "…" }
+```
+
+- **Anyone can read files and their details.** The ids are random, and websites need images
+  without a key. Uploading, changing and deleting need a session, or a read-write key that may
+  use the collection name `media`.
+- **The bytes decide what a file is.** PNG, JPEG, GIF, WebP and SVG are recognised from their
+  content, whatever their name; a file that claims to be an image and isn't is refused.
+- **Files are served safely.** Images, video and audio are shown in the browser, under a
+  `sandbox` Content-Security-Policy, so an SVG can't run scripts on your domain. Everything else
+  is sent as a download, and all files get `X-Content-Type-Options: nosniff`.
+- **Size limit:** 20 MB by default; set `media: { maxSize }` (bytes) in the config.
+- **Alt text is checked where it matters:** an image without it can be uploaded, but not used in
+  an entry until it has some.
+- Deleting a file doesn't change the entries that use it; `depth=1` then gives `null` for it.
+
+| Request | Does |
+|---|---|
+| `GET /api/media` | A page of files, newest first. `q` (name or alt text), `type` (`image/*` or an exact type), `ids` (comma-separated), `limit` (max 100), `page`. |
+| `GET /api/media/:id` | One file's details. |
+| `POST /api/media` | Uploads `multipart/form-data` with a `file` and optionally `alt`. |
+| `PATCH /api/media/:id` | Changes `alt`, `focalX` and `focalY` (0 to 1, or null). |
+| `DELETE /api/media/:id` | Deletes the file. |
+| `GET /uploads/:id/:filename` | The file itself. |
+
+To restore uploads with a database backup, copy the `uploads` folder too; `brace-cms backup`
+copies only the database.
 
 ## Singletons
 

@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.2.4
+
+### Patch Changes
+
+- Media library: uploads stored next to the database with their type, image size, alt text and focal point; an `upload` field type; a Media page in the admin with drag-and-drop upload, and a file picker in the editor. Files are public, recognised by their content, and served so they can't run scripts. `media` and `uploads` are now reserved slugs.
+
 ## 0.2.3
 
 ### Patch Changes

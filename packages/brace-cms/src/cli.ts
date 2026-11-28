@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { getRequestListener } from '@hono/node-server';
 import { defineConfig, type Config } from '@brace-cms/schema';
-import { backup, backupDir, backupName, createApp, openDb } from '@brace-cms/api';
+import { backup, backupDir, backupName, createApp, defaultMaxSize, openDb } from '@brace-cms/api';
 
 const help = `Usage: brace-cms [start] [options]
        brace-cms backup [file] [--db <file>]
@@ -98,6 +98,8 @@ process.env.CMS_API_URL ??= `http://127.0.0.1:${port}`;
 // This server speaks plain http, so take the origin from the request's Host header,
 // and from X-Forwarded-Proto when a TLS proxy sits in front.
 process.env.PROTOCOL_HEADER ??= 'x-forwarded-proto';
+// the admin passes uploads on to the API, so it must accept bodies as large as the API does
+process.env.BODY_SIZE_LIMIT ??= String((config.media?.maxSize ?? defaultMaxSize) + 1024 * 1024);
 process.env.HOST_HEADER ??= 'host';
 const { handler: admin } = (await import(new URL('./admin/handler.js', import.meta.url).href)) as {
 	handler: (req: IncomingMessage, res: ServerResponse) => void;
@@ -105,7 +107,9 @@ const { handler: admin } = (await import(new URL('./admin/handler.js', import.me
 
 createServer((req, res) => {
 	const path = req.url ?? '/';
-	if (path === '/api' || path.startsWith('/api/') || path.startsWith('/api?')) api(req, res);
+	if (path === '/api' || path.startsWith('/api/') || path.startsWith('/api?') || path.startsWith('/uploads/')) {
+		api(req, res);
+	}
 	else {
 		req.headers['x-forwarded-proto'] ??= 'http';
 		admin(req, res);

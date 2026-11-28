@@ -1,0 +1,268 @@
+import { randomUUID } from 'node:crypto';
+import { createReadStream, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
+import { Readable } from 'node:stream';
+import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import * as v from 'valibot';
+
+/** A stored file as the API returns it. `url` is relative to the server. */
+export type Media = {
+	id: string;
+	filename: string;
+	mimeType: string;
+	size: number;
+	width: number | null;
+	height: number | null;
+	alt: string | null;
+	/** Where the subject of an image is, from 0 to 1 across and down; null for the centre. */
+	focalX: number | null;
+	focalY: number | null;
+	url: string;
+	createdAt: string;
+};
+
+type MediaRow = {
+	id: string;
+	filename: string;
+	mime_type: string;
+	size: number;
+	width: number | null;
+	height: number | null;
+	alt: string | null;
+	focal_x: number | null;
+	focal_y: number | null;
+	created_at: string;
+};
+
+export const defaultMaxSize = 20 * 1024 * 1024;
+
+const toMedia = (row: MediaRow): Media => ({
+	id: row.id,
+	filename: row.filename,
+	mimeType: row.mime_type,
+	size: row.size,
+	width: row.width,
+	height: row.height,
+	alt: row.alt,
+	focalX: row.focal_x,
+	focalY: row.focal_y,
+	url: `/uploads/${row.id}/${encodeURIComponent(row.filename)}`,
+	createdAt: row.created_at,
+});
+
+/** Types a browser may show in place. Everything else is sent as a download. */
+const inlineTypes = /^(image\/(png|jpeg|gif|webp|avif|svg\+xml)|video\/(mp4|webm|ogg)|audio\/(mpeg|ogg|wav|webm))$/;
+
+/** A filename safe on any disk and in a URL: letters, digits, `.`, `_` and `-`. */
+export function safeFilename(name: string): string {
+	const base = name.split(/[\\/]/).pop() ?? '';
+	const clean = base
+		.normalize('NFC')
+		.replace(/\s+/g, '-')
+		.replace(/[^\p{L}\p{N}._-]/gu, '')
+		.replace(/^[.-]+/, '')
+		.slice(-100);
+	return clean || 'file';
+}
+
+/**
+ * The real type and size of an image, read from its first bytes: PNG, GIF, JPEG, WebP, or SVG
+ * (type only). Undefined when the bytes aren't one of those.
+ */
+export function imageInfo(bytes: Buffer): { mimeType: string; width: number | null; height: number | null } | undefined {
+	if (bytes.length >= 24 && bytes.readUInt32BE(0) === 0x89504e47 && bytes.toString('ascii', 12, 16) === 'IHDR') {
+		return { mimeType: 'image/png', width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+	}
+	if (bytes.length >= 10 && bytes.toString('ascii', 0, 4) === 'GIF8') {
+		return { mimeType: 'image/gif', width: bytes.readUInt16LE(6), height: bytes.readUInt16LE(8) };
+	}
+	if (bytes.length >= 4 && bytes[0] === 0xff && bytes[1] === 0xd8) {
+		// walk the segments to a start-of-frame marker, which holds the size
+		let at = 2;
+		while (at + 9 < bytes.length) {
+			if (bytes[at] !== 0xff) return undefined;
+			const marker = bytes[at + 1];
+			if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+				return { mimeType: 'image/jpeg', height: bytes.readUInt16BE(at + 5), width: bytes.readUInt16BE(at + 7) };
+			}
+			at += 2 + bytes.readUInt16BE(at + 2);
+		}
+		return { mimeType: 'image/jpeg', width: null, height: null };
+	}
+	if (bytes.length >= 30 && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP') {
+		const chunk = bytes.toString('ascii', 12, 16);
+		if (chunk === 'VP8 ') {
+			return { mimeType: 'image/webp', width: bytes.readUInt16LE(26) & 0x3fff, height: bytes.readUInt16LE(28) & 0x3fff };
+		}
+		if (chunk === 'VP8L') {
+			const bits = bytes.readUInt32LE(21);
+			return { mimeType: 'image/webp', width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
+		}
+		if (chunk === 'VP8X') {
+			return { mimeType: 'image/webp', width: bytes.readUIntLE(24, 3) + 1, height: bytes.readUIntLE(27, 3) + 1 };
+		}
+		return { mimeType: 'image/webp', width: null, height: null };
+	}
+	const head = bytes.subarray(0, 1024).toString('utf8').trimStart();
+	if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE svg[^>]*>\s*)?<svg[\s>]/i.test(head)) {
+		return { mimeType: 'image/svg+xml', width: null, height: null };
+	}
+	return undefined;
+}
+
+/** Whether a type matches one of the patterns: `image/png`, or `image/*` for a whole family. */
+export const typeAllowed = (mimeType: string, patterns: string[] | undefined) =>
+	!patterns || patterns.some((p) => (p.endsWith('/*') ? mimeType.startsWith(p.slice(0, -1)) : mimeType === p));
+
+const changes = v.strictObject({
+	alt: v.optional(v.nullable(v.pipe(v.string('Must be text'), v.trim(), v.maxLength(500, 'At most 500 characters')))),
+	focalX: v.optional(v.nullable(v.pipe(v.number('Must be a number'), v.minValue(0), v.maxValue(1)))),
+	focalY: v.optional(v.nullable(v.pipe(v.number('Must be a number'), v.minValue(0), v.maxValue(1)))),
+});
+
+/**
+ * Uploads: rows in the `media` table and files in `<uploadsDir>/<id>/<filename>`. The caller
+ * checks who may read and write before these routes run.
+ */
+export function createMedia(db: DatabaseSync, { uploadsDir, maxSize = defaultMaxSize }: { uploadsDir?: string; maxSize?: number }) {
+	const dir = uploadsDir ?? (db.location() ? join(dirname(db.location()!), 'uploads') : undefined);
+	const getRow = db.prepare('SELECT * FROM media WHERE id = ?');
+	const insertRow = db.prepare(
+		'INSERT INTO media (id, filename, mime_type, size, width, height, alt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+	);
+	const deleteRow = db.prepare('DELETE FROM media WHERE id = ?');
+
+	const find = (id: string) => {
+		const row = getRow.get(id) as MediaRow | undefined;
+		return row ? toMedia(row) : undefined;
+	};
+
+	const routes = new Hono();
+
+	routes.use('*', async (c, next) => {
+		if (!dir) return c.json({ error: 'not_available', message: 'The database is in memory' }, 404);
+		await next();
+	});
+
+	routes.get('/', (c) => {
+		const limit = Math.min(Math.max(Number(c.req.query('limit')) || 40, 1), 100);
+		const page = Math.max(Number(c.req.query('page')) || 1, 1);
+		const where: string[] = [];
+		const params: SQLInputValue[] = [];
+		const q = c.req.query('q')?.trim();
+		if (q) {
+			where.push(`(filename LIKE ? ESCAPE '\\' OR alt LIKE ? ESCAPE '\\')`);
+			const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
+			params.push(like, like);
+		}
+		const ids = c.req.query('ids')?.split(',').filter(Boolean).slice(0, 100);
+		if (ids?.length) {
+			where.push(`id IN (${ids.map(() => '?').join(', ')})`);
+			params.push(...ids);
+		}
+		const type = c.req.query('type');
+		if (type) {
+			// image/* or image/png
+			where.push(type.endsWith('/*') ? 'mime_type LIKE ?' : 'mime_type = ?');
+			params.push(type.endsWith('/*') ? `${type.slice(0, -1)}%` : type);
+		}
+		const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+		const { total } = db.prepare(`SELECT count(*) AS total FROM media ${whereSql}`).get(...params) as { total: number };
+		const rows = db
+			.prepare(`SELECT * FROM media ${whereSql} ORDER BY created_at DESC, id LIMIT ? OFFSET ?`)
+			.all(...params, limit, (page - 1) * limit) as unknown as MediaRow[];
+		return c.json({ docs: rows.map(toMedia), total, page, limit });
+	});
+
+	routes.get('/:id', (c) => {
+		const media = find(c.req.param('id'));
+		return media ? c.json(media) : c.json({ error: 'not_found' }, 404);
+	});
+
+	routes.post(
+		'/',
+		bodyLimit({
+			// room for the multipart framing around the file
+			maxSize: maxSize + 64 * 1024,
+			onError: (c) => c.json({ error: 'too_large', maxSize }, 413),
+		}),
+		async (c) => {
+			const body = await c.req.parseBody();
+			const file = body.file;
+			if (!(file instanceof File)) return c.json({ error: 'invalid', issues: { file: ['Required'] } }, 400);
+			if (file.size > maxSize) return c.json({ error: 'too_large', maxSize }, 413);
+			const bytes = Buffer.from(await file.arrayBuffer());
+
+			// the bytes decide what an image is, not the name or the browser's guess
+			const image = imageInfo(bytes);
+			const claimed = /^[\w.+-]+\/[\w.+-]+$/.test(file.type) ? file.type.toLowerCase() : 'application/octet-stream';
+			if (!image && claimed.startsWith('image/')) {
+				return c.json({ error: 'invalid', issues: { file: ['Not an image this server can read'] } }, 400);
+			}
+			const alt = typeof body.alt === 'string' && body.alt.trim() ? body.alt.trim().slice(0, 500) : null;
+
+			const id = randomUUID();
+			const filename = safeFilename(file.name);
+			mkdirSync(join(dir!, id), { recursive: true });
+			writeFileSync(join(dir!, id, filename), bytes);
+			insertRow.run(
+				id,
+				filename,
+				image?.mimeType ?? claimed,
+				bytes.length,
+				image?.width ?? null,
+				image?.height ?? null,
+				alt,
+				new Date().toISOString(),
+			);
+			return c.json(find(id), 201);
+		},
+	);
+
+	routes.patch('/:id', async (c) => {
+		const media = find(c.req.param('id'));
+		if (!media) return c.json({ error: 'not_found' }, 404);
+		const parsed = v.safeParse(changes, await c.req.json());
+		if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
+		const next = { ...media, ...parsed.output };
+		db.prepare('UPDATE media SET alt = ?, focal_x = ?, focal_y = ? WHERE id = ?').run(
+			next.alt || null,
+			next.focalX ?? null,
+			next.focalY ?? null,
+			media.id,
+		);
+		return c.json(find(media.id));
+	});
+
+	routes.delete('/:id', (c) => {
+		const id = c.req.param('id');
+		const { changes: removed } = deleteRow.run(id);
+		if (!removed) return c.json({ error: 'not_found' }, 404);
+		rmSync(join(dir!, id), { recursive: true, force: true });
+		return c.body(null, 204);
+	});
+
+	/** Serves a file at `/uploads/:id/:filename`, to anyone. */
+	const serve = new Hono();
+	serve.get('/:id/:filename', (c) => {
+		const media = find(c.req.param('id'));
+		if (!dir || !media || media.filename !== c.req.param('filename')) return c.json({ error: 'not_found' }, 404);
+		const file = join(dir, media.id, media.filename);
+		if (!existsSync(file)) return c.json({ error: 'not_found' }, 404);
+		const inline = inlineTypes.test(media.mimeType);
+		return c.body(Readable.toWeb(createReadStream(file)) as ReadableStream, 200, {
+			'content-type': inline ? media.mimeType : 'application/octet-stream',
+			'content-length': String(media.size),
+			'content-disposition': `${inline ? 'inline' : 'attachment'}; filename="${media.filename}"`,
+			'x-content-type-options': 'nosniff',
+			// an SVG opened on its own can't run scripts on this origin
+			'content-security-policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; media-src 'self'; sandbox",
+			// a file never changes under its id
+			'cache-control': 'public, max-age=31536000, immutable',
+		});
+	});
+
+	return { routes, serve, find };
+}

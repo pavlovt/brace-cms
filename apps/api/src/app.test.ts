@@ -7,6 +7,7 @@ import { defineConfig } from '@brace-cms/schema';
 import config from '../../../cms.config.ts';
 import { createApp } from './app.ts';
 import { backup } from './backup.ts';
+import { imageInfo, safeFilename } from './media.ts';
 import { openDb } from './db.ts';
 
 let app: ReturnType<typeof createApp>;
@@ -550,5 +551,149 @@ describe('singletons', () => {
 		// and a normal collection has no singleton paths
 		expect((await send('PATCH', '/api/posts', { title: 'x' })).status).toBe(404);
 		expect((await send('POST', '/api/posts/publish')).status).toBe(404);
+	});
+});
+
+/** The first bytes of a PNG: enough for imageInfo, not a picture anyone could open. */
+const png = (width: number, height: number) => {
+	const bytes = Buffer.alloc(33);
+	bytes.writeUInt32BE(0x89504e47, 0);
+	bytes.writeUInt32BE(0x0d0a1a0a, 4);
+	bytes.writeUInt32BE(13, 8);
+	bytes.write('IHDR', 12, 'ascii');
+	bytes.writeUInt32BE(width, 16);
+	bytes.writeUInt32BE(height, 20);
+	return bytes;
+};
+
+const jpeg = (width: number, height: number) =>
+	Buffer.from([
+		0xff, 0xd8, // start of image
+		0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, // an APP0 segment to skip
+		0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 0xff, width >> 8, width & 0xff, 0x03,
+		0, 0, 0, 0, 0, 0, 0, 0, 0,
+	]);
+
+describe('reading files', () => {
+	it('finds the type and size of images from their bytes', () => {
+		expect(imageInfo(png(640, 480))).toEqual({ mimeType: 'image/png', width: 640, height: 480 });
+		expect(imageInfo(jpeg(1200, 800))).toEqual({ mimeType: 'image/jpeg', width: 1200, height: 800 });
+		expect(imageInfo(Buffer.from('<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"></svg>'))).toEqual({
+			mimeType: 'image/svg+xml',
+			width: null,
+			height: null,
+		});
+		expect(imageInfo(Buffer.from('%PDF-1.7'))).toBeUndefined();
+	});
+
+	it('makes filenames safe', () => {
+		expect(safeFilename('../../etc/passwd')).toBe('passwd');
+		expect(safeFilename('C:\\Users\\me\\My Photo (1).JPG')).toBe('My-Photo-1.JPG');
+		expect(safeFilename('Снимка.png')).toBe('Снимка.png');
+		expect(safeFilename('.htaccess')).toBe('htaccess');
+		expect(safeFilename('???')).toBe('file');
+	});
+});
+
+describe('media library', () => {
+	let dir: string;
+
+	beforeEach(async () => {
+		dir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
+		const small = defineConfig({ ...config, media: { maxSize: 1000 } });
+		app = createApp({ config: small, db: openDb(':memory:'), uploadsDir: dir });
+		token = undefined;
+		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
+		return () => rmSync(dir, { recursive: true, force: true });
+	});
+
+	const upload = (bytes: Buffer, name: string, type: string, as = token, alt?: string) => {
+		const form = new FormData();
+		form.set('file', new File([new Uint8Array(bytes)], name, { type }));
+		if (alt) form.set('alt', alt);
+		return app.request('/api/media', {
+			method: 'POST',
+			body: form,
+			headers: as ? { authorization: `Bearer ${as}` } : {},
+		});
+	};
+
+	it('stores a file and serves it to anyone', async () => {
+		const res = await upload(png(64, 32), 'My Photo.png', 'image/png', token, 'A test');
+		expect(res.status).toBe(201);
+		const file = await res.json();
+		expect(file).toMatchObject({ filename: 'My-Photo.png', mimeType: 'image/png', width: 64, height: 32, alt: 'A test' });
+		expect(file.url).toBe(`/uploads/${file.id}/My-Photo.png`);
+
+		const served = await app.request(file.url);
+		expect(served.status).toBe(200);
+		expect(served.headers.get('content-type')).toBe('image/png');
+		expect(served.headers.get('x-content-type-options')).toBe('nosniff');
+		expect(served.headers.get('content-security-policy')).toContain('sandbox');
+		expect(Buffer.from(await served.arrayBuffer())).toEqual(png(64, 32));
+		expect((await app.request(`/uploads/${file.id}/other.png`)).status).toBe(404);
+
+		expect((await send('GET', '/api/media', undefined, '')).status).toBe(200);
+		expect((await (await get('/api/media?type=image/*')).json()).total).toBe(1);
+		expect((await (await get('/api/media?type=application/pdf')).json()).total).toBe(0);
+	});
+
+	it('trusts the bytes, not the name or the claimed type', async () => {
+		// a script claiming to be an image is refused
+		const fake = await upload(Buffer.from('<script>alert(1)</script>'), 'x.png', 'image/png');
+		expect(fake.status).toBe(400);
+		// an HTML file is kept, but only ever sent as a download
+		const html = await (await upload(Buffer.from('<p>hi</p>'), 'page.html', 'text/html')).json();
+		const served = await app.request(html.url);
+		expect(served.headers.get('content-type')).toBe('application/octet-stream');
+		expect(served.headers.get('content-disposition')).toMatch(/^attachment/);
+		// a JPEG sent as application/octet-stream is still an image
+		const photo = await (await upload(jpeg(10, 20), 'photo.bin', 'application/octet-stream')).json();
+		expect(photo).toMatchObject({ mimeType: 'image/jpeg', width: 10, height: 20 });
+	});
+
+	it('refuses files over the size limit', async () => {
+		const res = await upload(Buffer.alloc(2000), 'big.bin', 'application/octet-stream');
+		expect(res.status).toBe(413);
+	});
+
+	it('lets only writers upload, change and delete', async () => {
+		const reader = (await (await send('POST', '/api/keys', { name: 'r', access: 'read' })).json()).key;
+		const postsOnly = (await (await send('POST', '/api/keys', { name: 'p', access: 'write', collections: ['posts'] })).json())
+			.key;
+		expect((await upload(png(1, 1), 'a.png', 'image/png', '')).status).toBe(401);
+		expect((await upload(png(1, 1), 'a.png', 'image/png', reader)).status).toBe(403);
+		expect((await upload(png(1, 1), 'a.png', 'image/png', postsOnly)).status).toBe(403);
+
+		const file = await (await upload(png(1, 1), 'a.png', 'image/png')).json();
+		expect((await send('PATCH', `/api/media/${file.id}`, { alt: 'x' }, reader)).status).toBe(403);
+		expect((await send('DELETE', `/api/media/${file.id}`, undefined, reader)).status).toBe(403);
+	});
+
+	it('changes alt text and the focal point, and deletes', async () => {
+		const file = await (await upload(png(100, 100), 'a.png', 'image/png')).json();
+		const changed = await send('PATCH', `/api/media/${file.id}`, { alt: ' Sunset ', focalX: 0.25, focalY: 0.75 });
+		expect(await changed.json()).toMatchObject({ alt: 'Sunset', focalX: 0.25, focalY: 0.75 });
+		expect((await send('PATCH', `/api/media/${file.id}`, { focalX: 2 })).status).toBe(400);
+
+		expect((await send('DELETE', `/api/media/${file.id}`)).status).toBe(204);
+		expect((await app.request(file.url)).status).toBe(404);
+	});
+
+	it('checks upload fields and fills them in with depth=1', async () => {
+		const noAlt = await (await upload(png(10, 10), 'a.png', 'image/png')).json();
+		const pdf = await (await upload(Buffer.from('%PDF-1.7'), 'doc.pdf', 'application/pdf')).json();
+
+		const missingAlt = await send('POST', '/api/posts', { title: 'x', cover: noAlt.id });
+		expect((await missingAlt.json()).issues).toEqual({ cover: ['a.png needs alt text first'] });
+		const wrongType = await send('POST', '/api/posts', { title: 'x', cover: pdf.id });
+		expect((await wrongType.json()).issues).toEqual({ cover: ["doc.pdf isn't one of: image/*"] });
+		const unknown = await send('POST', '/api/posts', { title: 'x', cover: 'nope' });
+		expect((await unknown.json()).issues).toEqual({ cover: ['No file with id "nope"'] });
+
+		await send('PATCH', `/api/media/${noAlt.id}`, { alt: 'A square' });
+		const post = await create('posts', { title: 'With cover', cover: noAlt.id });
+		const deep = await (await get(`/api/posts/${post.id}?depth=1`)).json();
+		expect(deep.cover).toMatchObject({ id: noAlt.id, alt: 'A square', url: noAlt.url });
 	});
 });

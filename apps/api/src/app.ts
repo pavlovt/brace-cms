@@ -18,6 +18,7 @@ import { bearer, createAuth, type User } from './auth.ts';
 import { createBackups } from './backup.ts';
 import { syncUniqueIndexes, uniqueIndexName, type Row } from './db.ts';
 import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
+import { createMedia, typeAllowed } from './media.ts';
 
 export type Doc = Record<string, unknown> & { id: string; createdAt: string; updatedAt: string };
 
@@ -68,9 +69,22 @@ const canWrite = (p: Principal, collection: Collection) =>
 	p.type === 'user' ||
 	(p.type === 'key' && p.key.access === 'write' && (p.key.collections?.includes(collection.slug) ?? true));
 
-export function createApp({ config, db }: { config: Config; db: DatabaseSync }) {
+/** The media library, checked with the same rules as a collection: anyone reads, writers write. */
+const mediaAccess: Collection = { slug: 'media', fields: [], access: { read: 'public' } };
+
+export function createApp({
+	config,
+	db,
+	uploadsDir,
+}: {
+	config: Config;
+	db: DatabaseSync;
+	/** Where uploads are stored. Default: `uploads` next to the database file. */
+	uploadsDir?: string;
+}) {
 	const bySlug = new Map(config.collections.map((c) => [c.slug, c]));
 	syncUniqueIndexes(db, config);
+	const media = createMedia(db, { uploadsDir, maxSize: config.media?.maxSize });
 
 	const getRow = db.prepare('SELECT * FROM entries WHERE collection = ? AND id = ?');
 	const insertRow = db.prepare(
@@ -144,6 +158,19 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 				if (field.type === 'array') {
 					(value as Record<string, unknown>[]).forEach((row, i) => visit(field.fields, row, `${path}.${i}.`));
 				}
+				if (field.type === 'upload') {
+					for (const id of field.many ? (value as string[]) : [value as string]) {
+						const file = media.find(id);
+						const problem = !file
+							? `No file with id "${id}"`
+							: !typeAllowed(file.mimeType, field.mimeTypes)
+								? `${file.filename} isn't one of: ${field.mimeTypes!.join(', ')}`
+								: file.mimeType.startsWith('image/') && !file.alt
+									? `${file.filename} needs alt text first`
+									: undefined;
+						if (problem) (issues[path] ??= []).push(problem);
+					}
+				}
 				if (field.type !== 'relation') continue;
 				const ids = field.many ? (value as string[]) : [value as string];
 				for (const id of ids) {
@@ -168,6 +195,12 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 				if (field.type === 'group') out[field.name] = fill(field.fields, value as Record<string, unknown>);
 				if (field.type === 'array') {
 					out[field.name] = (value as Record<string, unknown>[]).map((row) => fill(field.fields, row));
+				}
+				// files are public, so they are always filled in
+				if (field.type === 'upload') {
+					out[field.name] = field.many
+						? (value as string[]).map((id) => media.find(id) ?? null)
+						: (media.find(value as string) ?? null);
 				}
 				if (field.type !== 'relation' || !canRead(principal, bySlug.get(field.to)!)) continue;
 				out[field.name] = field.many
@@ -226,6 +259,14 @@ export function createApp({ config, db }: { config: Config; db: DatabaseSync }) 
 	app.route('/api/keys', keys.routes);
 	app.use('/api/backups/*', usersOnly);
 	app.route('/api/backups', createBackups(db).routes);
+
+	app.use('/api/media/*', async (c, next) => {
+		const principal = c.get('principal');
+		if (c.req.method !== 'GET' && !canWrite(principal, mediaAccess)) return deny(principal);
+		await next();
+	});
+	app.route('/api/media', media.routes);
+	app.route('/uploads', media.serve);
 
 	app.get('/api/collections', (c) =>
 		c.json(config.collections.filter((collection) => canRead(c.get('principal'), collection))),

@@ -31,6 +31,7 @@ export default defineConfig({
 			fields: [
 				{ name: 'title', type: 'text', required: true, maxLength: 200 },
 				{ name: 'slug', type: 'slug' },
+				{ name: 'cover', type: 'upload', mimeTypes: ['image/*'] },
 				{ name: 'body', type: 'textarea' },
 				{
 					name: 'category',

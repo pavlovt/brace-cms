@@ -3,10 +3,13 @@
 	import { conditionMet, fieldLabel, rowId, type Field } from '@brace-cms/schema';
 	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
 	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
+	import FileIcon from '@lucide/svelte/icons/file';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import XIcon from '@lucide/svelte/icons/x';
 	import FieldInput from './FieldInput.svelte';
+	import MediaPicker from './MediaPicker.svelte';
+	import { isImage, listMedia, type MediaItem } from '#lib/media.js';
 	import { blankValue } from '#lib/fields.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
@@ -61,6 +64,33 @@
 		if (field.type !== 'array') return;
 		rows.push({ id: rowId(), ...Object.fromEntries(field.fields.map((f) => [f.name, blankValue(f, undefined)])) });
 	}
+	// upload: the chosen media ids, and what is known about each for the thumbnails
+	let picking = $state(false);
+	let known = $state<Record<string, MediaItem>>({});
+	const asked = new Set<string>();
+	let fileIds = $derived(
+		field.type !== 'upload' ? [] : Array.isArray(value) ? (value as string[]) : value ? [value as string] : [],
+	);
+	$effect(() => {
+		// files chosen before the page opened; each id is asked for once, even if it no longer exists
+		const missing = fileIds.filter((fileId) => !asked.has(fileId));
+		if (!missing.length) return;
+		for (const fileId of missing) asked.add(fileId);
+		listMedia({ ids: missing.join(','), limit: '100' }).then((result) => {
+			for (const item of result.docs) known[item.id] = item;
+		});
+	});
+	function pickFile(item: MediaItem) {
+		known[item.id] = item;
+		asked.add(item.id);
+		if (field.type !== 'upload') return;
+		if (!field.many) value = item.id;
+		else value = fileIds.includes(item.id) ? fileIds.filter((x) => x !== item.id) : [...fileIds, item.id];
+	}
+	function removeFile(fileId: string) {
+		value = field.type === 'upload' && field.many ? fileIds.filter((x) => x !== fileId) : null;
+	}
+
 	function moveRow(from: number, to: number) {
 		const [row] = rows.splice(from, 1);
 		rows.splice(to, 0, row);
@@ -223,6 +253,46 @@
 							}
 						}
 					}
+				} else if field.type === 'upload' {
+					if fileIds.length {
+						ul class="flex flex-wrap gap-3" {
+							each fileIds as fileId (fileId) {
+								@const item = known[fileId]
+								li class="relative w-28" {
+									div class="flex aspect-square items-center justify-center overflow-hidden rounded-md border bg-muted" {
+										if item && isImage(item) {
+											img src={item.url} alt={item.alt ?? ''} class="size-full object-cover"
+										} else {
+											FileIcon class="size-6 text-muted-foreground"
+										}
+									}
+									span class="mt-1 block truncate text-xs" dir=ltr '{item?.filename ?? fileId}'
+									Button(
+										type=button
+										variant=secondary
+										size=icon
+										class="absolute end-1 top-1 size-6"
+										onclick={() => removeFile(fileId)}
+										aria-label="{m.remove()}: {item?.filename ?? fileId}"
+									) {
+										XIcon class="size-3"
+									}
+								}
+							}
+						}
+					}
+					div {
+						Button(
+							id={inputId}
+							type=button
+							variant=outline
+							size=sm
+							onclick={() => (picking = true)}
+							aria-invalid={invalid || undefined}
+							aria-describedby={invalid ? errorId : undefined}
+						) '{fileIds.length && !field.many ? m.replace_file() : m.choose()}'
+					}
+					MediaPicker bind:open={picking} mimeTypes={field.mimeTypes} many={field.many} selected={fileIds} onpick={pickFile}
 				} else if field.type === 'datetime' {
 					Input id={inputId} type=datetime-local value={localTime} oninput={onTimeInput} class="sm:max-w-xs" aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined}
 				} else if field.type === 'color' {

@@ -1,0 +1,54 @@
+import { resolve } from '$app/paths';
+
+/** A file in the media library, as the API returns it. */
+export type MediaItem = {
+	id: string;
+	filename: string;
+	mimeType: string;
+	size: number;
+	width: number | null;
+	height: number | null;
+	alt: string | null;
+	focalX: number | null;
+	focalY: number | null;
+	url: string;
+	createdAt: string;
+};
+
+export type MediaList = { docs: MediaItem[]; total: number; page: number; limit: number };
+
+export const isImage = (item: MediaItem) => item.mimeType.startsWith('image/');
+
+/** Uploads one file through the admin, which adds the session token. */
+export async function uploadFile(file: File): Promise<MediaItem> {
+	const form = new FormData();
+	form.set('file', file);
+	const res = await fetch(resolve('/media/upload'), { method: 'POST', body: form });
+	const body = await res.json().catch(() => ({}));
+	if (!res.ok) throw Object.assign(new Error(body.issues?.file?.[0] ?? `HTTP ${res.status}`), { status: res.status });
+	return body as MediaItem;
+}
+
+/** Lists files: `q`, `type` (like `image/*`), `ids` (comma-separated), `page`. */
+export async function listMedia(params: Record<string, string>): Promise<MediaList> {
+	const res = await fetch(`${resolve('/media/items')}?${new URLSearchParams(params)}`);
+	if (!res.ok) throw new Error(`HTTP ${res.status}`);
+	return res.json();
+}
+
+/** A size such as "340 KB" or "2.1 MB". */
+export function formatSize(bytes: number, locale: string): string {
+	const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte'] as const;
+	let size = bytes;
+	let unit = 0;
+	while (size >= 1024 && unit < units.length - 1) {
+		size /= 1024;
+		unit++;
+	}
+	return new Intl.NumberFormat(locale, {
+		style: 'unit',
+		unit: units[unit],
+		unitDisplay: 'short',
+		maximumFractionDigits: unit < 2 ? 0 : 1,
+	}).format(size);
+}

@@ -1,0 +1,200 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
+	import { toast } from 'svelte-sonner';
+	import CopyIcon from '@lucide/svelte/icons/copy';
+	import FileIcon from '@lucide/svelte/icons/file';
+	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
+	import UploadDrop from '#lib/components/UploadDrop.svelte';
+	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
+	import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '#lib/components/ui/sheet/index.js';
+	import { formatSize, isImage, type MediaItem } from '#lib/media.js';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+
+	const id = $props.id();
+	let selectedId = $state<string | null>(null);
+	let selected = $derived(data.list.docs.find((item) => item.id === selectedId) ?? null);
+	let confirmDelete = $state(false);
+
+	// the focal point being picked, from 0 to 1; reset when another file is opened
+	let focal = $state<{ x: number; y: number } | null>(null);
+	function open(item: MediaItem) {
+		selectedId = item.id;
+		confirmDelete = false;
+		focal = item.focalX === null || item.focalY === null ? null : { x: item.focalX, y: item.focalY };
+	}
+	function pickFocal(e: MouseEvent & { currentTarget: HTMLElement }) {
+		const box = e.currentTarget.getBoundingClientRect();
+		const round = (n: number) => Math.round(Math.min(1, Math.max(0, n)) * 1000) / 1000;
+		focal = { x: round((e.clientX - box.left) / box.width), y: round((e.clientY - box.top) / box.height) };
+	}
+
+	let pages = $derived(Math.max(1, Math.ceil(data.list.total / data.list.limit)));
+	const pageHref = (n: number) => {
+		const params = new URLSearchParams(page.url.searchParams);
+		params.set('page', String(n));
+		return `?${params}`;
+	};
+
+	async function copy(text: string) {
+		await navigator.clipboard.writeText(text);
+		toast.success(m.copied());
+	}
+	const fullUrl = (item: MediaItem) => new URL(item.url, page.url).href;
+</script>
+
+<template lang="braceml">
+	svelte:head > title '{m.nav_media()} · {m.app_name()}'
+
+	h1 class="text-2xl font-semibold tracking-tight" '{m.nav_media()}'
+
+	div class="mt-4 max-w-2xl" {
+		UploadDrop onuploaded={() => invalidateAll()}
+	}
+
+	form method=GET class="mt-6 flex max-w-md gap-2" role=search {
+		Input type=search name=q value={data.q} placeholder={m.search_files()} aria-label={m.search()}
+		Button type=submit variant=outline '{m.search()}'
+	}
+
+	if data.list.docs.length {
+		ul class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6" {
+			each data.list.docs as item (item.id) {
+				li {
+					button type=button onclick={() => open(item)} class="group grid w-full gap-1 rounded-md text-start focus-visible:outline-2" {
+						div class="flex aspect-square items-center justify-center overflow-hidden rounded-md border bg-muted" {
+							if isImage(item) {
+								img src={item.url} alt={item.alt ?? ''} loading=lazy class="size-full object-cover transition-transform group-hover:scale-105"
+							} else {
+								FileIcon class="size-8 text-muted-foreground"
+							}
+						}
+						span class="truncate text-sm" dir=ltr '{item.filename}'
+						if isImage(item) && !item.alt {
+							span class="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400" {
+								TriangleAlertIcon class="size-3"
+								'{m.missing_alt()}'
+							}
+						}
+					}
+				}
+			}
+		}
+	} else {
+		p class="mt-6 text-muted-foreground" '{data.q ? m.no_matches({ q: data.q }) : m.no_media()}'
+	}
+
+	if pages > 1 {
+		nav class="mt-4 flex items-center justify-end gap-2 text-sm" {
+			span class="me-2 text-muted-foreground" '{m.page_of({ page: data.list.page, pages })}'
+			if data.list.page > 1 {
+				a href={pageHref(data.list.page - 1)} class={buttonVariants({ variant: 'outline', size: 'sm' })} '{m.previous()}'
+			}
+			if data.list.page < pages {
+				a href={pageHref(data.list.page + 1)} class={buttonVariants({ variant: 'outline', size: 'sm' })} '{m.next()}'
+			}
+		}
+	}
+
+	Sheet open={selected !== null} onOpenChange={(isOpen) => { if (!isOpen) selectedId = null; }} {
+		SheetContent class="w-full overflow-y-auto sm:max-w-md" {
+			if selected {
+				SheetHeader {
+					SheetTitle class="break-all" dir=ltr '{selected.filename}'
+					SheetDescription {
+						'{selected.mimeType} · {formatSize(selected.size, getLocale())}'
+						if selected.width && selected.height {
+							' · {selected.width} × {selected.height}'
+						}
+					}
+				}
+				div class="grid gap-5 px-4 pb-6" {
+					if isImage(selected) {
+						div class="grid gap-2" {
+							button type=button onclick={pickFocal} class="relative block cursor-crosshair overflow-hidden rounded-md border" aria-describedby="{id}-focal-hint" {
+								img src={selected.url} alt={selected.alt ?? ''} class="block w-full"
+								if focal {
+									span(
+										class="pointer-events-none absolute size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-[0_0_0_2px_rgba(0,0,0,0.5)]"
+										style="left: {focal.x * 100}%; top: {focal.y * 100}%"
+									)
+								}
+							}
+							p id="{id}-focal-hint" class="text-xs text-muted-foreground" '{m.focal_hint()}'
+						}
+					}
+
+					form(
+						method=POST
+						action="?/update"
+						class="grid gap-4"
+						use:enhance={() => async ({ result, update }) => {
+							if (result.type === 'success') toast.success(m.saved());
+							else toast.error(m.fix_errors());
+							await update({ reset: false });
+						}}
+					) {
+						input type=hidden name=id value={selected.id}
+						input type=hidden name=focalX value={focal?.x ?? ''}
+						input type=hidden name=focalY value={focal?.y ?? ''}
+						if isImage(selected) {
+							div class="grid gap-2" {
+								Label for="{id}-alt" '{m.alt_text()}'
+								key selected.id {
+									Input id="{id}-alt" name=alt value={selected.alt ?? ''} maxlength={500} aria-describedby="{id}-alt-hint"
+								}
+								p id="{id}-alt-hint" class="text-xs text-muted-foreground" '{m.alt_hint()}'
+							}
+						}
+						div class="flex gap-2" {
+							Button type=submit '{m.save()}'
+							if focal {
+								Button type=button variant=ghost onclick={() => (focal = null)} '{m.reset_focal()}'
+							}
+						}
+					}
+
+					div class="grid gap-2" {
+						Label for="{id}-url" '{m.file_url()}'
+						div class="flex gap-2" {
+							Input id="{id}-url" readonly value={fullUrl(selected)} dir=ltr class="font-mono text-xs" onfocus={(e) => e.currentTarget.select()}
+							Button variant=outline size=icon onclick={() => copy(fullUrl(selected!))} aria-label={m.copy()} {
+								CopyIcon class="size-4"
+							}
+						}
+					}
+
+					form(
+						method=POST
+						action="?/delete"
+						use:enhance={() => async ({ result, update }) => {
+							if (result.type === 'success') {
+								toast.success(m.deleted());
+								selectedId = null;
+							}
+							await update();
+						}}
+					) {
+						input type=hidden name=id value={selected.id}
+						if confirmDelete {
+							p class="mb-2 text-sm" '{m.delete_file_description({ name: selected.filename })}'
+							div class="flex gap-2" {
+								Button type=submit variant=destructive '{m.delete()}'
+								Button type=button variant=ghost onclick={() => (confirmDelete = false)} '{m.cancel()}'
+							}
+						} else {
+							Button type=button variant=outline onclick={() => (confirmDelete = true)} '{m.delete_file()}'
+						}
+					}
+				}
+			}
+		}
+	}
+</template>
