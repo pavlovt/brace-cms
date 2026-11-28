@@ -57,8 +57,8 @@ pnpm build   # builds the admin, then the brace-cms package
 
 ## Roadmap
 
-Done: collections, fields and relations; create, read, update, delete and list in the admin.
-Next: drafts, media, API keys, a first-run installer. Then the visual content-type builder,
-per-field localisation and field-level roles.
+See [ROADMAP.md](ROADMAP.md) for what comes next and where each feature comes from, and
+[docs/comparison.md](docs/comparison.md) for how brace-cms compares with Payload, Strapi,
+Contentful, SveltyCMS, PocketBase, Directus and Sanity.
 
 BraceML bugs found along the way are in [BUGS.md](BUGS.md).
