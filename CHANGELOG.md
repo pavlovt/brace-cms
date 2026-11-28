@@ -7,12 +7,36 @@ setup. Dates are release dates.
 Only `brace-cms` is published. Its short release notes, written by Changesets, are in
 [packages/brace-cms/CHANGELOG.md](packages/brace-cms/CHANGELOG.md). The roadmap is in [ROADMAP.md](ROADMAP.md).
 
-Only 0.1.0 is on npm so far. 0.1.1 to 0.3.5 are versioned in git but not published yet, and none of the
+Only 0.1.0 is on npm so far. 0.1.1 to 0.4.0 are versioned in git but not published yet, and none of the
 versions has a git tag or a GitHub release.
 
 ## Unreleased
 
 Nothing yet.
+
+## 0.4.0 - 2026-11-28
+
+Completes the 0.4 milestone, "Publishing workflow": version history, autosave, webhooks, scheduling, releases and
+preview.
+
+### Added
+
+- Preview links: `preview: (doc) => url` on a collection, run only on the server; the admin only learns that a
+  collection has a preview. ([3528358])
+- `POST …/preview` gives the URL with a signed token (`bp_<expiry>.<hmac>`, its secret kept in a `settings` table)
+  that reads drafts of any collection for an hour and nothing else. ([3528358])
+- `onPreview(adminOrigin, callback)` and `previewToken()` in `brace-cms`, for sites. `onPreview` ignores other
+  origins and asks for the current entry when it loads. ([3528358])
+- Admin: Preview opens the link in a new tab, and Live preview shows the site beside the form and posts every change
+  to the site's origin only. ([3528358])
+
+### Changed
+
+- Admin: the schedule and releases box moves below the form. ([3528358])
+
+### Docs
+
+- ROADMAP marks 0.4 done, and the comparison shows its features as shipped. ([3528358])
 
 ## 0.3.5 - 2026-11-28
 
@@ -352,3 +376,4 @@ The first version, published to npm.
 [5dd329b]: https://github.com/pavlovt/brace-cms/commit/5dd329b
 [4a3e0d4]: https://github.com/pavlovt/brace-cms/commit/4a3e0d4
 [5d83abc]: https://github.com/pavlovt/brace-cms/commit/5d83abc
+[3528358]: https://github.com/pavlovt/brace-cms/commit/3528358
