@@ -1,8 +1,12 @@
+<img src="docs/images/banner.png" alt="brace-cms: a small headless CMS. One process, one file." width="100%">
+
 # brace-cms
 
 A small headless CMS: content types defined in TypeScript, a Hono REST API on SQLite, and a
 SvelteKit admin whose templates are written in [BraceML](https://github.com/pavlovt/braceml).
 MIT licensed.
+
+Documentation: https://pavlovt.github.io/brace-cms/
 
 It is published to npm as one package, `brace-cms`: see [its README](packages/brace-cms/README.md)
 for how to use it. This file is about working on it.
