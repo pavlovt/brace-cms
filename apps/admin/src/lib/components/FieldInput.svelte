@@ -175,7 +175,7 @@
 	} else if field.type === 'array' || field.type === 'blocks' {
 		fieldset class="grid gap-3" aria-describedby={invalid ? errorId : undefined} {
 			legend class="mb-1 text-sm font-medium" {
-				'{fieldLabel(field)}'
+				'{fieldLabel(field)} '
 				if field.required {
 					span class="text-destructive" aria-hidden=true '*'
 				}

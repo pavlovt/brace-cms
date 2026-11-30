@@ -12,7 +12,14 @@ versions has a git tag or a GitHub release.
 
 ## Unreleased
 
-Nothing yet.
+### Infrastructure
+
+- The admin and the documentation site use BraceML 0.5.0 (`@braceml/svelte`). (admin, site)
+
+### Fixed
+
+- Admin: the label of a required array or blocks field keeps its space before the `*`, which BraceML 0.5.0 no
+  longer adds between a text and the next node. (admin)
 
 ## 0.4.0 - 2026-11-28
 
