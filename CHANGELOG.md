@@ -12,6 +12,18 @@ versions has a git tag or a GitHub release.
 
 ## Unreleased
 
+### Docs
+
+- The comparison adds EmDash, Cloudflare's Astro CMS, with what we might take from its sandboxed plugins. (docs)
+- ROADMAP adds EmDash to the CMSs we take from. For 0.6 it adds hook priority, timeouts and error policy, and
+  permissions that hooks and endpoints declare, and embed, tags and SEO fields. A new 0.8 phase adds forms. (docs)
+- ROADMAP adds two-factor login with an authenticator app to 0.5, and outside logins (`auth.resolveUser`, for an
+  app or login proxy that signs people in) to 0.6. After 1.0, magic links, password reset, social and OIDC sign-in
+  (through `oauth4webapi`), passkeys and site visitor accounts would be built in, with SAML left to outside logins. The
+  comparison's single sign-on row says when. (docs)
+- ROADMAP adds a shop plugin after 1.0: a `money` field in core, products with variants and stock, Stripe's hosted
+  checkout, and orders created from Stripe's webhook, with tax and shipping left to Stripe. (docs)
+
 ## 0.4.6 - 2026-11-30
 
 The audit log, the fourth part of 0.5.

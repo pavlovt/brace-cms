@@ -12,80 +12,81 @@ whether brace-cms fits, and to explain the choices in the [roadmap](../ROADMAP.m
 
 ## At a glance
 
-| | brace-cms | Payload | Strapi | Contentful | SveltyCMS | PocketBase | Directus | Sanity |
-|---|---|---|---|---|---|---|---|---|
-| **License** | MIT | MIT | MIT (some features need a paid plan) | Proprietary SaaS | Business Source License | MIT | Business Source License | Studio MIT; data hosted by Sanity |
-| **Self-hosted** | ✓ | ✓ | ✓ | — | ✓ | ✓ | ✓ | Studio only |
-| **Built with** | Node, Hono, SvelteKit | Node, Next.js, React | Node, Koa, React | — | SvelteKit | Go | Node, Vue | React (Studio) |
-| **Database** | SQLite | MongoDB, PostgreSQL, SQLite | SQLite, PostgreSQL, MySQL/MariaDB | Hosted | MongoDB, PostgreSQL, SQLite, MariaDB | SQLite | Most SQL databases | Hosted (Content Lake) |
-| **Deploys as** | One npm package, one process | Part of a Next.js app | Node app | Hosted service | SvelteKit app | One binary | Node app or Docker | Hosted, plus a Studio you deploy |
-| **Schema defined in** | TypeScript | TypeScript | Admin UI (writes JSON files) | Web app or API | TypeScript or admin UI | Admin UI or migrations | Admin UI (database first) | TypeScript |
+| | brace-cms | Payload | Strapi | Contentful | SveltyCMS | PocketBase | Directus | Sanity | EmDash |
+|---|---|---|---|---|---|---|---|---|---|
+| **License** | MIT | MIT | MIT (some features need a paid plan) | Proprietary SaaS | Business Source License | MIT | Business Source License | Studio MIT; data hosted by Sanity | MIT |
+| **Self-hosted** | ✓ | ✓ | ✓ | — | ✓ | ✓ | ✓ | Studio only | ✓ |
+| **Built with** | Node, Hono, SvelteKit | Node, Next.js, React | Node, Koa, React | — | SvelteKit | Go | Node, Vue | React (Studio) | Astro (one app for site, admin and API) |
+| **Database** | SQLite | MongoDB, PostgreSQL, SQLite | SQLite, PostgreSQL, MySQL/MariaDB | Hosted | MongoDB, PostgreSQL, SQLite, MariaDB | SQLite | Most SQL databases | Hosted (Content Lake) | SQLite, libSQL, PostgreSQL, Cloudflare D1 |
+| **Deploys as** | One npm package, one process | Part of a Next.js app | Node app | Hosted service | SvelteKit app | One binary | Node app or Docker | Hosted, plus a Studio you deploy | Part of an Astro site, on Node or Cloudflare Workers |
+| **Schema defined in** | TypeScript | TypeScript | Admin UI (writes JSON files) | Web app or API | TypeScript or admin UI | Admin UI or migrations | Admin UI (database first) | TypeScript | Admin UI (or seed files) |
 
 **Where brace-cms fits:** a small site or app that wants a typed content model and an admin, with
 nothing to run but one Node process and one SQLite file, under a permissive license.
 
 **Pick something else if you need:** several databases or a large existing SQL schema
 (Directus), a content platform for a large editorial team (Contentful, Sanity), a CMS built into
-a Next.js app (Payload), or GraphQL today (most of the others).
+a Next.js app (Payload), a WordPress-style site with an admin plugin directory, built into an Astro
+site (EmDash), or GraphQL today (most of the others).
 
 ## Content modelling
 
-| | brace-cms | Payload | Strapi | Contentful | SveltyCMS | PocketBase | Directus | Sanity |
-|---|---|---|---|---|---|---|---|---|
-| Schema as code | ✓ | ✓ | ~ (generated files) | ~ (migrations) | ✓ | ~ (migrations) | ~ (snapshots) | ✓ |
-| Visual schema builder | 0.7 | — | ✓ | ✓ | ✓ | ✓ | ✓ | — |
-| References between entries | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Rich text as structured data | ✓ | ✓ (Lexical) | ✓ (blocks editor) | ✓ | ✓ | — (HTML) | ~ | ✓ (Portable Text) |
-| Blocks / page builder | ✓ | ✓ | ✓ (dynamic zones) | ~ | ✓ | — | ~ | ✓ |
-| Nested groups and repeaters | ✓ | ✓ | ✓ (components) | ~ | ✓ | ~ (JSON) | ✓ | ✓ |
-| Singletons (site settings) | ✓ | ✓ (globals) | ✓ (single types) | ~ | ✓ | — | ✓ | ✓ |
-| Custom validation | ✓ | ✓ | ✓ | ✓ | ✓ | ~ (hooks) | ✓ | ✓ |
-| Media library and image transforms | ✓ | ✓ | ✓ | ✓ | ✓ | ~ (thumbnails) | ✓ | ✓ |
-| Per-field localisation | 0.5 | ✓ | ~ (per entry) | ✓ | ✓ | — | ✓ | ~ (plugins) |
+| | brace-cms | Payload | Strapi | Contentful | SveltyCMS | PocketBase | Directus | Sanity | EmDash |
+|---|---|---|---|---|---|---|---|---|---|
+| Schema as code | ✓ | ✓ | ~ (generated files) | ~ (migrations) | ✓ | ~ (migrations) | ~ (snapshots) | ✓ | ~ (seed files) |
+| Visual schema builder | 0.7 | — | ✓ | ✓ | ✓ | ✓ | ✓ | — | ✓ |
+| References between entries | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Rich text as structured data | ✓ | ✓ (Lexical) | ✓ (blocks editor) | ✓ | ✓ | — (HTML) | ~ | ✓ (Portable Text) | ✓ (Portable Text) |
+| Blocks / page builder | ✓ | ✓ | ✓ (dynamic zones) | ~ | ✓ | — | ~ | ✓ | ✓ |
+| Nested groups and repeaters | ✓ | ✓ | ✓ (components) | ~ | ✓ | ~ (JSON) | ✓ | ✓ | ✓ (repeaters) |
+| Singletons (site settings) | ✓ | ✓ (globals) | ✓ (single types) | ~ | ✓ | — | ✓ | ✓ | ? |
+| Custom validation | ✓ | ✓ | ✓ | ✓ | ✓ | ~ (hooks) | ✓ | ✓ | ✓ (rules and hooks) |
+| Media library and image transforms | ✓ | ✓ | ✓ | ✓ | ✓ | ~ (thumbnails) | ✓ | ✓ | ✓ |
+| Per-field localisation | 0.5 | ✓ | ~ (per entry) | ✓ | ✓ | — | ✓ | ~ (plugins) | ~ (per entry, shared fields synced) |
 
 ## Editorial workflow
 
-| | brace-cms | Payload | Strapi | Contentful | SveltyCMS | PocketBase | Directus | Sanity |
-|---|---|---|---|---|---|---|---|---|
-| Drafts and publishing | ✓ | ✓ | ✓ | ✓ | ✓ | — | ~ (status field) | ✓ |
-| Version history and restore | ✓ | ✓ | ~ | ✓ | ? | — | ✓ | ✓ |
-| Autosave | ✓ | ✓ | — | ✓ | ? | — | — | ✓ |
-| Preview links | ✓ | ✓ | ✓ | ✓ | ? | — | ~ | ✓ |
-| Live / visual preview | ✓ | ✓ | ~ | ~ | ? | — | ~ | ✓ |
-| Scheduled publishing | ✓ | ✓ | ~ | ✓ | ? | — | ~ (flows) | ✓ |
-| Releases (publish a group together) | ✓ | — | ✓ | ~ | ? | — | — | ✓ |
-| Review workflow | ✓ | — | ~ | ~ | ? | — | ~ (flows) | ~ |
-| Comments and tasks | 1.0 | — | — | ✓ | — | — | ~ | ✓ |
-| Real-time co-editing | — | — | — | ~ | — | — | — | ✓ |
+| | brace-cms | Payload | Strapi | Contentful | SveltyCMS | PocketBase | Directus | Sanity | EmDash |
+|---|---|---|---|---|---|---|---|---|---|
+| Drafts and publishing | ✓ | ✓ | ✓ | ✓ | ✓ | — | ~ (status field) | ✓ | ✓ |
+| Version history and restore | ✓ | ✓ | ~ | ✓ | ? | — | ✓ | ✓ | ✓ |
+| Autosave | ✓ | ✓ | — | ✓ | ? | — | — | ✓ | ? |
+| Preview links | ✓ | ✓ | ✓ | ✓ | ? | — | ~ | ✓ | ✓ |
+| Live / visual preview | ✓ | ✓ | ~ | ~ | ? | — | ~ | ✓ | ? |
+| Scheduled publishing | ✓ | ✓ | ~ | ✓ | ? | — | ~ (flows) | ✓ | ✓ |
+| Releases (publish a group together) | ✓ | — | ✓ | ~ | ? | — | — | ✓ | ? |
+| Review workflow | ✓ | — | ~ | ~ | ? | — | ~ (flows) | ~ | ~ (contributors need approval) |
+| Comments and tasks | 1.0 | — | — | ✓ | — | — | ~ | ✓ | — |
+| Real-time co-editing | — | — | — | ~ | — | — | — | ✓ | ? |
 
-`?` means we couldn't confirm it from the public README.
+`?` means we couldn't confirm it from the public README or documentation.
 
 ## Access and security
 
-| | brace-cms | Payload | Strapi | Contentful | SveltyCMS | PocketBase | Directus | Sanity |
-|---|---|---|---|---|---|---|---|---|
-| Admin login | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| First-run installer | ✓ | ~ | ✓ | — | ✓ | ✓ | ✓ | — |
-| API keys | ✓ | ✓ | ✓ | ✓ | ✓ | ~ | ✓ | ✓ |
-| Roles | ✓ | ✓ (as code) | ✓ | ✓ | ✓ | ~ (rules) | ✓ | ✓ |
-| Field-level permissions | ✓ | ✓ | ~ | ~ | ✓ | ~ | ✓ | ~ |
-| Single sign-on (SAML, OIDC) | — | ~ | ~ | ~ | ✓ | ~ (OAuth2) | ✓ | ~ |
-| Audit log | ✓ | ~ | ~ | ~ | ? | ~ (logs) | ✓ | ✓ |
-| Backups from the admin | ✓ | — | — | n/a | ? | ✓ | — | n/a |
+| | brace-cms | Payload | Strapi | Contentful | SveltyCMS | PocketBase | Directus | Sanity | EmDash |
+|---|---|---|---|---|---|---|---|---|---|
+| Admin login | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ (passkeys, magic links) |
+| First-run installer | ✓ | ~ | ✓ | — | ✓ | ✓ | ✓ | — | ✓ |
+| API keys | ✓ | ✓ | ✓ | ✓ | ✓ | ~ | ✓ | ✓ | ~ (OAuth for scripts and MCP) |
+| Roles | ✓ | ✓ (as code) | ✓ | ✓ | ✓ | ~ (rules) | ✓ | ✓ | ~ (five fixed levels) |
+| Field-level permissions | ✓ | ✓ | ~ | ~ | ✓ | ~ | ✓ | ~ | ? |
+| Single sign-on (SAML, OIDC) | 0.6 (outside logins); OIDC after 1.0 | ~ | ~ | ~ | ✓ | ~ (OAuth2) | ✓ | ~ | ~ (OAuth, Cloudflare Access) |
+| Audit log | ✓ | ~ | ~ | ~ | ? | ~ (logs) | ✓ | ✓ | ? |
+| Backups from the admin | ✓ | — | — | n/a | ? | ✓ | — | n/a | ? |
 
 ## API and developer experience
 
-| | brace-cms | Payload | Strapi | Contentful | SveltyCMS | PocketBase | Directus | Sanity |
-|---|---|---|---|---|---|---|---|---|
-| REST | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ~ (GROQ over HTTP) |
-| GraphQL | — | ✓ | ✓ | ✓ | ✓ | — | ✓ | ✓ |
-| Filtering | 0.6 (search only now) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ (GROQ) |
-| Full-text search | 0.6 | ~ (plugin) | ~ | ✓ | ? | ~ | ✓ | ✓ |
-| Generated TypeScript types | 0.6 | ✓ | ✓ | ~ | ✓ | ~ (community) | ~ | ✓ |
-| Hooks / server-side logic | 0.6 | ✓ | ✓ | ~ (functions) | ✓ | ✓ | ✓ (flows) | ~ (functions) |
-| Realtime updates | 0.6 | — | — | — | ? | ✓ | ✓ | ✓ |
-| Webhooks | ✓ | ~ (hooks) | ✓ | ✓ | ? | ~ (hooks) | ✓ | ✓ |
-| OpenAPI description | 0.6 | ~ (plugin) | ~ (plugin) | — | ? | — | ✓ | — |
+| | brace-cms | Payload | Strapi | Contentful | SveltyCMS | PocketBase | Directus | Sanity | EmDash |
+|---|---|---|---|---|---|---|---|---|---|
+| REST | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ~ (GROQ over HTTP) | ✓ |
+| GraphQL | — | ✓ | ✓ | ✓ | ✓ | — | ✓ | ✓ | — |
+| Filtering | 0.6 (search only now) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ (GROQ) | ? |
+| Full-text search | 0.6 | ~ (plugin) | ~ | ✓ | ? | ~ | ✓ | ✓ | ✓ (SQLite and D1 only) |
+| Generated TypeScript types | 0.6 | ✓ | ✓ | ~ | ✓ | ~ (community) | ~ | ✓ | ✓ |
+| Hooks / server-side logic | 0.6 | ✓ | ✓ | ~ (functions) | ✓ | ✓ | ✓ (flows) | ~ (functions) | ✓ (plugins) |
+| Realtime updates | 0.6 | — | — | — | ? | ✓ | ✓ | ✓ | ? |
+| Webhooks | ✓ | ~ (hooks) | ✓ | ✓ | ? | ~ (hooks) | ✓ | ✓ | ~ (plugins) |
+| OpenAPI description | 0.6 | ~ (plugin) | ~ (plugin) | — | ? | — | ✓ | — | ? |
 
 ## What brace-cms takes from each
 
@@ -98,6 +99,7 @@ a Next.js app (Payload), or GraphQL today (most of the others).
 | **PocketBase** | One process, one SQLite file; built-in auth; rule-based access; realtime; backups from the admin | Go; collections that live only in the database |
 | **Directus** | Fine-grained permissions; revisions on every change; audit log | Wrapping any existing SQL database |
 | **Sanity** | Rich text as structured data; content releases; comments and tasks | Hosted storage; real-time co-editing (for now) |
+| **EmDash** | Hook order, timeouts and error policies; permissions that hooks and endpoints declare; embed, tags and SEO fields from its plugins (all 0.6); forms (0.8). Plugin pages described as data and an MCP server are ideas for later | Astro and Cloudflare Workers; a choice of databases; a schema that lives in the database |
 
 ## What brace-cms does differently
 

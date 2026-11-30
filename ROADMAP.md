@@ -16,6 +16,7 @@ The CMSs we take from:
 | **Directus** *(added)* | Fine-grained roles and permissions; flows (automation); revisions on every change |
 | **Sanity** *(added)* | Rich text stored as structured data (Portable Text); content releases; comments and tasks on documents; visual editing |
 | **DatoCMS / Prismic / Storyblok** *(added)* | Page building from blocks ("modular content", "slices"); image transforms on request; visual editing |
+| **EmDash** *(added)* | Plugins that declare their permissions and run in a sandbox; ordered hooks with timeouts and error policies; plugin admin pages described as JSON; a built-in MCP server; embed, tags and SEO fields, and forms, from its plugins |
 
 A feature-by-feature comparison is in [docs/comparison.md](docs/comparison.md).
 
@@ -113,6 +114,7 @@ on the API, a switcher in the admin, and access rules that can name them.
 | Review workflow (optional) | Strapi review workflows | Stages such as draft, in review and approved, with the roles that can move entries between them. |
 | Access rules per collection and per field | Payload access functions, PocketBase rule expressions, SveltyCMS | Functions in the config: `access: { update: ({ user, doc }) => doc.author === user.id }`. Field-level read and update. Rules see the site, so an editor can be limited to one site. |
 | Audit log | Directus activity | Who changed what, when, from where. |
+| Two-factor login | Directus, PocketBase MFA | A 6-digit code from an authenticator app after the password (TOTP, RFC 6238), so Google Authenticator, Microsoft Authenticator, Apple Passwords, 1Password, Bitwarden and the like all work. Built on `node:crypto`; no new dependencies. Turned on per user by scanning a QR code, with single-use backup codes; an admin can require it for everyone and reset it for a user. The login rate limit covers the code step too. Only for brace-cms's own password login: outside logins (0.6) do their own checks. |
 
 ## 0.6: Developer experience
 
@@ -124,12 +126,17 @@ on the API, a switcher in the admin, and access rules that can name them.
 | Filtering | Payload `where`, Directus filter | `?where[category][eq]=news`, `in`, `lt`, `contains`, `exists`; field selection; relation depth up to 3. |
 | Full-text search | | SQLite FTS5, kept up to date by triggers. Cheap, fast, and no search server. |
 | Reverse relations ("used in") | Contentful, Sanity references | Which entries point to this one. Also blocks deleting an entry that is still referenced, unless forced. |
-| Hooks and custom endpoints | Payload hooks, PocketBase | `beforeChange`, `afterChange` and `afterDelete` in the config; extra Hono routes. |
+| Hooks and custom endpoints | Payload hooks, PocketBase, EmDash hooks | `beforeChange`, `afterChange` and `afterDelete` in the config; extra Hono routes. A `before` hook can change the data or cancel with a reason; an `after` hook can't change the outcome. Each hook has a `priority` (lower runs first, default 100), a timeout (default 5 seconds) and `onError: 'abort' \| 'continue'` (default `abort`, which rolls the change back). |
+| Declared permissions for hooks and endpoints | EmDash plugin capabilities | A group of hooks and endpoints (a "module") can list what it needs, such as `content:read`, `content:write`, `content:publish`, `media:read` or `network` with allowed hosts. Its `ctx` then has only those calls, and a `fetch` to an unlisted host throws. Not a sandbox, since modules run in the same process, but it catches mistakes and is the base of a later plugin API. Admins see each module's permissions under Settings. |
 | Realtime | PocketBase, Directus | Server-sent events for changes to a collection or entry. |
 | OpenAPI document | Strapi documentation plugin | Generated from the config, at `/api/openapi.json`. |
 | Use as a library | Payload | Mount the API and admin in an existing Node or Hono app, not only through the CLI. |
+| Outside logins | Payload auth strategies, Directus | `auth: { resolveUser(c) }` in the config turns a request into a user (id, email, role) or `null`. Lets the app brace-cms is mounted in, or a login proxy in front of it (Cloudflare Access, Tailscale, oauth2-proxy), sign people in; roles, access rules and the audit log then apply as usual. Checked after API keys and before the session cookie. A user with the same email as an existing one is that user. Password login can be turned off once this is set up. |
 | Import, export and seeding | | `brace-cms export` and `import` as JSON; seed files for development. |
 | Field renames | | Renaming a field in the config moves the stored data, with a confirmation step. JSON storage makes this a data change, not a schema migration. |
+| Embed field | EmDash embeds plugin | `type: 'embed'`: paste a YouTube, Vimeo, Bluesky, Mastodon or similar link. On save the API asks the provider (oEmbed) and stores the URL, provider, title, thumbnail and embed HTML, so sites render it without calling out. Only known providers are called. Also an embed node in rich text. |
+| Tags field | EmDash field-kit | `type: 'tags'`: a list of short strings, typed with Enter or picked from values already used in that field. For free-form labels; a `relation` to a tags collection stays the choice when tags need their own pages. |
+| SEO fields | EmDash SEO plugins (community) | `seoFields()` from `brace-cms` gives a ready-made group: title, description, image, canonical URL and `noindex`, with length hints and a search-result preview in the editor. A plain group underneath, so it can be extended or left out. |
 
 ## 0.7: Visual content-type builder
 
@@ -142,6 +149,17 @@ model in `cms.schema.json`, which the TypeScript config imports and can extend w
 other is to edit the TypeScript file with a code transformer. JSON is safer; editing the
 TypeScript keeps one file.
 
+## 0.8: Forms
+
+**Goal:** a site can collect contact, sign-up and feedback forms without another service.
+
+| Feature | Taken from | Notes |
+|---|---|---|
+| Forms and submissions | EmDash forms plugin, Freeform, Contact Mail | Forms defined like collections, with the same field types and validation. A public `POST /api/forms/:slug` stores a submission, which editors read, filter and export as CSV in the admin. Built on the 0.6 hooks, so a hook can forward or reject a submission. |
+| Notifications | EmDash forms plugin | An email to chosen addresses on each submission, and an optional auto-reply. Needs an email transport (SMTP) in the config. Webhooks fire too. |
+| Spam protection | Contact Mail (Turnstile) | A honeypot field and a rate limit per address by default; Cloudflare Turnstile or hCaptcha optional. |
+| Keeping less data | | A per-form retention period after which submissions are deleted, and a "send only, store nothing" option. |
+
 ## 1.0: Production polish
 
 - Admin themes through CSS variables, with dark mode and a brand colour (SveltyCMS).
@@ -149,6 +167,55 @@ TypeScript keeps one file.
 - Comments and tasks on entries (Sanity).
 - Deployment: Docker image, Fly.io and Railway guides, and Litestream for continuous SQLite
   replication.
+
+## After 1.0: More ways to sign in
+
+**Goal:** sign in with Google, Microsoft, GitHub, Apple or a company's OIDC login, with passkeys
+or an emailed link, and accounts for a site's visitors, built into brace-cms the way PocketBase
+does it.
+
+What is simple and well understood is written in brace-cms, on `node:crypto`, like the login,
+sessions and API keys of 0.2. Where a mistake is easy to make and hard to see, a small library
+that does only that job is used instead, as an optional peer dependency loaded only when the
+feature is turned on, so the core package keeps its dependencies.
+
+| Feature | Taken from | Notes |
+|---|---|---|
+| Magic links, password reset and email verification | PocketBase, Payload | A random token, stored hashed, used once, with an expiry, as sessions are. Needs the email transport of 0.8. |
+| Social and OIDC sign-in | PocketBase OAuth2, Directus SSO | Google, Microsoft, GitHub, Apple and any OIDC provider (Okta, Keycloak, Authentik, Zitadel). Uses `oauth4webapi` (MIT, no dependencies of its own) for the OAuth and OIDC flows: PKCE, state and nonce checks, and ID token verification. The per-provider settings (endpoints, scopes, how to read the email) are a small table in brace-cms; Apple's signed client secret is made with `node:crypto`. Arctic, which did this before, was deprecated in July 2026. Accounts are matched by verified email; new ones get a default role set in the config, or are refused. |
+| Passkeys | EmDash | As a second step after the password or instead of it. Uses `@simplewebauthn/server` to check the binary formats and signatures. |
+| Site visitor accounts | PocketBase auth collections, Payload auth collections | Sign-up, login and profiles for visitors (members areas, gated content), in their own table, kept apart from admin users. Access rules can name them. Reuses the login, two-factor, magic link and social sign-in code above. |
+| Security review | | Before these ship, a review of all of the login code, the 0.2 parts included. |
+
+Not built in: SAML, because checking signed XML has a long history of security holes even in
+mature libraries. Sites that need SAML, or that already use a library such as Better Auth, sign
+people in through outside logins (0.6). The login code stays inside brace-cms and is not
+published as a library of its own unless it settles and someone asks for it.
+
+## After 1.0: Shop plugin
+
+**Goal:** a small shop, such as a few dozen products, digital goods or a studio's prints, sold
+from a brace-cms site without a separate commerce service. Not a full commerce engine: sites that
+need one use Medusa, Saleor, Vendure or Shopify.
+
+A separate package, built on the hooks and custom endpoints of 0.6, the webhooks of 0.4, the email
+of 0.8 and, for customer accounts, the site visitor accounts above. Card data never reaches
+brace-cms.
+
+| Feature | Taken from | Notes |
+|---|---|---|
+| Money field | Payload ecommerce plugin, Saleor | `type: 'money'` in core, useful without the shop: an integer amount in the smallest unit (cents) and a currency code, never a decimal. Formatted per locale in the admin and by helpers. |
+| Products | Payload ecommerce plugin, Shopify | `productFields()` gives a ready-made group: price, SKU, stock, and variants (such as size and colour), each with its own price, SKU and stock. Products are an ordinary collection, with drafts, versions, media and access rules. |
+| Hosted checkout | Stripe Checkout | `POST /api/shop/checkout` with a list of products and quantities. Prices are read from the database, never from the request. Opens a Stripe Checkout session; Stripe handles cards, 3-D Secure, Apple Pay and Google Pay, so the site stays at the lowest PCI level. Guest checkout, or as a signed-in visitor. |
+| Stock that can't be oversold | | Stock is reserved in one SQLite transaction when checkout starts, and released when the session expires or is cancelled. |
+| Orders | Payload ecommerce plugin, Medusa | A collection, created only from Stripe's signed webhook, never from the browser's redirect back. States: paid, fulfilled, refunded, cancelled. Refunds are started in the admin and made through Stripe, and every change is in the audit log. A confirmation email to the customer and a notice to chosen addresses; webhooks fire for fulfilment services. |
+| Tax and shipping | Stripe Tax | Left to the payment provider: Stripe Tax and Stripe's shipping options, set per product or per checkout. No tax tables of our own. |
+| Security review | | Before it ships, as with sign-in: a bug here can cost real money. |
+
+Not in the first version: carts kept on the server, discount codes, subscriptions, several
+currencies at once, marketplaces, our own invoice numbering, and providers other than Stripe.
+Mollie, PayPal and others can come later behind a small adapter. Each site stays responsible for
+its legal duties, such as consumer withdrawal rights, invoices and keeping order records.
 
 ---
 
@@ -158,9 +225,9 @@ TypeScript keeps one file.
 |---|---|
 | Databases other than SQLite | SQLite is the point. An adapter layer would double the work (SveltyCMS supports four). |
 | GraphQL | REST with filters and generated types covers most needs. Could come after 1.0 as an optional layer. |
-| Multi-tenancy, SAML/SCIM | Enterprise features, each a project of its own. Multi-site (0.5) covers one organisation's several sites; for separate customers, run one instance and one database each. |
+| Multi-tenancy, SCIM | Enterprise features, each a project of its own. SAML sign-in is possible through a login proxy and outside logins (0.6). Multi-site (0.5) covers one organisation's several sites; for separate customers, run one instance and one database each. |
 | Content environments (Contentful) | A database copy (`brace-cms backup` plus `--db`) covers most cases. |
-| A plugin marketplace | Hooks and custom endpoints first; a plugin API only once they have settled. |
+| A plugin marketplace | Hooks, custom endpoints and declared permissions first (0.6); a plugin API only once they have settled. |
 | Real-time co-editing (Sanity) | Too large for now. Version history and autosave cover the risk of overwriting someone's work. |
 
 ## How this tests BraceML
