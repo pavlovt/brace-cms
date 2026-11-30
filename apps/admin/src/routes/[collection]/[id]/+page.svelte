@@ -187,13 +187,23 @@
 				p role=alert class="text-sm text-destructive" '{issues[""].join(" ")}'
 			}
 
-			key values {
-				EntryFields collection={collection} initial={values} issues={issues} relationOptions={data.relationOptions} onpause={data.doc ? autosaveNow : undefined} onchange={onChange}
+			if !data.allowed.save {
+				p role=note class="rounded-md border bg-muted/50 p-3 text-sm text-muted-foreground" '{m.read_only()}'
+			}
+
+			fieldset disabled={!data.allowed.save} class="contents" {
+				key values {
+					EntryFields collection={collection} initial={values} issues={issues} relationOptions={data.relationOptions} onpause={data.doc && data.allowed.save ? autosaveNow : undefined} onchange={onChange}
+				}
 			}
 
 			div class="flex flex-wrap gap-2" {
-				Button type=submit variant=outline disabled={saving} '{saving ? m.saving() : m.save_draft()}'
-				Button type=submit formaction="?/publish" disabled={saving} '{m.publish()}'
+				if data.allowed.save {
+					Button type=submit variant=outline disabled={saving} '{saving ? m.saving() : m.save_draft()}'
+					if data.allowed.publish {
+						Button type=submit formaction="?/publish" disabled={saving} '{m.publish()}'
+					}
+				}
 				span class="self-center text-sm text-muted-foreground data-[bad=true]:text-destructive" aria-live=polite data-bad={autosave.state === 'invalid' || autosave.state === 'failed'} {
 					if autosave.state === 'saving' {
 						'{m.autosaving()}'
@@ -205,7 +215,7 @@
 						'{m.autosave_failed()}'
 					}
 				}
-				if data.doc && liveStatus !== 'draft' {
+				if data.doc && liveStatus !== 'draft' && data.allowed.publish {
 					Button type=submit formaction="?/unpublish" formnovalidate variant=ghost class="ms-auto" disabled={saving} '{m.unpublish()}'
 				}
 			}
@@ -218,7 +228,7 @@
 	}
 
 	if data.doc {
-		HistoryPanel bind:open={showHistory} collection={collection} current={data.doc}
+		HistoryPanel bind:open={showHistory} collection={collection} current={data.doc} canRestore={data.allowed.save}
 
 		section class="mt-8 max-w-3xl rounded-md border p-4" aria-labelledby="schedule-heading" {
 			h2 id="schedule-heading" class="text-sm font-medium" '{m.schedule_title()}'
@@ -230,87 +240,95 @@
 							if item.author {
 								span class="text-xs text-muted-foreground" '{item.author}'
 							}
-							form method=POST action="?/unschedule" use:enhance={() => async ({ update }) => { toast.success(m.schedule_cancelled()); await update({ reset: false }); }} {
-								input type=hidden name=schedule value={item.id}
-								Button type=submit variant=ghost size=sm '{m.cancel()}'
+							if data.allowed.publish {
+								form method=POST action="?/unschedule" use:enhance={() => async ({ update }) => { toast.success(m.schedule_cancelled()); await update({ reset: false }); }} {
+									input type=hidden name=schedule value={item.id}
+									Button type=submit variant=ghost size=sm '{m.cancel()}'
+								}
 							}
 						}
 					}
 				}
+			} else if !data.allowed.publish {
+				p class="mt-2 text-sm text-muted-foreground" '{m.nothing_scheduled()}'
 			}
-			form(
-				method=POST
-				action="?/schedule"
-				class="mt-3 flex flex-wrap items-end gap-2"
-				use:enhance={({ formData }) => {
-					// the browser knows the time zone the time was picked in
-					const local = String(formData.get('local') ?? '');
-					formData.set('at', local ? new Date(local).toISOString() : '');
-					return async ({ result, update }) => {
-						if (result.type === 'success') toast.success(m.scheduled());
-						await update({ reset: result.type === 'success' });
-					};
-				}}
-			) {
-				div class="grid gap-1" {
-					Label for="schedule-action" class="text-xs" '{m.schedule_action()}'
-					select id="schedule-action" name=action class="h-9 rounded-md border bg-transparent px-2 text-sm" {
-						option value=publish '{m.publish()}'
-						option value=unpublish '{m.unpublish()}'
-					}
-				}
-				div class="grid gap-1" {
-					Label for="schedule-at" class="text-xs" '{m.schedule_when()}'
-					Input id="schedule-at" name=local type=datetime-local required class="w-auto" aria-invalid={scheduleIssues.at ? true : undefined} aria-describedby={scheduleIssues.at ? 'schedule-error' : undefined}
-				}
-				Button type=submit variant=outline '{m.schedule_submit()}'
-				if scheduleIssues.at {
-					p id="schedule-error" class="basis-full text-sm text-destructive" '{scheduleIssues.at.join(" ")}'
-				}
-			}
-
-			h2 class="mt-6 text-sm font-medium" '{m.nav_releases()}'
-			if data.inReleases.length {
-				ul class="mt-2 grid gap-1 text-sm" {
-					each data.inReleases as release (release.id) {
-						li {
-							'{release.action === "publish" ? m.publish() : m.unpublish()}: '
-							a href={localizeHref(`/releases/${release.id}`)} class="font-medium hover:underline" '{release.name}'
-						}
-					}
-				}
-			}
-			if data.releases.length {
+			if data.allowed.publish {
 				form(
 					method=POST
-					action="?/addToRelease"
+					action="?/schedule"
 					class="mt-3 flex flex-wrap items-end gap-2"
-					use:enhance={() => async ({ result, update }) => {
-						if (result.type === 'success') toast.success(m.added_to_release());
-						await update({ reset: false });
+					use:enhance={({ formData }) => {
+						// the browser knows the time zone the time was picked in
+						const local = String(formData.get('local') ?? '');
+						formData.set('at', local ? new Date(local).toISOString() : '');
+						return async ({ result, update }) => {
+							if (result.type === 'success') toast.success(m.scheduled());
+							await update({ reset: result.type === 'success' });
+						};
 					}}
 				) {
 					div class="grid gap-1" {
-						Label for="release-action" class="text-xs" '{m.schedule_action()}'
-						select id="release-action" name=action class="h-9 rounded-md border bg-transparent px-2 text-sm" {
+						Label for="schedule-action" class="text-xs" '{m.schedule_action()}'
+						select id="schedule-action" name=action class="h-9 rounded-md border bg-transparent px-2 text-sm" {
 							option value=publish '{m.publish()}'
 							option value=unpublish '{m.unpublish()}'
 						}
 					}
 					div class="grid gap-1" {
-						Label for="release-pick" class="text-xs" '{m.release()}'
-						select id="release-pick" name=release class="h-9 rounded-md border bg-transparent px-2 text-sm" {
-							each data.releases as release (release.id) {
-								option value={release.id} '{release.name}'
+						Label for="schedule-at" class="text-xs" '{m.schedule_when()}'
+						Input id="schedule-at" name=local type=datetime-local required class="w-auto" aria-invalid={scheduleIssues.at ? true : undefined} aria-describedby={scheduleIssues.at ? 'schedule-error' : undefined}
+					}
+					Button type=submit variant=outline '{m.schedule_submit()}'
+					if scheduleIssues.at {
+						p id="schedule-error" class="basis-full text-sm text-destructive" '{scheduleIssues.at.join(" ")}'
+					}
+				}
+			}
+
+			if data.allowed.releases {
+				h2 class="mt-6 text-sm font-medium" '{m.nav_releases()}'
+				if data.inReleases.length {
+					ul class="mt-2 grid gap-1 text-sm" {
+						each data.inReleases as release (release.id) {
+							li {
+								'{release.action === "publish" ? m.publish() : m.unpublish()}: '
+								a href={localizeHref(`/releases/${release.id}`)} class="font-medium hover:underline" '{release.name}'
 							}
 						}
 					}
-					Button type=submit variant=outline '{m.add_to_release()}'
 				}
-			} else {
-				p class="mt-2 text-sm text-muted-foreground" {
-					'{m.no_open_releases()} '
-					a href={localizeHref('/releases')} class="underline" '{m.new_release()}'
+				if data.releases.length {
+					form(
+						method=POST
+						action="?/addToRelease"
+						class="mt-3 flex flex-wrap items-end gap-2"
+						use:enhance={() => async ({ result, update }) => {
+							if (result.type === 'success') toast.success(m.added_to_release());
+							await update({ reset: false });
+						}}
+					) {
+						div class="grid gap-1" {
+							Label for="release-action" class="text-xs" '{m.schedule_action()}'
+							select id="release-action" name=action class="h-9 rounded-md border bg-transparent px-2 text-sm" {
+								option value=publish '{m.publish()}'
+								option value=unpublish '{m.unpublish()}'
+							}
+						}
+						div class="grid gap-1" {
+							Label for="release-pick" class="text-xs" '{m.release()}'
+							select id="release-pick" name=release class="h-9 rounded-md border bg-transparent px-2 text-sm" {
+								each data.releases as release (release.id) {
+									option value={release.id} '{release.name}'
+								}
+							}
+						}
+						Button type=submit variant=outline '{m.add_to_release()}'
+					}
+				} else {
+					p class="mt-2 text-sm text-muted-foreground" {
+						'{m.no_open_releases()} '
+						a href={localizeHref('/releases')} class="underline" '{m.new_release()}'
+					}
 				}
 			}
 		}

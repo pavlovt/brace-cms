@@ -20,13 +20,25 @@ export function openDb(path: string): DatabaseSync {
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL,
 			published TEXT CHECK (published IS NULL OR json_valid(published)),
-			published_at TEXT
+			published_at TEXT,
+			created_by TEXT
 		);
 		CREATE INDEX IF NOT EXISTS entries_collection ON entries (collection, updated_at);
 		CREATE TABLE IF NOT EXISTS users (
 			id TEXT PRIMARY KEY,
 			email TEXT NOT NULL UNIQUE,
 			password_hash TEXT NOT NULL,
+			role TEXT NOT NULL DEFAULT 'admin',
+			created_at TEXT NOT NULL
+		);
+		CREATE TABLE IF NOT EXISTS invites (
+			id TEXT PRIMARY KEY,
+			token_hash TEXT NOT NULL UNIQUE,
+			email TEXT NOT NULL,
+			role TEXT NOT NULL,
+			user_id TEXT REFERENCES users (id) ON DELETE CASCADE,
+			created_by TEXT,
+			expires_at TEXT NOT NULL,
 			created_at TEXT NOT NULL
 		);
 		CREATE TABLE IF NOT EXISTS sessions (
@@ -142,6 +154,14 @@ function migrate(db: DatabaseSync) {
 			COMMIT;
 		`);
 	}
+	// 0.4.2 and before had no roles: every user could do everything, so they become admins
+	const userColumns = db.prepare(`SELECT name FROM pragma_table_info('users')`).all() as { name: string }[];
+	if (!userColumns.some((c) => c.name === 'role')) {
+		db.exec(`ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'admin'`);
+	}
+	// entries from before have no known creator, so an author can't edit them
+	const entryColumns = db.prepare(`SELECT name FROM pragma_table_info('entries')`).all() as { name: string }[];
+	if (!entryColumns.some((c) => c.name === 'created_by')) db.exec('ALTER TABLE entries ADD COLUMN created_by TEXT');
 }
 
 export interface Row {
@@ -153,6 +173,8 @@ export interface Row {
 	/** The published copy of `data`, or null when the entry isn't published. */
 	published: string | null;
 	published_at: string | null;
+	/** The id of the user who created the entry; null for API keys and entries from before 0.4.3. */
+	created_by: string | null;
 }
 
 /** The name of the index that keeps a field unique. */

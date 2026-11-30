@@ -10,6 +10,7 @@
 	import ImagesIcon from '@lucide/svelte/icons/images';
 	import PackageIcon from '@lucide/svelte/icons/package';
 	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
+	import UsersIcon from '@lucide/svelte/icons/users';
 	import WebhookIcon from '@lucide/svelte/icons/webhook';
 	import LogOutIcon from '@lucide/svelte/icons/log-out';
 	import { collectionLabel } from '@brace-cms/schema';
@@ -113,11 +114,13 @@
 									}
 								}
 							}
-							SidebarMenuItem > SidebarMenuButton isActive={isActive(resolve('/releases'))} {
-								snippet child({ props }) {
-									a href={localizeHref(resolve('/releases'))} {...props} {
-										PackageIcon
-										span '{m.nav_releases()}'
+							if data.permissions?.releases {
+								SidebarMenuItem > SidebarMenuButton isActive={isActive(resolve('/releases'))} {
+									snippet child({ props }) {
+										a href={localizeHref(resolve('/releases'))} {...props} {
+											PackageIcon
+											span '{m.nav_releases()}'
+										}
 									}
 								}
 							}
@@ -136,30 +139,40 @@
 							}
 						}
 					}
-					SidebarGroup {
-						SidebarGroupLabel '{m.nav_settings()}'
-						SidebarGroupContent > SidebarMenu {
-							SidebarMenuItem > SidebarMenuButton isActive={isActive(resolve('/keys'))} {
-								snippet child({ props }) {
-									a href={localizeHref(resolve('/keys'))} {...props} {
-										KeyRoundIcon
-										span '{m.nav_api_keys()}'
+					if data.permissions?.admin {
+						SidebarGroup {
+							SidebarGroupLabel '{m.nav_settings()}'
+							SidebarGroupContent > SidebarMenu {
+								SidebarMenuItem > SidebarMenuButton isActive={isActive(resolve('/users'))} {
+									snippet child({ props }) {
+										a href={localizeHref(resolve('/users'))} {...props} {
+											UsersIcon
+											span '{m.nav_users()}'
+										}
 									}
 								}
-							}
-							SidebarMenuItem > SidebarMenuButton isActive={isActive(resolve('/webhooks'))} {
-								snippet child({ props }) {
-									a href={localizeHref(resolve('/webhooks'))} {...props} {
-										WebhookIcon
-										span '{m.nav_webhooks()}'
+								SidebarMenuItem > SidebarMenuButton isActive={isActive(resolve('/keys'))} {
+									snippet child({ props }) {
+										a href={localizeHref(resolve('/keys'))} {...props} {
+											KeyRoundIcon
+											span '{m.nav_api_keys()}'
+										}
 									}
 								}
-							}
-							SidebarMenuItem > SidebarMenuButton isActive={isActive(resolve('/backups'))} {
-								snippet child({ props }) {
-									a href={localizeHref(resolve('/backups'))} {...props} {
-										ArchiveIcon
-										span '{m.nav_backups()}'
+								SidebarMenuItem > SidebarMenuButton isActive={isActive(resolve('/webhooks'))} {
+									snippet child({ props }) {
+										a href={localizeHref(resolve('/webhooks'))} {...props} {
+											WebhookIcon
+											span '{m.nav_webhooks()}'
+										}
+									}
+								}
+								SidebarMenuItem > SidebarMenuButton isActive={isActive(resolve('/backups'))} {
+									snippet child({ props }) {
+										a href={localizeHref(resolve('/backups'))} {...props} {
+											ArchiveIcon
+											span '{m.nav_backups()}'
+										}
 									}
 								}
 							}

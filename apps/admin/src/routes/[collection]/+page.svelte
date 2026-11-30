@@ -28,6 +28,7 @@
 		TableCell,
 	} from '#lib/components/ui/table/index.js';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
+	import { can } from '#lib/permissions.js';
 	import { cellText, entryTitle, listColumns, titleField } from '#lib/fields.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale, localizeHref } from '#lib/paraglide/runtime.js';
@@ -87,9 +88,11 @@
 <template lang="braceml">
 	div class="flex flex-wrap items-center gap-3" {
 		h1 class="text-2xl font-semibold tracking-tight" '{collectionLabel(collection)}'
-		a href={editHref('new')} class={buttonVariants({ class: 'ms-auto' })} {
-			PlusIcon
-			'{m.new_entry({ name: collectionLabel(collection, false) })}'
+		if can(data.permissions, data.user?.id, collection.slug, 'create') {
+			a href={editHref('new')} class={buttonVariants({ class: 'ms-auto' })} {
+				PlusIcon
+				'{m.new_entry({ name: collectionLabel(collection, false) })}'
+			}
 		}
 	}
 
@@ -136,8 +139,10 @@
 						TableCell class="whitespace-nowrap text-muted-foreground" '{dateFormat.format(new Date(doc.updatedAt))}'
 						TableCell > StatusBadge status={doc.status}
 						TableCell class="text-end" {
-							Button variant=ghost size=icon aria-label={m.delete()} onclick={() => (pendingDelete = doc)} {
-								Trash2Icon class="size-4"
+							if can(data.permissions, data.user?.id, collection.slug, 'delete', doc) {
+								Button variant=ghost size=icon aria-label={m.delete()} onclick={() => (pendingDelete = doc)} {
+									Trash2Icon class="size-4"
+								}
 							}
 						}
 					}

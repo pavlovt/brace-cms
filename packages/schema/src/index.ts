@@ -196,8 +196,47 @@ export interface Collection {
 	fields: Field[];
 }
 
+/** What a role may do with a collection. Any of them also lets it read drafts and history. */
+export type Action = 'read' | 'create' | 'update' | 'delete' | 'publish';
+
+export const actions: readonly Action[] = ['read', 'create', 'update', 'delete', 'publish'];
+
+/** The roles every install has. */
+export const builtInRoles = ['admin', 'editor', 'author'] as const;
+
+/**
+ * A role of your own, next to admin, editor and author. It can use only the collections it
+ * lists. Releases need `publish` on every collection, since a release can hold any entry.
+ */
+export interface Role {
+	label?: string;
+	/** The actions per collection slug, such as `{ posts: ['read', 'update'] }`. */
+	collections: Record<string, Action[]>;
+	/** May upload files and change them in the media library. Default: false. */
+	media?: boolean;
+}
+
+/**
+ * `true`: always; `false`: never; `own`: only on entries the user created, and for `delete`
+ * only while they aren't published.
+ */
+export type Allowance = boolean | 'own';
+
+/** What a user's role may do, as the API works it out and sends it with `/api/auth/me`. */
+export type Permissions = {
+	collections: Record<string, Record<Action, Allowance>>;
+	/** Upload files and change them in the media library. */
+	media: boolean;
+	/** Use releases and see every schedule, which needs `publish` on every collection. */
+	releases: boolean;
+	/** Manage users, API keys, webhooks and backups. */
+	admin: boolean;
+};
+
 export interface Config {
 	collections: Collection[];
+	/** Roles of your own, by name: lowercase letters, digits and `-`. */
+	roles?: Record<string, Role>;
 	media?: {
 		/** The largest upload in bytes. Default: 20 MB. */
 		maxSize?: number;
@@ -213,9 +252,9 @@ const slugPattern = /^[a-z][a-z0-9-]*$/;
 const uniqueTypes = new Set<FieldType>(['text', 'number', 'date', 'select', 'relation', 'upload', 'slug', 'email', 'url', 'datetime']);
 const namePattern = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 /** Paths the API (`/api/<slug>`) or the admin (`/<slug>`) use for something else. */
-const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases']);
+const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite']);
 /** Keys the API adds to every document. */
-const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'publishedAt', 'status']);
+const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'publishedAt', 'status', 'createdBy']);
 
 /** Checks the config and returns it unchanged. Throws on the first problem found. */
 export function defineConfig(config: Config): Config {
@@ -260,6 +299,16 @@ export function defineConfig(config: Config): Config {
 				);
 			}
 		});
+	}
+	for (const [name, role] of Object.entries(config.roles ?? {})) {
+		const where = `role "${name}"`;
+		if (!slugPattern.test(name)) throw new Error(`${where}: the name must match ${slugPattern}`);
+		if ((builtInRoles as readonly string[]).includes(name)) throw new Error(`${where} is built in`);
+		for (const [slug, list] of Object.entries(role.collections ?? {})) {
+			if (!slugs.has(slug)) throw new Error(`${where}: unknown collection "${slug}"`);
+			const bad = list.find((a) => !actions.includes(a));
+			if (bad !== undefined) throw new Error(`${where}: unknown action "${bad}" for "${slug}"; use ${actions.join(', ')}`);
+		}
 	}
 	return config;
 }

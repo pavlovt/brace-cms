@@ -12,12 +12,13 @@
 	type VersionInfo = { id: number; kind: 'save' | 'publish' | 'restore' | 'autosave'; author: string | null; createdAt: string };
 	type Version = VersionInfo & { data: Record<string, unknown> };
 
-	/** An entry's versions, with what restoring one would change, and a button to do it. */
+	/** An entry's versions, with what restoring one would change, and a button to do it unless `canRestore` is false. */
 	let {
 		open = $bindable(false),
 		collection,
 		current,
-	}: { open?: boolean; collection: Collection; current: Record<string, unknown> } = $props();
+		canRestore = true,
+	}: { open?: boolean; collection: Collection; current: Record<string, unknown>; canRestore?: boolean } = $props();
 
 	const endpoint = () => `${page.url.pathname.replace(/\/$/, '')}/versions`;
 	const load = async <T,>(url: string): Promise<T> => {
@@ -103,23 +104,25 @@
 							} else {
 								p class="text-sm text-muted-foreground" '{m.no_changes()}'
 							}
-							form(
-								method=POST
-								action="?/restore"
-								use:enhance={() => async ({ result, update }) => {
-									if (result.type === 'success') {
-										toast.success(m.restored());
-										open = false;
-										version++;
-									} else if (result.type === 'failure') {
-										const fields = Object.keys((result.data?.restoreIssues as object) ?? {}).join(', ');
-										toast.error(m.version_invalid({ fields }));
-									}
-									await update({ reset: false });
-								}}
-							) {
-								input type=hidden name=version value={chosen.id}
-								Button type=submit variant=outline disabled={!changes.length} '{m.restore_version()}'
+							if canRestore {
+								form(
+									method=POST
+									action="?/restore"
+									use:enhance={() => async ({ result, update }) => {
+										if (result.type === 'success') {
+											toast.success(m.restored());
+											open = false;
+											version++;
+										} else if (result.type === 'failure') {
+											const fields = Object.keys((result.data?.restoreIssues as object) ?? {}).join(', ');
+											toast.error(m.version_invalid({ fields }));
+										}
+										await update({ reset: false });
+									}}
+								) {
+									input type=hidden name=version value={chosen.id}
+									Button type=submit variant=outline disabled={!changes.length} '{m.restore_version()}'
+								}
 							}
 						} catch {
 							p class="text-sm text-destructive" '{m.load_failed()}'

@@ -47,9 +47,24 @@ describe('defineConfig', () => {
 	});
 
 	it('rejects slugs the API or the admin use', () => {
-		for (const slug of ['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases']) {
+		for (const slug of ['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite']) {
 			expect(() => defineConfig({ collections: [{ slug, fields: [] }] })).toThrow(/reserved/);
 		}
+	});
+
+	it('checks roles of your own', () => {
+		const collections = [{ slug: 'posts', fields: [] }];
+		expect(() => defineConfig({ collections, roles: { translator: { collections: { posts: ['read', 'update'] } } } })).not.toThrow();
+		expect(() => defineConfig({ collections, roles: { editor: { collections: {} } } })).toThrow(/built in/);
+		expect(() => defineConfig({ collections, roles: { 'Bad Name': { collections: {} } } })).toThrow(/name must match/);
+		expect(() => defineConfig({ collections, roles: { t: { collections: { pages: ['read'] } } } })).toThrow(/unknown collection "pages"/);
+		expect(() =>
+			defineConfig({ collections, roles: { t: { collections: { posts: ['write' as 'read'] } } } }),
+		).toThrow(/unknown action "write"/);
+	});
+
+	it('reserves createdBy as a field name', () => {
+		expect(() => defineConfig({ collections: [{ slug: 'a', fields: [{ name: 'createdBy', type: 'text' }] }] })).toThrow(/reserved/);
 	});
 
 	it('accepts only public as the read access', () => {

@@ -1090,3 +1090,217 @@ describe('preview links', () => {
 		expect(listed.find((c) => c.slug === 'authors')?.preview).toBeUndefined();
 	});
 });
+
+describe('users and roles', () => {
+	const password = 'long enough';
+
+	/** Invites someone with a role, accepts the invite, and returns their session token. */
+	const joinAs = async (email: string, role: string) => {
+		const invite = await send('POST', '/api/users/invites', { email, role });
+		expect(invite.status).toBe(201);
+		const { token: link } = await invite.json();
+		const res = await send('POST', `/api/auth/invite/${link}`, { password }, '');
+		expect(res.status).toBe(201);
+		return (await res.json()).token as string;
+	};
+
+	const upload = (as: string) => {
+		const form = new FormData();
+		form.set('file', new File([new Uint8Array([1, 2, 3])], 'a.bin'));
+		return app.request('/api/media', { method: 'POST', body: form, headers: { authorization: `Bearer ${as}` } });
+	};
+
+	it('invites a user, who picks a password with a link that works once', async () => {
+		const invite = await (await send('POST', '/api/users/invites', { email: ' Ana@Example.com ', role: 'editor' })).json();
+		expect(invite).toMatchObject({ email: 'ana@example.com', role: 'editor', reset: false, createdBy: admin.email });
+
+		const listed = await (await get('/api/users')).json();
+		expect(listed.users.map((u: { email: string; role: string }) => [u.email, u.role])).toEqual([[admin.email, 'admin']]);
+		expect(listed.invites).toHaveLength(1);
+		expect(listed.invites[0].token).toBeUndefined();
+		expect(listed.roles.map((r: { name: string }) => r.name)).toEqual(['admin', 'editor', 'author']);
+
+		expect(await (await send('GET', `/api/auth/invite/${invite.token}`, undefined, '')).json()).toEqual({
+			email: 'ana@example.com',
+			role: 'editor',
+			reset: false,
+		});
+		expect((await send('POST', `/api/auth/invite/${invite.token}`, { password: 'short' }, '')).status).toBe(400);
+		const joined = await send('POST', `/api/auth/invite/${invite.token}`, { password }, '');
+		expect(joined.status).toBe(201);
+		const { token: session, user } = await joined.json();
+		expect(user).toMatchObject({ email: 'ana@example.com', role: 'editor' });
+		expect((await send('GET', '/api/auth/me', undefined, session)).status).toBe(200);
+
+		// used up
+		expect((await send('GET', `/api/auth/invite/${invite.token}`, undefined, '')).status).toBe(404);
+		expect((await send('POST', `/api/auth/invite/${invite.token}`, { password }, '')).status).toBe(404);
+		expect((await send('POST', '/api/auth/login', { email: 'ana@example.com', password }, '')).status).toBe(200);
+	});
+
+	it('checks invites', async () => {
+		const taken = await send('POST', '/api/users/invites', { email: admin.email, role: 'editor' });
+		expect((await taken.json()).issues.email).toBeDefined();
+		const role = await send('POST', '/api/users/invites', { email: 'x@example.com', role: 'owner' });
+		expect((await role.json()).issues.role).toEqual(['Unknown role']);
+		expect((await send('GET', '/api/auth/invite/nope', undefined, '')).status).toBe(404);
+
+		// a second invite for the same email replaces the first
+		const first = await (await send('POST', '/api/users/invites', { email: 'x@example.com', role: 'author' })).json();
+		await send('POST', '/api/users/invites', { email: 'x@example.com', role: 'editor' });
+		expect((await send('GET', `/api/auth/invite/${first.token}`, undefined, '')).status).toBe(404);
+		const { invites } = await (await get('/api/users')).json();
+		expect(invites.map((i: { role: string }) => i.role)).toEqual(['editor']);
+		expect((await send('DELETE', `/api/users/invites/${invites[0].id}`)).status).toBe(204);
+		expect((await (await get('/api/users')).json()).invites).toEqual([]);
+	});
+
+	it('refuses an expired invite', async () => {
+		const db = openDb(':memory:');
+		app = createApp({ config, db });
+		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
+		const invite = await (await send('POST', '/api/users/invites', { email: 'x@example.com', role: 'author' })).json();
+		db.prepare('UPDATE invites SET expires_at = ?').run(new Date(Date.now() - 1000).toISOString());
+		expect((await send('POST', `/api/auth/invite/${invite.token}`, { password }, '')).status).toBe(404);
+		// and it is no longer listed
+		expect((await (await get('/api/users')).json()).invites).toEqual([]);
+	});
+
+	it('resets a password with a new link, ending the old sessions', async () => {
+		const old = await joinAs('ana@example.com', 'author');
+		const { users } = await (await get('/api/users')).json();
+		const ana = users.find((u: { email: string }) => u.email === 'ana@example.com');
+		const reset = await (await send('POST', `/api/users/${ana.id}/reset`)).json();
+		expect(reset).toMatchObject({ email: 'ana@example.com', reset: true });
+
+		const res = await send('POST', `/api/auth/invite/${reset.token}`, { password: 'a new password' }, '');
+		expect(res.status).toBe(200);
+		expect((await res.json()).user).toEqual({ id: ana.id, email: 'ana@example.com', role: 'author' });
+		expect((await send('GET', '/api/auth/me', undefined, old)).status).toBe(401);
+		expect((await send('POST', '/api/auth/login', { email: 'ana@example.com', password }, '')).status).toBe(401);
+		const login = await send('POST', '/api/auth/login', { email: 'ana@example.com', password: 'a new password' }, '');
+		expect(login.status).toBe(200);
+	});
+
+	it('changes roles and removes users, but keeps one admin', async () => {
+		const me = (await (await get('/api/auth/me')).json()).user;
+		expect(me.role).toBe('admin');
+		expect((await send('PATCH', `/api/users/${me.id}`, { role: 'editor' })).status).toBe(409);
+		expect((await send('DELETE', `/api/users/${me.id}`)).status).toBe(409);
+		expect((await send('PATCH', `/api/users/${me.id}`, { role: 'owner' })).status).toBe(400);
+
+		const other = await joinAs('bo@example.com', 'editor');
+		const bo = (await (await send('GET', '/api/auth/me', undefined, other)).json()).user;
+		expect(await (await send('PATCH', `/api/users/${bo.id}`, { role: 'admin' })).json()).toMatchObject({ role: 'admin' });
+		expect((await send('PATCH', `/api/users/${me.id}`, { role: 'editor' })).status).toBe(200);
+		// now only bo is an admin, and my session has my new role at once
+		expect((await get('/api/users')).status).toBe(403);
+		expect((await send('DELETE', `/api/users/${me.id}`, undefined, other)).status).toBe(204);
+		expect((await get('/api/auth/me')).status).toBe(401);
+		expect((await send('DELETE', `/api/users/${me.id}`, undefined, other)).status).toBe(404);
+	});
+
+	it('lets only admins manage users, keys, webhooks and backups', async () => {
+		const editor = await joinAs('ed@example.com', 'editor');
+		for (const path of ['/api/users', '/api/keys', '/api/webhooks', '/api/backups']) {
+			expect((await send('GET', path, undefined, editor)).status).toBe(403);
+		}
+		const key = (await (await send('POST', '/api/keys', { name: 'k', access: 'write' })).json()).key;
+		expect((await send('GET', '/api/users', undefined, key)).status).toBe(403);
+		expect((await send('GET', '/api/users', undefined, '')).status).toBe(401);
+	});
+
+	it('lets an editor do anything with content', async () => {
+		const editor = await joinAs('ed@example.com', 'editor');
+		const post = await (await send('POST', '/api/posts?publish=1', { title: 'Mine' }, editor)).json();
+		expect(post).toMatchObject({ status: 'published' });
+		const theirs = await create('posts', { title: 'Theirs' });
+		expect((await send('PATCH', `/api/posts/${theirs.id}?publish=1`, { title: 'Edited' }, editor)).status).toBe(200);
+		expect((await send('DELETE', `/api/posts/${theirs.id}`, undefined, editor)).status).toBe(204);
+		expect((await send('GET', '/api/releases', undefined, editor)).status).toBe(200);
+	});
+
+	it('lets an author write drafts of their own, and nothing more', async () => {
+		const author = await joinAs('au@example.com', 'author');
+		const me = await (await send('GET', '/api/auth/me', undefined, author)).json();
+		expect(me.permissions.collections.posts).toEqual({ read: true, create: true, update: 'own', delete: 'own', publish: false });
+		expect(me.permissions).toMatchObject({ media: true, releases: false, admin: false });
+
+		expect((await send('POST', '/api/posts?publish=1', { title: 'x' }, author)).status).toBe(403);
+		const mine = await (await send('POST', '/api/posts', { title: 'Mine' }, author)).json();
+		expect(mine.createdBy).toBe(me.user.id);
+		expect((await send('PATCH', `/api/posts/${mine.id}?autosave=1`, { title: 'Mine, again' }, author)).status).toBe(200);
+		expect((await send('PATCH', `/api/posts/${mine.id}?publish=1`, { title: 'x' }, author)).status).toBe(403);
+		expect((await send('POST', `/api/posts/${mine.id}/publish`, undefined, author)).status).toBe(403);
+		const at = new Date(Date.now() + 60_000).toISOString();
+		expect((await send('POST', `/api/posts/${mine.id}/schedule`, { action: 'publish', at }, author)).status).toBe(403);
+		expect((await send('GET', `/api/posts/${mine.id}/versions`, undefined, author)).status).toBe(200);
+		expect((await send('GET', '/api/releases', undefined, author)).status).toBe(403);
+
+		const theirs = await create('posts', { title: 'Theirs' });
+		expect((await send('GET', `/api/posts/${theirs.id}?draft=1`, undefined, author)).status).toBe(200);
+		expect((await send('PATCH', `/api/posts/${theirs.id}`, { title: 'x' }, author)).status).toBe(403);
+		expect((await send('DELETE', `/api/posts/${theirs.id}`, undefined, author)).status).toBe(403);
+		const versions = await (await get(`/api/posts/${theirs.id}/versions`)).json();
+		const restore = await send('POST', `/api/posts/${theirs.id}/versions/${versions[0].id}/restore`, undefined, author);
+		expect(restore.status).toBe(403);
+
+		// once an editor publishes it, the author can still edit the draft, but not delete it
+		expect((await send('POST', `/api/posts/${mine.id}/publish`)).status).toBe(200);
+		expect((await send('PATCH', `/api/posts/${mine.id}`, { title: 'Changed' }, author)).status).toBe(200);
+		expect((await send('DELETE', `/api/posts/${mine.id}`, undefined, author)).status).toBe(403);
+		await send('POST', `/api/posts/${mine.id}/unpublish`);
+		expect((await send('DELETE', `/api/posts/${mine.id}`, undefined, author)).status).toBe(204);
+	});
+
+	it('gives a role of your own only what it lists', async () => {
+		const custom = defineConfig({
+			...config,
+			roles: { translator: { label: 'Translator', collections: { posts: ['update'] } } },
+		});
+		app = createApp({ config: custom, db: openDb(':memory:') });
+		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
+		const post = await create('posts', { title: 'Hello' });
+		const author = await create('authors', { name: 'Ana' });
+		const translator = await joinAs('tr@example.com', 'translator');
+
+		const listed = (await (await send('GET', '/api/collections', undefined, translator)).json()) as { slug: string }[];
+		expect(listed.map((c) => c.slug)).toEqual(['posts']);
+		expect((await send('GET', `/api/posts/${post.id}?draft=1`, undefined, translator)).status).toBe(200);
+		expect((await send('PATCH', `/api/posts/${post.id}`, { title: 'Hallo' }, translator)).status).toBe(200);
+		expect((await send('POST', '/api/posts', { title: 'x' }, translator)).status).toBe(403);
+		expect((await send('DELETE', `/api/posts/${post.id}`, undefined, translator)).status).toBe(403);
+		expect((await send('POST', `/api/posts/${post.id}/publish`, undefined, translator)).status).toBe(403);
+		expect((await send('GET', `/api/authors/${author.id}`, undefined, translator)).status).toBe(403);
+		expect((await send('GET', '/api/settings', undefined, translator)).status).toBe(403);
+		// with depth=1, a relation into a collection the role can't read stays an id
+		await send('PATCH', `/api/posts/${post.id}?publish=1`, { author: author.id });
+		const read = await (await send('GET', `/api/posts/${post.id}?depth=1`, undefined, translator)).json();
+		expect(read.author).toBe(author.id);
+		expect((await upload(translator)).status).toBe(403);
+	});
+
+	it('makes the users of an older database admins', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
+		const path = join(dir, 'old.db');
+		try {
+			const old = new DatabaseSync(path);
+			old.exec(`
+				CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
+				INSERT INTO users VALUES ('u1', 'old@example.com', 'x', '2026-01-01');
+				CREATE TABLE entries (
+					id TEXT PRIMARY KEY, collection TEXT NOT NULL, data TEXT NOT NULL, created_at TEXT NOT NULL,
+					updated_at TEXT NOT NULL, published TEXT, published_at TEXT
+				);
+				INSERT INTO entries VALUES ('p1', 'posts', '{"title":"Old"}', '2026-01-01', '2026-01-02', NULL, NULL);
+			`);
+			old.close();
+			const db = openDb(path);
+			expect(db.prepare('SELECT role FROM users').get()).toEqual({ role: 'admin' });
+			expect(db.prepare('SELECT created_by FROM entries').get()).toEqual({ created_by: null });
+			db.close();
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});

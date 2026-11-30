@@ -6,7 +6,7 @@ import * as v from 'valibot';
 
 const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
 
-export type User = { id: string; email: string };
+export type User = { id: string; email: string; role: string };
 
 /** Stored as `scrypt$<salt>$<hash>`, both base64. */
 export async function hashPassword(password: string): Promise<string> {
@@ -30,21 +30,31 @@ const sessionDays = 30;
 export const maxFailures = 5;
 export const lockMinutes = 15;
 
-const credentials = v.object({
-	email: v.pipe(v.string(), v.trim(), v.toLowerCase(), v.email('Must be an email address')),
-	password: v.pipe(v.string(), v.minLength(8, 'At least 8 characters'), v.maxLength(200)),
-});
+export const emailSchema = v.pipe(v.string('Required'), v.trim(), v.toLowerCase(), v.email('Must be an email address'));
+const passwordSchema = v.pipe(v.string('Required'), v.minLength(8, 'At least 8 characters'), v.maxLength(200));
+const credentials = v.object({ email: emailSchema, password: passwordSchema });
 
-export function createAuth(db: DatabaseSync) {
+type InviteRow = { id: string; email: string; role: string; user_id: string | null; expires_at: string };
+
+/**
+ * Logging in, the first-run setup and accepting invites. `me` adds what the user may do to
+ * `/api/auth/me`.
+ */
+export function createAuth(db: DatabaseSync, { me }: { me: (user: User) => Record<string, unknown> }) {
 	const countUsers = db.prepare('SELECT count(*) AS n FROM users');
 	const userByEmail = db.prepare('SELECT * FROM users WHERE email = ?');
-	const insertUser = db.prepare('INSERT INTO users (id, email, password_hash, created_at) VALUES (?, ?, ?, ?)');
+	const insertUser = db.prepare('INSERT INTO users (id, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)');
+	const setPassword = db.prepare('UPDATE users SET password_hash = ? WHERE id = ?');
+	const deleteSessionsOf = db.prepare('DELETE FROM sessions WHERE user_id = ?');
+	const inviteByToken = db.prepare('SELECT * FROM invites WHERE token_hash = ? AND expires_at > ?');
+	const deleteInvite = db.prepare('DELETE FROM invites WHERE id = ?');
 	const insertSession = db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)');
 	const sessionUser = db.prepare(
-		'SELECT users.id, users.email FROM sessions JOIN users ON users.id = sessions.user_id WHERE token_hash = ? AND expires_at > ?',
+		'SELECT users.id, users.email, users.role FROM sessions JOIN users ON users.id = sessions.user_id WHERE token_hash = ? AND expires_at > ?',
 	);
 	const deleteSession = db.prepare('DELETE FROM sessions WHERE token_hash = ?');
 	const deleteExpired = db.prepare('DELETE FROM sessions WHERE expires_at <= ?');
+	const userById = db.prepare('SELECT id, email, role FROM users WHERE id = ?');
 
 	const setupRequired = () => (countUsers.get() as { n: number }).n === 0;
 
@@ -91,8 +101,8 @@ export function createAuth(db: DatabaseSync) {
 		const hash = await hashPassword(parsed.output.password);
 		// checked after hashing, so two setups sent at once can't both get past it
 		if (!setupRequired()) return c.json({ error: 'setup_done' }, 409);
-		const user = { id: randomUUID(), email: parsed.output.email };
-		insertUser.run(user.id, user.email, hash, new Date().toISOString());
+		const user: User = { id: randomUUID(), email: parsed.output.email, role: 'admin' };
+		insertUser.run(user.id, user.email, hash, user.role, new Date().toISOString());
 		return c.json({ token: startSession(user.id), user }, 201);
 	});
 
@@ -106,14 +116,14 @@ export function createAuth(db: DatabaseSync) {
 			c.header('Retry-After', String(wait));
 			return c.json({ error: 'too_many_attempts', retryAfter: wait }, 429);
 		}
-		const row = userByEmail.get(email) as { id: string; email: string; password_hash: string } | undefined;
+		const row = userByEmail.get(email) as (User & { password_hash: string }) | undefined;
 		const ok = await verifyPassword(password, row?.password_hash ?? (await dummyHash));
 		if (!row || !ok) {
 			recordFailure(email);
 			return c.json({ error: 'invalid_credentials' }, 401);
 		}
 		failures.delete(email);
-		return c.json({ token: startSession(row.id), user: { id: row.id, email: row.email } });
+		return c.json({ token: startSession(row.id), user: { id: row.id, email: row.email, role: row.role } });
 	});
 
 	routes.post('/logout', (c) => {
@@ -125,7 +135,38 @@ export function createAuth(db: DatabaseSync) {
 	routes.get('/me', (c) => {
 		const token = bearer(c.req.header('authorization'));
 		const user = token && userForToken(token);
-		return user ? c.json({ user }) : c.json({ error: 'unauthorized' }, 401);
+		return user ? c.json({ user, ...me(user) }) : c.json({ error: 'unauthorized' }, 401);
+	});
+
+	const findInvite = (token: string) => inviteByToken.get(hashToken(token), new Date().toISOString()) as InviteRow | undefined;
+
+	routes.get('/invite/:token', (c) => {
+		const invite = findInvite(c.req.param('token'));
+		if (!invite) return c.json({ error: 'not_found' }, 404);
+		return c.json({ email: invite.email, role: invite.role, reset: invite.user_id !== null });
+	});
+
+	// An invite makes a new user; a reset link sets a new password and ends the user's sessions.
+	routes.post('/invite/:token', async (c) => {
+		const body = await c.req.json();
+		const parsed = v.safeParse(v.object({ password: passwordSchema }), body);
+		if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
+		const hash = await hashPassword(parsed.output.password);
+		// looked up after hashing, so the same link can't be used twice at once
+		const invite = findInvite(c.req.param('token'));
+		if (!invite) return c.json({ error: 'not_found' }, 404);
+		let user: User;
+		if (invite.user_id) {
+			user = userById.get(invite.user_id) as User;
+			setPassword.run(hash, user.id);
+			deleteSessionsOf.run(user.id);
+		} else {
+			if (userByEmail.get(invite.email)) return c.json({ error: 'email_taken' }, 409);
+			user = { id: randomUUID(), email: invite.email, role: invite.role };
+			insertUser.run(user.id, user.email, hash, user.role, new Date().toISOString());
+		}
+		deleteInvite.run(invite.id);
+		return c.json({ token: startSession(user.id), user }, invite.user_id ? 200 : 201);
 	});
 
 	return { routes, userForToken };

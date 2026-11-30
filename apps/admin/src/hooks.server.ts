@@ -20,20 +20,25 @@ const handleParaglide: Handle = ({ event, resolve }) =>
 
 /** Pages that work without a session. */
 const publicPaths = new Set(["/login", "/setup"]);
+const isPublic = (path: string) => publicPaths.has(path) || path.startsWith("/invite/");
 
 const handleAuth: Handle = async ({ event, resolve }) => {
   event.locals.token = event.cookies.get(sessionCookie) ?? null;
   event.locals.user = null;
+  event.locals.permissions = null;
   event.locals.apiError = null;
   const path = deLocalizeUrl(event.url).pathname;
 
   try {
     if (event.locals.token) {
-      const me = await api<{ user: App.Locals["user"] }>("/api/auth/me");
-      if (me.ok) event.locals.user = me.data.user;
+      const me = await api<{ user: App.Locals["user"]; permissions: App.Locals["permissions"] }>("/api/auth/me");
+      if (me.ok) {
+        event.locals.user = me.data.user;
+        event.locals.permissions = me.data.permissions;
+      }
       else event.cookies.delete(sessionCookie, { path: "/" });
     }
-    if (!event.locals.user && !publicPaths.has(path)) {
+    if (!event.locals.user && !isPublic(path)) {
       const status = await api<{ setupRequired: boolean }>("/api/auth/status");
       redirect(303, localizeHref(status.ok && status.data.setupRequired ? "/setup" : "/login"));
     }

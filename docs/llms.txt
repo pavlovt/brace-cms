@@ -32,10 +32,12 @@ export default defineConfig({
   minRows, maxRows), blocks (blocks: [{ slug, label, fields }]).
 - Every field: name, label, required, unique, validate(value, doc) => true | message,
   condition: { field, equals } | { field, in } | { field }.
-- Reserved field names: id, createdAt, updatedAt, publishedAt, status; in blocks also blockType;
+- Reserved field names: id, createdAt, updatedAt, publishedAt, status, createdBy; in blocks also blockType;
   in arrays and blocks also id.
 - Reserved collection slugs: collections, auth, keys, login, setup, backups, media, uploads,
-  webhooks, schedules, releases.
+  webhooks, schedules, releases, users, invite.
+- Roles: admin, editor, author (own drafts, no publishing), plus your own in the config:
+  `roles: { translator: { label, collections: { posts: ['read', 'create', 'update', 'delete', 'publish'] }, media } }`.
 - Use only strippable TypeScript in cms.config.ts (no enum, no namespace).
 
 ## Reading content
@@ -56,7 +58,7 @@ export default defineConfig({
 - `POST /api/:collection` creates a draft; `PATCH /api/:collection/:id` changes the draft;
   add `?publish=1` to publish in the same request; `POST …/publish`, `POST …/unpublish`.
 - Errors: 400 `{ error: 'invalid', issues: { 'path.to.field': ['message'] } }`.
-- Writing needs a session or a read-write API key.
+- Writing needs a session whose role allows it, or a read-write API key.
 
 ## Previews
 

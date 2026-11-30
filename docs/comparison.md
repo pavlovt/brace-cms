@@ -67,7 +67,7 @@ a Next.js app (Payload), or GraphQL today (most of the others).
 | Admin login | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | First-run installer | ✓ | ~ | ✓ | — | ✓ | ✓ | ✓ | — |
 | API keys | ✓ | ✓ | ✓ | ✓ | ✓ | ~ | ✓ | ✓ |
-| Roles | 0.5 | ✓ (as code) | ✓ | ✓ | ✓ | ~ (rules) | ✓ | ✓ |
+| Roles | ✓ | ✓ (as code) | ✓ | ✓ | ✓ | ~ (rules) | ✓ | ✓ |
 | Field-level permissions | 0.5 | ✓ | ~ | ~ | ✓ | ~ | ✓ | ~ |
 | Single sign-on (SAML, OIDC) | — | ~ | ~ | ~ | ✓ | ~ (OAuth2) | ✓ | ~ |
 | Audit log | 0.5 | ~ | ~ | ~ | ? | ~ (logs) | ✓ | ✓ |
@@ -110,4 +110,4 @@ a Next.js app (Payload), or GraphQL today (most of the others).
 4. **The admin is written in BraceML,** which also makes brace-cms a large test of BraceML.
 
 The trade-offs: no GraphQL, one database engine, and a young project. Login, API keys and drafts
-arrived in 0.2; roles and per-field access wait for 0.5, so every admin user can edit everything.
+arrived in 0.2 and roles in 0.4.3; access rules per field wait for 0.5.

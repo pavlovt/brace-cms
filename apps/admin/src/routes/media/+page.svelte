@@ -55,8 +55,10 @@
 
 	h1 class="text-2xl font-semibold tracking-tight" '{m.nav_media()}'
 
-	div class="mt-4 max-w-2xl" {
-		UploadDrop onuploaded={() => invalidateAll()}
+	if data.permissions?.media {
+		div class="mt-4 max-w-2xl" {
+			UploadDrop onuploaded={() => invalidateAll()}
+		}
 	}
 
 	form method=GET class="mt-6 flex max-w-md gap-2" role=search {
@@ -153,10 +155,12 @@
 								p id="{id}-alt-hint" class="text-xs text-muted-foreground" '{m.alt_hint()}'
 							}
 						}
-						div class="flex gap-2" {
-							Button type=submit '{m.save()}'
-							if focal {
-								Button type=button variant=ghost onclick={() => (focal = null)} '{m.reset_focal()}'
+						if data.permissions?.media {
+							div class="flex gap-2" {
+								Button type=submit '{m.save()}'
+								if focal {
+									Button type=button variant=ghost onclick={() => (focal = null)} '{m.reset_focal()}'
+								}
 							}
 						}
 					}
@@ -171,26 +175,28 @@
 						}
 					}
 
-					form(
-						method=POST
-						action="?/delete"
-						use:enhance={() => async ({ result, update }) => {
-							if (result.type === 'success') {
-								toast.success(m.deleted());
-								selectedId = null;
+					if data.permissions?.media {
+						form(
+							method=POST
+							action="?/delete"
+							use:enhance={() => async ({ result, update }) => {
+								if (result.type === 'success') {
+									toast.success(m.deleted());
+									selectedId = null;
+								}
+								await update();
+							}}
+						) {
+							input type=hidden name=id value={selected.id}
+							if confirmDelete {
+								p class="mb-2 text-sm" '{m.delete_file_description({ name: selected.filename })}'
+								div class="flex gap-2" {
+									Button type=submit variant=destructive '{m.delete()}'
+									Button type=button variant=ghost onclick={() => (confirmDelete = false)} '{m.cancel()}'
+								}
+							} else {
+								Button type=button variant=outline onclick={() => (confirmDelete = true)} '{m.delete_file()}'
 							}
-							await update();
-						}}
-					) {
-						input type=hidden name=id value={selected.id}
-						if confirmDelete {
-							p class="mb-2 text-sm" '{m.delete_file_description({ name: selected.filename })}'
-							div class="flex gap-2" {
-								Button type=submit variant=destructive '{m.delete()}'
-								Button type=button variant=ghost onclick={() => (confirmDelete = false)} '{m.cancel()}'
-							}
-						} else {
-							Button type=button variant=outline onclick={() => (confirmDelete = true)} '{m.delete_file()}'
 						}
 					}
 				}

@@ -6,7 +6,9 @@ declare global {
 		interface Locals {
 			/** The API session token from the cookie, if any. */
 			token: string | null;
-			user: { id: string; email: string } | null;
+			user: { id: string; email: string; role: string } | null;
+			/** What the user's role may do; null when no one is logged in. */
+			permissions: import('@brace-cms/schema').Permissions | null;
 			/** Set when the API couldn't be reached while checking the session. */
 			apiError: string | null;
 		}

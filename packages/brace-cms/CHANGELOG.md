@@ -1,5 +1,12 @@
 # brace-cms
 
+## 0.4.3
+
+### Patch Changes
+
+- 9c67fdb: The admin uses BraceML 0.5.0. The label of a required array or blocks field keeps its space before the `*`.
+- Users and roles: admins invite people by link under **Users**, as admin, editor (all content, no settings) or author (their own drafts, no publishing), or as a role of your own from `roles` in the config. Users from before become admins. `users`, `invite` and the field name `createdBy` are now reserved.
+
 ## 0.4.2
 
 ### Patch Changes

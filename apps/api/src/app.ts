@@ -11,10 +11,12 @@ import {
 	slugSource,
 	validate,
 	validateCustom,
+	type Action,
 	type Collection,
 	type Config,
 	type Field,
 	type Issues,
+	type Permissions,
 } from '@brace-cms/schema';
 import { bearer, createAuth, type User } from './auth.ts';
 import { createBackups } from './backup.ts';
@@ -23,7 +25,9 @@ import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
 import { createMedia, typeAllowed } from './media.ts';
 import { createPreview, previewPrefix } from './preview.ts';
 import { createReleases } from './releases.ts';
+import { allows, createRoles } from './roles.ts';
 import { createScheduler } from './schedules.ts';
+import { createUsers } from './users.ts';
 import { createVersions, type VersionKind } from './versions.ts';
 import { createWebhooks } from './webhooks.ts';
 
@@ -48,6 +52,7 @@ const toDoc = (row: Row, view: View): Doc =>
 				...JSON.parse(row.data),
 				status: statusOf(row),
 				publishedAt: row.published_at,
+				createdBy: row.created_by,
 				createdAt: row.created_at,
 				updatedAt: row.updated_at,
 			}
@@ -72,19 +77,6 @@ export type Principal =
 
 type Env = { Variables: { collection: Collection; principal: Principal; view: View } };
 
-const canRead = (p: Principal, collection: Collection) =>
-	p.type === 'user' ||
-	p.type === 'preview' ||
-	collection.access?.read === 'public' ||
-	(p.type === 'key' && (p.key.collections?.includes(collection.slug) ?? true));
-
-const canWrite = (p: Principal, collection: Collection) =>
-	p.type === 'user' ||
-	(p.type === 'key' && p.key.access === 'write' && (p.key.collections?.includes(collection.slug) ?? true));
-
-/** The media library, checked with the same rules as a collection: anyone reads, writers write. */
-const mediaAccess: Collection = { slug: 'media', fields: [], access: { read: 'public' } };
-
 export function createApp({
 	config,
 	db,
@@ -99,6 +91,22 @@ export function createApp({
 	webhookFetch?: typeof fetch;
 }) {
 	const bySlug = new Map(config.collections.map((c) => [c.slug, c]));
+	const roles = createRoles(config);
+
+	/** Whether a user's role allows an action in a collection, to this entry if one is given. */
+	const userMay = (user: User, collection: string, action: Action, row?: Row) =>
+		allows(roles.of(user.role), user.id, collection, action, row);
+
+	/** Reading published entries. A public collection is open to everyone, users of any role too. */
+	const canRead = (p: Principal, collection: Collection) =>
+		collection.access?.read === 'public' ||
+		p.type === 'preview' ||
+		(p.type === 'user' && userMay(p.user, collection.slug, 'read')) ||
+		(p.type === 'key' && (p.key.collections?.includes(collection.slug) ?? true));
+
+	/** Writing, for API keys; a user's role is checked per action with `userMay`. */
+	const keyCanWrite = (p: Principal, collection: Collection) =>
+		p.type === 'key' && p.key.access === 'write' && (p.key.collections?.includes(collection.slug) ?? true);
 	syncUniqueIndexes(db, config);
 	const media = createMedia(db, { uploadsDir, maxSize: config.media?.maxSize });
 	const versions = createVersions(db, config.versions?.max);
@@ -107,7 +115,7 @@ export function createApp({
 
 	const getRow = db.prepare('SELECT * FROM entries WHERE collection = ? AND id = ?');
 	const insertRow = db.prepare(
-		'INSERT INTO entries (id, collection, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+		'INSERT INTO entries (id, collection, data, created_at, updated_at, created_by) VALUES (?, ?, ?, ?, ?, ?)',
 	);
 	const updateRow = db.prepare(
 		'UPDATE entries SET data = ?, updated_at = ? WHERE collection = ? AND id = ?',
@@ -295,7 +303,7 @@ export function createApp({
 		return c.json({ error: 'internal' }, 500);
 	});
 
-	const auth = createAuth(db);
+	const auth = createAuth(db, { me: (user) => ({ permissions: roles.of(user.role) }) });
 	app.route('/api/auth', auth.routes);
 
 	const keys = createKeys(db, config.collections.map((c) => c.slug));
@@ -321,43 +329,54 @@ export function createApp({
 		}),
 	);
 
-	// keys can't manage keys or backups; only someone logged in to the admin can
-	const usersOnly = createMiddleware<Env>(async (c, next) => {
-		if (c.get('principal').type !== 'user') return deny(c.get('principal'));
-		await next();
-	});
-	app.use('/api/keys/*', usersOnly);
+	// keys can't manage keys, users, webhooks or backups; only an admin can
+	const usersWith = (allowed: (perms: Permissions) => boolean) =>
+		createMiddleware<Env>(async (c, next) => {
+			const principal = c.get('principal');
+			if (principal.type !== 'user' || !allowed(roles.of(principal.user.role))) return deny(principal);
+			await next();
+		});
+	const adminsOnly = usersWith((perms) => perms.admin);
+	// a release can publish entries of any collection, so it takes publish on all of them
+	const publishers = usersWith((perms) => perms.releases);
+	app.use('/api/keys/*', adminsOnly);
 	app.route('/api/keys', keys.routes);
-	app.use('/api/releases/*', usersOnly);
+	app.use('/api/users/*', adminsOnly);
+	app.route('/api/users', createUsers(db, { roles, author: (c) => authorOf((c as unknown as C).get('principal')) }).routes);
+	app.use('/api/releases/*', publishers);
 	app.route('/api/releases', releases.routes);
-	app.get('/api/:collection/:id/releases', (c) => {
-		const principal = c.get('principal');
-		if (principal.type !== 'user') return deny(principal);
-		return c.json(releases.forEntry(c.req.param('collection'), c.req.param('id')));
-	});
-	app.use('/api/schedules', usersOnly);
+	app.get('/api/:collection/:id/releases', publishers, (c) =>
+		c.json(releases.forEntry(c.req.param('collection'), c.req.param('id'))),
+	);
+	app.use('/api/schedules', publishers);
 	app.get('/api/schedules', (c) => c.json(scheduler.all()));
-	app.use('/api/webhooks/*', usersOnly);
+	app.use('/api/webhooks/*', adminsOnly);
 	app.route('/api/webhooks', webhooks.routes);
-	app.use('/api/backups/*', usersOnly);
+	app.use('/api/backups/*', adminsOnly);
 	app.route('/api/backups', createBackups(db).routes);
 
+	// files are public to read; writing them takes a role with media, or a write key for every collection
 	app.use('/api/media/*', async (c, next) => {
-		const principal = c.get('principal');
-		if (c.req.method !== 'GET' && !canWrite(principal, mediaAccess)) return deny(principal);
+		const p = c.get('principal');
+		const allowed =
+			c.req.method === 'GET' ||
+			(p.type === 'user' ? roles.of(p.user.role).media : p.type === 'key' && p.key.access === 'write' && !p.key.collections);
+		if (!allowed) return deny(p);
 		await next();
 	});
 	app.route('/api/media', media.routes);
 	app.route('/uploads', media.serve);
 
-	app.get('/api/collections', (c) =>
-		c.json(
+	app.get('/api/collections', (c) => {
+		const p = c.get('principal');
+		return c.json(
 			config.collections
-				.filter((collection) => canRead(c.get('principal'), collection))
+				// a user sees the collections their role works with, not every public one
+				.filter((collection) => (p.type === 'user' ? userMay(p.user, collection.slug, 'read') : canRead(p, collection)))
 				// the preview function stays on the server; the admin only needs to know there is one
 				.map((collection) => ({ ...collection, preview: collection.preview ? true : undefined })),
-		),
-	);
+		);
+	});
 
 	const api = new Hono<Env>();
 
@@ -367,11 +386,15 @@ export function createApp({
 		const principal = c.get('principal');
 		// drafts are unfinished work, so reading them takes the same rights as writing
 		const view: View = c.req.query('draft') === '1' ? 'draft' : 'published';
-		// a preview token reads drafts too, which is what it is for
+		// a preview token reads drafts too, which is what it is for. A user needs the role to read
+		// the collection for anything else; each handler then checks the action itself.
+		const readsPublished = c.req.method === 'GET' && view === 'published';
 		const allowed =
-			c.req.method === 'GET' && (view === 'published' || principal.type === 'preview')
-				? canRead(principal, collection)
-				: canWrite(principal, collection);
+			principal.type === 'user'
+				? userMay(principal.user, collection.slug, 'read') || (readsPublished && canRead(principal, collection))
+				: readsPublished || (c.req.method === 'GET' && principal.type === 'preview')
+					? canRead(principal, collection)
+					: keyCanWrite(principal, collection);
 		if (!allowed) return deny(principal);
 		c.set('collection', collection);
 		c.set('view', view);
@@ -449,10 +472,27 @@ export function createApp({
 	const authorOf = (p: Principal) =>
 		p.type === 'user' ? p.user.email : p.type === 'key' ? `API key: ${p.key.name}` : null;
 
+	/** The user who creates an entry owns it; an API key's entries have no owner. */
+	const userIdOf = (p: Principal) => (p.type === 'user' ? p.user.id : null);
+
 	const keepVersion = (c: C, id: string, kind: VersionKind) => keep(c.get('collection').slug, id, kind, authorOf(c.get('principal')));
+
+	/**
+	 * For a user, a 403 unless their role allows the action, on this entry if given. Keys were
+	 * checked by withCollection, which lets only write keys past for anything but reading.
+	 */
+	const may = (c: C, action: Action, row?: Row) => {
+		const p = c.get('principal');
+		if (p.type !== 'user' || userMay(p.user, c.get('collection').slug, action, row)) return undefined;
+		return deny(p);
+	};
+
+	const rowOf = (c: C, id: string) => getRow.get(c.get('collection').slug, id) as Row | undefined;
 
 	const create = async (c: C, id: string) => {
 		const collection = c.get('collection');
+		const denied = may(c, 'create') ?? (c.req.query('publish') === '1' ? may(c, 'publish') : undefined);
+		if (denied) return denied;
 		const input = await c.req.json();
 		if (isObject(input)) {
 			fillSlugs(collection, input, null);
@@ -465,7 +505,7 @@ export function createApp({
 
 		const now = new Date().toISOString();
 		const clash = writeUnique(collection, () =>
-			insertRow.run(id, collection.slug, JSON.stringify(result.data), now, now),
+			insertRow.run(id, collection.slug, JSON.stringify(result.data), now, now, userIdOf(c.get('principal'))),
 		);
 		if (clash) return c.json({ error: 'invalid', issues: clash }, 400);
 		keepVersion(c, id, 'save');
@@ -478,6 +518,10 @@ export function createApp({
 
 	const update = async (c: C, existing: Doc) => {
 		const collection = c.get('collection');
+		const row = rowOf(c, existing.id);
+		const autosave = c.req.query('autosave') === '1';
+		const denied = may(c, 'update', row) ?? (c.req.query('publish') === '1' && !autosave ? may(c, 'publish', row) : undefined);
+		if (denied) return denied;
 		const input = await c.req.json();
 		// an empty slug means "make one", which only the merged document can do
 		if (isObject(input)) {
@@ -489,7 +533,7 @@ export function createApp({
 		const issues = checkRelations(collection, result.data);
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
 
-		const { id, createdAt, updatedAt, status, publishedAt, ...data } = existing;
+		const { id, createdAt, updatedAt, status, publishedAt, createdBy, ...data } = existing;
 		const merged = { ...data, ...result.data };
 		fillSlugs(collection, merged, id);
 		// the merged document must still have every required field
@@ -502,7 +546,6 @@ export function createApp({
 			updateRow.run(JSON.stringify(full.data), new Date().toISOString(), collection.slug, id),
 		);
 		if (clash) return c.json({ error: 'invalid', issues: clash }, 400);
-		const autosave = c.req.query('autosave') === '1';
 		keepVersion(c, id, autosave ? 'autosave' : 'save');
 		// an autosave never publishes
 		if (c.req.query('publish') === '1' && !autosave) {
@@ -512,10 +555,12 @@ export function createApp({
 		return c.json(findDoc(collection.slug, id, 'draft'));
 	};
 
-	// History reads drafts, so it takes the rights to write, as ?draft=1 does
+	// History reads drafts, so for a key it takes the rights to write, as ?draft=1 does; for a
+	// user, the role's right to read
 	const writersOnly = (c: C) => {
 		const principal = c.get('principal');
-		return canWrite(principal, c.get('collection')) ? undefined : deny(principal);
+		if (principal.type === 'user') return may(c, 'read');
+		return keyCanWrite(principal, c.get('collection')) ? undefined : deny(principal);
 	};
 
 	const listVersions = (c: C, id: string) => {
@@ -570,7 +615,7 @@ export function createApp({
 	};
 
 	const addSchedule = async (c: C, id: string) => {
-		const denied = writersOnly(c);
+		const denied = writersOnly(c) ?? may(c, 'publish');
 		if (denied) return denied;
 		if (!getRow.get(c.get('collection').slug, id)) return c.json({ error: 'not_found' }, 404);
 		const parsed = v.safeParse(scheduleInput, await c.req.json());
@@ -580,7 +625,7 @@ export function createApp({
 	};
 
 	const removeSchedule = (c: C, id: string) => {
-		const denied = writersOnly(c);
+		const denied = writersOnly(c) ?? may(c, 'publish');
 		if (denied) return denied;
 		const removed = scheduler.remove(c.get('collection').slug, id, Number(c.req.param('schedule')));
 		return removed ? c.body(null, 204) : c.json({ error: 'not_found' }, 404);
@@ -592,7 +637,10 @@ export function createApp({
 		if (denied) return denied;
 		const collection = c.get('collection');
 		const version = versions.get(collection.slug, id, Number(c.req.param('version')));
-		if (!version || !getRow.get(collection.slug, id)) return c.json({ error: 'not_found' }, 404);
+		const row = rowOf(c, id);
+		if (!version || !row) return c.json({ error: 'not_found' }, 404);
+		const forbidden = may(c, 'update', row);
+		if (forbidden) return forbidden;
 		const full = validate(collection, version.data);
 		if (!full.ok) return c.json({ error: 'invalid', issues: full.issues }, 400);
 		const issues = { ...checkRelations(collection, full.data), ...(await validateCustom(collection, full.data)) };
@@ -607,7 +655,10 @@ export function createApp({
 
 	const setLive = (c: C, id: string, live: boolean) => {
 		const collection = c.get('collection');
-		if (!getRow.get(collection.slug, id)) return c.json({ error: 'not_found' }, 404);
+		const row = rowOf(c, id);
+		if (!row) return c.json({ error: 'not_found' }, 404);
+		const denied = may(c, 'publish', row);
+		if (denied) return denied;
 		if (live) {
 			publish(collection.slug, id);
 			keepVersion(c, id, 'publish');
@@ -661,8 +712,11 @@ export function createApp({
 	api.post('/:collection/:id/unpublish', notSingle, (c) => setLive(c, c.req.param('id'), false));
 	api.delete('/:collection/:id', notSingle, (c) => {
 		const collection = c.get('collection');
-		const { changes } = deleteRow.run(collection.slug, c.req.param('id'));
-		if (!changes) return c.json({ error: 'not_found' }, 404);
+		const row = rowOf(c, c.req.param('id'));
+		if (!row) return c.json({ error: 'not_found' }, 404);
+		const denied = may(c, 'delete', row);
+		if (denied) return denied;
+		deleteRow.run(collection.slug, c.req.param('id'));
 		versions.removeAll(collection.slug, c.req.param('id'));
 		scheduler.removeEntry(collection.slug, c.req.param('id'));
 		releases.removeEntry(collection.slug, c.req.param('id'));

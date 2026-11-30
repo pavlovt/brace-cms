@@ -2,6 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { eachFieldDeep, type Collection, type Issues } from '@brace-cms/schema';
 import { entryTitle } from '#lib/fields.js';
+import { can } from '#lib/permissions.js';
 import { m } from '#lib/paraglide/messages.js';
 import { localizeHref } from '#lib/paraglide/runtime.js';
 import { api, apiOrError, findCollection, type Doc, type ListResult } from '#lib/server/api.js';
@@ -11,7 +12,7 @@ import type { Actions, PageServerLoad } from './$types';
 export type RelationOption = { value: string; label: string };
 
 export const load: PageServerLoad = async ({ params, parent }) => {
-	const { collections } = await parent();
+	const { collections, permissions, user } = await parent();
 	const collection = findCollection(collections, params.collection);
 	const isNew = !collection.single && params.id === 'new';
 	let doc: Doc | null = null;
@@ -32,18 +33,26 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	});
 	const relationOptions: Record<string, RelationOption[]> = {};
 	for (const slug of targets) {
-		const target = findCollection(collections, slug);
-		const list = await apiOrError<ListResult>(`/api/${target.slug}?limit=100&draft=1`);
-		relationOptions[slug] = list.docs.map((d) => ({ value: d.id, label: entryTitle(target, d, m.untitled()) }));
+		// a role that can't read the collection keeps the ids already chosen, with nothing to pick from
+		const target = collections.find((c) => c.slug === slug);
+		const list = target ? await apiOrError<ListResult>(`/api/${target.slug}?limit=100&draft=1`) : { docs: [] };
+		relationOptions[slug] = list.docs.map((d) => ({ value: d.id, label: entryTitle(target!, d, m.untitled()) }));
 	}
 	// what is set to happen to the entry later
 	const entry = collection.single ? `/api/${collection.slug}` : `/api/${collection.slug}/${encodeURIComponent(params.id)}`;
 	const schedules = doc ? await apiOrError<Schedule[]>(`${entry}/schedule`) : [];
-	// the open releases, and the ones this entry is in
-	const releases = doc ? (await apiOrError<OpenRelease[]>('/api/releases')).filter((r) => r.status === 'open') : [];
+	// the open releases, and the ones this entry is in, for roles that may use releases
+	const withReleases = doc !== null && (permissions?.releases ?? false);
+	const releases = withReleases ? (await apiOrError<OpenRelease[]>('/api/releases')).filter((r) => r.status === 'open') : [];
 	const entryId = collection.single ? collection.slug : params.id;
-	const inReleases = doc ? await apiOrError<(OpenRelease & { action: string })[]>(`/api/${collection.slug}/${encodeURIComponent(entryId)}/releases`) : [];
-	return { collection, doc, relationOptions, schedules, releases, inReleases };
+	const inReleases = withReleases ? await apiOrError<(OpenRelease & { action: string })[]>(`/api/${collection.slug}/${encodeURIComponent(entryId)}/releases`) : [];
+	// what the role may do here; a new entry is created first, then maybe published
+	const allowed = {
+		save: doc ? can(permissions, user?.id, collection.slug, 'update', doc) : can(permissions, user?.id, collection.slug, 'create'),
+		publish: can(permissions, user?.id, collection.slug, 'publish', doc),
+		releases: withReleases,
+	};
+	return { collection, doc, relationOptions, schedules, releases, inReleases, allowed };
 };
 
 type OpenRelease = { id: string; name: string; status: string; scheduledAt: string | null };

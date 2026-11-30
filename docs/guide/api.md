@@ -5,7 +5,8 @@ Every endpoint of the REST API. All paths are under the server's address, such a
 
 ## Conventions
 
-- Send a token in `Authorization: Bearer <token>`: a session, an API key or a preview token.
+- Send a token in `Authorization: Bearer <token>`: a session, an API key or a preview token. What a
+  session may do depends on the user's role; see [access](access.md#roles).
   Which one can do what is in [access](access.md).
 - Bodies are JSON, except uploads.
 - `401`: a token is needed, or the one sent is unknown or expired. `403`: the token doesn't allow
@@ -31,7 +32,7 @@ Reading takes these queries:
 
 | Query | Does |
 |---|---|
-| `draft=1` | Drafts instead of published entries, each with a `status`. Needs a session, a read-write key or a preview token. |
+| `draft=1` | Drafts instead of published entries, each with a `status` and `createdBy`. Needs a session whose role reads the collection, a read-write key or a preview token. |
 | `depth=1` | Fills in relations and uploads, at any depth. Relations to collections the caller can't read stay ids. |
 | `limit`, `page` | Up to 100 per page; 20 by default. |
 | `sort` | A field name, or `createdAt`, `updatedAt`, `publishedAt`; `-` in front for descending. Default `-updatedAt`. |
@@ -61,15 +62,15 @@ and so on.
 | `GET /api/:collection/:id/schedule` | The entry's pending publish and unpublish. |
 | `POST /api/:collection/:id/schedule` | `{ action: 'publish' \| 'unpublish', at }`, with `at` an ISO time in the future. |
 | `DELETE /api/:collection/:id/schedule/:schedule` | Cancels one. |
-| `GET /api/schedules` | Everything pending, soonest first. Session only. |
+| `GET /api/schedules` | Everything pending, soonest first. For roles that can use releases. |
 | `POST /api/:collection/:id/preview` | `{ url, token, expiresAt }`: a preview link for collections with a `preview` function. |
 
 `PATCH …?autosave=1` saves like any `PATCH`, marks the version as an autosave, and never
-publishes. These need a session or a read-write key, except `/api/schedules`.
+publishes. These need a session whose role may publish, or a read-write key, except `/api/schedules`.
 
 ### Releases
 
-Session only.
+For roles that may publish in every collection (admin, editor).
 
 | Request | Does |
 |---|---|
@@ -96,11 +97,12 @@ Session only.
 | `DELETE /api/media/:id` | Deletes the file. |
 | `GET /uploads/:id/:filename` | The file. Takes `w`, `h`, `fit` and `format` for images; see [media](media.md#resized-images). |
 
-Reading needs no token; the rest needs a session or a read-write key that may use `media`.
+Reading needs no token; the rest needs a role with `media` (admin, editor, author) or a read-write key for
+every collection.
 
 ## Webhooks
 
-Session only. See [webhooks](webhooks.md).
+Admins only. See [webhooks](webhooks.md).
 
 | Request | Does |
 |---|---|
@@ -120,14 +122,29 @@ Session only. See [webhooks](webhooks.md).
 | `POST /api/auth/setup` | `{ email, password }` makes the first admin and returns `{ token, user }`. Only while there are no users. |
 | `POST /api/auth/login` | `{ email, password }` returns `{ token, user }`. `429` with `Retry-After` after 5 failures. |
 | `POST /api/auth/logout` | Ends the session in the header. |
-| `GET /api/auth/me` | The current user. |
-| `GET /api/keys` | The API keys, without the keys themselves. Session only. |
-| `POST /api/keys` | `{ name, access: 'read' \| 'write', collections? }` returns the new key, once, in `key`. Session only. |
-| `DELETE /api/keys/:id` | Revokes a key. Session only. |
+| `GET /api/auth/me` | `{ user, permissions }`: the current user with their `role`, and what the role may do. |
+| `GET /api/auth/invite/:token` | `{ email, role, reset }` for an open invite or reset link; `404` once used, revoked or expired. |
+| `POST /api/auth/invite/:token` | `{ password }` makes the invited user (`201`) or sets the new password and ends the user's other sessions (`200`). Returns `{ token, user }`. |
+| `GET /api/keys` | The API keys, without the keys themselves. Admins only. |
+| `POST /api/keys` | `{ name, access: 'read' \| 'write', collections? }` returns the new key, once, in `key`. Admins only. |
+| `DELETE /api/keys/:id` | Revokes a key. Admins only. |
+
+## Users
+
+Admins only. See [access](access.md#users-and-roles).
+
+| Request | Does |
+|---|---|
+| `GET /api/users` | `{ users, invites, roles }`: the users, the open invite and reset links (without their tokens), and the roles. |
+| `POST /api/users/invites` | `{ email, role }` returns the invite with its `token`, once. It replaces any open link for that email. |
+| `DELETE /api/users/invites/:id` | Revokes an invite or reset link. |
+| `PATCH /api/users/:id` | `{ role }` changes the user's role. `409` would leave no admin. |
+| `POST /api/users/:id/reset` | A password reset link for the user, with its `token`, once. |
+| `DELETE /api/users/:id` | Removes the user and ends their sessions; their entries stay. `409` would leave no admin. |
 
 ## Backups
 
-Session only. See [deployment](deployment.md#backups).
+Admins only. See [deployment](deployment.md#backups).
 
 | Request | Does |
 |---|---|
