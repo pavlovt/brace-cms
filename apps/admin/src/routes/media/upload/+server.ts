@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { apiUrl } from '#lib/server/api.js';
+import { apiUrl, clientHeaders } from '#lib/server/api.js';
 import type { RequestHandler } from './$types';
 
 /** Passes an upload on to the API with the session token, without reading it into memory. */
@@ -16,6 +16,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		res = await fetch(`${apiUrl()}/api/media`, {
 			method: 'POST',
 			headers: {
+				...clientHeaders(),
 				'content-type': request.headers.get('content-type') ?? '',
 				authorization: `Bearer ${locals.token}`,
 			},

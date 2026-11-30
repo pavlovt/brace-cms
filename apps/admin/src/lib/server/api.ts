@@ -29,6 +29,23 @@ export function setSessionCookie(cookies: Cookies, url: URL, token: string) {
 }
 
 /**
+ * Who the API is really talking to, for its audit log: the browser's address and user agent. The
+ * API trusts the address only from a loopback address, as when `brace-cms` runs both.
+ */
+export function clientHeaders(): Record<string, string> {
+	const event = getRequestEvent();
+	const headers: Record<string, string> = {};
+	try {
+		headers['x-forwarded-for'] = event.getClientAddress();
+	} catch {
+		// an adapter that can't tell
+	}
+	const agent = event.request.headers.get('user-agent');
+	if (agent) headers['user-agent'] = agent;
+	return headers;
+}
+
+/**
  * Calls the content API with the session token of the current request.
  * A network failure becomes a 503 error page.
  *
@@ -46,6 +63,7 @@ export async function api<T>(
 		res = await fetch(apiUrl() + path, {
 			method: init?.method ?? 'GET',
 			headers: {
+				...clientHeaders(),
 				...(init?.body === undefined ? {} : { 'content-type': 'application/json' }),
 				...(token ? { authorization: `Bearer ${token}` } : {}),
 			},

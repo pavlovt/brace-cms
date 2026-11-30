@@ -1608,3 +1608,113 @@ describe('review workflow', () => {
 		expect((await (await get('/api/posts/old?draft=1')).json()).stage).toBe('draft');
 	});
 });
+
+describe('audit log', () => {
+	type Row = {
+		action: string;
+		actor: { type: string; name: string | null };
+		collection: string | null;
+		entryId: string | null;
+		details: Record<string, unknown> | null;
+		ip: string | null;
+		userAgent: string | null;
+	};
+	const log = async (query = '') => (await (await get(`/api/audit${query}`)).json()).docs as Row[];
+
+	it('records changes to entries, with the fields that changed', async () => {
+		const post = await (await send('POST', '/api/posts', { title: 'Hello' })).json();
+		await send('PATCH', `/api/posts/${post.id}`, { title: 'Hello again', featured: true });
+		await send('PATCH', `/api/posts/${post.id}?autosave=1`, { title: 'a' });
+		await send('PATCH', `/api/posts/${post.id}?autosave=1`, { readingTime: 3 });
+		await send('POST', `/api/posts/${post.id}/publish`);
+		await send('DELETE', `/api/posts/${post.id}`);
+		// reading isn't logged
+		await get(`/api/posts?draft=1`);
+
+		const rows = await log(`?entry=${post.id}`);
+		expect(rows.map((r) => r.action)).toEqual(['entry.delete', 'entry.publish', 'entry.autosave', 'entry.update', 'entry.create']);
+		expect(rows.every((r) => r.actor.type === 'user' && r.actor.name === admin.email && r.collection === 'posts')).toBe(true);
+		expect(rows[3].details).toEqual({ fields: ['title', 'featured'] });
+		// a run of autosaves is one row with every field it changed
+		expect(rows[2].details).toEqual({ fields: ['title', 'readingTime'] });
+		expect(rows[0].details).toEqual({ title: 'a' });
+	});
+
+	it('records logins, failed ones too, and who did what to users and keys', async () => {
+		await send('POST', '/api/auth/login', { email: admin.email, password: 'wrong password' }, '');
+		const ok = await (await send('POST', '/api/auth/login', admin, '')).json();
+		await send('POST', '/api/auth/logout', undefined, ok.token);
+		const key = await (await send('POST', '/api/keys', { name: 'Site', access: 'read' })).json();
+		await send('DELETE', `/api/keys/${key.id}`);
+		const invite = await (await send('POST', '/api/users/invites', { email: 'ed@example.com', role: 'editor' })).json();
+		await send('POST', `/api/auth/invite/${invite.token}`, { password: 'long enough' }, '');
+
+		const rows = await log();
+		expect(rows.map((r) => [r.action, r.actor.name])).toEqual([
+			['user.join', 'ed@example.com'],
+			['user.invite', admin.email],
+			['key.revoke', admin.email],
+			['key.create', admin.email],
+			['auth.logout', admin.email],
+			['auth.login', admin.email],
+			['auth.login_failed', admin.email],
+			['auth.setup', admin.email],
+		]);
+		expect(rows.find((r) => r.action === 'key.revoke')!.details).toEqual({ name: 'Site' });
+		expect(rows.find((r) => r.action === 'user.invite')!.details).toEqual({ email: 'ed@example.com', role: 'editor' });
+		// a key's own token never shows
+		expect(JSON.stringify(rows)).not.toContain(key.key);
+
+		expect((await log('?action=auth')).map((r) => r.action)).toEqual(['auth.logout', 'auth.login', 'auth.login_failed', 'auth.setup']);
+		expect((await log('?action=auth.login')).length).toBe(1);
+		expect((await log('?actor=ed@example.com')).length).toBe(1);
+	});
+
+	it('is for admins only', async () => {
+		const { token: link } = await (await send('POST', '/api/users/invites', { email: 'ed@example.com', role: 'editor' })).json();
+		const editor = (await (await send('POST', `/api/auth/invite/${link}`, { password: 'long enough' }, '')).json()).token;
+		expect((await send('GET', '/api/audit', undefined, editor)).status).toBe(403);
+		const key = (await (await send('POST', '/api/keys', { name: 'k', access: 'write' })).json()).key;
+		expect((await send('GET', '/api/audit', undefined, key)).status).toBe(403);
+		expect((await send('GET', '/api/audit', undefined, '')).status).toBe(401);
+	});
+
+	it('trusts X-Forwarded-For only from the admin on this machine, or with trustProxy', async () => {
+		const login = (env?: object) =>
+			app.request(
+				'/api/auth/login',
+				{
+					method: 'POST',
+					headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.7', 'user-agent': 'Browser/1.0' },
+					body: JSON.stringify(admin),
+				},
+				env,
+			);
+		const socket = (remoteAddress: string) => ({ incoming: { socket: { remoteAddress, remotePort: 1, remoteFamily: 'IPv4' } } });
+		await login(socket('198.51.100.1'));
+		await login(socket('127.0.0.1'));
+		const [local, remote] = await log('?action=auth.login');
+		expect(remote).toMatchObject({ ip: '198.51.100.1', userAgent: 'Browser/1.0' });
+		expect(local.ip).toBe('203.0.113.7');
+
+		app = createApp({ config: defineConfig({ ...config, trustProxy: true }), db: openDb(':memory:') });
+		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
+		await login(socket('198.51.100.1'));
+		expect((await log('?action=auth.login'))[0].ip).toBe('203.0.113.7');
+	});
+
+	it('records scheduled publishing as the server, and forgets old rows', async () => {
+		const db = openDb(':memory:');
+		app = createApp({ config: defineConfig({ ...config, audit: { days: 30 } }), db });
+		db.prepare(
+			"INSERT INTO audit_log (at, actor_type, action) VALUES ('2020-01-01T00:00:00.000Z', 'system', 'old.thing')",
+		).run();
+		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
+		const post = await (await send('POST', '/api/posts', { title: 'Later' })).json();
+		await send('POST', `/api/posts/${post.id}/schedule`, { action: 'publish', at: new Date(Date.now() + 150).toISOString() });
+		await new Promise((resolve) => setTimeout(resolve, 400));
+		const rows = await log();
+		expect(rows[0]).toMatchObject({ action: 'entry.publish', actor: { type: 'system', name: `Scheduled by ${admin.email}` } });
+		expect(rows.some((r) => r.action === 'old.thing')).toBe(false);
+	});
+});

@@ -265,5 +265,20 @@
 	"release_not_ready_all": "Some entries in this release aren’t approved yet.",
 	"release_skipped": "Not published: it wasn’t approved",
 	"release_add_failed": "Couldn’t add it. An entry to publish must be approved first.",
-	"event_stage": "Entry moved to another stage"
+	"event_stage": "Entry moved to another stage",
+	"nav_audit": "Audit log",
+	"audit_intro": "Every change, who made it, when and from where. Reading isn’t logged.",
+	"audit_when": "When",
+	"audit_who": "Who",
+	"audit_action": "Action",
+	"audit_target": "In",
+	"audit_details": "Details",
+	"audit_from": "From",
+	"audit_all": "All",
+	"audit_clear": "Clear filters",
+	"audit_empty": "Nothing logged yet.",
+	"audit_system": "The server",
+	"audit_anonymous": "Unknown",
+	"audit_for_entry": "Only the entry {collection}/{id}.",
+	"activity": "Activity"
 }

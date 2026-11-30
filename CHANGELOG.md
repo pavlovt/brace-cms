@@ -12,6 +12,31 @@ versions has a git tag or a GitHub release.
 
 ## Unreleased
 
+## 0.4.6 - 2026-11-30
+
+The audit log, the fourth part of 0.5.
+
+### Added
+
+- Audit log: every change, with who made it (a user, an API key, or the server for schedules and releases), when,
+  the action, what it touched, details such as the fields that changed, and the client's address and user agent.
+  Logins, failed logins and logouts too; reading isn't logged. A run of autosaves is one row. An `audit_log`
+  table. (API)
+- `GET /api/audit` for admins, filtered by `collection`, `entry`, `actor`, `action`, `from` and `to`. (API)
+- `audit: { days }` (default 365) and `trustProxy` in the config. `X-Forwarded-For` is trusted from a loopback
+  address, as the admin sends it, or from anywhere with `trustProxy`. (schema, API)
+- Admin: an Audit log page under Settings with filters, and an Activity link in the editor for admins. The admin
+  forwards the browser's address and user agent to the API. (admin)
+
+### Changed
+
+- `audit` is a reserved collection slug. (schema)
+
+### Docs
+
+- The access guide explains the audit log, the deployment guide `trustProxy`, and the API reference
+  `/api/audit`. The comparison marks the audit log as shipped. (docs)
+
 ## 0.4.5 - 2026-11-30
 
 The review workflow, the third part of 0.5.
@@ -21,25 +46,25 @@ The review workflow, the third part of 0.5.
 - Review workflow: `workflow: { stages: [{ name, label, roles }], publishAt }` on a collection. Entries start at the
   first stage, can be published only at `publishAt` (default: the last stage), and go back to the first stage when
   they are. `roles` lists who may move entries into a stage; admins always may, and API keys only into stages
-  without `roles`. (schema, API)
+  without `roles`. (schema, API) ([a7037c9])
 - `POST /api/:collection/:id/stage`, a `stage` filter for `?draft=1` lists, `stages` in `/access`, drafts with
-  `stage`, and the `entry.stage` webhook event. An `entries.stage` column. (API)
+  `stage`, and the `entry.stage` webhook event. An `entries.stage` column. (API) ([a7037c9])
 - Publishing, `?publish=1`, scheduling a publish and adding a publish to a release refuse an entry that isn't at
   the publish stage, with `409 { error: 'stage', stage }`. A scheduled publish skips such an entry; Publish now on
   a release refuses and lists them; a scheduled release publishes the rest and marks them skipped, in a new
-  `release_items.skipped` column. (API)
+  `release_items.skipped` column. (API) ([a7037c9])
 - Admin: the editor shows the stage, moves the entry, and disables Publish with a hint until the entry is at the
   publish stage. Lists of a collection with a workflow have a Stage column and a stage filter; release pages mark
-  entries not approved yet, and ones skipped; webhooks can listen for `entry.stage`. (admin)
+  entries not approved yet, and ones skipped; webhooks can listen for `entry.stage`. (admin) ([a7037c9])
 
 ### Changed
 
-- `stage` is a reserved field name. (schema)
+- `stage` is a reserved field name. (schema) ([a7037c9])
 
 ### Docs
 
 - The publishing guide explains the review workflow; the API reference and the webhooks guide list the new route,
-  query and event. The comparison marks the review workflow as shipped. (docs)
+  query and event. The comparison marks the review workflow as shipped. (docs) ([a7037c9])
 
 ## 0.4.4 - 2026-11-30
 
@@ -475,3 +500,4 @@ The first version, published to npm.
 [9c67fdb]: https://github.com/pavlovt/brace-cms/commit/9c67fdb
 [73f95a8]: https://github.com/pavlovt/brace-cms/commit/73f95a8
 [e2fee0b]: https://github.com/pavlovt/brace-cms/commit/e2fee0b
+[a7037c9]: https://github.com/pavlovt/brace-cms/commit/a7037c9

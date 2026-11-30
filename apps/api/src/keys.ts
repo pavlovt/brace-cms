@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
 import * as v from 'valibot';
+import { note } from './audit.ts';
 import { hashToken } from './auth.ts';
 
 export type ApiKey = {
@@ -88,11 +89,14 @@ export function createKeys(db: DatabaseSync, collectionSlugs: string[]) {
 			last_used_at: null,
 		};
 		insertRow.run(row.id, row.name, row.prefix, hashToken(secret), row.access, row.collections, row.created_at);
+		note(c, { action: 'key.create', collection: 'keys', entryId: row.id, details: { name, access, collections: collections ?? null } });
 		// the only time the key itself is returned
 		return c.json({ ...toKey(row), key: secret }, 201);
 	});
 
 	routes.delete('/:id', (c) => {
+		const key = (listRows.all() as unknown as KeyRow[]).find((row) => row.id === c.req.param('id'));
+		note(c, { action: 'key.revoke', collection: 'keys', entryId: c.req.param('id'), details: { name: key?.name } });
 		const { changes } = deleteRow.run(c.req.param('id'));
 		return changes ? c.body(null, 204) : c.json({ error: 'not_found' }, 404);
 	});

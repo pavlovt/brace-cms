@@ -320,6 +320,15 @@ export interface Config {
 		/** How many versions to keep per entry, newest first. Default: 100. */
 		max?: number;
 	};
+	audit?: {
+		/** How many days to keep rows of the audit log. Default: 365. */
+		days?: number;
+	};
+	/**
+	 * Trust the `X-Forwarded-For` header from any address, for the audit log, when brace-cms runs
+	 * behind your own proxy. It is always trusted from a loopback address, as the admin sends it.
+	 */
+	trustProxy?: boolean;
 }
 
 const slugPattern = /^[a-z][a-z0-9-]*$/;
@@ -328,7 +337,7 @@ const uniqueTypes = new Set<FieldType>(['text', 'number', 'date', 'select', 'rel
 const namePattern = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 const collectionRules = new Set(['read', 'create', 'update', 'delete', 'publish']);
 /** Paths the API (`/api/<slug>`) or the admin (`/<slug>`) use for something else. */
-const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite']);
+const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit']);
 /** Keys the API adds to every document. */
 const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'publishedAt', 'status', 'createdBy', 'stage']);
 
@@ -336,6 +345,8 @@ const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'publishedAt', 's
 export function defineConfig(config: Config): Config {
 	const max = config.versions?.max;
 	if (max !== undefined && (!Number.isInteger(max) || max < 1)) throw new Error('versions.max must be a whole number of 1 or more');
+	const days = config.audit?.days;
+	if (days !== undefined && (!Number.isInteger(days) || days < 1)) throw new Error('audit.days must be a whole number of 1 or more');
 	const slugs = new Set<string>();
 	for (const collection of config.collections) {
 		const where = `collection "${collection.slug}"`;

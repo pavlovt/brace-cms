@@ -141,6 +141,26 @@ the entry being returned or changed, and null while it is being created.
 `GET /api/:collection/:id/access` tells the caller what it may do with an entry, and the admin
 uses it to hide the buttons and fields the rules refuse; see the [API reference](api.md#access).
 
+## Audit log
+
+Every change is logged: who made it, when, what it touched, and the address and browser it came
+from. Reading isn't logged. Admins see the log under **Audit log**, and the editor's **Activity**
+link shows the log of one entry.
+
+- **Entries:** created, updated, autosaved, restored, published, unpublished, moved to a stage,
+  deleted, scheduled, and preview links made. An update lists the fields that changed, not their
+  values, which the history keeps. A run of autosaves by one person on one entry is one row,
+  whose time moves forward.
+- **Media, releases, users, API keys, webhooks and backups:** every change. A key's secret is
+  never logged.
+- **Logins:** successful and failed ones, and logouts.
+- **The server itself:** scheduled publishes and releases, as "Scheduled by …".
+
+The admin calls the API from its own server, so it sends the browser's address in
+`X-Forwarded-For`. The API trusts that header only from a loopback address, as when
+`npx brace-cms` runs both; behind your own proxy, see [deployment](deployment.md#behind-a-proxy).
+Rows are kept for 365 days; set `audit: { days }` in the config to change that.
+
 ## Preview tokens
 
 A preview link carries a `bp_…` token that reads drafts of every collection for an hour and does

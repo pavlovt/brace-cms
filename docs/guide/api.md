@@ -152,6 +152,18 @@ Admins only. See [access](access.md#users-and-roles).
 | `POST /api/users/:id/reset` | A password reset link for the user, with its `token`, once. |
 | `DELETE /api/users/:id` | Removes the user and ends their sessions; their entries stay. `409` would leave no admin. |
 
+## Audit log
+
+Admins only. See [access](access.md#audit-log).
+
+| Request | Does |
+|---|---|
+| `GET /api/audit` | `{ docs, total, page, limit }`, newest first: each row's `at`, `actor` (`{ type, name, id }`, `type` being `user`, `key`, `system` or `anonymous`), `action`, `collection`, `entryId`, `details`, `ip` and `userAgent`. |
+
+It takes `collection`, `entry`, `actor` (a user's email, or `API key: <name>`), `action` (`entry.publish`,
+or `entry` for every action on entries), `from` and `to` (ISO times), `limit` (up to 200; 50 by default) and
+`page`.
+
 ## Backups
 
 Admins only. See [deployment](deployment.md#backups).

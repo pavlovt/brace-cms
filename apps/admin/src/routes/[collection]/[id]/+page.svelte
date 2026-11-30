@@ -6,13 +6,14 @@
 	import { collectionLabel } from '@brace-cms/schema';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import HistoryIcon from '@lucide/svelte/icons/history';
+	import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
 	import PanelRightIcon from '@lucide/svelte/icons/panel-right';
 	import EntryFields from '#lib/components/EntryFields.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import HistoryPanel from '#lib/components/HistoryPanel.svelte';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import { entryTitle, stageText } from '#lib/fields.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -174,6 +175,12 @@
 				Button variant=ghost size=sm onclick={() => (showHistory = true)} {
 					HistoryIcon class="size-4"
 					'{m.history()}'
+				}
+				if page.data.permissions?.admin {
+					a href="{localizeHref(resolve('/audit'))}?collection={encodeURIComponent(collection.slug)}&entry={encodeURIComponent(String(data.doc.id))}" class={buttonVariants({ variant: 'ghost', size: 'sm' })} {
+						ScrollTextIcon class="size-4"
+						'{m.activity()}'
+					}
 				}
 			}
 		}

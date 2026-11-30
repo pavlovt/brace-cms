@@ -265,5 +265,20 @@
 	"release_not_ready_all": "بعض المدخلات في هذا الإصدار لم تتم الموافقة عليها بعد.",
 	"release_skipped": "لم يُنشر: لم تتم الموافقة عليه",
 	"release_add_failed": "تعذرت الإضافة. يجب الموافقة على المدخل المراد نشره أولًا.",
-	"event_stage": "نُقل المدخل إلى مرحلة أخرى"
+	"event_stage": "نُقل المدخل إلى مرحلة أخرى",
+	"nav_audit": "سجل التدقيق",
+	"audit_intro": "كل تغيير، ومن أجراه، ومتى ومن أين. القراءة لا تُسجَّل.",
+	"audit_when": "متى",
+	"audit_who": "من",
+	"audit_action": "الإجراء",
+	"audit_target": "في",
+	"audit_details": "التفاصيل",
+	"audit_from": "من أين",
+	"audit_all": "الكل",
+	"audit_clear": "مسح عوامل التصفية",
+	"audit_empty": "لم يُسجَّل شيء بعد.",
+	"audit_system": "الخادم",
+	"audit_anonymous": "غير معروف",
+	"audit_for_entry": "المدخل {collection}/{id} فقط.",
+	"activity": "النشاط"
 }

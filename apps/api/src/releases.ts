@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { Hono, type Context } from 'hono';
 import * as v from 'valibot';
+import { note } from './audit.ts';
 
 export type ReleaseItem = {
 	collection: string;
@@ -147,6 +148,7 @@ export function createReleases(
 			author(c),
 			new Date().toISOString(),
 		);
+		note(c, { action: 'release.create', collection: 'releases', entryId: id, details: { name: parsed.output.name } });
 		return c.json(toRelease(find(id)!), 201);
 	});
 
@@ -165,6 +167,7 @@ export function createReleases(
 		const parsed = v.safeParse(v.object({ name }), await c.req.json());
 		if (!parsed.success) return c.json(invalid(parsed.issues), 400);
 		db.prepare('UPDATE releases SET name = ? WHERE id = ?').run(parsed.output.name, row.id);
+		note(c, { action: 'release.update', collection: 'releases', entryId: row.id, details: { from: row.name, name: parsed.output.name } });
 		return c.json(toRelease(find(row.id)!));
 	});
 
@@ -174,6 +177,7 @@ export function createReleases(
 		if (row.status !== 'open') return c.json({ error: 'published', message: 'A published release is kept as a record' }, 409);
 		db.prepare('DELETE FROM release_items WHERE release_id = ?').run(row.id);
 		db.prepare('DELETE FROM releases WHERE id = ?').run(row.id);
+		note(c, { action: 'release.delete', collection: 'releases', entryId: row.id, details: { name: row.name } });
 		onScheduleChange();
 		return c.body(null, 204);
 	});
@@ -194,10 +198,13 @@ export function createReleases(
 		db.prepare(
 			'INSERT INTO release_items (release_id, collection, entry_id, action) VALUES (?, ?, ?, ?) ON CONFLICT (release_id, collection, entry_id) DO UPDATE SET action = excluded.action',
 		).run(row.id, collection, id, action);
+		note(c, { action: 'release.item_add', collection: 'releases', entryId: row.id, details: { name: row.name, item: { collection, id, action } } });
 		return c.json({ ok: true }, 201);
 	});
 
 	routes.delete('/:id/items/:collection/:entry', (c) => {
+		const item = { collection: c.req.param('collection'), id: c.req.param('entry') };
+		note(c, { action: 'release.item_remove', collection: 'releases', entryId: c.req.param('id'), details: { item } });
 		const { changes } = db
 			.prepare('DELETE FROM release_items WHERE release_id = ? AND collection = ? AND entry_id = ?')
 			.run(c.req.param('id'), c.req.param('collection'), c.req.param('entry'));
@@ -208,6 +215,7 @@ export function createReleases(
 		const row = find(c.req.param('id'));
 		if (!row) return c.json({ error: 'not_found' }, 404);
 		const result = publish(row.id);
+		note(c, { action: 'release.publish', collection: 'releases', entryId: row.id, details: { name: row.name, items: items(row.id) } });
 		if (!result.ok && result.unready) return c.json({ error: 'stage', items: result.unready }, 409);
 		if (!result.ok) return c.json({ error: 'published' }, 409);
 		return c.json(toRelease(find(row.id)!));
@@ -220,6 +228,7 @@ export function createReleases(
 		const parsed = v.safeParse(at, await c.req.json());
 		if (!parsed.success) return c.json(invalid(parsed.issues), 400);
 		db.prepare('UPDATE releases SET scheduled_at = ? WHERE id = ?').run(new Date(parsed.output.at).toISOString(), row.id);
+		note(c, { action: 'release.schedule', collection: 'releases', entryId: row.id, details: { name: row.name, at: parsed.output.at } });
 		onScheduleChange();
 		return c.json(toRelease(find(row.id)!));
 	});
@@ -228,6 +237,7 @@ export function createReleases(
 		const row = find(c.req.param('id'));
 		if (!row) return c.json({ error: 'not_found' }, 404);
 		db.prepare('UPDATE releases SET scheduled_at = NULL WHERE id = ?').run(row.id);
+		note(c, { action: 'release.unschedule', collection: 'releases', entryId: row.id, details: { name: row.name } });
 		onScheduleChange();
 		return c.json(toRelease(find(row.id)!));
 	});

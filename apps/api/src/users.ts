@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { Hono, type Context } from 'hono';
 import * as v from 'valibot';
+import { note } from './audit.ts';
 import { emailSchema, hashToken } from './auth.ts';
 
 const inviteDays = 7;
@@ -102,10 +103,13 @@ export function createUsers(
 		if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
 		const { email, role } = parsed.output;
 		if (userByEmail.get(email)) return c.json({ error: 'invalid', issues: { email: ['A user with this email already exists'] } }, 400);
+		note(c, { action: 'user.invite', collection: 'users', details: { email, role } });
 		return invite(c, email, role, null);
 	});
 
 	routes.delete('/invites/:id', (c) => {
+		const found = getInvite.get(c.req.param('id')) as InviteRow | undefined;
+		note(c, { action: 'user.invite_revoke', collection: 'users', details: { email: found?.email } });
 		const { changes } = deleteInvite.run(c.req.param('id'));
 		return changes ? c.body(null, 204) : c.json({ error: 'not_found' }, 404);
 	});
@@ -116,6 +120,7 @@ export function createUsers(
 		const parsed = v.safeParse(v.object({ role: roleSchema }), await c.req.json());
 		if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
 		if (parsed.output.role !== 'admin' && lastAdmin(user)) return c.json({ error: 'last_admin' }, 409);
+		note(c, { action: 'user.role', collection: 'users', entryId: user.id, details: { email: user.email, from: user.role, to: parsed.output.role } });
 		setRole.run(parsed.output.role, user.id);
 		return c.json(toUser({ ...user, role: parsed.output.role }));
 	});
@@ -123,6 +128,7 @@ export function createUsers(
 	routes.post('/:id/reset', (c) => {
 		const user = getUser.get(c.req.param('id')) as UserRow | undefined;
 		if (!user) return c.json({ error: 'not_found' }, 404);
+		note(c, { action: 'user.reset_link', collection: 'users', entryId: user.id, details: { email: user.email } });
 		return invite(c, user.email, user.role, user.id);
 	});
 
@@ -132,6 +138,7 @@ export function createUsers(
 		if (lastAdmin(user)) return c.json({ error: 'last_admin' }, 409);
 		// their sessions and reset links go with them; their entries stay
 		deleteUser.run(user.id);
+		note(c, { action: 'user.remove', collection: 'users', entryId: user.id, details: { email: user.email, role: user.role } });
 		return c.body(null, 204);
 	});
 

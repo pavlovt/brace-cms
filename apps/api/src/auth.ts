@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
 import { Hono } from 'hono';
 import * as v from 'valibot';
+import { note } from './audit.ts';
 
 const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
 
@@ -103,6 +104,7 @@ export function createAuth(db: DatabaseSync, { me }: { me: (user: User) => Recor
 		if (!setupRequired()) return c.json({ error: 'setup_done' }, 409);
 		const user: User = { id: randomUUID(), email: parsed.output.email, role: 'admin' };
 		insertUser.run(user.id, user.email, hash, user.role, new Date().toISOString());
+		note(c, { action: 'auth.setup', actor: user.email, collection: 'users', entryId: user.id });
 		return c.json({ token: startSession(user.id), user }, 201);
 	});
 
@@ -111,8 +113,11 @@ export function createAuth(db: DatabaseSync, { me }: { me: (user: User) => Recor
 		const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
 		const password = typeof body?.password === 'string' ? body.password : '';
 
+		// failures are logged too, which is what a log of logins is for
+		note(c, { action: 'auth.login_failed', actor: email, always: true });
 		const wait = lockedFor(email);
 		if (wait) {
+			note(c, { action: 'auth.login_failed', actor: email, details: { locked: true }, always: true });
 			c.header('Retry-After', String(wait));
 			return c.json({ error: 'too_many_attempts', retryAfter: wait }, 429);
 		}
@@ -123,11 +128,14 @@ export function createAuth(db: DatabaseSync, { me }: { me: (user: User) => Recor
 			return c.json({ error: 'invalid_credentials' }, 401);
 		}
 		failures.delete(email);
+		note(c, { action: 'auth.login', actor: row.email, collection: 'users', entryId: row.id });
 		return c.json({ token: startSession(row.id), user: { id: row.id, email: row.email, role: row.role } });
 	});
 
 	routes.post('/logout', (c) => {
 		const token = bearer(c.req.header('authorization'));
+		const user = token ? userForToken(token) : undefined;
+		if (user) note(c, { action: 'auth.logout', actor: user.email, collection: 'users', entryId: user.id });
 		if (token) deleteSession.run(hashToken(token));
 		return c.body(null, 204);
 	});
@@ -166,6 +174,13 @@ export function createAuth(db: DatabaseSync, { me }: { me: (user: User) => Recor
 			insertUser.run(user.id, user.email, hash, user.role, new Date().toISOString());
 		}
 		deleteInvite.run(invite.id);
+		note(c, {
+			action: invite.user_id ? 'user.password_reset' : 'user.join',
+			actor: user.email,
+			collection: 'users',
+			entryId: user.id,
+			details: invite.user_id ? null : { role: user.role },
+		});
 		return c.json({ token: startSession(user.id), user }, invite.user_id ? 200 : 201);
 	});
 

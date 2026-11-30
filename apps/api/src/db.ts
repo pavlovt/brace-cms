@@ -130,6 +130,21 @@ export function openDb(path: string): DatabaseSync {
 			created_at TEXT NOT NULL
 		);
 		CREATE INDEX IF NOT EXISTS webhook_deliveries_due ON webhook_deliveries (status, next_attempt_at);
+		CREATE TABLE IF NOT EXISTS audit_log (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			at TEXT NOT NULL,
+			actor_type TEXT NOT NULL CHECK (actor_type IN ('user', 'key', 'system', 'anonymous')),
+			actor TEXT,
+			actor_id TEXT,
+			action TEXT NOT NULL,
+			collection TEXT,
+			entry_id TEXT,
+			details TEXT CHECK (details IS NULL OR json_valid(details)),
+			ip TEXT,
+			user_agent TEXT
+		);
+		CREATE INDEX IF NOT EXISTS audit_at ON audit_log (at);
+		CREATE INDEX IF NOT EXISTS audit_entry ON audit_log (collection, entry_id, id);
 		CREATE TABLE IF NOT EXISTS webhook_attempts (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			delivery_id INTEGER NOT NULL,

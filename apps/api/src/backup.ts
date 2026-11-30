@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import type { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
+import { note } from './audit.ts';
 
 /** Names the admin can make and download; anything else is refused, so a name can't leave the folder. */
 const namePattern = /^brace-[0-9TZ-]+\.db$/;
@@ -51,6 +52,7 @@ export function createBackups(db: DatabaseSync) {
 	routes.post('/', (c) => {
 		const name = backupName();
 		backup(db, join(dir!, name));
+		note(c, { action: 'backup.create', collection: 'backups', details: { name } });
 		return c.json(list().find((b) => b.name === name), 201);
 	});
 

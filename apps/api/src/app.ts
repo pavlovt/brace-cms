@@ -22,6 +22,7 @@ import {
 	type Permissions,
 	type WorkflowStage,
 } from '@brace-cms/schema';
+import { createAudit, note, type Actor } from './audit.ts';
 import { bearer, createAuth, type User } from './auth.ts';
 import { createBackups } from './backup.ts';
 import { syncUniqueIndexes, uniqueIndexName, type Row } from './db.ts';
@@ -246,16 +247,23 @@ export function createApp({
 			const row = bySlug.has(collection) ? (getRow.get(collection, entryId) as Row | undefined) : undefined;
 			if (!row) return;
 			const by = author ? `Scheduled by ${author}` : 'Scheduled';
+			const system: Actor = { type: 'system', name: by, id: null };
 			if (action === 'publish' && notReady(row) !== null) {
 				console.warn(`brace-cms: skipped the scheduled publish of ${collection}/${entryId}: it isn't at stage "${notReady(row)}"`);
+				audit.write(system, { action: 'entry.publish_skipped', collection, entryId, details: { stage: stageOf(row) } });
 				return;
 			}
 			if (action === 'publish') {
 				publish(collection, entryId);
 				keep(collection, entryId, 'publish', by);
 			} else unpublish(collection, entryId);
+			audit.write(system, { action: `entry.${action}`, collection, entryId });
 		},
-		(id) => releases.publish(id, { skipUnready: true }),
+		(id) => {
+			if (releases.publish(id, { skipUnready: true }).ok) {
+				audit.write({ type: 'system', name: 'Scheduled', id: null }, { action: 'release.publish', collection: 'releases', entryId: id });
+			}
+		},
 	);
 
 	/** An entry's title for lists outside its collection, such as a release. */
@@ -416,6 +424,21 @@ export function createApp({
 		return c.json({ error: 'internal' }, 500);
 	});
 
+	// who made a change, for the audit log
+	const actorOf = (p: Principal | undefined): Actor =>
+		p?.type === 'user'
+			? { type: 'user', name: p.user.email, id: p.user.id }
+			: p?.type === 'key'
+				? { type: 'key', name: `API key: ${p.key.name}`, id: p.key.id }
+				: { type: 'anonymous', name: null, id: null };
+	const audit = createAudit(db, {
+		days: config.audit?.days,
+		trustProxy: config.trustProxy,
+		actorOf: (c) => actorOf(c.get('principal')),
+	});
+	// first, so it also sees logins, which come before the token is checked
+	app.use('/api/*', audit.middleware);
+
 	const auth = createAuth(db, { me: (user) => ({ permissions: roles.of(user.role) }) });
 	app.route('/api/auth', auth.routes);
 
@@ -465,6 +488,8 @@ export function createApp({
 	app.get('/api/schedules', (c) => c.json(scheduler.all()));
 	app.use('/api/webhooks/*', adminsOnly);
 	app.route('/api/webhooks', webhooks.routes);
+	app.use('/api/audit/*', adminsOnly);
+	app.route('/api/audit', audit.routes);
 	app.use('/api/backups/*', adminsOnly);
 	app.route('/api/backups', createBackups(db).routes);
 
@@ -667,6 +692,7 @@ export function createApp({
 			publish(collection.slug, id);
 			keepVersion(c, id, 'publish');
 		}
+		note(c, { action: 'entry.create', collection: collection.slug, entryId: id, details: publishing ? { published: true } : null });
 		return written(c, id, 201);
 	};
 
@@ -714,6 +740,16 @@ export function createApp({
 			publish(collection.slug, id);
 			keepVersion(c, id, 'publish');
 		}
+		// the names of the fields that changed; their values are in the history
+		const fields = collection.fields
+			.map((f) => f.name)
+			.filter((name) => JSON.stringify(existing[name] ?? null) !== JSON.stringify(full.data[name] ?? null));
+		note(c, {
+			action: autosave ? 'entry.autosave' : 'entry.update',
+			collection: collection.slug,
+			entryId: id,
+			details: publishing ? { fields, published: true } : { fields },
+		});
 		return written(c, id);
 	};
 
@@ -757,6 +793,7 @@ export function createApp({
 			return c.json({ error: 'bad_preview_url', message: `The preview function returned "${page}", not an http(s) URL` }, 500);
 		}
 		const { token, expiresAt } = preview.issue();
+		note(c, { action: 'entry.preview_link', collection: collection.slug, entryId: id });
 		url.searchParams.set('preview', token);
 		return c.json({ url: url.href, token, expiresAt });
 	};
@@ -790,6 +827,7 @@ export function createApp({
 		// checked again when the time comes
 		const blocked = action === 'publish' ? stageBlocks(c, row) : undefined;
 		if (blocked) return blocked;
+		note(c, { action: 'schedule.add', collection: c.get('collection').slug, entryId: id, details: { action, at } });
 		return c.json(scheduler.add(c.get('collection').slug, id, action, new Date(at), authorOf(c.get('principal'))), 201);
 	};
 
@@ -800,6 +838,7 @@ export function createApp({
 		const refused = row ? await rule(c, 'publish', { doc: toDoc(row, 'draft') }) : undefined;
 		if (refused) return refused;
 		const removed = scheduler.remove(c.get('collection').slug, id, Number(c.req.param('schedule')));
+		note(c, { action: 'schedule.remove', collection: c.get('collection').slug, entryId: id });
 		return removed ? c.body(null, 204) : c.json({ error: 'not_found' }, 404);
 	};
 
@@ -833,6 +872,7 @@ export function createApp({
 		);
 		if (clash) return c.json({ error: 'invalid', issues: clash }, 400);
 		keepVersion(c, id, 'restore');
+		note(c, { action: 'entry.restore', collection: collection.slug, entryId: id, details: { version: version.id } });
 		return written(c, id);
 	};
 
@@ -847,6 +887,7 @@ export function createApp({
 			publish(collection.slug, id);
 			keepVersion(c, id, 'publish');
 		} else unpublish(collection.slug, id);
+		note(c, { action: live ? 'entry.publish' : 'entry.unpublish', collection: collection.slug, entryId: id });
 		return written(c, id);
 	};
 
@@ -892,6 +933,7 @@ export function createApp({
 		const from = stageOf(row);
 		setStage.run(target.name, collection.slug, id);
 		if (from !== target.name) webhooks.emit('entry.stage', { collection: collection.slug, id, stage: target.name, from });
+		note(c, { action: 'entry.stage', collection: collection.slug, entryId: id, details: { from, to: target.name } });
 		return written(c, id);
 	};
 
@@ -965,6 +1007,12 @@ export function createApp({
 		const denied = may(c, 'delete', row) ?? (await rule(c, 'delete', { doc: toDoc(row, 'draft') }));
 		if (denied) return denied;
 		deleteRow.run(collection.slug, c.req.param('id'));
+		note(c, {
+			action: 'entry.delete',
+			collection: collection.slug,
+			entryId: c.req.param('id'),
+			details: { title: titleOf(collection, toDoc(row, 'draft')) },
+		});
 		versions.removeAll(collection.slug, c.req.param('id'));
 		scheduler.removeEntry(collection.slug, c.req.param('id'));
 		releases.removeEntry(collection.slug, c.req.param('id'));

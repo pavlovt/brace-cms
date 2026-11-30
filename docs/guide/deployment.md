@@ -30,6 +30,11 @@ Put brace-cms behind a proxy that handles TLS, such as Caddy or nginx, and pass
 `X-Forwarded-Proto: https`, so the admin's session cookie is marked secure. Allow request bodies
 as large as your upload limit (20 MB by default).
 
+The [audit log](access.md#audit-log) records where each change came from. Behind a proxy, every
+request seems to come from the proxy; set `trustProxy: true` in the config to use the client's
+address from the proxy's `X-Forwarded-For` header instead. Only do that when nothing can reach
+brace-cms except through the proxy, or anyone could send a made-up address.
+
 The first admin account is made by whoever opens the admin first, so open it yourself before the
 server is reachable from outside.
 

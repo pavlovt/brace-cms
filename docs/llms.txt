@@ -24,6 +24,8 @@ export default defineConfig({
   ],
   media: { maxSize: 20_000_000 },   // optional
   versions: { max: 100 },           // optional
+  audit: { days: 365 },             // optional: how long the audit log keeps rows
+  trustProxy: false,                // optional: trust X-Forwarded-For from any address
 });
 ```
 
@@ -39,7 +41,7 @@ export default defineConfig({
 - Reserved field names: id, createdAt, updatedAt, publishedAt, status, createdBy, stage; in blocks also blockType;
   in arrays and blocks also id.
 - Reserved collection slugs: collections, auth, keys, login, setup, backups, media, uploads,
-  webhooks, schedules, releases, users, invite.
+  webhooks, schedules, releases, users, invite, audit.
 - Roles: admin, editor, author (own drafts, no publishing), plus your own in the config:
   `roles: { translator: { label, collections: { posts: ['read', 'create', 'update', 'delete', 'publish'] }, media } }`.
 - Use only strippable TypeScript in cms.config.ts (no enum, no namespace).

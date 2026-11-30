@@ -7,6 +7,7 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import * as v from 'valibot';
 import { loadSharp, makeVariant, parseVariant, resizable } from './variants.ts';
+import { note } from './audit.ts';
 
 /** A stored file as the API returns it. `url` is relative to the server. */
 export type Media = {
@@ -218,6 +219,7 @@ export function createMedia(db: DatabaseSync, { uploadsDir, maxSize = defaultMax
 				alt,
 				new Date().toISOString(),
 			);
+			note(c, { action: 'media.upload', collection: 'media', entryId: id, details: { filename } });
 			return c.json(find(id), 201);
 		},
 	);
@@ -234,11 +236,13 @@ export function createMedia(db: DatabaseSync, { uploadsDir, maxSize = defaultMax
 			next.focalY ?? null,
 			media.id,
 		);
+		note(c, { action: 'media.update', collection: 'media', entryId: media.id, details: { filename: media.filename, fields: Object.keys(parsed.output) } });
 		return c.json(find(media.id));
 	});
 
 	routes.delete('/:id', (c) => {
 		const id = c.req.param('id');
+		note(c, { action: 'media.delete', collection: 'media', entryId: id, details: { filename: find(id)?.filename } });
 		const { changes: removed } = deleteRow.run(id);
 		if (!removed) return c.json({ error: 'not_found' }, 404);
 		rmSync(join(dir!, id), { recursive: true, force: true });

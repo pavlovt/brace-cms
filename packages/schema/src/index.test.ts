@@ -50,7 +50,7 @@ describe('defineConfig', () => {
 	});
 
 	it('rejects slugs the API or the admin use', () => {
-		for (const slug of ['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite']) {
+		for (const slug of ['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit']) {
 			expect(() => defineConfig({ collections: [{ slug, fields: [] }] })).toThrow(/reserved/);
 		}
 	});
@@ -106,6 +106,11 @@ describe('defineConfig', () => {
 				],
 			}),
 		).toThrow(/only at the top level/);
+	});
+
+	it('checks how long the audit log is kept', () => {
+		expect(() => defineConfig({ collections: [], audit: { days: 30 } })).not.toThrow();
+		expect(() => defineConfig({ collections: [], audit: { days: 0 } })).toThrow(/audit.days/);
 	});
 
 	it('checks workflows', () => {

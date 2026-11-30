@@ -2,6 +2,7 @@ import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
 import * as v from 'valibot';
+import { note } from './audit.ts';
 
 export const webhookEvents = ['entry.publish', 'entry.unpublish', 'entry.delete', 'entry.stage', 'release.publish'] as const;
 export type WebhookEvent = (typeof webhookEvents)[number] | 'ping';
@@ -168,6 +169,7 @@ export function createWebhooks(db: DatabaseSync, { fetchFn = fetch }: { fetchFn?
 			enabled ? 1 : 0,
 			new Date().toISOString(),
 		);
+		note(c, { action: 'webhook.create', collection: 'webhooks', entryId: id, details: { name, url, events, enabled } });
 		return c.json(toWebhook(getRow.get(id) as WebhookRow), 201);
 	});
 
@@ -184,11 +186,14 @@ export function createWebhooks(db: DatabaseSync, { fetchFn = fetch }: { fetchFn?
 			next.enabled ? 1 : 0,
 			row.id,
 		);
+		note(c, { action: 'webhook.update', collection: 'webhooks', entryId: row.id, details: { name: next.name, fields: Object.keys(parsed.output) } });
 		return c.json(toWebhook(getRow.get(row.id) as WebhookRow));
 	});
 
 	routes.delete('/:id', (c) => {
 		const id = c.req.param('id');
+		const found = getRow.get(id) as WebhookRow | undefined;
+		note(c, { action: 'webhook.delete', collection: 'webhooks', entryId: id, details: { name: found?.name, url: found?.url } });
 		db.prepare('DELETE FROM webhook_attempts WHERE delivery_id IN (SELECT id FROM webhook_deliveries WHERE webhook_id = ?)').run(id);
 		db.prepare('DELETE FROM webhook_deliveries WHERE webhook_id = ?').run(id);
 		const { changes } = db.prepare('DELETE FROM webhooks WHERE id = ?').run(id);
@@ -199,6 +204,7 @@ export function createWebhooks(db: DatabaseSync, { fetchFn = fetch }: { fetchFn?
 		const id = c.req.param('id');
 		if (!getRow.get(id)) return c.json({ error: 'not_found' }, 404);
 		emit('ping', {}, id);
+		note(c, { action: 'webhook.test', collection: 'webhooks', entryId: id });
 		return c.json({ ok: true }, 202);
 	});
 
@@ -234,6 +240,7 @@ export function createWebhooks(db: DatabaseSync, { fetchFn = fetch }: { fetchFn?
 		if (!old) return c.json({ error: 'not_found' }, 404);
 		const now = new Date().toISOString();
 		insertDelivery.run(old.webhook_id, old.event, old.payload, now, now);
+		note(c, { action: 'webhook.resend', collection: 'webhooks', entryId: old.webhook_id, details: { event: old.event } });
 		void sendDue();
 		return c.json({ ok: true }, 202);
 	});

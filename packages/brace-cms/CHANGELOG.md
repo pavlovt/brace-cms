@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.4.6
+
+### Patch Changes
+
+- Audit log: every change, with who made it, when, what it touched and the address and browser it came from, including logins and failed logins. Admins read it under **Audit log**, or per entry from the editor's **Activity** link. Rows are kept for `audit: { days }` (365 by default); `trustProxy: true` trusts `X-Forwarded-For` behind your own proxy. `audit` is now a reserved collection slug.
+
 ## 0.4.5
 
 ### Patch Changes

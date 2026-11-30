@@ -70,7 +70,7 @@ a Next.js app (Payload), or GraphQL today (most of the others).
 | Roles | ✓ | ✓ (as code) | ✓ | ✓ | ✓ | ~ (rules) | ✓ | ✓ |
 | Field-level permissions | ✓ | ✓ | ~ | ~ | ✓ | ~ | ✓ | ~ |
 | Single sign-on (SAML, OIDC) | — | ~ | ~ | ~ | ✓ | ~ (OAuth2) | ✓ | ~ |
-| Audit log | 0.5 | ~ | ~ | ~ | ? | ~ (logs) | ✓ | ✓ |
+| Audit log | ✓ | ~ | ~ | ~ | ? | ~ (logs) | ✓ | ✓ |
 | Backups from the admin | ✓ | — | — | n/a | ? | ✓ | — | n/a |
 
 ## API and developer experience
