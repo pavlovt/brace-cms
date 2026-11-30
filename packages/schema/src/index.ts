@@ -13,6 +13,46 @@ export type ValidateResult = string | true | undefined | void;
  */
 export type Condition = { field: string; equals?: unknown; in?: unknown[] };
 
+/** Who is asking, as an access rule sees it. Both are null for a request without a token. */
+export type AccessArgs = {
+	/** The logged-in user; null for API keys and anonymous requests. */
+	user: { id: string; email: string; role: string } | null;
+	/** The API key; null for users and anonymous requests. */
+	key: { name: string; access: 'read' | 'write' } | null;
+};
+
+/** An entry as access rules see it: its draft, with `id`, `status`, `createdBy` and the dates. */
+export type AccessDoc = Record<string, unknown> & { id: string };
+
+/** An access rule: true allows, false refuses. It can only narrow what the role or key allows. */
+export type AccessRule<A = object> = (args: AccessArgs & A) => boolean | Promise<boolean>;
+
+/**
+ * Rules for a collection. `read` is `'public'` (anyone reads published entries) or a rule, which
+ * also decides for anonymous requests. Rules don't apply to preview tokens.
+ */
+export interface CollectionAccess {
+	read?: 'public' | AccessRule;
+	/** `data` is the entry to be made; it is empty when the admin asks ahead, for its New button. */
+	create?: AccessRule<{ data: Record<string, unknown> }>;
+	/** `data` is the draft as it would be after the change. */
+	update?: AccessRule<{ doc: AccessDoc; data: Record<string, unknown> }>;
+	delete?: AccessRule<{ doc: AccessDoc }>;
+	/** Publishing, unpublishing and scheduling either. */
+	publish?: AccessRule<{ doc: AccessDoc }>;
+}
+
+/**
+ * Rules for a top-level field. A field that can't be read is left out of every response for that
+ * caller and can't be changed either; values sent for a field that can't be changed are ignored.
+ * `doc` is the entry as it is being returned (a draft, a published copy or an old version) or
+ * changed, and null while it is being created. Field rules apply to preview tokens too.
+ */
+export interface FieldAccess {
+	read?: AccessRule<{ doc: AccessDoc | null }>;
+	update?: AccessRule<{ doc: AccessDoc | null }>;
+}
+
 interface BaseField {
 	/** Key in the stored document. */
 	name: string;
@@ -26,6 +66,8 @@ interface BaseField {
 	 * the admin, which shows the message the server returns.
 	 */
 	validate?: (value: unknown, doc: Record<string, unknown>) => ValidateResult | Promise<ValidateResult>;
+	/** Who may read and change the field. Top-level fields only. */
+	access?: FieldAccess;
 }
 
 export interface TextField extends BaseField {
@@ -191,8 +233,11 @@ export interface Collection {
 	 * gets `preview: true`.
 	 */
 	preview?: ((doc: Record<string, unknown>) => string | null | undefined) | true;
-	/** Who may use the collection without logging in. By default only users and API keys can. */
-	access?: { read?: 'public' };
+	/**
+	 * Who may use the collection. `read: 'public'` lets anyone read published entries; functions
+	 * narrow what roles and API keys allow. By default only users and API keys can read.
+	 */
+	access?: CollectionAccess;
 	fields: Field[];
 }
 
@@ -251,6 +296,7 @@ const slugPattern = /^[a-z][a-z0-9-]*$/;
 /** Field types whose values can be compared for `unique`. */
 const uniqueTypes = new Set<FieldType>(['text', 'number', 'date', 'select', 'relation', 'upload', 'slug', 'email', 'url', 'datetime']);
 const namePattern = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+const collectionRules = new Set(['read', 'create', 'update', 'delete', 'publish']);
 /** Paths the API (`/api/<slug>`) or the admin (`/<slug>`) use for something else. */
 const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite']);
 /** Keys the API adds to every document. */
@@ -279,8 +325,12 @@ export function defineConfig(config: Config): Config {
 			if (!names.has(from)) throw new Error(`${where}: slug field "${field.name}" is made from unknown field "${from}"`);
 		}
 		const read = collection.access?.read;
-		if (read !== undefined && read !== 'public') {
-			throw new Error(`${where}: access.read must be 'public' or left out`);
+		if (read !== undefined && read !== 'public' && typeof read !== 'function') {
+			throw new Error(`${where}: access.read must be 'public', a function or left out`);
+		}
+		for (const [key, rule] of Object.entries(collection.access ?? {})) {
+			if (!collectionRules.has(key)) throw new Error(`${where}: unknown access rule "${key}"`);
+			if (key !== 'read' && typeof rule !== 'function') throw new Error(`${where}: access.${key} must be a function`);
 		}
 		if (collection.useAsTitle && !names.has(collection.useAsTitle)) {
 			throw new Error(`${where}: useAsTitle "${collection.useAsTitle}" is not a field`);
@@ -338,6 +388,13 @@ function checkFields(where: string, fields: Field[], top: boolean) {
 		}
 		if (field.type === 'slug' && !top) {
 			throw new Error(`${where}: slug field "${field.name}" must be a top-level field`);
+		}
+		if (field.access) {
+			if (!top) throw new Error(`${where}: field "${field.name}" can have access rules only at the top level`);
+			for (const [key, rule] of Object.entries(field.access)) {
+				if (key !== 'read' && key !== 'update') throw new Error(`${where}: field "${field.name}" has unknown access rule "${key}"`);
+				if (typeof rule !== 'function') throw new Error(`${where}: access.${key} of field "${field.name}" must be a function`);
+			}
 		}
 		if (field.type === 'group' || field.type === 'array') {
 			if (field.fields.length === 0) throw new Error(`${where}: ${field.type} "${field.name}" has no fields`);

@@ -11,6 +11,8 @@ import {
 	slugSource,
 	validate,
 	validateCustom,
+	type AccessArgs,
+	type AccessDoc,
 	type Action,
 	type Collection,
 	type Config,
@@ -91,18 +93,75 @@ export function createApp({
 	webhookFetch?: typeof fetch;
 }) {
 	const bySlug = new Map(config.collections.map((c) => [c.slug, c]));
+	const isObject = (value: unknown): value is Record<string, unknown> =>
+		typeof value === 'object' && value !== null && !Array.isArray(value);
 	const roles = createRoles(config);
 
 	/** Whether a user's role allows an action in a collection, to this entry if one is given. */
 	const userMay = (user: User, collection: string, action: Action, row?: Row) =>
 		allows(roles.of(user.role), user.id, collection, action, row);
 
-	/** Reading published entries. A public collection is open to everyone, users of any role too. */
-	const canRead = (p: Principal, collection: Collection) =>
-		collection.access?.read === 'public' ||
-		p.type === 'preview' ||
-		(p.type === 'user' && userMay(p.user, collection.slug, 'read')) ||
-		(p.type === 'key' && (p.key.collections?.includes(collection.slug) ?? true));
+	/** Who is asking, as access rules see it. */
+	const argsOf = (p: Principal): AccessArgs => ({
+		user: p.type === 'user' ? p.user : null,
+		key: p.type === 'key' ? { name: p.key.name, access: p.key.access } : null,
+	});
+
+	/** The collection's read rule: true without one, and for preview tokens, which rules don't apply to. */
+	const readRule = async (p: Principal, collection: Collection) => {
+		const rule = collection.access?.read;
+		return typeof rule !== 'function' || p.type === 'preview' || (await rule(argsOf(p)));
+	};
+
+	/**
+	 * Reading published entries. A public collection is open to everyone, users of any role too; a
+	 * read rule narrows what the role or key allows, and decides alone for requests without a token.
+	 */
+	const canRead = async (p: Principal, collection: Collection) => {
+		const rule = collection.access?.read;
+		const base =
+			rule === 'public' ||
+			p.type === 'preview' ||
+			(p.type === 'anonymous' && typeof rule === 'function') ||
+			(p.type === 'user' && userMay(p.user, collection.slug, 'read')) ||
+			(p.type === 'key' && (p.key.collections?.includes(collection.slug) ?? true));
+		return base && (await readRule(p, collection));
+	};
+
+	type FieldRights = Record<string, { read: boolean; update: boolean }>;
+
+	/**
+	 * What the caller may do with each field that has rules; fields without rules aren't listed. A
+	 * field that can't be read can't be changed either, so a form that never got it can't clear it.
+	 */
+	const fieldRights = async (p: Principal, collection: Collection, doc: AccessDoc | null): Promise<FieldRights> => {
+		const rights: FieldRights = {};
+		for (const field of collection.fields) {
+			if (!field.access) continue;
+			const args = { ...argsOf(p), doc };
+			const read = !field.access.read || (await field.access.read(args));
+			const update = read && (!field.access.update || (await field.access.update(args)));
+			rights[field.name] = { read, update };
+		}
+		return rights;
+	};
+
+	/** A copy of the document without the fields the caller can't read. */
+	const hideFields = async <T extends Record<string, unknown>>(p: Principal, collection: Collection, doc: T): Promise<T> => {
+		const rights = await fieldRights(p, collection, doc as unknown as AccessDoc);
+		const hidden = Object.keys(rights).filter((name) => !rights[name].read);
+		if (!hidden.length) return doc;
+		const out = { ...doc };
+		for (const name of hidden) delete out[name];
+		return out;
+	};
+
+	/** Drops the values sent for fields the caller can't change, so the stored ones stay. */
+	const dropLocked = async (p: Principal, collection: Collection, input: unknown, doc: AccessDoc | null) => {
+		if (!isObject(input)) return;
+		const rights = await fieldRights(p, collection, doc);
+		for (const name of Object.keys(rights)) if (!rights[name].update) delete input[name];
+	};
 
 	/** Writing, for API keys; a user's role is checked per action with `userMay`. */
 	const keyCanWrite = (p: Principal, collection: Collection) =>
@@ -220,9 +279,6 @@ export function createApp({
 		}
 	};
 
-	const isObject = (value: unknown): value is Record<string, unknown> =>
-		typeof value === 'object' && value !== null && !Array.isArray(value);
-
 	/** Adds an issue for every relation id, at any depth, that doesn't name an existing entry. */
 	const checkRelations = (collection: Collection, data: Record<string, unknown>): Issues => {
 		const issues: Issues = {};
@@ -261,17 +317,24 @@ export function createApp({
 
 	/**
 	 * Replaces relation ids with the entries they point to (one level deep), in the same view.
-	 * Ids that point into a collection the caller can't read stay ids.
+	 * Ids that point into a collection the caller can't read stay ids, and the entries filled in
+	 * leave out the fields the caller can't read.
 	 */
-	const populate = (collection: Collection, doc: Doc, principal: Principal, view: View): Doc => {
-		const fill = (fields: Field[], values: Record<string, unknown>): Record<string, unknown> => {
+	const populate = async (collection: Collection, doc: Doc, principal: Principal, view: View): Promise<Doc> => {
+		const related = async (to: string, id: string) => {
+			const found = findDoc(to, id, view);
+			return found ? hideFields(principal, bySlug.get(to)!, found) : null;
+		};
+		const fill = async (fields: Field[], values: Record<string, unknown>): Promise<Record<string, unknown>> => {
 			const out = { ...values };
 			for (const field of fields) {
 				const value = values[field.name];
 				if (value == null) continue;
-				if (field.type === 'group') out[field.name] = fill(field.fields, value as Record<string, unknown>);
+				if (field.type === 'group') out[field.name] = await fill(field.fields, value as Record<string, unknown>);
 				if (field.type === 'array' || field.type === 'blocks') {
-					out[field.name] = (value as Record<string, unknown>[]).map((row) => fill(rowFields(field, row) ?? [], row));
+					out[field.name] = await Promise.all(
+						(value as Record<string, unknown>[]).map((row) => fill(rowFields(field, row) ?? [], row)),
+					);
 				}
 				// files are public, so they are always filled in
 				if (field.type === 'upload') {
@@ -279,14 +342,22 @@ export function createApp({
 						? (value as string[]).map((id) => media.find(id) ?? null)
 						: (media.find(value as string) ?? null);
 				}
-				if (field.type !== 'relation' || !canRead(principal, bySlug.get(field.to)!)) continue;
+				if (field.type !== 'relation' || !(await canRead(principal, bySlug.get(field.to)!))) continue;
 				out[field.name] = field.many
-					? (value as string[]).map((id) => findDoc(field.to, id, view) ?? null)
-					: (findDoc(field.to, value as string, view) ?? null);
+					? await Promise.all((value as string[]).map((id) => related(field.to, id)))
+					: await related(field.to, value as string);
 			}
 			return out;
 		};
-		return fill(collection.fields, doc) as Doc;
+		return (await fill(collection.fields, doc)) as Doc;
+	};
+
+	/** An entry as the caller may see it: relations filled in with `depth=1`, hidden fields left out. */
+	const present = async (c: C, doc: Doc) => {
+		const p = c.get('principal');
+		const collection = c.get('collection');
+		const filled = c.req.query('depth') === '1' ? await populate(collection, doc, p, c.get('view')) : doc;
+		return hideFields(p, collection, filled);
 	};
 
 	const app = new Hono<Env>();
@@ -367,15 +438,20 @@ export function createApp({
 	app.route('/api/media', media.routes);
 	app.route('/uploads', media.serve);
 
-	app.get('/api/collections', (c) => {
+	app.get('/api/collections', async (c) => {
 		const p = c.get('principal');
-		return c.json(
-			config.collections
-				// a user sees the collections their role works with, not every public one
-				.filter((collection) => (p.type === 'user' ? userMay(p.user, collection.slug, 'read') : canRead(p, collection)))
-				// the preview function stays on the server; the admin only needs to know there is one
-				.map((collection) => ({ ...collection, preview: collection.preview ? true : undefined })),
-		);
+		const listed: Collection[] = [];
+		for (const collection of config.collections) {
+			// a user sees the collections their role works with, not every public one
+			const shown =
+				p.type === 'user'
+					? userMay(p.user, collection.slug, 'read') && (await readRule(p, collection))
+					: await canRead(p, collection);
+			if (shown) listed.push(collection);
+		}
+		// functions stay on the server; the admin only needs to know there is a preview, and asks
+		// /access what the rules allow
+		return c.json(listed.map((collection) => ({ ...collection, preview: collection.preview ? true : undefined })));
 	});
 
 	const api = new Hono<Env>();
@@ -389,13 +465,14 @@ export function createApp({
 		// a preview token reads drafts too, which is what it is for. A user needs the role to read
 		// the collection for anything else; each handler then checks the action itself.
 		const readsPublished = c.req.method === 'GET' && view === 'published';
-		const allowed =
+		const base =
 			principal.type === 'user'
-				? userMay(principal.user, collection.slug, 'read') || (readsPublished && canRead(principal, collection))
+				? userMay(principal.user, collection.slug, 'read') || (readsPublished && collection.access?.read === 'public')
 				: readsPublished || (c.req.method === 'GET' && principal.type === 'preview')
-					? canRead(principal, collection)
+					? await canRead(principal, collection)
 					: keyCanWrite(principal, collection);
-		if (!allowed) return deny(principal);
+		// a read rule applies to everything in the collection
+		if (!base || !(await readRule(principal, collection))) return deny(principal);
 		c.set('collection', collection);
 		c.set('view', view);
 		await next();
@@ -403,7 +480,7 @@ export function createApp({
 	api.use('/:collection', withCollection);
 	api.use('/:collection/*', withCollection);
 
-	api.get('/:collection', (c) => {
+	api.get('/:collection', async (c) => {
 		const collection = c.get('collection');
 		if (collection.single) return readOne(c, collection.slug);
 		const view = c.get('view');
@@ -450,23 +527,22 @@ export function createApp({
 			)
 			.all(...whereParams, ...orderParams, limit, (page - 1) * limit) as unknown as Row[];
 
-		let docs = rows.map((row) => toDoc(row, view));
-		if (c.req.query('depth') === '1') {
-			docs = docs.map((doc) => populate(collection, doc, c.get('principal'), view));
-		}
+		const docs = await Promise.all(rows.map((row) => present(c, toDoc(row, view))));
 		return c.json({ docs, total, page, limit });
 	});
 
 	// The handlers below take the entry's id, so a singleton can use them with its slug.
 	type C = Context<Env>;
 
-	const readOne = (c: C, id: string) => {
-		const collection = c.get('collection');
-		const view = c.get('view');
-		const doc = findDoc(collection.slug, id, view);
+	const readOne = async (c: C, id: string) => {
+		const doc = findDoc(c.get('collection').slug, id, c.get('view'));
 		if (!doc) return c.json({ error: 'not_found' }, 404);
-		return c.json(c.req.query('depth') === '1' ? populate(collection, doc, c.get('principal'), view) : doc);
+		return c.json(await present(c, doc));
 	};
+
+	/** The draft as a write returns it, without the fields the caller can't read. */
+	const written = async (c: C, id: string, status?: 201) =>
+		c.json(await hideFields(c.get('principal'), c.get('collection'), findDoc(c.get('collection').slug, id, 'draft')!), status ?? 200);
 
 	/** Who made a change, for the history: a user's email or an API key's name. */
 	const authorOf = (p: Principal) =>
@@ -489,11 +565,28 @@ export function createApp({
 
 	const rowOf = (c: C, id: string) => getRow.get(c.get('collection').slug, id) as Row | undefined;
 
+	/**
+	 * A 401 or 403 unless the collection's rule for the action passes. Runs after the role or key
+	 * check, which `may` and withCollection do; without a rule, it passes.
+	 */
+	const rule = async (c: C, action: Exclude<Action, 'read'>, extra: { doc?: AccessDoc; data?: Record<string, unknown> }) => {
+		const fn = c.get('collection').access?.[action] as ((args: object) => boolean | Promise<boolean>) | undefined;
+		if (!fn || (await fn({ ...argsOf(c.get('principal')), ...extra }))) return undefined;
+		return deny(c.get('principal'));
+	};
+
+	/** The fields of a draft, without what the API adds. */
+	const fieldsOf = (doc: Doc) => {
+		const { id, createdAt, updatedAt, status, publishedAt, createdBy, ...data } = doc;
+		return data;
+	};
+
 	const create = async (c: C, id: string) => {
 		const collection = c.get('collection');
 		const denied = may(c, 'create') ?? (c.req.query('publish') === '1' ? may(c, 'publish') : undefined);
 		if (denied) return denied;
 		const input = await c.req.json();
+		await dropLocked(c.get('principal'), collection, input, null);
 		if (isObject(input)) {
 			fillSlugs(collection, input, null);
 			fillRowIds(collection.fields, input);
@@ -502,6 +595,10 @@ export function createApp({
 		if (!result.ok) return c.json({ error: 'invalid', issues: result.issues }, 400);
 		const issues = { ...checkRelations(collection, result.data), ...(await validateCustom(collection, result.data)) };
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
+		const refused =
+			(await rule(c, 'create', { data: result.data })) ??
+			(c.req.query('publish') === '1' ? await rule(c, 'publish', { doc: { id, ...result.data } }) : undefined);
+		if (refused) return refused;
 
 		const now = new Date().toISOString();
 		const clash = writeUnique(collection, () =>
@@ -513,7 +610,7 @@ export function createApp({
 			publish(collection.slug, id);
 			keepVersion(c, id, 'publish');
 		}
-		return c.json(findDoc(collection.slug, id, 'draft'), 201);
+		return written(c, id, 201);
 	};
 
 	const update = async (c: C, existing: Doc) => {
@@ -523,6 +620,7 @@ export function createApp({
 		const denied = may(c, 'update', row) ?? (c.req.query('publish') === '1' && !autosave ? may(c, 'publish', row) : undefined);
 		if (denied) return denied;
 		const input = await c.req.json();
+		await dropLocked(c.get('principal'), collection, input, existing);
 		// an empty slug means "make one", which only the merged document can do
 		if (isObject(input)) {
 			for (const field of collection.fields) if (field.type === 'slug' && input[field.name] === '') input[field.name] = null;
@@ -533,14 +631,19 @@ export function createApp({
 		const issues = checkRelations(collection, result.data);
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
 
-		const { id, createdAt, updatedAt, status, publishedAt, createdBy, ...data } = existing;
-		const merged = { ...data, ...result.data };
+		const id = existing.id;
+		const merged = { ...fieldsOf(existing), ...result.data };
 		fillSlugs(collection, merged, id);
 		// the merged document must still have every required field
 		const full = validate(collection, merged);
 		if (!full.ok) return c.json({ error: 'invalid', issues: full.issues }, 400);
 		const custom = await validateCustom(collection, full.data);
 		if (Object.keys(custom).length) return c.json({ error: 'invalid', issues: custom }, 400);
+		const publishing = c.req.query('publish') === '1' && !autosave;
+		const refused =
+			(await rule(c, 'update', { doc: existing, data: full.data })) ??
+			(publishing ? await rule(c, 'publish', { doc: { ...existing, ...full.data } }) : undefined);
+		if (refused) return refused;
 
 		const clash = writeUnique(collection, () =>
 			updateRow.run(JSON.stringify(full.data), new Date().toISOString(), collection.slug, id),
@@ -548,11 +651,11 @@ export function createApp({
 		if (clash) return c.json({ error: 'invalid', issues: clash }, 400);
 		keepVersion(c, id, autosave ? 'autosave' : 'save');
 		// an autosave never publishes
-		if (c.req.query('publish') === '1' && !autosave) {
+		if (publishing) {
 			publish(collection.slug, id);
 			keepVersion(c, id, 'publish');
 		}
-		return c.json(findDoc(collection.slug, id, 'draft'));
+		return written(c, id);
 	};
 
 	// History reads drafts, so for a key it takes the rights to write, as ?draft=1 does; for a
@@ -570,11 +673,12 @@ export function createApp({
 		return c.json(versions.list(c.get('collection').slug, id));
 	};
 
-	const readVersion = (c: C, id: string) => {
+	const readVersion = async (c: C, id: string) => {
 		const denied = writersOnly(c);
 		if (denied) return denied;
 		const version = versions.get(c.get('collection').slug, id, Number(c.req.param('version')));
-		return version ? c.json(version) : c.json({ error: 'not_found' }, 404);
+		if (!version) return c.json({ error: 'not_found' }, 404);
+		return c.json({ ...version, data: await hideFields(c.get('principal'), c.get('collection'), version.data) });
 	};
 
 	/** A link to the entry's page on the site, with a token that lets the site read drafts for an hour. */
@@ -617,16 +721,22 @@ export function createApp({
 	const addSchedule = async (c: C, id: string) => {
 		const denied = writersOnly(c) ?? may(c, 'publish');
 		if (denied) return denied;
-		if (!getRow.get(c.get('collection').slug, id)) return c.json({ error: 'not_found' }, 404);
+		const row = rowOf(c, id);
+		if (!row) return c.json({ error: 'not_found' }, 404);
+		const refused = await rule(c, 'publish', { doc: toDoc(row, 'draft') });
+		if (refused) return refused;
 		const parsed = v.safeParse(scheduleInput, await c.req.json());
 		if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
 		const { action, at } = parsed.output;
 		return c.json(scheduler.add(c.get('collection').slug, id, action, new Date(at), authorOf(c.get('principal'))), 201);
 	};
 
-	const removeSchedule = (c: C, id: string) => {
+	const removeSchedule = async (c: C, id: string) => {
 		const denied = writersOnly(c) ?? may(c, 'publish');
 		if (denied) return denied;
+		const row = rowOf(c, id);
+		const refused = row ? await rule(c, 'publish', { doc: toDoc(row, 'draft') }) : undefined;
+		if (refused) return refused;
 		const removed = scheduler.remove(c.get('collection').slug, id, Number(c.req.param('schedule')));
 		return removed ? c.body(null, 204) : c.json({ error: 'not_found' }, 404);
 	};
@@ -641,29 +751,40 @@ export function createApp({
 		if (!version || !row) return c.json({ error: 'not_found' }, 404);
 		const forbidden = may(c, 'update', row);
 		if (forbidden) return forbidden;
-		const full = validate(collection, version.data);
+		// fields the caller can't change keep their current values
+		const current = toDoc(row, 'draft');
+		const rights = await fieldRights(c.get('principal'), collection, current);
+		const restored = { ...version.data };
+		for (const name of Object.keys(rights)) {
+			if (rights[name].update) continue;
+			if (name in current) restored[name] = current[name];
+			else delete restored[name];
+		}
+		const full = validate(collection, restored);
 		if (!full.ok) return c.json({ error: 'invalid', issues: full.issues }, 400);
 		const issues = { ...checkRelations(collection, full.data), ...(await validateCustom(collection, full.data)) };
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
+		const refused = await rule(c, 'update', { doc: current, data: full.data });
+		if (refused) return refused;
 		const clash = writeUnique(collection, () =>
 			updateRow.run(JSON.stringify(full.data), new Date().toISOString(), collection.slug, id),
 		);
 		if (clash) return c.json({ error: 'invalid', issues: clash }, 400);
 		keepVersion(c, id, 'restore');
-		return c.json(findDoc(collection.slug, id, 'draft'));
+		return written(c, id);
 	};
 
-	const setLive = (c: C, id: string, live: boolean) => {
+	const setLive = async (c: C, id: string, live: boolean) => {
 		const collection = c.get('collection');
 		const row = rowOf(c, id);
 		if (!row) return c.json({ error: 'not_found' }, 404);
-		const denied = may(c, 'publish', row);
+		const denied = may(c, 'publish', row) ?? (await rule(c, 'publish', { doc: toDoc(row, 'draft') }));
 		if (denied) return denied;
 		if (live) {
 			publish(collection.slug, id);
 			keepVersion(c, id, 'publish');
 		} else unpublish(collection.slug, id);
-		return c.json(findDoc(collection.slug, id, 'draft'));
+		return written(c, id);
 	};
 
 	// a singleton is used through its collection's path; its item paths don't exist
@@ -685,6 +806,30 @@ export function createApp({
 		c.get('collection').single ? setLive(c, c.get('collection').slug, false) : c.json({ error: 'not_found' }, 404),
 	);
 
+	/**
+	 * What the caller may do with an entry, or with a new one when `id` is null: the role or key and
+	 * the rules together, for the admin to show only what will work.
+	 */
+	const accessOf = async (c: C, id: string | null) => {
+		const collection = c.get('collection');
+		const p = c.get('principal');
+		const row = id === null ? undefined : rowOf(c, id);
+		if (id !== null && !row) return c.json({ error: 'not_found' }, 404);
+		const doc = row ? toDoc(row, 'draft') : null;
+		// a key writes only with write access, which withCollection checks for requests that write
+		const writer = p.type === 'user' || keyCanWrite(p, collection);
+		const can = async (action: Exclude<Action, 'read'>, extra: { doc?: AccessDoc; data?: Record<string, unknown> }) =>
+			writer && !may(c, action, row) && !(await rule(c, action, extra));
+		const rights = await fieldRights(p, collection, doc);
+		return c.json({
+			create: doc ? false : await can('create', { data: {} }),
+			update: doc ? await can('update', { doc, data: fieldsOf(doc) }) : false,
+			delete: doc && !collection.single ? await can('delete', { doc }) : false,
+			publish: doc ? await can('publish', { doc }) : false,
+			fields: Object.fromEntries(collection.fields.map((f) => [f.name, rights[f.name] ?? { read: true, update: true }])),
+		});
+	};
+
 	const single = (handler: (c: C, id: string) => Response | Promise<Response>) => (c: C) =>
 		c.get('collection').single ? handler(c, c.get('collection').slug) : c.json({ error: 'not_found' }, 404);
 	api.post('/:collection/preview', single(previewLink));
@@ -702,6 +847,12 @@ export function createApp({
 	api.get('/:collection/:id/versions/:version', notSingle, (c) => readVersion(c, c.req.param('id')));
 	api.post('/:collection/:id/versions/:version/restore', notSingle, (c) => restore(c, c.req.param('id')));
 
+	api.get('/:collection/access', (c) => {
+		const collection = c.get('collection');
+		// a singleton's one entry, or a new entry of a collection
+		return accessOf(c, collection.single && rowOf(c, collection.slug) ? collection.slug : null);
+	});
+	api.get('/:collection/:id/access', notSingle, (c) => accessOf(c, c.req.param('id')));
 	api.get('/:collection/:id', notSingle, (c) => readOne(c, c.req.param('id')));
 	api.post('/:collection', notSingle, (c) => create(c, randomUUID()));
 	api.patch('/:collection/:id', notSingle, (c) => {
@@ -710,11 +861,11 @@ export function createApp({
 	});
 	api.post('/:collection/:id/publish', notSingle, (c) => setLive(c, c.req.param('id'), true));
 	api.post('/:collection/:id/unpublish', notSingle, (c) => setLive(c, c.req.param('id'), false));
-	api.delete('/:collection/:id', notSingle, (c) => {
+	api.delete('/:collection/:id', notSingle, async (c) => {
 		const collection = c.get('collection');
 		const row = rowOf(c, c.req.param('id'));
 		if (!row) return c.json({ error: 'not_found' }, 404);
-		const denied = may(c, 'delete', row);
+		const denied = may(c, 'delete', row) ?? (await rule(c, 'delete', { doc: toDoc(row, 'draft') }));
 		if (denied) return denied;
 		deleteRow.run(collection.slug, c.req.param('id'));
 		versions.removeAll(collection.slug, c.req.param('id'));

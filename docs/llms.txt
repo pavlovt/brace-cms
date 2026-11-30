@@ -31,7 +31,11 @@ export default defineConfig({
   url, color, json, relation (to, many), upload (many, mimeTypes), group (fields), array (fields,
   minRows, maxRows), blocks (blocks: [{ slug, label, fields }]).
 - Every field: name, label, required, unique, validate(value, doc) => true | message,
-  condition: { field, equals } | { field, in } | { field }.
+  condition: { field, equals } | { field, in } | { field }; top-level fields also
+  access: { read, update } rules ({ user, key, doc }) => boolean.
+- Collection access: { read: 'public' | rule, create, update, delete, publish }. Rules get
+  { user, key } (null when absent) plus data and/or doc, and only narrow what the role or key allows.
+  Unreadable fields are left out of responses; values sent for fields that can't be changed are ignored.
 - Reserved field names: id, createdAt, updatedAt, publishedAt, status, createdBy; in blocks also blockType;
   in arrays and blocks also id.
 - Reserved collection slugs: collections, auth, keys, login, setup, backups, media, uploads,

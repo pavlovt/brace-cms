@@ -12,6 +12,34 @@ versions has a git tag or a GitHub release.
 
 ## Unreleased
 
+## 0.4.4 - 2026-11-30
+
+Access rules per collection and per field, the second part of 0.5.
+
+### Added
+
+- Access rules on collections: `access.read` can be a function as well as `'public'`, and `create`, `update`,
+  `delete` and `publish` are functions too. They get `{ user, key }` plus `data` or `doc`, may be async, run for
+  users, API keys and anonymous requests, and only narrow what the role or key allows. Preview tokens skip
+  them. (schema, API)
+- Access rules on top-level fields: `access: { read, update }`. A field the caller can't read is left out of
+  lists, entries, drafts, versions and `depth=1`; values sent for a field it can't change are ignored, and a
+  restore keeps its current value. (schema, API)
+- `GET /api/:collection/:id/access` and `GET /api/:collection/access`: what the caller may do with an entry, and
+  each field's `read` and `update`. (API)
+- Admin: the editor asks `/access`, hides fields the caller can't read, disables ones it can't change, and hides
+  Save, Publish and Restore when the rules refuse them; New follows the `create` rule. (admin)
+
+### Changed
+
+- Admin: the note on an entry that can't be changed says "You can view this entry…", since a rule can be the
+  reason as well as the role. (admin)
+
+### Docs
+
+- The access guide has a section on access rules and field rules, and the API reference lists `/access`. The
+  comparison marks field-level permissions as shipped. (docs)
+
 ## 0.4.3 - 2026-11-30
 
 Users and roles, the first part of 0.5.
@@ -20,28 +48,28 @@ Users and roles, the first part of 0.5.
 
 - Roles: `admin` (everything), `editor` (all content, releases and media, but not users, keys, webhooks or
   backups) and `author` (reads all content, creates entries, edits its own and deletes them while unpublished; no
-  publishing, schedules or releases). (API, schema)
+  publishing, schedules or releases). (API, schema) ([73f95a8])
 - `roles` in the config for roles of your own, with `read`, `create`, `update`, `delete` and `publish` per
   collection and `media`; `defineConfig` checks them. Releases and `GET /api/schedules` need `publish` on every
-  collection. (schema, API)
+  collection. (schema, API) ([73f95a8])
 - Invites and password resets: one-use links that last 7 days, stored as a hash in an `invites` table. A reset ends
-  the user's other sessions. API: `/api/users` (admins only) and `/api/auth/invite/:token`. (API)
-- `/api/auth/me` returns the user's `role` and `permissions`. (API)
-- Drafts carry `createdBy`, from a new `entries.created_by` column. (API)
+  the user's other sessions. API: `/api/users` (admins only) and `/api/auth/invite/:token`. (API) ([73f95a8])
+- `/api/auth/me` returns the user's `role` and `permissions`. (API) ([73f95a8])
+- Drafts carry `createdBy`, from a new `entries.created_by` column. (API) ([73f95a8])
 - Admin: a Users page (invite, change a role, reset a password, remove, revoke a link) and an invite page for
   choosing a password. Pages, buttons and the history's Restore are hidden when the role can't use them, and an
-  entry the role can't change opens read-only. (admin)
+  entry the role can't change opens read-only. (admin) ([73f95a8])
 
 ### Changed
 
-- Users from before become admins, and entries from before belong to no one, so authors can't edit them. (API)
-- API keys, webhooks and backups are for admins only; they were for any logged-in user. (API)
-- `users` and `invite` are reserved collection slugs, and `createdBy` a reserved field name. (schema)
+- Users from before become admins, and entries from before belong to no one, so authors can't edit them. (API) ([73f95a8])
+- API keys, webhooks and backups are for admins only; they were for any logged-in user. (API) ([73f95a8])
+- `users` and `invite` are reserved collection slugs, and `createdBy` a reserved field name. (schema) ([73f95a8])
 
 ### Docs
 
 - The access guide explains users, invites and roles, and the API reference lists `/api/users` and the invite
-  routes. The comparison marks roles as shipped. (docs)
+  routes. The comparison marks roles as shipped. (docs) ([73f95a8])
 
 ### Infrastructure
 
@@ -416,3 +444,4 @@ The first version, published to npm.
 [5d83abc]: https://github.com/pavlovt/brace-cms/commit/5d83abc
 [3528358]: https://github.com/pavlovt/brace-cms/commit/3528358
 [9c67fdb]: https://github.com/pavlovt/brace-cms/commit/9c67fdb
+[73f95a8]: https://github.com/pavlovt/brace-cms/commit/73f95a8

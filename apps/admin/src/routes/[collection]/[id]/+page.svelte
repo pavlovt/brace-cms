@@ -193,7 +193,7 @@
 
 			fieldset disabled={!data.allowed.save} class="contents" {
 				key values {
-					EntryFields collection={collection} initial={values} issues={issues} relationOptions={data.relationOptions} onpause={data.doc && data.allowed.save ? autosaveNow : undefined} onchange={onChange}
+					EntryFields collection={collection} initial={values} issues={issues} relationOptions={data.relationOptions} fields={data.fields} onpause={data.doc && data.allowed.save ? autosaveNow : undefined} onchange={onChange}
 				}
 			}
 

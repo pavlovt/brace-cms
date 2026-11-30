@@ -87,6 +87,60 @@ admin, and it stops working at once.
 Anyone can read the published entries of a public collection without a key. Writing, and reading
 drafts, still need one. With `depth=1`, relations to collections the caller can't read stay ids.
 
+## Access rules
+
+Rules are functions in the config that narrow what a role or an API key allows. A request must
+pass both: a rule can't give a role something the role doesn't have. Rules may be `async`.
+
+```ts
+{
+	slug: 'posts',
+	access: {
+		read: 'public',
+		create: ({ user, data }) => data.category !== 'news' || user?.role === 'admin',
+		update: ({ user, doc }) => user?.role !== 'author' || doc.createdBy === user.id,
+		delete: ({ key }) => key === null,
+		publish: ({ user }) => user?.role === 'admin',
+	},
+	fields: [
+		{ name: 'notes', type: 'textarea', access: { read: ({ user }) => user !== null } },
+		{ name: 'price', type: 'number', access: { update: ({ user }) => user?.role === 'admin' } },
+	],
+}
+```
+
+Every rule gets `user` (`{ id, email, role }`, or null) and `key` (`{ name, access }`, or null). Both
+are null for a request without a token, so write `user?.role` rather than `user.role`.
+
+| Rule | Also gets | Decides |
+|---|---|---|
+| `read` | | Everything in the collection: reading, history and writing. Instead of `'public'`, a rule decides alone for requests without a token: `() => true` makes the collection public. |
+| `create` | `data` | Making an entry. `data` is the entry to be made, and empty when the admin asks ahead for its New button. |
+| `update` | `doc`, `data` | Saving, autosaving and restoring. `doc` is the draft now; `data` is the draft as it would be. |
+| `delete` | `doc` | Deleting. |
+| `publish` | `doc` | Publishing, unpublishing, and scheduling either. |
+
+`doc` is the entry's draft, with `id`, `status`, `createdBy` and its dates. The `read` rule gets no
+`doc`, so it can't hide some entries of a collection and not others; that comes with filters in
+0.6. Rules don't apply to preview tokens, which read drafts for an hour and nothing else.
+
+### Field rules
+
+Top-level fields can have `read` and `update` rules, each called with `{ user, key, doc }`. `doc` is
+the entry being returned or changed, and null while it is being created.
+
+- A field that can't be read is left out of every response for that caller: lists, single
+  entries, drafts, old versions, and entries filled in with `depth=1`. Field rules apply to
+  preview tokens too, as `user` and `key` null, so a preview shows what the public sees.
+- A field that can't be changed keeps its value: values sent for it are ignored, not refused, and
+  restoring an old version keeps the current value. A field that can't be read can't be changed
+  either.
+- Webhooks always carry every field, since they go from server to server.
+- Sorting and searching still use a hidden field.
+
+`GET /api/:collection/:id/access` tells the caller what it may do with an entry, and the admin
+uses it to hide the buttons and fields the rules refuse; see the [API reference](api.md#access).
+
 ## Preview tokens
 
 A preview link carries a `bp_…` token that reads drafts of every collection for an hour and does

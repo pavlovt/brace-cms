@@ -253,6 +253,6 @@
 	"invite_gone_title": "This link doesn’t work",
 	"invite_gone": "It was already used, revoked or has expired. Ask an admin for a new one.",
 	"invite_email_taken": "An account with this email already exists. Log in instead, or ask an admin for help.",
-	"read_only": "Your role can view this entry but not change it.",
+	"read_only": "You can view this entry but not change it.",
 	"nothing_scheduled": "Nothing is scheduled."
 }

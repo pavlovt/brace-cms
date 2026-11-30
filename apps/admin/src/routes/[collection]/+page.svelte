@@ -88,7 +88,7 @@
 <template lang="braceml">
 	div class="flex flex-wrap items-center gap-3" {
 		h1 class="text-2xl font-semibold tracking-tight" '{collectionLabel(collection)}'
-		if can(data.permissions, data.user?.id, collection.slug, 'create') {
+		if data.canCreate {
 			a href={editHref('new')} class={buttonVariants({ class: 'ms-auto' })} {
 				PlusIcon
 				'{m.new_entry({ name: collectionLabel(collection, false) })}'

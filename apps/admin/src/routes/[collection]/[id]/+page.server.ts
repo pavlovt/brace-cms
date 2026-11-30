@@ -46,13 +46,25 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	const releases = withReleases ? (await apiOrError<OpenRelease[]>('/api/releases')).filter((r) => r.status === 'open') : [];
 	const entryId = collection.single ? collection.slug : params.id;
 	const inReleases = withReleases ? await apiOrError<(OpenRelease & { action: string })[]>(`/api/${collection.slug}/${encodeURIComponent(entryId)}/releases`) : [];
-	// what the role may do here; a new entry is created first, then maybe published
+	// what the role and the collection's rules allow here
+	const access = await apiOrError<EntryAccess>(
+		doc && !collection.single ? `/api/${collection.slug}/${encodeURIComponent(params.id)}/access` : `/api/${collection.slug}/access`,
+	);
 	const allowed = {
-		save: doc ? can(permissions, user?.id, collection.slug, 'update', doc) : can(permissions, user?.id, collection.slug, 'create'),
-		publish: can(permissions, user?.id, collection.slug, 'publish', doc),
+		save: doc ? access.update : access.create,
+		// a new entry has no rules to ask yet; the role decides, and the API checks the rest on save
+		publish: doc ? access.publish : can(permissions, user?.id, collection.slug, 'publish'),
 		releases: withReleases,
 	};
-	return { collection, doc, relationOptions, schedules, releases, inReleases, allowed };
+	return { collection, doc, relationOptions, schedules, releases, inReleases, allowed, fields: access.fields };
+};
+
+export type EntryAccess = {
+	create: boolean;
+	update: boolean;
+	delete: boolean;
+	publish: boolean;
+	fields: Record<string, { read: boolean; update: boolean }>;
 };
 
 type OpenRelease = { id: string; name: string; status: string; scheduledAt: string | null };

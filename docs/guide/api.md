@@ -38,7 +38,15 @@ Reading takes these queries:
 | `sort` | A field name, or `createdAt`, `updatedAt`, `publishedAt`; `-` in front for descending. Default `-updatedAt`. |
 | `q` | Searches the title field. |
 
-Every entry has `id`, `createdAt`, `updatedAt` and `publishedAt`.
+Every entry has `id`, `createdAt`, `updatedAt` and `publishedAt`. Fields the caller may not read, by
+the collection's [field rules](access.md#field-rules), are left out.
+
+### Access
+
+| Request | Does |
+|---|---|
+| `GET /api/:collection/:id/access` | What the caller may do with the entry: `{ create, update, delete, publish, fields }`, with the role or key and the [access rules](access.md#access-rules) together. `fields` gives `{ read, update }` for every field. |
+| `GET /api/:collection/access` | The same for a new entry (only `create` can be true), or for a singleton's entry once it exists. |
 
 ### Singletons
 

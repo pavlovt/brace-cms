@@ -10,6 +10,7 @@ import {
 	validate,
 	validateCustom,
 	type Collection,
+	type Field,
 } from './index.ts';
 
 const posts: Collection = {
@@ -74,6 +75,35 @@ describe('defineConfig', () => {
 		expect(() =>
 			defineConfig({ collections: [{ slug: 'a', access: { read: 'everyone' as 'public' }, fields: [] }] }),
 		).toThrow(/access.read/);
+	});
+
+	it('checks access rules', () => {
+		const rule = () => true;
+		expect(() =>
+			defineConfig({
+				collections: [
+					{
+						slug: 'a',
+						access: { read: rule, create: rule, update: rule, delete: rule, publish: rule },
+						fields: [{ name: 'x', type: 'text', access: { read: rule, update: rule } }],
+					},
+				],
+			}),
+		).not.toThrow();
+		const bad = (access: object) => () => defineConfig({ collections: [{ slug: 'a', access, fields: [] }] });
+		expect(bad({ write: rule })).toThrow(/unknown access rule "write"/);
+		expect(bad({ update: 'public' })).toThrow(/access.update must be a function/);
+		const field = (access: object) => () =>
+			defineConfig({ collections: [{ slug: 'a', fields: [{ name: 'x', type: 'text', access } as Field] }] });
+		expect(field({ delete: rule })).toThrow(/unknown access rule "delete"/);
+		expect(field({ read: true })).toThrow(/must be a function/);
+		expect(() =>
+			defineConfig({
+				collections: [
+					{ slug: 'a', fields: [{ name: 'g', type: 'group', fields: [{ name: 'x', type: 'text', access: { read: rule } }] }] },
+				],
+			}),
+		).toThrow(/only at the top level/);
 	});
 
 	it('rejects a relation to a singleton', () => {

@@ -16,7 +16,9 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 	const query = new URLSearchParams({ limit: String(limit), page: String(page), sort, depth: '1', draft: '1' });
 	if (q) query.set('q', q);
 	const list = await apiOrError<ListResult>(`/api/${collection.slug}?${query}`);
-	return { collection, list, q, sort };
+	// whether the role and the collection's create rule allow a new entry
+	const { create } = await apiOrError<{ create: boolean }>(`/api/${collection.slug}/access`);
+	return { collection, list, q, sort, canCreate: create };
 };
 
 export const actions: Actions = {

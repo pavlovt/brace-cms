@@ -16,6 +16,7 @@
 		relationOptions,
 		onpause,
 		onchange,
+		fields = {},
 	}: {
 		collection: Collection;
 		initial: Record<string, unknown>;
@@ -26,6 +27,8 @@
 		onpause?: (doc: Record<string, unknown>) => void;
 		/** Called with the entry on every change, for live preview. */
 		onchange?: (doc: Record<string, unknown>) => void;
+		/** What the caller may do per field; a field it can't read is hidden, one it can't change is disabled. */
+		fields?: Record<string, { read: boolean; update: boolean }>;
 	} = $props();
 
 	const start = () => Object.fromEntries(collection.fields.map((f) => [f.name, blankValue(f, structuredClone(initial[f.name]))]));
@@ -60,16 +63,26 @@
 <template lang="braceml">
 	input type=hidden name=doc value={JSON.stringify(doc)}
 
+	snippet input(field: Collection['fields'][number]) {
+		FieldInput(
+			field={field}
+			bind:value={doc[field.name]}
+			path={field.name}
+			issues={issues}
+			relationOptions={relationOptions}
+			placeholder={slugPlaceholder(field.name)}
+		)
+	}
+
 	each collection.fields as field (field.name) {
-		if conditionMet(field.condition, doc) {
-			FieldInput(
-				field={field}
-				bind:value={doc[field.name]}
-				path={field.name}
-				issues={issues}
-				relationOptions={relationOptions}
-				placeholder={slugPlaceholder(field.name)}
-			)
+		if conditionMet(field.condition, doc) && fields[field.name]?.read !== false {
+			if fields[field.name]?.update === false {
+				fieldset disabled class="contents" {
+					@render input(field)
+				}
+			} else {
+				@render input(field)
+			}
 		}
 	}
 </template>

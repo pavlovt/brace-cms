@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.4.4
+
+### Patch Changes
+
+- Access rules: functions in a collection's `access` (`read`, `create`, `update`, `delete`, `publish`) and a top-level field's `access` (`read`, `update`) narrow what roles and API keys may do. Fields a caller can't read are left out of every response, and values sent for fields it can't change are ignored. `GET /api/:collection/:id/access` says what the caller may do with an entry, and the admin hides what the rules refuse.
+
 ## 0.4.3
 
 ### Patch Changes

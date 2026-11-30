@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { defineConfig } from '@brace-cms/schema';
+import { defineConfig, type Collection } from '@brace-cms/schema';
 import config from '../../../cms.config.ts';
 import { createApp } from './app.ts';
 import { backup } from './backup.ts';
@@ -1302,5 +1302,173 @@ describe('users and roles', () => {
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
+	});
+});
+
+describe('access rules', () => {
+	const password = 'long enough';
+	const ruled = defineConfig({
+		...config,
+		collections: config.collections.map((collection): Collection => {
+			if (collection.slug === 'settings') return { ...collection, access: { read: ({ user }) => user?.role === 'admin' } };
+			if (collection.slug === 'authors') {
+				return {
+					...collection,
+					fields: collection.fields.map((f) => (f.name === 'email' ? { ...f, access: { read: ({ user }) => user !== null } } : f)),
+				};
+			}
+			return {
+				...collection,
+				access: {
+					read: 'public',
+					create: ({ data }) => data.title !== 'Forbidden',
+					update: ({ user, doc }) => user?.role !== 'editor' || doc.featured !== true,
+					delete: ({ key }) => key === null,
+					publish: ({ user, key }) => user?.role === 'admin' || key !== null,
+				},
+				fields: collection.fields.map((f) =>
+					f.name === 'readingTime'
+						? { ...f, access: { read: ({ user }) => user?.role !== 'author', update: ({ user }) => user?.role === 'admin' } }
+						: f,
+				),
+			};
+		}),
+	});
+
+	const joinAs = async (email: string, role: string) => {
+		const { token: link } = await (await send('POST', '/api/users/invites', { email, role })).json();
+		return (await (await send('POST', `/api/auth/invite/${link}`, { password }, '')).json()).token as string;
+	};
+
+	beforeEach(async () => {
+		app = createApp({ config: ruled, db: openDb(':memory:') });
+		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
+	});
+
+	it('narrows what a role may do with an entry', async () => {
+		const editor = await joinAs('ed@example.com', 'editor');
+		expect((await send('POST', '/api/posts', { title: 'Forbidden' })).status).toBe(403);
+
+		const plain = await (await send('POST', '/api/posts', { title: 'Plain' }, editor)).json();
+		const featured = await create('posts', { title: 'Featured', featured: true });
+		expect((await send('PATCH', `/api/posts/${plain.id}`, { title: 'Edited' }, editor)).status).toBe(200);
+		expect((await send('PATCH', `/api/posts/${featured.id}`, { title: 'Edited' }, editor)).status).toBe(403);
+		const versions = await (await get(`/api/posts/${featured.id}/versions`)).json();
+		expect((await send('POST', `/api/posts/${featured.id}/versions/${versions[0].id}/restore`, undefined, editor)).status).toBe(403);
+
+		// only admins publish, here
+		expect((await send('POST', `/api/posts/${plain.id}/publish`, undefined, editor)).status).toBe(403);
+		expect((await send('PATCH', `/api/posts/${plain.id}?publish=1`, { title: 'x' }, editor)).status).toBe(403);
+		expect((await send('POST', '/api/posts?publish=1', { title: 'New' }, editor)).status).toBe(403);
+		const at = new Date(Date.now() + 60_000).toISOString();
+		expect((await send('POST', `/api/posts/${plain.id}/schedule`, { action: 'publish', at }, editor)).status).toBe(403);
+		expect((await send('POST', `/api/posts/${plain.id}/publish`)).status).toBe(200);
+
+		// no deleting with a key, even a write key
+		const key = (await (await send('POST', '/api/keys', { name: 'k', access: 'write' })).json()).key;
+		expect((await send('DELETE', `/api/posts/${plain.id}`, undefined, key)).status).toBe(403);
+		expect((await send('DELETE', `/api/posts/${plain.id}`, undefined, editor)).status).toBe(204);
+	});
+
+	it('hides a collection whose read rule fails, from everything', async () => {
+		const editor = await joinAs('ed@example.com', 'editor');
+		await send('PATCH', '/api/settings?publish=1', { siteName: 'Site' });
+		expect((await send('GET', '/api/settings', undefined, editor)).status).toBe(403);
+		expect((await send('GET', '/api/settings?draft=1', undefined, editor)).status).toBe(403);
+		expect((await send('PATCH', '/api/settings', { siteName: 'x' }, editor)).status).toBe(403);
+		expect((await send('GET', '/api/settings', undefined, '')).status).toBe(401);
+		const listed = (await (await send('GET', '/api/collections', undefined, editor)).json()) as { slug: string }[];
+		expect(listed.map((c) => c.slug)).toEqual(['authors', 'posts']);
+		expect((await get('/api/settings')).status).toBe(200);
+		// rules don't apply to preview tokens
+		const post = await create('posts', { title: 'x' });
+		const { token: previewToken } = await (await send('POST', `/api/posts/${post.id}/preview`)).json();
+		expect((await send('GET', '/api/settings?draft=1', undefined, previewToken)).status).toBe(200);
+	});
+
+	it('leaves out fields the caller may not read, in every response', async () => {
+		const author = await create('authors', { name: 'Ana', email: 'ana@example.com' });
+		const post = await create('posts', { title: 'x', author: author.id, readingTime: 5 });
+		const reader = (await (await send('POST', '/api/keys', { name: 'r', access: 'read' })).json()).key;
+
+		for (const as of [reader]) {
+			const one = await (await send('GET', `/api/authors/${author.id}`, undefined, as)).json();
+			expect(one).toMatchObject({ name: 'Ana' });
+			expect(one.email).toBeUndefined();
+			const list = await (await send('GET', '/api/authors', undefined, as)).json();
+			expect(list.docs[0].email).toBeUndefined();
+			const filled = await (await send('GET', `/api/posts/${post.id}?depth=1`, undefined, as)).json();
+			expect(filled.author).toMatchObject({ name: 'Ana' });
+			expect(filled.author.email).toBeUndefined();
+		}
+		expect((await (await get(`/api/authors/${author.id}`)).json()).email).toBe('ana@example.com');
+
+		const writer = await joinAs('au@example.com', 'author');
+		const draft = await (await send('GET', `/api/posts/${post.id}?draft=1`, undefined, writer)).json();
+		expect(draft.title).toBe('x');
+		expect(draft).not.toHaveProperty('readingTime');
+		const versions = await (await send('GET', `/api/posts/${post.id}/versions`, undefined, writer)).json();
+		const version = await (await send('GET', `/api/posts/${post.id}/versions/${versions[0].id}`, undefined, writer)).json();
+		expect(version.data).not.toHaveProperty('readingTime');
+		expect(version.data.title).toBe('x');
+	});
+
+	it('ignores values sent for fields the caller may not change', async () => {
+		const editor = await joinAs('ed@example.com', 'editor');
+		const post = await create('posts', { title: 'x', readingTime: 5 });
+		const changed = await (await send('PATCH', `/api/posts/${post.id}`, { title: 'y', readingTime: 9 }, editor)).json();
+		expect(changed).toMatchObject({ title: 'y', readingTime: 5 });
+		const made = await (await send('POST', '/api/posts', { title: 'z', readingTime: 9 }, editor)).json();
+		expect(made.readingTime).toBeUndefined();
+
+		// restoring keeps the current value of a field the caller can't change
+		await send('PATCH', `/api/posts/${post.id}`, { readingTime: 7 });
+		const versions = await (await get(`/api/posts/${post.id}/versions`)).json();
+		const first = versions.at(-1);
+		const restored = await (await send('POST', `/api/posts/${post.id}/versions/${first.id}/restore`, undefined, editor)).json();
+		expect(restored).toMatchObject({ title: 'x', readingTime: 7 });
+
+		// a field the author can't read is kept when the author saves
+		const author = await joinAs('au@example.com', 'author');
+		const own = await (await send('POST', '/api/posts', { title: 'Mine' }, author)).json();
+		await send('PATCH', `/api/posts/${own.id}`, { readingTime: 3 });
+		await send('PATCH', `/api/posts/${own.id}`, { title: 'Mine, again', readingTime: null }, author);
+		expect((await (await get(`/api/posts/${own.id}?draft=1`)).json()).readingTime).toBe(3);
+	});
+
+	it('says what the caller may do with an entry', async () => {
+		const editor = await joinAs('ed@example.com', 'editor');
+		const featured = await create('posts', { title: 'Featured', featured: true });
+		expect(await (await send('GET', `/api/posts/${featured.id}/access`, undefined, editor)).json()).toMatchObject({
+			create: false,
+			update: false,
+			delete: true,
+			publish: false,
+			fields: { title: { read: true, update: true }, readingTime: { read: true, update: false } },
+		});
+		expect(await (await get(`/api/posts/${featured.id}/access`)).json()).toMatchObject({
+			update: true,
+			publish: true,
+			fields: { readingTime: { read: true, update: true } },
+		});
+		expect(await (await send('GET', '/api/posts/access', undefined, editor)).json()).toMatchObject({ create: true, update: false });
+
+		const author = await joinAs('au@example.com', 'author');
+		expect(await (await send('GET', `/api/posts/${featured.id}/access`, undefined, author)).json()).toMatchObject({
+			update: false,
+			delete: false,
+			fields: { readingTime: { read: false, update: false } },
+		});
+		const reader = (await (await send('POST', '/api/keys', { name: 'r', access: 'read' })).json()).key;
+		expect(await (await send('GET', `/api/posts/${featured.id}/access`, undefined, reader)).json()).toMatchObject({
+			update: false,
+			delete: false,
+			publish: false,
+		});
+		expect((await get('/api/posts/nope/access')).status).toBe(404);
+		// a singleton: its entry once it exists
+		expect(await (await get('/api/settings/access')).json()).toMatchObject({ create: true, update: false });
+		await send('PATCH', '/api/settings', { siteName: 'Site' });
+		expect(await (await get('/api/settings/access')).json()).toMatchObject({ create: false, update: true, delete: false });
 	});
 });
