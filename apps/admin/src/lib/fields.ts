@@ -1,4 +1,4 @@
-import { rowFields, type Collection, type Field } from '@brace-cms/schema';
+import { rowFields, stageLabel, type Collection, type Field } from '@brace-cms/schema';
 
 /** The field shown as an entry's title. */
 export function titleField(collection: Collection): string | undefined {
@@ -9,6 +9,12 @@ export function entryTitle(collection: Collection, doc: Record<string, unknown>,
 	const name = titleField(collection);
 	const value = name ? doc[name] : undefined;
 	return typeof value === 'string' && value !== '' ? value : fallback;
+}
+
+/** A workflow stage's label, by its name. */
+export function stageText(collection: Collection, name: unknown): string {
+	const stage = collection.workflow?.stages.find((s) => s.name === name);
+	return stage ? stageLabel(stage) : String(name ?? '');
 }
 
 /** The fields shown as list columns after the title: short values only. */

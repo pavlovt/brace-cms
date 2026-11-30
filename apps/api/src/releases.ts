@@ -3,7 +3,13 @@ import type { DatabaseSync } from 'node:sqlite';
 import { Hono, type Context } from 'hono';
 import * as v from 'valibot';
 
-export type ReleaseItem = { collection: string; entryId: string; action: 'publish' | 'unpublish' };
+export type ReleaseItem = {
+	collection: string;
+	entryId: string;
+	action: 'publish' | 'unpublish';
+	/** Left unpublished by a scheduled release because the entry wasn't at its workflow's publish stage. */
+	skipped: boolean;
+};
 
 type ReleaseRow = {
 	id: string;
@@ -14,7 +20,7 @@ type ReleaseRow = {
 	created_by: string | null;
 	created_at: string;
 };
-type ItemRow = { collection: string; entry_id: string; action: 'publish' | 'unpublish' };
+type ItemRow = { collection: string; entry_id: string; action: 'publish' | 'unpublish'; skipped: number };
 
 const toRelease = (row: ReleaseRow) => ({
 	id: row.id,
@@ -36,13 +42,16 @@ export function createReleases(
 	{
 		collectionExists,
 		entry,
+		notReady,
 		apply,
 		onPublished,
 		onScheduleChange,
 		author,
 	}: {
 		collectionExists: (slug: string) => boolean;
-		entry: (collection: string, id: string) => { title: string; status: string } | undefined;
+		entry: (collection: string, id: string) => { title: string; status: string; ready: boolean } | undefined;
+		/** The stage an entry must reach before it can be published, or null when it may be published now. */
+		notReady: (collection: string, id: string) => string | null;
 		apply: (item: ReleaseItem, releaseName: string) => void;
 		onPublished: (release: ReturnType<typeof toRelease>, items: ReleaseItem[]) => void;
 		onScheduleChange: () => void;
@@ -51,21 +60,35 @@ export function createReleases(
 	},
 ) {
 	const getRow = db.prepare('SELECT * FROM releases WHERE id = ?');
-	const itemsOf = db.prepare('SELECT collection, entry_id, action FROM release_items WHERE release_id = ? ORDER BY rowid');
+	const itemsOf = db.prepare('SELECT collection, entry_id, action, skipped FROM release_items WHERE release_id = ? ORDER BY rowid');
+	const markSkipped = db.prepare('UPDATE release_items SET skipped = 1 WHERE release_id = ? AND collection = ? AND entry_id = ?');
 	const find = (id: string) => getRow.get(id) as ReleaseRow | undefined;
 	const items = (id: string): ReleaseItem[] =>
-		(itemsOf.all(id) as unknown as ItemRow[]).map((r) => ({ collection: r.collection, entryId: r.entry_id, action: r.action }));
+		(itemsOf.all(id) as unknown as ItemRow[]).map((r) => ({
+			collection: r.collection,
+			entryId: r.entry_id,
+			action: r.action,
+			skipped: r.skipped === 1,
+		}));
 
-	/** Publishes a release: every item in one transaction, then the release is marked published. */
-	function publish(id: string): boolean {
+	/**
+	 * Publishes a release: every item in one transaction, then the release is marked published.
+	 * Entries a workflow hasn't approved stop it, unless `skipUnready`, as a scheduled release does:
+	 * then they are left as they are and their items marked skipped.
+	 */
+	function publish(id: string, { skipUnready = false } = {}): { ok: true } | { ok: false; unready?: ReleaseItem[] } {
 		const row = find(id);
-		if (!row || row.status !== 'open') return false;
+		if (!row || row.status !== 'open') return { ok: false };
 		const list = items(id);
+		// an entry deleted since it was added is skipped
+		const present = list.filter((item) => entry(item.collection, item.entryId));
+		const unready = present.filter((item) => item.action === 'publish' && notReady(item.collection, item.entryId) !== null);
+		if (unready.length && !skipUnready) return { ok: false, unready };
 		db.exec('BEGIN');
 		try {
-			for (const item of list) {
-				// an entry deleted since it was added is skipped
-				if (entry(item.collection, item.entryId)) apply(item, row.name);
+			for (const item of present) {
+				if (unready.includes(item)) markSkipped.run(id, item.collection, item.entryId);
+				else apply(item, row.name);
 			}
 			db.prepare("UPDATE releases SET status = 'published', published_at = ?, scheduled_at = NULL WHERE id = ?").run(
 				new Date().toISOString(),
@@ -76,9 +99,12 @@ export function createReleases(
 			db.exec('ROLLBACK');
 			throw e;
 		}
-		onPublished(toRelease(find(id)!), list);
+		onPublished(
+			toRelease(find(id)!),
+			present.filter((item) => !unready.includes(item)),
+		);
 		onScheduleChange();
-		return true;
+		return { ok: true };
 	}
 
 	const name = v.pipe(v.string('Required'), v.trim(), v.nonEmpty('Required'), v.maxLength(100));
@@ -162,6 +188,8 @@ export function createReleases(
 		if (!collectionExists(collection) || !entry(collection, id)) {
 			return c.json({ error: 'invalid', issues: { id: [`No ${collection} entry with id "${id}"`] } }, 400);
 		}
+		const stage = action === 'publish' ? notReady(collection, id) : null;
+		if (stage !== null) return c.json({ error: 'stage', stage }, 409);
 		// an entry is in a release once; adding it again changes its action
 		db.prepare(
 			'INSERT INTO release_items (release_id, collection, entry_id, action) VALUES (?, ?, ?, ?) ON CONFLICT (release_id, collection, entry_id) DO UPDATE SET action = excluded.action',
@@ -179,7 +207,9 @@ export function createReleases(
 	routes.post('/:id/publish', (c) => {
 		const row = find(c.req.param('id'));
 		if (!row) return c.json({ error: 'not_found' }, 404);
-		if (!publish(row.id)) return c.json({ error: 'published' }, 409);
+		const result = publish(row.id);
+		if (!result.ok && result.unready) return c.json({ error: 'stage', items: result.unready }, 409);
+		if (!result.ok) return c.json({ error: 'published' }, 409);
 		return c.json(toRelease(find(row.id)!));
 	});
 

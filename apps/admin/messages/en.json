@@ -254,5 +254,16 @@
 	"invite_gone": "It was already used, revoked or has expired. Ask an admin for a new one.",
 	"invite_email_taken": "An account with this email already exists. Log in instead, or ask an admin for help.",
 	"read_only": "You can view this entry but not change it.",
-	"nothing_scheduled": "Nothing is scheduled."
+	"nothing_scheduled": "Nothing is scheduled.",
+	"stage": "Stage",
+	"move_to": "Move to stage",
+	"move": "Move",
+	"moved": "Moved",
+	"all_stages": "All stages",
+	"publish_needs_stage": "Can be published once it is at “{stage}”.",
+	"release_not_ready": "Not approved yet",
+	"release_not_ready_all": "Some entries in this release aren’t approved yet.",
+	"release_skipped": "Not published: it wasn’t approved",
+	"release_add_failed": "Couldn’t add it. An entry to publish must be approved first.",
+	"event_stage": "Entry moved to another stage"
 }

@@ -12,6 +12,35 @@ versions has a git tag or a GitHub release.
 
 ## Unreleased
 
+## 0.4.5 - 2026-11-30
+
+The review workflow, the third part of 0.5.
+
+### Added
+
+- Review workflow: `workflow: { stages: [{ name, label, roles }], publishAt }` on a collection. Entries start at the
+  first stage, can be published only at `publishAt` (default: the last stage), and go back to the first stage when
+  they are. `roles` lists who may move entries into a stage; admins always may, and API keys only into stages
+  without `roles`. (schema, API)
+- `POST /api/:collection/:id/stage`, a `stage` filter for `?draft=1` lists, `stages` in `/access`, drafts with
+  `stage`, and the `entry.stage` webhook event. An `entries.stage` column. (API)
+- Publishing, `?publish=1`, scheduling a publish and adding a publish to a release refuse an entry that isn't at
+  the publish stage, with `409 { error: 'stage', stage }`. A scheduled publish skips such an entry; Publish now on
+  a release refuses and lists them; a scheduled release publishes the rest and marks them skipped, in a new
+  `release_items.skipped` column. (API)
+- Admin: the editor shows the stage, moves the entry, and disables Publish with a hint until the entry is at the
+  publish stage. Lists of a collection with a workflow have a Stage column and a stage filter; release pages mark
+  entries not approved yet, and ones skipped; webhooks can listen for `entry.stage`. (admin)
+
+### Changed
+
+- `stage` is a reserved field name. (schema)
+
+### Docs
+
+- The publishing guide explains the review workflow; the API reference and the webhooks guide list the new route,
+  query and event. The comparison marks the review workflow as shipped. (docs)
+
 ## 0.4.4 - 2026-11-30
 
 Access rules per collection and per field, the second part of 0.5.
@@ -21,24 +50,24 @@ Access rules per collection and per field, the second part of 0.5.
 - Access rules on collections: `access.read` can be a function as well as `'public'`, and `create`, `update`,
   `delete` and `publish` are functions too. They get `{ user, key }` plus `data` or `doc`, may be async, run for
   users, API keys and anonymous requests, and only narrow what the role or key allows. Preview tokens skip
-  them. (schema, API)
+  them. (schema, API) ([e2fee0b])
 - Access rules on top-level fields: `access: { read, update }`. A field the caller can't read is left out of
   lists, entries, drafts, versions and `depth=1`; values sent for a field it can't change are ignored, and a
-  restore keeps its current value. (schema, API)
+  restore keeps its current value. (schema, API) ([e2fee0b])
 - `GET /api/:collection/:id/access` and `GET /api/:collection/access`: what the caller may do with an entry, and
-  each field's `read` and `update`. (API)
+  each field's `read` and `update`. (API) ([e2fee0b])
 - Admin: the editor asks `/access`, hides fields the caller can't read, disables ones it can't change, and hides
-  Save, Publish and Restore when the rules refuse them; New follows the `create` rule. (admin)
+  Save, Publish and Restore when the rules refuse them; New follows the `create` rule. (admin) ([e2fee0b])
 
 ### Changed
 
 - Admin: the note on an entry that can't be changed says "You can view this entry…", since a rule can be the
-  reason as well as the role. (admin)
+  reason as well as the role. (admin) ([e2fee0b])
 
 ### Docs
 
 - The access guide has a section on access rules and field rules, and the API reference lists `/access`. The
-  comparison marks field-level permissions as shipped. (docs)
+  comparison marks field-level permissions as shipped. (docs) ([e2fee0b])
 
 ## 0.4.3 - 2026-11-30
 
@@ -445,3 +474,4 @@ The first version, published to npm.
 [3528358]: https://github.com/pavlovt/brace-cms/commit/3528358
 [9c67fdb]: https://github.com/pavlovt/brace-cms/commit/9c67fdb
 [73f95a8]: https://github.com/pavlovt/brace-cms/commit/73f95a8
+[e2fee0b]: https://github.com/pavlovt/brace-cms/commit/e2fee0b

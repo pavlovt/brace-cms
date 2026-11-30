@@ -4,6 +4,7 @@ import {
 	defineConfig,
 	fieldLabel,
 	fillRowIds,
+	publishStage,
 	renderRichText,
 	richTextToText,
 	slugify,
@@ -11,6 +12,7 @@ import {
 	validateCustom,
 	type Collection,
 	type Field,
+	type Workflow,
 } from './index.ts';
 
 const posts: Collection = {
@@ -104,6 +106,19 @@ describe('defineConfig', () => {
 				],
 			}),
 		).toThrow(/only at the top level/);
+	});
+
+	it('checks workflows', () => {
+		const withWorkflow = (workflow: Workflow) => () =>
+			defineConfig({ collections: [{ slug: 'a', workflow, fields: [] }], roles: { reviewer: { collections: {} } } });
+		expect(withWorkflow({ stages: [{ name: 'draft' }, { name: 'approved', roles: ['reviewer', 'editor'] }] })).not.toThrow();
+		expect(withWorkflow({ stages: [] })).toThrow(/at least one stage/);
+		expect(withWorkflow({ stages: [{ name: 'In review' }] })).toThrow(/must match/);
+		expect(withWorkflow({ stages: [{ name: 'a' }, { name: 'a' }] })).toThrow(/defined twice/);
+		expect(withWorkflow({ stages: [{ name: 'a', roles: ['owner'] }] })).toThrow(/unknown role "owner"/);
+		expect(withWorkflow({ stages: [{ name: 'a' }], publishAt: 'b' })).toThrow(/publishAt "b" is not a stage/);
+		expect(publishStage({ stages: [{ name: 'a' }, { name: 'b' }] })).toBe('b');
+		expect(publishStage({ stages: [{ name: 'a' }, { name: 'b' }], publishAt: 'a' })).toBe('a');
 	});
 
 	it('rejects a relation to a singleton', () => {

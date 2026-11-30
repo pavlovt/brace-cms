@@ -13,7 +13,8 @@
 	import HistoryPanel from '#lib/components/HistoryPanel.svelte';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { entryTitle } from '#lib/fields.js';
+	import { entryTitle, stageText } from '#lib/fields.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { page } from '$app/state';
 	import { getLocale, localizeHref } from '#lib/paraglide/runtime.js';
@@ -137,6 +138,28 @@
 		h1 class="text-2xl font-semibold tracking-tight" '{heading}'
 		if data.doc {
 			StatusBadge status={liveStatus}
+			if data.doc.stage {
+				Badge variant=outline '{m.stage()}: {stageText(collection, data.doc.stage)}'
+			}
+			if data.workflow.stages.length {
+				form(
+					method=POST
+					action="?/stage"
+					class="flex items-center gap-1"
+					use:enhance={() => async ({ result, update }) => {
+						if (result.type === 'success') toast.success(m.moved());
+						else if (result.type === 'failure') toast.error(m.load_failed());
+						await update({ reset: false });
+					}}
+				) {
+					select name=stage aria-label={m.move_to()} class="h-8 rounded-md border bg-transparent px-2 text-sm" {
+						each data.workflow.stages as stage (stage) {
+							option value={stage} '{stageText(collection, stage)}'
+						}
+					}
+					Button type=submit variant=outline size=sm '{m.move()}'
+				}
+			}
 			div class="ms-auto flex gap-1" {
 				if collection.preview {
 					Button variant=ghost size=sm onclick={openPreview} {
@@ -201,7 +224,10 @@
 				if data.allowed.save {
 					Button type=submit variant=outline disabled={saving} '{saving ? m.saving() : m.save_draft()}'
 					if data.allowed.publish {
-						Button type=submit formaction="?/publish" disabled={saving} '{m.publish()}'
+						Button type=submit formaction="?/publish" disabled={saving || data.workflow.needs !== null} '{m.publish()}'
+						if data.workflow.needs {
+							span class="self-center text-sm text-muted-foreground" '{m.publish_needs_stage({ stage: stageText(collection, data.workflow.needs) })}'
+						}
 					}
 				}
 				span class="self-center text-sm text-muted-foreground data-[bad=true]:text-destructive" aria-live=polite data-bad={autosave.state === 'invalid' || autosave.state === 'failed'} {
@@ -304,6 +330,7 @@
 						class="mt-3 flex flex-wrap items-end gap-2"
 						use:enhance={() => async ({ result, update }) => {
 							if (result.type === 'success') toast.success(m.added_to_release());
+							else if (result.type === 'failure') toast.error(m.release_add_failed());
 							await update({ reset: false });
 						}}
 					) {

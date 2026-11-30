@@ -12,6 +12,7 @@ test** sends a `ping`, and each webhook shows its deliveries with every try.
 | `entry.publish` | An entry is published: by a click, with `?publish=1`, on schedule, or in a release. |
 | `entry.unpublish` | An entry is unpublished. |
 | `entry.delete` | An entry is deleted. |
+| `entry.stage` | An entry moves to another [workflow](publishing.md#review-workflow) stage. The body has `stage` and `from` instead of `entry`. |
 | `release.publish` | A release is published. Each entry in it also sends its own `entry.publish` or `entry.unpublish`. |
 | `ping` | **Send a test** in the admin. |
 

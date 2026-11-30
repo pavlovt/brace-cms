@@ -1,7 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
-import { eachFieldDeep, type Collection, type Issues } from '@brace-cms/schema';
-import { entryTitle } from '#lib/fields.js';
+import { eachFieldDeep, publishStage, type Collection, type Issues } from '@brace-cms/schema';
+import { entryTitle, stageText } from '#lib/fields.js';
 import { can } from '#lib/permissions.js';
 import { m } from '#lib/paraglide/messages.js';
 import { localizeHref } from '#lib/paraglide/runtime.js';
@@ -56,7 +56,13 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		publish: doc ? access.publish : can(permissions, user?.id, collection.slug, 'publish'),
 		releases: withReleases,
 	};
-	return { collection, doc, relationOptions, schedules, releases, inReleases, allowed, fields: access.fields };
+	// a workflow lets an entry be published only at its publish stage
+	const needs = collection.workflow ? publishStage(collection.workflow) : null;
+	const workflow = {
+		stages: access.stages ?? [],
+		needs: needs !== null && (doc?.stage ?? collection.workflow!.stages[0].name) !== needs ? needs : null,
+	};
+	return { collection, doc, relationOptions, schedules, releases, inReleases, allowed, fields: access.fields, workflow };
 };
 
 export type EntryAccess = {
@@ -65,6 +71,8 @@ export type EntryAccess = {
 	delete: boolean;
 	publish: boolean;
 	fields: Record<string, { read: boolean; update: boolean }>;
+	/** The workflow stages the entry may move to. */
+	stages?: string[];
 };
 
 type OpenRelease = { id: string; name: string; status: string; scheduledAt: string | null };
@@ -91,6 +99,11 @@ async function save(params: { collection: string; id: string }, request: Request
 		method: isNew ? 'POST' : 'PATCH',
 		body: values,
 	});
+	if (!result.ok && result.body.error === 'stage') {
+		// saved or not, the workflow stage doesn't allow publishing yet
+		const stage = stageText(collection, result.body.stage);
+		return fail(result.status, { values, issues: { '': [m.publish_needs_stage({ stage })] } as Issues });
+	}
 	if (!result.ok) {
 		return fail(result.status, { values, issues: result.issues ?? ({} as Issues) });
 	}
@@ -133,6 +146,11 @@ export const actions: Actions = {
 			body: { collection: params.collection, id: single ? params.collection : params.id, action: String(form.get('action') ?? 'publish') },
 		});
 		return result.ok ? { addedToRelease: true } : fail(result.status, { values: null, issues: {} as Issues });
+	},
+	stage: async ({ params, request }) => {
+		const stage = String((await request.formData()).get('stage') ?? '');
+		const result = await api(`${await entryPath(params)}/stage`, { method: 'POST', body: { stage } });
+		return result.ok ? { moved: true } : fail(result.status, { values: null, issues: {} as Issues });
 	},
 	unschedule: async ({ params, request }) => {
 		const schedule = encodeURIComponent(String((await request.formData()).get('schedule') ?? ''));

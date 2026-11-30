@@ -216,6 +216,34 @@ export type Field =
 
 export type FieldType = Field['type'];
 
+/** One step an entry goes through before it can be published. */
+export interface WorkflowStage {
+	/** Stored on the entry. Lowercase letters, digits and `-`. */
+	name: string;
+	label?: string;
+	/**
+	 * The roles that may move an entry into this stage; admins always may. Without it, anyone who
+	 * may update the entry may, API keys included.
+	 */
+	roles?: string[];
+}
+
+/**
+ * Stages an entry moves through, such as draft, in review and approved. New entries start at the
+ * first; an entry can be published only at `publishAt`, and goes back to the first stage when it is.
+ */
+export interface Workflow {
+	stages: WorkflowStage[];
+	/** The stage an entry must be at to be published. Default: the last one. */
+	publishAt?: string;
+}
+
+/** The stage an entry must be at to be published. */
+export const publishStage = (workflow: Workflow) => workflow.publishAt ?? workflow.stages[workflow.stages.length - 1].name;
+
+/** A stage's label, or its name. */
+export const stageLabel = (stage: WorkflowStage) => stage.label ?? stage.name;
+
 export interface Collection {
 	/** URL-safe name, used in API paths: `/api/<slug>`. */
 	slug: string;
@@ -238,6 +266,8 @@ export interface Collection {
 	 * narrow what roles and API keys allow. By default only users and API keys can read.
 	 */
 	access?: CollectionAccess;
+	/** An optional review workflow: the stages entries move through before they are published. */
+	workflow?: Workflow;
 	fields: Field[];
 }
 
@@ -300,7 +330,7 @@ const collectionRules = new Set(['read', 'create', 'update', 'delete', 'publish'
 /** Paths the API (`/api/<slug>`) or the admin (`/<slug>`) use for something else. */
 const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite']);
 /** Keys the API adds to every document. */
-const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'publishedAt', 'status', 'createdBy']);
+const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'publishedAt', 'status', 'createdBy', 'stage']);
 
 /** Checks the config and returns it unchanged. Throws on the first problem found. */
 export function defineConfig(config: Config): Config {
@@ -349,6 +379,24 @@ export function defineConfig(config: Config): Config {
 				);
 			}
 		});
+	}
+	const roleNames = new Set<string>([...builtInRoles, ...Object.keys(config.roles ?? {})]);
+	for (const collection of config.collections) {
+		const workflow = collection.workflow;
+		if (!workflow) continue;
+		const where = `collection "${collection.slug}", workflow`;
+		if (!workflow.stages?.length) throw new Error(`${where}: there must be at least one stage`);
+		const names = new Set<string>();
+		for (const stage of workflow.stages) {
+			if (!slugPattern.test(stage.name)) throw new Error(`${where}: stage "${stage.name}" must match ${slugPattern}`);
+			if (names.has(stage.name)) throw new Error(`${where}: stage "${stage.name}" is defined twice`);
+			names.add(stage.name);
+			const unknown = stage.roles?.find((role) => !roleNames.has(role));
+			if (unknown !== undefined) throw new Error(`${where}: stage "${stage.name}" names unknown role "${unknown}"`);
+		}
+		if (workflow.publishAt !== undefined && !names.has(workflow.publishAt)) {
+			throw new Error(`${where}: publishAt "${workflow.publishAt}" is not a stage`);
+		}
 	}
 	for (const [name, role] of Object.entries(config.roles ?? {})) {
 		const where = `role "${name}"`;

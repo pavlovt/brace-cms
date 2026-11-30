@@ -1,4 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { m } from '#lib/paraglide/messages.js';
 import { localizeHref } from '#lib/paraglide/runtime.js';
 import { api, apiOrError } from '#lib/server/api.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -10,7 +11,14 @@ export type ReleaseDetail = {
 	scheduledAt: string | null;
 	publishedAt: string | null;
 	createdBy: string | null;
-	items: { collection: string; entryId: string; action: 'publish' | 'unpublish'; entry: { title: string; status: string } | null }[];
+	items: {
+		collection: string;
+		entryId: string;
+		action: 'publish' | 'unpublish';
+		/** Left unpublished when the release ran, because a workflow hadn't approved the entry. */
+		skipped: boolean;
+		entry: { title: string; status: string; ready: boolean } | null;
+	}[];
 };
 
 const path = (id: string) => `/api/releases/${encodeURIComponent(id)}`;
@@ -20,6 +28,7 @@ export const load: PageServerLoad = async ({ params }) => ({ release: await apiO
 export const actions: Actions = {
 	publish: async ({ params }) => {
 		const result = await api(`${path(params.id)}/publish`, { method: 'POST' });
+		if (!result.ok && result.body.error === 'stage') return fail(409, { message: m.release_not_ready_all() });
 		return result.ok ? { published: true } : fail(result.status);
 	},
 	schedule: async ({ params, request }) => {

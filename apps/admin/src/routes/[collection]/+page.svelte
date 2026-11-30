@@ -29,7 +29,7 @@
 	} from '#lib/components/ui/table/index.js';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
 	import { can } from '#lib/permissions.js';
-	import { cellText, entryTitle, listColumns, titleField } from '#lib/fields.js';
+	import { cellText, entryTitle, listColumns, stageText, titleField } from '#lib/fields.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale, localizeHref } from '#lib/paraglide/runtime.js';
 	import type { Doc } from '#lib/server/api.js';
@@ -106,6 +106,15 @@
 		}
 	}
 
+	if collection.workflow {
+		nav aria-label={m.stage()} class="mt-4 flex flex-wrap gap-1 text-sm" {
+			a href={withQuery({ stage: null, page: null })} class="rounded px-2 py-1 text-muted-foreground hover:text-foreground aria-[current=true]:bg-muted aria-[current=true]:text-foreground" aria-current={data.stage === ''} '{m.all_stages()}'
+			each collection.workflow.stages as stage (stage.name) {
+				a href={withQuery({ stage: stage.name, page: null })} class="rounded px-2 py-1 text-muted-foreground hover:text-foreground aria-[current=true]:bg-muted aria-[current=true]:text-foreground" aria-current={data.stage === stage.name} '{stageText(collection, stage.name)}'
+			}
+		}
+	}
+
 	div class="mt-4 rounded-md border" {
 		Table {
 			TableHeader > TableRow {
@@ -125,6 +134,9 @@
 					}
 				}
 				TableHead '{m.status()}'
+				if collection.workflow {
+					TableHead '{m.stage()}'
+				}
 				TableHead class="w-0" > span class="sr-only" '{m.actions()}'
 			}
 			TableBody {
@@ -138,6 +150,9 @@
 						}
 						TableCell class="whitespace-nowrap text-muted-foreground" '{dateFormat.format(new Date(doc.updatedAt))}'
 						TableCell > StatusBadge status={doc.status}
+						if collection.workflow {
+							TableCell class="whitespace-nowrap text-muted-foreground" '{stageText(collection, doc.stage)}'
+						}
 						TableCell class="text-end" {
 							if can(data.permissions, data.user?.id, collection.slug, 'delete', doc) {
 								Button variant=ghost size=icon aria-label={m.delete()} onclick={() => (pendingDelete = doc)} {
@@ -147,7 +162,7 @@
 						}
 					}
 				} else {
-					TableRow > TableCell colspan={headers.length + 2} class="h-24 text-center text-muted-foreground" {
+					TableRow > TableCell colspan={headers.length + (collection.workflow ? 3 : 2)} class="h-24 text-center text-muted-foreground" {
 						if data.q {
 							'{m.no_matches({ q: data.q })}'
 						} else {

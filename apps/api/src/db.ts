@@ -21,7 +21,8 @@ export function openDb(path: string): DatabaseSync {
 			updated_at TEXT NOT NULL,
 			published TEXT CHECK (published IS NULL OR json_valid(published)),
 			published_at TEXT,
-			created_by TEXT
+			created_by TEXT,
+			stage TEXT
 		);
 		CREATE INDEX IF NOT EXISTS entries_collection ON entries (collection, updated_at);
 		CREATE TABLE IF NOT EXISTS users (
@@ -106,6 +107,7 @@ export function openDb(path: string): DatabaseSync {
 			collection TEXT NOT NULL,
 			entry_id TEXT NOT NULL,
 			action TEXT NOT NULL CHECK (action IN ('publish', 'unpublish')),
+			skipped INTEGER NOT NULL DEFAULT 0,
 			UNIQUE (release_id, collection, entry_id)
 		);
 		CREATE TABLE IF NOT EXISTS webhooks (
@@ -162,6 +164,12 @@ function migrate(db: DatabaseSync) {
 	// entries from before have no known creator, so an author can't edit them
 	const entryColumns = db.prepare(`SELECT name FROM pragma_table_info('entries')`).all() as { name: string }[];
 	if (!entryColumns.some((c) => c.name === 'created_by')) db.exec('ALTER TABLE entries ADD COLUMN created_by TEXT');
+	// 0.4.4 and before had no workflows; no stage means the first one
+	if (!entryColumns.some((c) => c.name === 'stage')) db.exec('ALTER TABLE entries ADD COLUMN stage TEXT');
+	const itemColumns = db.prepare(`SELECT name FROM pragma_table_info('release_items')`).all() as { name: string }[];
+	if (!itemColumns.some((c) => c.name === 'skipped')) {
+		db.exec('ALTER TABLE release_items ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0');
+	}
 }
 
 export interface Row {
@@ -175,6 +183,8 @@ export interface Row {
 	published_at: string | null;
 	/** The id of the user who created the entry; null for API keys and entries from before 0.4.3. */
 	created_by: string | null;
+	/** The entry's workflow stage; null means the first, as for entries that never moved. */
+	stage: string | null;
 }
 
 /** The name of the index that keeps a field unique. */

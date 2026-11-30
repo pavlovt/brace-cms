@@ -1472,3 +1472,139 @@ describe('access rules', () => {
 		expect(await (await get('/api/settings/access')).json()).toMatchObject({ create: false, update: true, delete: false });
 	});
 });
+
+describe('review workflow', () => {
+	const password = 'long enough';
+	const soon = (ms: number) => new Date(Date.now() + ms).toISOString();
+	const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+	const flow = defineConfig({
+		...config,
+		collections: config.collections.map(
+			(collection): Collection =>
+				collection.slug === 'posts'
+					? {
+							...collection,
+							workflow: {
+								stages: [{ name: 'draft' }, { name: 'review', label: 'In review' }, { name: 'approved', roles: ['editor'] }],
+							},
+						}
+					: collection,
+		),
+	});
+	let db: DatabaseSync;
+
+	const joinAs = async (email: string, role: string) => {
+		const { token: link } = await (await send('POST', '/api/users/invites', { email, role })).json();
+		return (await (await send('POST', `/api/auth/invite/${link}`, { password }, '')).json()).token as string;
+	};
+	const move = (id: string, stage: string, as = token) => send('POST', `/api/posts/${id}/stage`, { stage }, as);
+
+	beforeEach(async () => {
+		db = openDb(':memory:');
+		app = createApp({ config: flow, db });
+		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
+	});
+
+	it('takes an entry through its stages before it is published', async () => {
+		const author = await joinAs('au@example.com', 'author');
+		const editor = await joinAs('ed@example.com', 'editor');
+		const post = await (await send('POST', '/api/posts', { title: 'Hello' }, author)).json();
+		expect(post.stage).toBe('draft');
+		expect((await send('POST', `/api/posts/${post.id}/publish`)).status).toBe(409);
+		expect(await (await send('POST', `/api/posts/${post.id}/publish`)).json()).toEqual({ error: 'stage', stage: 'approved' });
+
+		// the author may ask for review, but only an editor or an admin may approve
+		expect(await (await move(post.id, 'review', author)).json()).toMatchObject({ stage: 'review' });
+		expect((await move(post.id, 'approved', author)).status).toBe(403);
+		expect((await move(post.id, 'nope')).status).toBe(400);
+		expect((await move(post.id, 'approved', editor)).status).toBe(200);
+
+		// saving keeps the stage; publishing sends the entry back to the start
+		expect(await (await send('PATCH', `/api/posts/${post.id}`, { title: 'Hello!' })).json()).toMatchObject({ stage: 'approved' });
+		const published = await (await send('POST', `/api/posts/${post.id}/publish`)).json();
+		expect(published).toMatchObject({ status: 'published', stage: 'draft' });
+		expect(await (await get(`/api/posts/${post.id}`)).json()).not.toHaveProperty('stage');
+		// unpublishing needs no stage
+		expect((await send('POST', `/api/posts/${post.id}/unpublish`)).status).toBe(200);
+	});
+
+	it('refuses every other way of publishing before the stage', async () => {
+		expect((await send('POST', '/api/posts?publish=1', { title: 'x' })).status).toBe(409);
+		const post = await (await send('POST', '/api/posts', { title: 'x' })).json();
+		expect((await send('PATCH', `/api/posts/${post.id}?publish=1`, { title: 'y' })).status).toBe(409);
+		expect((await send('POST', `/api/posts/${post.id}/schedule`, { action: 'publish', at: soon(60_000) })).status).toBe(409);
+		expect((await send('POST', `/api/posts/${post.id}/schedule`, { action: 'unpublish', at: soon(60_000) })).status).toBe(201);
+		const release = await (await send('POST', '/api/releases', { name: 'R' })).json();
+		const add = await send('POST', `/api/releases/${release.id}/items`, { collection: 'posts', id: post.id, action: 'publish' });
+		expect(add.status).toBe(409);
+		// a collection without a workflow is as before
+		expect((await send('POST', '/api/authors?publish=1', { name: 'Ana' })).status).toBe(201);
+	});
+
+	it('skips a scheduled publish of an entry that is no longer approved', async () => {
+		const post = await (await send('POST', '/api/posts', { title: 'x' })).json();
+		await move(post.id, 'approved');
+		expect((await send('POST', `/api/posts/${post.id}/schedule`, { action: 'publish', at: soon(150) })).status).toBe(201);
+		await move(post.id, 'review');
+		await wait(400);
+		expect((await get(`/api/posts/${post.id}`)).status).toBe(404);
+	});
+
+	it('checks the stages of a release', async () => {
+		const ready = await (await send('POST', '/api/posts', { title: 'Ready' })).json();
+		const later = await (await send('POST', '/api/posts', { title: 'Later' })).json();
+		await move(ready.id, 'approved');
+		await move(later.id, 'approved');
+		const release = await (await send('POST', '/api/releases', { name: 'R' })).json();
+		for (const post of [ready, later]) {
+			const add = await send('POST', `/api/releases/${release.id}/items`, { collection: 'posts', id: post.id, action: 'publish' });
+			expect(add.status).toBe(201);
+		}
+		await move(later.id, 'review');
+
+		const now = await send('POST', `/api/releases/${release.id}/publish`);
+		expect(now.status).toBe(409);
+		expect(await now.json()).toMatchObject({ error: 'stage', items: [{ entryId: later.id }] });
+		expect((await get(`/api/posts/${ready.id}`)).status).toBe(404);
+		const open = await (await get(`/api/releases/${release.id}`)).json();
+		expect(open.items.map((i: { entry: { ready: boolean } }) => i.entry.ready)).toEqual([true, false]);
+
+		// at its time, a release publishes what is ready and marks the rest skipped
+		await send('POST', `/api/releases/${release.id}/schedule`, { at: soon(150) });
+		await wait(400);
+		const done = await (await get(`/api/releases/${release.id}`)).json();
+		expect(done.status).toBe('published');
+		expect(done.items.map((i: { skipped: boolean }) => i.skipped)).toEqual([false, true]);
+		expect((await get(`/api/posts/${ready.id}`)).status).toBe(200);
+		expect((await get(`/api/posts/${later.id}`)).status).toBe(404);
+	});
+
+	it('lists drafts by stage, and says where an entry may move', async () => {
+		const a = await (await send('POST', '/api/posts', { title: 'a' })).json();
+		const b = await (await send('POST', '/api/posts', { title: 'b' })).json();
+		await move(b.id, 'review');
+		const inReview = await (await get('/api/posts?draft=1&stage=review')).json();
+		expect(inReview.docs.map((d: { id: string }) => d.id)).toEqual([b.id]);
+		const atStart = await (await get('/api/posts?draft=1&stage=draft')).json();
+		expect(atStart.docs.map((d: { id: string }) => d.id)).toEqual([a.id]);
+
+		expect((await (await get(`/api/posts/${a.id}/access`)).json()).stages).toEqual(['review', 'approved']);
+		const author = await joinAs('au@example.com', 'author');
+		const own = await (await send('POST', '/api/posts', { title: 'mine' }, author)).json();
+		expect((await (await send('GET', `/api/posts/${own.id}/access`, undefined, author)).json()).stages).toEqual(['review']);
+		expect((await (await send('GET', `/api/posts/${a.id}/access`, undefined, author)).json()).stages).toEqual([]);
+
+		// a write key may move entries only into stages without roles
+		const key = (await (await send('POST', '/api/keys', { name: 'k', access: 'write' })).json()).key;
+		expect((await move(a.id, 'review', key)).status).toBe(200);
+		expect((await move(a.id, 'approved', key)).status).toBe(403);
+		expect((await send('POST', '/api/authors/x/stage', { stage: 'review' })).status).toBe(404);
+	});
+
+	it('puts entries from before at the first stage', async () => {
+		db.prepare(
+			"INSERT INTO entries (id, collection, data, created_at, updated_at) VALUES ('old', 'posts', '{\"title\":\"Old\"}', 'x', 'x')",
+		).run();
+		expect((await (await get('/api/posts/old?draft=1')).json()).stage).toBe('draft');
+	});
+});

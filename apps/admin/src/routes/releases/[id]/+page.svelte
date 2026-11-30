@@ -29,8 +29,9 @@
 		return localizeHref(collection?.single ? collectionPath(collection) : `/${slug}/${id}`);
 	};
 
-	const toastOn = (message: string) => () => async ({ result, update }: { result: { type: string }; update: () => Promise<void> }) => {
+	const toastOn = (message: string) => () => async ({ result, update }: { result: { type: string; data?: Record<string, unknown> }; update: () => Promise<void> }) => {
 		if (result.type === 'success') toast.success(message);
+		else if (result.type === 'failure' && result.data?.message) toast.error(String(result.data.message));
 		await update();
 	};
 </script>
@@ -61,10 +62,16 @@
 			each release.items as item (item.collection + item.entryId) {
 				li class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border p-3" {
 					span class="rounded bg-muted px-1.5 text-xs font-medium" '{item.action === "publish" ? m.publish() : m.unpublish()}'
+					if item.skipped {
+						span class="text-sm text-amber-700 dark:text-amber-400" '{m.release_skipped()}'
+					}
 					if item.entry {
 						a href={entryHref(item.collection, item.entryId)} class="font-medium hover:underline" '{item.entry.title}'
 						span class="text-sm text-muted-foreground" '{collectionName(item.collection)}'
 						StatusBadge status={item.entry.status}
+						if item.action === 'publish' && isOpen && !item.entry.ready {
+							span class="text-sm text-amber-700 dark:text-amber-400" '{m.release_not_ready()}'
+						}
 					} else {
 						span class="text-muted-foreground" '{m.release_entry_gone()}'
 					}

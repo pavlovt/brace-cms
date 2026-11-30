@@ -6,6 +6,7 @@ import { createMiddleware } from 'hono/factory';
 import {
 	fillRowIds,
 	isUnique,
+	publishStage,
 	rowFields,
 	slugify,
 	slugSource,
@@ -19,6 +20,7 @@ import {
 	type Field,
 	type Issues,
 	type Permissions,
+	type WorkflowStage,
 } from '@brace-cms/schema';
 import { bearer, createAuth, type User } from './auth.ts';
 import { createBackups } from './backup.ts';
@@ -47,7 +49,8 @@ export type Status = 'draft' | 'published' | 'changed';
 const statusOf = (row: Row): Status =>
 	row.published === null ? 'draft' : row.published === row.data ? 'published' : 'changed';
 
-const toDoc = (row: Row, view: View): Doc =>
+/** An entry's row as a document, without its workflow stage, which needs the config. */
+const rowToDoc = (row: Row, view: View): Doc =>
 	view === 'draft'
 		? {
 				id: row.id,
@@ -96,6 +99,31 @@ export function createApp({
 	const isObject = (value: unknown): value is Record<string, unknown> =>
 		typeof value === 'object' && value !== null && !Array.isArray(value);
 	const roles = createRoles(config);
+
+	/** The stage an entry is at; null when its collection has no workflow. */
+	const stageOf = (row: Pick<Row, 'collection' | 'stage'>) => {
+		const workflow = bySlug.get(row.collection)?.workflow;
+		return workflow ? (row.stage ?? workflow.stages[0].name) : null;
+	};
+
+	/** The stage an entry must reach before it can be published, or null when it may be published now. */
+	const notReady = (row: Pick<Row, 'collection' | 'stage'>) => {
+		const workflow = bySlug.get(row.collection)?.workflow;
+		if (!workflow) return null;
+		const needed = publishStage(workflow);
+		return stageOf(row) === needed ? null : needed;
+	};
+
+	/** An entry as a document; a draft of a collection with a workflow also has its `stage`. */
+	const toDoc = (row: Row, view: View): Doc => {
+		const doc = rowToDoc(row, view);
+		const stage = view === 'draft' ? stageOf(row) : null;
+		return stage === null ? doc : { ...doc, stage };
+	};
+
+	/** Whether the caller may move an entry into a stage, beyond being allowed to update it. */
+	const mayEnter = (p: Principal, stage: WorkflowStage) =>
+		!stage.roles || (p.type === 'user' && (p.user.role === 'admin' || stage.roles.includes(p.user.role)));
 
 	/** Whether a user's role allows an action in a collection, to this entry if one is given. */
 	const userMay = (user: User, collection: string, action: Action, row?: Row) =>
@@ -183,6 +211,7 @@ export function createApp({
 	const setPublished = db.prepare(
 		'UPDATE entries SET published = ?, published_at = ? WHERE collection = ? AND id = ?',
 	);
+	const setStage = db.prepare('UPDATE entries SET stage = ? WHERE collection = ? AND id = ?');
 
 	/** The entry as the view sees it; an entry that was never published doesn't exist for `published`. */
 	const findDoc = (collection: string, id: string, view: View) => {
@@ -194,6 +223,8 @@ export function createApp({
 	const publish = (collection: string, id: string) => {
 		const row = getRow.get(collection, id) as unknown as Row;
 		setPublished.run(row.data, new Date().toISOString(), collection, id);
+		// the next change goes through the workflow again
+		setStage.run(null, collection, id);
 		webhooks.emit('entry.publish', { collection, id, entry: findDoc(collection, id, 'published') });
 	};
 
@@ -212,14 +243,19 @@ export function createApp({
 		db,
 		({ collection, entryId, action, author }) => {
 			// the entry or its collection may have gone since the time was set
-			if (!bySlug.has(collection) || !getRow.get(collection, entryId)) return;
+			const row = bySlug.has(collection) ? (getRow.get(collection, entryId) as Row | undefined) : undefined;
+			if (!row) return;
 			const by = author ? `Scheduled by ${author}` : 'Scheduled';
+			if (action === 'publish' && notReady(row) !== null) {
+				console.warn(`brace-cms: skipped the scheduled publish of ${collection}/${entryId}: it isn't at stage "${notReady(row)}"`);
+				return;
+			}
 			if (action === 'publish') {
 				publish(collection, entryId);
 				keep(collection, entryId, 'publish', by);
 			} else unpublish(collection, entryId);
 		},
-		(id) => releases.publish(id),
+		(id) => releases.publish(id, { skipUnready: true }),
 	);
 
 	/** An entry's title for lists outside its collection, such as a release. */
@@ -232,8 +268,14 @@ export function createApp({
 	const releases = createReleases(db, {
 		collectionExists: (slug) => bySlug.has(slug),
 		entry: (collection, id) => {
-			const doc = bySlug.has(collection) ? findDoc(collection, id, 'draft') : undefined;
-			return doc && { title: titleOf(bySlug.get(collection)!, doc), status: String(doc.status) };
+			const row = bySlug.has(collection) ? (getRow.get(collection, id) as Row | undefined) : undefined;
+			if (!row) return undefined;
+			const doc = toDoc(row, 'draft');
+			return { title: titleOf(bySlug.get(collection)!, doc), status: String(doc.status), ready: notReady(row) === null };
+		},
+		notReady: (collection, id) => {
+			const row = getRow.get(collection, id) as Row | undefined;
+			return row ? notReady(row) : null;
 		},
 		apply: ({ collection, entryId, action }, name) => {
 			if (action === 'publish') {
@@ -492,6 +534,12 @@ export function createApp({
 		const where = ['collection = ?'];
 		const whereParams: SQLInputValue[] = [collection.slug];
 		if (view === 'published') where.push('published IS NOT NULL');
+		// drafts only: published copies have no stage
+		const stage = c.req.query('stage');
+		if (stage && view === 'draft' && collection.workflow) {
+			where.push('coalesce(stage, ?) = ?');
+			whereParams.push(collection.workflow.stages[0].name, stage);
+		}
 		if (q && collection.useAsTitle) {
 			where.push(`json_extract(${column}, '$.' || ?) LIKE ? ESCAPE '\\'`);
 			whereParams.push(collection.useAsTitle, `%${q.replace(/[\\%_]/g, '\\$&')}%`);
@@ -577,13 +625,22 @@ export function createApp({
 
 	/** The fields of a draft, without what the API adds. */
 	const fieldsOf = (doc: Doc) => {
-		const { id, createdAt, updatedAt, status, publishedAt, createdBy, ...data } = doc;
+		const { id, createdAt, updatedAt, status, publishedAt, createdBy, stage, ...data } = doc;
 		return data;
+	};
+
+	/** A 409 when the entry's workflow stage doesn't allow publishing it yet. */
+	const stageBlocks = (c: C, row: Pick<Row, 'collection' | 'stage'>) => {
+		const needed = notReady(row);
+		return needed === null ? undefined : c.json({ error: 'stage', stage: needed }, 409);
 	};
 
 	const create = async (c: C, id: string) => {
 		const collection = c.get('collection');
-		const denied = may(c, 'create') ?? (c.req.query('publish') === '1' ? may(c, 'publish') : undefined);
+		const publishing = c.req.query('publish') === '1';
+		const denied =
+			may(c, 'create') ??
+			(publishing ? (may(c, 'publish') ?? stageBlocks(c, { collection: collection.slug, stage: null })) : undefined);
 		if (denied) return denied;
 		const input = await c.req.json();
 		await dropLocked(c.get('principal'), collection, input, null);
@@ -597,7 +654,7 @@ export function createApp({
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
 		const refused =
 			(await rule(c, 'create', { data: result.data })) ??
-			(c.req.query('publish') === '1' ? await rule(c, 'publish', { doc: { id, ...result.data } }) : undefined);
+			(publishing ? await rule(c, 'publish', { doc: { id, ...result.data } }) : undefined);
 		if (refused) return refused;
 
 		const now = new Date().toISOString();
@@ -606,7 +663,7 @@ export function createApp({
 		);
 		if (clash) return c.json({ error: 'invalid', issues: clash }, 400);
 		keepVersion(c, id, 'save');
-		if (c.req.query('publish') === '1') {
+		if (publishing) {
 			publish(collection.slug, id);
 			keepVersion(c, id, 'publish');
 		}
@@ -617,7 +674,9 @@ export function createApp({
 		const collection = c.get('collection');
 		const row = rowOf(c, existing.id);
 		const autosave = c.req.query('autosave') === '1';
-		const denied = may(c, 'update', row) ?? (c.req.query('publish') === '1' && !autosave ? may(c, 'publish', row) : undefined);
+		const denied =
+			may(c, 'update', row) ??
+			(c.req.query('publish') === '1' && !autosave ? (may(c, 'publish', row) ?? stageBlocks(c, row!)) : undefined);
 		if (denied) return denied;
 		const input = await c.req.json();
 		await dropLocked(c.get('principal'), collection, input, existing);
@@ -728,6 +787,9 @@ export function createApp({
 		const parsed = v.safeParse(scheduleInput, await c.req.json());
 		if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
 		const { action, at } = parsed.output;
+		// checked again when the time comes
+		const blocked = action === 'publish' ? stageBlocks(c, row) : undefined;
+		if (blocked) return blocked;
 		return c.json(scheduler.add(c.get('collection').slug, id, action, new Date(at), authorOf(c.get('principal'))), 201);
 	};
 
@@ -778,7 +840,8 @@ export function createApp({
 		const collection = c.get('collection');
 		const row = rowOf(c, id);
 		if (!row) return c.json({ error: 'not_found' }, 404);
-		const denied = may(c, 'publish', row) ?? (await rule(c, 'publish', { doc: toDoc(row, 'draft') }));
+		const denied =
+			may(c, 'publish', row) ?? (live ? stageBlocks(c, row) : undefined) ?? (await rule(c, 'publish', { doc: toDoc(row, 'draft') }));
 		if (denied) return denied;
 		if (live) {
 			publish(collection.slug, id);
@@ -806,6 +869,32 @@ export function createApp({
 		c.get('collection').single ? setLive(c, c.get('collection').slug, false) : c.json({ error: 'not_found' }, 404),
 	);
 
+	/** Moves an entry to another stage of its collection's workflow. */
+	const moveStage = async (c: C, id: string) => {
+		const collection = c.get('collection');
+		const workflow = collection.workflow;
+		if (!workflow) return c.json({ error: 'no_workflow' }, 404);
+		const row = rowOf(c, id);
+		if (!row) return c.json({ error: 'not_found' }, 404);
+		const body = await c.req.json();
+		const target = workflow.stages.find((stage) => stage.name === body?.stage);
+		if (!target) {
+			const names = workflow.stages.map((stage) => stage.name).join(', ');
+			return c.json({ error: 'invalid', issues: { stage: [`Must be one of: ${names}`] } }, 400);
+		}
+		// moving an entry is a change to it, and the stage may name who can move entries into it
+		const doc = toDoc(row, 'draft');
+		const denied =
+			may(c, 'update', row) ??
+			(await rule(c, 'update', { doc, data: fieldsOf(doc) })) ??
+			(mayEnter(c.get('principal'), target) ? undefined : deny(c.get('principal')));
+		if (denied) return denied;
+		const from = stageOf(row);
+		setStage.run(target.name, collection.slug, id);
+		if (from !== target.name) webhooks.emit('entry.stage', { collection: collection.slug, id, stage: target.name, from });
+		return written(c, id);
+	};
+
 	/**
 	 * What the caller may do with an entry, or with a new one when `id` is null: the role or key and
 	 * the rules together, for the admin to show only what will work.
@@ -821,12 +910,18 @@ export function createApp({
 		const can = async (action: Exclude<Action, 'read'>, extra: { doc?: AccessDoc; data?: Record<string, unknown> }) =>
 			writer && !may(c, action, row) && !(await rule(c, action, extra));
 		const rights = await fieldRights(p, collection, doc);
+		const update = doc ? await can('update', { doc, data: fieldsOf(doc) }) : false;
 		return c.json({
 			create: doc ? false : await can('create', { data: {} }),
-			update: doc ? await can('update', { doc, data: fieldsOf(doc) }) : false,
+			update,
 			delete: doc && !collection.single ? await can('delete', { doc }) : false,
 			publish: doc ? await can('publish', { doc }) : false,
 			fields: Object.fromEntries(collection.fields.map((f) => [f.name, rights[f.name] ?? { read: true, update: true }])),
+			// the stages the caller may move the entry to
+			stages:
+				row && update && collection.workflow
+					? collection.workflow.stages.filter((s) => s.name !== stageOf(row) && mayEnter(p, s)).map((s) => s.name)
+					: [],
 		});
 	};
 
@@ -847,6 +942,8 @@ export function createApp({
 	api.get('/:collection/:id/versions/:version', notSingle, (c) => readVersion(c, c.req.param('id')));
 	api.post('/:collection/:id/versions/:version/restore', notSingle, (c) => restore(c, c.req.param('id')));
 
+	api.post('/:collection/stage', single(moveStage));
+	api.post('/:collection/:id/stage', notSingle, (c) => moveStage(c, c.req.param('id')));
 	api.get('/:collection/access', (c) => {
 		const collection = c.get('collection');
 		// a singleton's one entry, or a new entry of a collection

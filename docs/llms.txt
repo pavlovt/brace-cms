@@ -36,7 +36,7 @@ export default defineConfig({
 - Collection access: { read: 'public' | rule, create, update, delete, publish }. Rules get
   { user, key } (null when absent) plus data and/or doc, and only narrow what the role or key allows.
   Unreadable fields are left out of responses; values sent for fields that can't be changed are ignored.
-- Reserved field names: id, createdAt, updatedAt, publishedAt, status, createdBy; in blocks also blockType;
+- Reserved field names: id, createdAt, updatedAt, publishedAt, status, createdBy, stage; in blocks also blockType;
   in arrays and blocks also id.
 - Reserved collection slugs: collections, auth, keys, login, setup, backups, media, uploads,
   webhooks, schedules, releases, users, invite.
@@ -73,5 +73,8 @@ export default defineConfig({
 
 ## Webhooks
 
-- Events: entry.publish, entry.unpublish, entry.delete, release.publish, ping.
+- Events: entry.publish, entry.unpublish, entry.delete, entry.stage, release.publish, ping.
+- Workflow: `workflow: { stages: [{ name, label, roles }], publishAt }` on a collection. Entries start at the
+  first stage; `POST /api/:collection/:id/stage { stage }` moves them; publishing needs publishAt (else 409
+  `{ error: 'stage' }`) and sends the entry back to the first stage.
 - POST JSON `{ event, collection, id, entry, occurredAt }`; header `X-Brace-Signature: sha256=<HMAC-SHA256 of the body with the secret>`.

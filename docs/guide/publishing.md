@@ -47,6 +47,43 @@ replaces the old one. The brace-cms process does the work on time; if it was sto
 moment, it does it when it starts. A scheduled publish publishes the draft as it is then, and
 calls [webhooks](webhooks.md).
 
+## Review workflow
+
+A collection can make entries go through stages before they can be published, such as draft,
+in review and approved. Collections without a `workflow` publish as before.
+
+```ts
+{
+	slug: 'posts',
+	workflow: {
+		stages: [
+			{ name: 'draft' },
+			{ name: 'review', label: 'In review' },
+			{ name: 'approved', label: 'Approved', roles: ['editor'] },
+		],
+		publishAt: 'approved', // the default: the last stage
+	},
+	fields: [/* … */],
+}
+```
+
+- New entries start at the first stage. In the editor, **Move** puts an entry in another stage.
+  Moving an entry takes the right to update it, by its role and [access rules](access.md#access-rules).
+- `roles` on a stage lists who may move entries into it. Admins always may. API keys may move
+  entries only into stages without `roles`.
+- An entry can be published only at `publishAt`. Publishing, `?publish=1`, a scheduled publish
+  and adding a publish to a release all refuse it before then, with `409 { error: 'stage', stage }`.
+  Unpublishing needs no stage.
+- Saving a draft keeps its stage. Publishing sends the entry back to the first stage, so the next
+  change is reviewed again.
+- Schedules and releases look at the stage again when their time comes. A scheduled publish of an
+  entry that isn't approved any more is skipped. **Publish now** on a release refuses while any of
+  its entries to publish isn't approved, and lists them. A release that runs at its time publishes
+  what is approved and leaves the rest as they are, marked "Not published: it wasn't approved".
+- The list of a collection with a workflow has a Stage column and can be filtered by stage
+  (`?draft=1&stage=review` in the API). Moving an entry calls the `entry.stage` [webhook](webhooks.md).
+- Stage changes aren't kept in the history; the audit log in 0.4.6 will record them.
+
 ## Releases
 
 A release groups changes to several entries, each a publish or an unpublish, so they go live

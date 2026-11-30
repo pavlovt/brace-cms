@@ -32,7 +32,8 @@ Reading takes these queries:
 
 | Query | Does |
 |---|---|
-| `draft=1` | Drafts instead of published entries, each with a `status` and `createdBy`. Needs a session whose role reads the collection, a read-write key or a preview token. |
+| `draft=1` | Drafts instead of published entries, each with a `status` and `createdBy`, and a `stage` in a collection with a workflow. Needs a session whose role reads the collection, a read-write key or a preview token. |
+| `stage` | With `draft=1`, only the entries at that workflow stage. |
 | `depth=1` | Fills in relations and uploads, at any depth. Relations to collections the caller can't read stay ids. |
 | `limit`, `page` | Up to 100 per page; 20 by default. |
 | `sort` | A field name, or `createdAt`, `updatedAt`, `publishedAt`; `-` in front for descending. Default `-updatedAt`. |
@@ -45,7 +46,7 @@ the collection's [field rules](access.md#field-rules), are left out.
 
 | Request | Does |
 |---|---|
-| `GET /api/:collection/:id/access` | What the caller may do with the entry: `{ create, update, delete, publish, fields }`, with the role or key and the [access rules](access.md#access-rules) together. `fields` gives `{ read, update }` for every field. |
+| `GET /api/:collection/:id/access` | What the caller may do with the entry: `{ create, update, delete, publish, fields, stages }`, `stages` being the workflow stages it may move the entry to, with the role or key and the [access rules](access.md#access-rules) together. `fields` gives `{ read, update }` for every field. |
 | `GET /api/:collection/access` | The same for a new entry (only `create` can be true), or for a singleton's entry once it exists. |
 
 ### Singletons
@@ -64,6 +65,7 @@ and so on.
 |---|---|
 | `POST /api/:collection/:id/publish` | Makes the draft the published version. |
 | `POST /api/:collection/:id/unpublish` | Removes the published version; the draft stays. |
+| `POST /api/:collection/:id/stage` | `{ stage }` moves the entry to another stage of its collection's [workflow](publishing.md#review-workflow). With a workflow, publishing is refused with `409 { error: 'stage', stage }` until the entry is at the publish stage. |
 | `GET /api/:collection/:id/versions` | The history, newest first: `id`, `kind` (`save`, `publish`, `restore`, `autosave`), `author`, `createdAt`. |
 | `GET /api/:collection/:id/versions/:version` | One version, with its `data`. |
 | `POST /api/:collection/:id/versions/:version/restore` | Makes that version the draft. |

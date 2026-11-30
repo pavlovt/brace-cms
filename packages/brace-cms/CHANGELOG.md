@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.4.5
+
+### Patch Changes
+
+- Review workflow: a collection's `workflow` lists stages such as draft, in review and approved, with the roles that may move entries into each. Entries can be published only at the publish stage and go back to the first stage when they are; schedules and releases check the stage too. The admin shows the stage, moves entries, and filters lists by stage. `stage` is now a reserved field name, and `entry.stage` a webhook event.
+
 ## 0.4.4
 
 ### Patch Changes
