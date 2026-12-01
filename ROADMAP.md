@@ -167,6 +167,29 @@ TypeScript keeps one file.
 - Comments and tasks on entries (Sanity).
 - Deployment: Docker image, Fly.io and Railway guides, and Litestream for continuous SQLite
   replication.
+- A single-file build (SvelteKit's adapter-bun `compile`, PocketBase's single binary), on Node,
+  in two steps. The database and uploads stay as files next to the result.
+  1. `brace-cms build` writes one `app.mjs`, run with `node app.mjs`. esbuild bundles the
+     content model (and whatever it imports), the API and the admin's server code. The output is
+     ESM because the admin's server and the CLI use top-level `await`. The admin's ~256 client
+     files go in as base64, served by a small handler in the CLI (ETag, immutable caching) before
+     requests reach adapter-node, which would otherwise read them from disk. `import.meta.url`
+     uses are replaced, since nothing is read relative to the file any more.
+  2. `brace-cms build --binary` turns `app.mjs` into one executable with Node's single executable
+     applications (SEA), so the server needs no Node install. SEA in Node 24 runs one CommonJS
+     script, so a small CommonJS starter reads `app.mjs` with `sea.getAsset()` and imports it as
+     a `data:` module; once bundled it imports only `node:` built-ins, `node:sqlite` included.
+     `postject` writes the result into a copy of the Node binary. SEA is still experimental in
+     Node 24, and binaries for other platforms need that platform's Node and, on Windows and
+     macOS, signing.
+
+  Why Node and not Bun: the binary runs the same Node 24 and `node:sqlite` the tests run on.
+  Bun's `--compile` is simpler and builds for every platform, but Bun 1.3 can't load
+  `node:sqlite`, so it would need a second SQLite layer and tests on a second runtime.
+
+  New dependencies: esbuild (both steps) and postject (`--binary`), as optional peer dependencies
+  that `brace-cms build` loads only when it runs, with a message saying what to install. They run
+  only on the machine that builds; `npx brace-cms` keeps its three dependencies.
 
 ## After 1.0: More ways to sign in
 
