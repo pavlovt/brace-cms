@@ -23,6 +23,10 @@ versions has a git tag or a GitHub release.
   comparison's single sign-on row says when. (docs)
 - ROADMAP adds a shop plugin after 1.0: a `money` field in core, products with variants and stock, Stripe's hosted
   checkout, and orders created from Stripe's webhook, with tax and shipping left to Stripe. (docs)
+- ROADMAP starts 0.5 with two fixes a benchmark found: an index for published lists and slug checks that use the
+  unique index, since both read the whole collection now. After 1.0, a performance phase adds a benchmark in the repo,
+  indexes from the config, paging by cursor, batched relation lookups, cheaper writes, HTTP caching and keeping
+  long jobs from blocking other requests. (docs)
 - ROADMAP adds a 0.9 phase for automations, taken from Directus Flows and Drupal's Rules: a trigger, conditions in
   the 0.6 filter syntax and a list of actions (email, webhook, set fields, publish), set up in the config or the
   admin, run after the change with loop protection, an allow-list of hosts and a test run. The comparison adds a row
