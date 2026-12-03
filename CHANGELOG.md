@@ -23,6 +23,14 @@ versions has a git tag or a GitHub release.
   comparison's single sign-on row says when. (docs)
 - ROADMAP adds a shop plugin after 1.0: a `money` field in core, products with variants and stock, Stripe's hosted
   checkout, and orders created from Stripe's webhook, with tax and shipping left to Stripe. (docs)
+- ROADMAP adds a 0.9 phase for automations, taken from Directus Flows and Drupal's Rules: a trigger, conditions in
+  the 0.6 filter syntax and a list of actions (email, webhook, set fields, publish), set up in the config or the
+  admin, run after the change with loop protection, an allow-list of hosts and a test run. The comparison adds a row
+  for it. (docs)
+- ROADMAP adds to 0.6 redirects kept when a slug changes, manual order and trees, a trash, bulk actions and saved
+  views, CORS settings, an MCP server and import from WordPress. To 1.0 it adds edit locking, media folders and tags,
+  machine translation through DeepL and media on S3-compatible storage. After 1.0, personal data export and deletion
+  for site visitors. (docs)
 
 ## 0.4.6 - 2026-11-30
 

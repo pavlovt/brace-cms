@@ -137,6 +137,13 @@ on the API, a switcher in the admin, and access rules that can name them.
 | Embed field | EmDash embeds plugin | `type: 'embed'`: paste a YouTube, Vimeo, Bluesky, Mastodon or similar link. On save the API asks the provider (oEmbed) and stores the URL, provider, title, thumbnail and embed HTML, so sites render it without calling out. Only known providers are called. Also an embed node in rich text. |
 | Tags field | EmDash field-kit | `type: 'tags'`: a list of short strings, typed with Enter or picked from values already used in that field. For free-form labels; a `relation` to a tags collection stays the choice when tags need their own pages. |
 | SEO fields | EmDash SEO plugins (community) | `seoFields()` from `brace-cms` gives a ready-made group: title, description, image, canonical URL and `noindex`, with length hints and a search-result preview in the editor. A plain group underneath, so it can be extended or left out. |
+| Redirects | Payload redirects plugin, WordPress Redirection, Drupal Redirect | When the slug of a published entry changes, the old path is kept as a redirect to the entry. A redirects collection holds these and hand-made ones (from, to, 301 or 302), with loops refused. Sites read them from `GET /api/redirects` and apply them, since brace-cms doesn't serve the site. |
+| Manual order and trees | Payload nested docs plugin, Directus, Drupal taxonomy | `orderable: true` on a collection gives entries an order set by drag-and-drop in the list. `tree: true` adds a parent relation, a tree view in the admin and a path built from the parents' slugs, for nested pages, navigation and categories. Cycles are refused. |
+| Trash | Payload trash, WordPress, Directus archive | Deleting moves an entry to the trash, where it stays for 30 days (configurable) and can be restored with its versions; emptying it is the real delete. The API leaves trashed entries out. A trashed entry frees its unique values, so a restore checks them again. Webhooks and the audit log see the move to the trash as a delete. |
+| Bulk actions and saved views | Strapi, Directus, Payload | Select entries in a list to publish, unpublish, trash, move to a review stage or set a field. Each entry is checked against the access rules and gets its own version and audit log line. Lists get a choice of columns, and filters, columns and sorting can be saved as views, for one user or shared. |
+| CORS | | `cors: { origins: [...] }` in the config, so sites on other domains can call the API from the browser with API keys or none. Same-origin only by default; the admin's session cookie never works across origins. |
+| MCP server | EmDash, Directus | `/api/mcp` (Streamable HTTP), so AI assistants can read and edit content. Its tools (list, read, search, create, update, publish) are generated from the config and the OpenAPI document. It signs in with an API key, so the key's scopes and the access rules apply: a read-only key gets only the read tools. Writes make drafts; publishing needs a key allowed to publish. |
+| Import from WordPress | | `brace-cms import --from wordpress export.xml` reads a WordPress export (WXR): posts, pages, categories, tags and authors, with images downloaded into the media library and HTML turned into rich text. A mapping file names the collections and fields; a dry run reports what would be created and what can't be converted. Other CMSs go through the JSON importer above. |
 
 ## 0.7: Visual content-type builder
 
@@ -160,13 +167,62 @@ TypeScript keeps one file.
 | Spam protection | Contact Mail (Turnstile) | A honeypot field and a rate limit per address by default; Cloudflare Turnstile or hCaptcha optional. |
 | Keeping less data | | A per-form retention period after which submissions are deleted, and a "send only, store nothing" option. |
 
+## 0.9: Automations
+
+**Goal:** an admin can make brace-cms react to changes, such as "email the reviewers when an entry
+goes into review" or "post to Slack when a post is published", without writing a hook or deploying.
+
+Taken from Directus Flows and Drupal's Rules, cut down. Rules (and ECA, which followed it) showed
+what goes wrong: logic hidden in the database, rules that trigger themselves in a loop, and site
+builders writing programs in a UI that is worse than code. So an automation is a straight line, one
+trigger, then conditions, then a list of actions, with no loops, variables, branches or automations
+calling each other. Anything more is a 0.6 hook.
+
+```json
+{
+  "name": "Notify reviewers",
+  "on": { "event": "stage.changed", "collection": "posts" },
+  "if": { "stage": { "eq": "in_review" } },
+  "do": [
+    { "email": { "to": "role:reviewer", "subject": "Review: {{entry.title}}" } },
+    { "webhook": { "url": "https://hooks.slack.com/...", "body": { "text": "{{entry.title}} needs review" } } }
+  ]
+}
+```
+
+| Feature | Taken from | Notes |
+|---|---|---|
+| Triggers | Directus Flows, Drupal Rules events | Entry created, updated, published, unpublished or deleted; review stage changed; release published; form submitted (0.8); on a schedule (the 0.4 scheduler); and by hand, from a button on an entry. |
+| Conditions | PocketBase rules, Directus filters | The 0.6 `where` filter syntax (`eq`, `in`, `contains`, `exists`), plus `changed: ['price']`, the user's role and the site. No new expression language: the API, access rules and automations share one. |
+| Actions | Directus operations, Drupal Rules actions | A fixed set built on what is already there: send an email (0.8), call a webhook (with the 0.4 retries and delivery log), set fields, publish or unpublish, move to a review stage, create an entry. Text is filled with `{{entry.title}}`-style placeholders, without logic. |
+| Running after the change | | Automations run once the change is committed, in the webhook queue, with retries and a run log in the admin. They can't cancel or alter a save; only `before` hooks (0.6) can. |
+| No loops | | Changes an automation makes don't start automations by default, and there is a hard limit on how deep a chain can go. |
+| Safe by default | EmDash declared permissions | Each automation runs as a role it names, so access rules apply. Webhook hosts and email addresses must be on an allow-list, like the `network` permission of 0.6, so an automation can't quietly send content anywhere. Every run is in the audit log as the automation. Only admins edit automations. |
+| In the config or the admin | | `automations: [...]` in `cms.config.ts`, or made in the admin, stored in SQLite and exportable as the same JSON. Shares the 0.7 decision on how the admin writes back to the config. |
+| Test run | | Run an automation against a chosen entry without side effects: shows which conditions matched and what each action would do. |
+
+A first step can ship earlier: emails on review stage changes, as a plain feature. If people then
+ask for more triggers and actions, it grows into the above.
+
 ## 1.0: Production polish
 
 - Admin themes through CSS variables, with dark mode and a brand colour (SveltyCMS).
 - Dashboard: recent changes, drafts waiting for review, scheduled items.
 - Comments and tasks on entries (Sanity).
+- Edit locking (Payload document locking): while someone has an entry open, others see "Maria is
+  editing" and a read-only form, with a button to take over. The lock is kept by a heartbeat and
+  lapses a couple of minutes after the editor leaves. API writes check the entry's version
+  (`If-Match`), so a stale write is refused instead of overwriting newer content.
+- Media folders and tags (Directus, WordPress media plugins): folders are labels on the files,
+  so moving a file never changes its URL.
+- Machine translation (Strapi, Storyblok): with a DeepL key in the config, a button fills a missing
+  locale from another one. The result is marked for review in the translation status of 0.5.
+- Media on object storage (Payload storage adapters, Directus, Strapi providers): uploads on
+  S3-compatible storage (S3, R2, Backblaze B2, MinIO) instead of disk, for hosts whose disk is
+  temporary or tied to one machine. Requests are signed with `node:crypto` (SigV4), so there is no
+  SDK to add. Image variants are still cached on local disk. Disk stays the default.
 - Deployment: Docker image, Fly.io and Railway guides, and Litestream for continuous SQLite
-  replication.
+  replication. With media on object storage, the server keeps no files that aren't backed up.
 - A single-file build (SvelteKit's adapter-bun `compile`, PocketBase's single binary), on Node,
   in two steps. The database and uploads stay as files next to the result.
   1. `brace-cms build` writes one `app.mjs`, run with `node app.mjs`. esbuild bundles the
@@ -208,6 +264,7 @@ feature is turned on, so the core package keeps its dependencies.
 | Social and OIDC sign-in | PocketBase OAuth2, Directus SSO | Google, Microsoft, GitHub, Apple and any OIDC provider (Okta, Keycloak, Authentik, Zitadel). Uses `oauth4webapi` (MIT, no dependencies of its own) for the OAuth and OIDC flows: PKCE, state and nonce checks, and ID token verification. The per-provider settings (endpoints, scopes, how to read the email) are a small table in brace-cms; Apple's signed client secret is made with `node:crypto`. Arctic, which did this before, was deprecated in July 2026. Accounts are matched by verified email; new ones get a default role set in the config, or are refused. |
 | Passkeys | EmDash | As a second step after the password or instead of it. Uses `@simplewebauthn/server` to check the binary formats and signatures. |
 | Site visitor accounts | PocketBase auth collections, Payload auth collections | Sign-up, login and profiles for visitors (members areas, gated content), in their own table, kept apart from admin users. Access rules can name them. Reuses the login, two-factor, magic link and social sign-in code above. |
+| Personal data export and deletion | Directus, WordPress privacy tools | For GDPR requests: export everything stored about a visitor (account, form submissions, orders) as JSON, or delete it. Entries the visitor wrote can be kept with the author removed. Each request is in the audit log. |
 | Security review | | Before these ship, a review of all of the login code, the 0.2 parts included. |
 
 Not built in: SAML, because checking signed XML has a long history of security holes even in

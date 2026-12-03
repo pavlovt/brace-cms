@@ -56,6 +56,7 @@ site (EmDash), or GraphQL today (most of the others).
 | Scheduled publishing | ✓ | ✓ | ~ | ✓ | ? | — | ~ (flows) | ✓ | ✓ |
 | Releases (publish a group together) | ✓ | — | ✓ | ~ | ? | — | — | ✓ | ? |
 | Review workflow | ✓ | — | ~ | ~ | ? | — | ~ (flows) | ~ | ~ (contributors need approval) |
+| Automations set up in the admin | 0.9 | — (hooks in code) | — | ~ (through apps and webhooks) | ? | — (hooks in code) | ✓ (flows) | — (functions in code) | ? |
 | Comments and tasks | 1.0 | — | — | ✓ | — | — | ~ | ✓ | — |
 | Real-time co-editing | — | — | — | ~ | — | — | — | ✓ | ? |
 
@@ -97,7 +98,7 @@ site (EmDash), or GraphQL today (most of the others).
 | **Contentful** | References and the "used in" view; separate published and preview content; scheduled publishing; webhooks | Hosted-only; content environments (a database copy does the job) |
 | **SveltyCMS** | Typed field widgets; per-field localisation and access; first-run installer; themes. Ideas only, because of its license | Four databases; SAML/SCIM; multi-tenancy |
 | **PocketBase** | One process, one SQLite file; built-in auth; rule-based access; realtime; backups from the admin | Go; collections that live only in the database |
-| **Directus** | Fine-grained permissions; revisions on every change; audit log | Wrapping any existing SQL database |
+| **Directus** | Fine-grained permissions; revisions on every change; audit log; flows, cut down to automations without branches | Wrapping any existing SQL database |
 | **Sanity** | Rich text as structured data; content releases; comments and tasks | Hosted storage; real-time co-editing (for now) |
 | **EmDash** | Hook order, timeouts and error policies; permissions that hooks and endpoints declare; embed, tags and SEO fields from its plugins (all 0.6); forms (0.8). Plugin pages described as data and an MCP server are ideas for later | Astro and Cloudflare Workers; a choice of databases; a schema that lives in the database |
 
