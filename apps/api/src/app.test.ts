@@ -1718,3 +1718,46 @@ describe('audit log', () => {
 		expect(rows.some((r) => r.action === 'old.thing')).toBe(false);
 	});
 });
+
+describe('query plans', () => {
+	/** Runs a request and returns SQLite's plan for each query it made on the entries table. */
+	const plansOf = async (run: () => unknown) => {
+		const db = openDb(':memory:');
+		const queries: { sql: string; args: unknown[] }[] = [];
+		const prepare = db.prepare.bind(db);
+		db.prepare = (sql: string) => {
+			const statement = prepare(sql);
+			for (const method of ['get', 'all'] as const) {
+				const original = statement[method].bind(statement);
+				(statement[method] as unknown) = (...args: unknown[]) => {
+					if (/FROM entries\b/.test(sql)) queries.push({ sql, args });
+					return (original as (...a: unknown[]) => unknown)(...args);
+				};
+			}
+			return statement;
+		};
+		app = createApp({ config, db });
+		token = ((await (await send('POST', '/api/auth/setup', admin)).json()) as { token: string }).token;
+		await create('posts', { title: 'Hello' });
+		queries.length = 0;
+		await run();
+		return queries.map(({ sql, args }) => ({
+			sql,
+			plan: (prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...(args as never[])) as { detail: string }[])
+				.map((row) => row.detail)
+				.join('; '),
+		}));
+	};
+
+	it('lists published entries through an index', async () => {
+		const plans = await plansOf(() => get('/api/posts'));
+		expect(plans).toHaveLength(2);
+		for (const { plan } of plans) expect(plan).toContain('USING INDEX entries_published');
+	});
+
+	it('checks for a taken slug through the unique index', async () => {
+		const plans = await plansOf(() => create('posts', { title: 'Hello' }));
+		const check = plans.find(({ sql }) => sql.startsWith('SELECT 1 FROM entries'));
+		expect(check?.plan).toContain(`USING INDEX uniq_posts_slug`);
+	});
+});

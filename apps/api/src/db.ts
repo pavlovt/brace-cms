@@ -155,6 +155,11 @@ export function openDb(path: string): DatabaseSync {
 		);
 	`);
 	migrate(db);
+	// after the migration, because a 0.1 database has no `published` column before it
+	// public lists read only published entries, newest first
+	db.exec(
+		'CREATE INDEX IF NOT EXISTS entries_published ON entries (collection, published_at, id) WHERE published IS NOT NULL',
+	);
 	return db;
 }
 

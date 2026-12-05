@@ -296,10 +296,6 @@ export function createApp({
 		author: (c) => authorOf((c as unknown as C).get('principal')),
 	});
 
-	const valueTaken = db.prepare(
-		`SELECT 1 FROM entries WHERE collection = ? AND json_extract(data, '$.' || ?) = ? AND id IS NOT ?`,
-	);
-
 	/**
 	 * Fills in empty slug fields from their source field, adding -2, -3… while the slug is taken.
 	 * An empty string counts as empty, so a client can ask for a new slug by clearing it.
@@ -310,7 +306,12 @@ export function createApp({
 			const source = doc[slugSource(collection, field)!];
 			const base = typeof source === 'string' ? slugify(source) : '';
 			let slug = base;
-			for (let n = 2; slug && isUnique(field) && valueTaken.get(collection.slug, field.name, slug, id); n++) {
+			// the path is written into the SQL, as in the unique index, so SQLite uses that index;
+			// field names are checked by defineConfig
+			const valueTaken = db.prepare(
+				`SELECT 1 FROM entries WHERE collection = ? AND json_extract(data, '$.${field.name}') = ? AND id IS NOT ?`,
+			);
+			for (let n = 2; slug && isUnique(field) && valueTaken.get(collection.slug, slug, id); n++) {
 				slug = `${base}-${n}`;
 			}
 			doc[field.name] = slug || null;

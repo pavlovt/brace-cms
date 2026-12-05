@@ -12,6 +12,13 @@ versions has a git tag or a GitHub release.
 
 ## Unreleased
 
+### Fixed
+
+- Public lists read only the published entries through a new partial index on `(collection, published_at, id)`,
+  and the check for a taken slug writes the field name into its SQL so it uses the unique index. Both read the whole
+  collection before: with 100,000 posts the list took about 758 ms and the slug check 567 ms; they now use an index.
+  A test checks each query's plan. (API)
+
 ### Docs
 
 - The comparison adds EmDash, Cloudflare's Astro CMS, with what we might take from its sandboxed plugins. (docs)
