@@ -82,7 +82,7 @@ site (EmDash), or GraphQL today (most of the others).
 |---|---|---|---|---|---|---|---|---|---|
 | REST | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ~ (GROQ over HTTP) | ✓ |
 | GraphQL | — | ✓ | ✓ | ✓ | ✓ | — | ✓ | ✓ | — |
-| Filtering | 0.6 (search only now) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ (GROQ) | ? |
+| Filtering | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ (GROQ) | ? |
 | Full-text search | 0.6 | ~ (plugin) | ~ | ✓ | ? | ~ | ✓ | ✓ | ✓ (SQLite and D1 only) |
 | Generated TypeScript types | 0.6 | ✓ | ✓ | ~ | ✓ | ~ (community) | ~ | ✓ | ✓ |
 | Hooks / server-side logic | 0.6 | ✓ | ✓ | ~ (functions) | ✓ | ✓ | ✓ (flows) | ~ (functions) | ✓ (plugins) |

@@ -41,6 +41,7 @@ import { createScheduler } from './schedules.ts';
 import { createUsers } from './users.ts';
 import { createVersions, type VersionKind } from './versions.ts';
 import { createWebhooks } from './webhooks.ts';
+import { filterSql, parseWhere } from './where.ts';
 
 export type Doc = Record<string, unknown> & { id: string; createdAt: string; updatedAt: string };
 
@@ -97,7 +98,21 @@ export type Principal = (
  */
 type Loc = { code: string; fallback: string | null } | null;
 
-type Env = { Variables: { collection: Collection; principal: Principal; view: View; locale: Loc } };
+type Env = {
+	Variables: {
+		collection: Collection;
+		principal: Principal;
+		view: View;
+		locale: Loc;
+		/** How many levels of relations a GET fills in. */
+		depth: number;
+		/** The fields a GET asks for; null for all of them. */
+		select: Set<string> | null;
+	};
+};
+
+/** The keys of a document that aren't fields, which `select` can name too. */
+const systemKeys = ['id', 'createdAt', 'updatedAt', 'publishedAt', 'status', 'createdBy', 'stage'];
 
 export function createApp({
 	config,
@@ -139,17 +154,15 @@ export function createApp({
 
 	/**
 	 * A field's value as SQL: its own JSON path, or for a localized one the locale asked for, then
-	 * its fallback. Locale codes and field names are checked, so they go into the SQL text.
+	 * its fallback. Locale codes and field names are checked, so they go into the SQL text, where
+	 * SQLite can match them to the unique indexes.
 	 */
-	const fieldExpr = (column: string, field: Field, locale: Loc): { sql: string; params: string[] } => {
-		if (!field.localized || !loc) return { sql: `json_extract(${column}, '$.' || ?)`, params: [field.name] };
+	const fieldExpr = (column: string, field: Field, locale: Loc): string => {
+		if (!field.localized || !loc) return `json_extract(${column}, '${jsonPath(field.name)}')`;
 		const code = !locale || locale.code === 'all' ? loc.defaultLocale : locale.code;
 		const own = `json_extract(${column}, '${jsonPath(field.name, code)}')`;
-		if (locale?.fallback == null || locale.fallback === code) return { sql: own, params: [] };
-		return {
-			sql: `coalesce(nullif(${own}, ''), json_extract(${column}, '${jsonPath(field.name, locale.fallback)}'))`,
-			params: [],
-		};
+		if (locale?.fallback == null || locale.fallback === code) return own;
+		return `coalesce(nullif(${own}, ''), json_extract(${column}, '${jsonPath(field.name, locale.fallback)}'))`;
 	};
 
 	/** The stage an entry is at; null when its collection has no workflow. */
@@ -524,18 +537,29 @@ export function createApp({
 	};
 
 	/**
-	 * Replaces relation ids with the entries they point to (one level deep), in the same view.
+	 * Replaces relation ids with the entries they point to, `depth` levels deep, in the same view.
 	 * Ids that point into a collection the caller can't read stay ids, and the entries filled in
 	 * leave out the fields the caller can't read.
 	 */
-	const populate = async (collection: Collection, doc: Doc, principal: Principal, view: View, locale: Loc): Promise<Doc> => {
+	const populate = async (
+		collection: Collection,
+		doc: Doc,
+		principal: Principal,
+		view: View,
+		locale: Loc,
+		depth: number,
+		select: Set<string> | null = null,
+	): Promise<Doc> => {
 		const related = async (to: string, id: string) => {
 			const target = bySlug.get(to)!;
 			// an entry of another site isn't related to this one
 			const row = getRow.get(to, id) as Row | undefined;
 			if (row && perSite(target) && row.site !== principal.site) return null;
 			const found = findDoc(to, id, view);
-			return found ? flatten(target, await hideFields(principal, target, found), locale) : null;
+			if (!found) return null;
+			// hidden fields go first, so what they point to is never looked up
+			const visible = await hideFields(principal, target, found);
+			return flatten(target, depth > 1 ? await populate(target, visible, principal, view, locale, depth - 1) : visible, locale);
 		};
 		const fillField = async (field: Field, value: unknown): Promise<unknown> => {
 			if (field.type === 'group') return fill(field.fields, value as Record<string, unknown>);
@@ -564,16 +588,19 @@ export function createApp({
 			}
 			return out;
 		};
-		return (await fill(collection.fields, doc)) as Doc;
+		return (await fill(select ? collection.fields.filter((f) => select.has(f.name)) : collection.fields, doc)) as Doc;
 	};
 
-	/** An entry as the caller may see it: relations filled in with `depth=1`, hidden fields left out. */
+	/** An entry as the caller may see it: relations filled in with `depth`, hidden fields left out. */
 	const present = async (c: C, doc: Doc) => {
 		const p = c.get('principal');
 		const collection = c.get('collection');
 		const locale = c.get('locale');
-		const filled = c.req.query('depth') === '1' ? await populate(collection, doc, p, c.get('view'), locale) : doc;
-		return flatten(collection, await hideFields(p, collection, filled), locale);
+		const depth = c.get('depth');
+		const select = c.get('select');
+		const filled = depth > 0 ? await populate(collection, doc, p, c.get('view'), locale, depth, select) : doc;
+		const out = flatten(collection, await hideFields(p, collection, filled), locale);
+		return select ? (Object.fromEntries(Object.entries(out).filter(([key]) => key === 'id' || select.has(key))) as Doc) : out;
 	};
 
 	const app = new Hono<Env>();
@@ -756,21 +783,34 @@ export function createApp({
 		if (perSite(collection) && principal.type === 'user' && !roles.mayUseSite(principal.user.role, principal.site)) {
 			return deny(principal);
 		}
+		const issues: Issues = {};
+		let depth = 0;
+		let select: Set<string> | null = null;
+		if (c.req.method === 'GET') {
+			const asked = c.req.query('depth');
+			if (asked !== undefined && !/^[0-3]$/.test(asked)) issues.depth = ['Must be 0, 1, 2 or 3'];
+			else depth = Number(asked ?? 0);
+			const names = c.req.query('select')?.split(',').map((name) => name.trim()).filter(Boolean) ?? [];
+			const unknown = names.filter((name) => !systemKeys.includes(name) && !collection.fields.some((f) => f.name === name));
+			if (unknown.length) issues.select = unknown.map((name) => `Unknown field "${name}"`);
+			if (names.length) select = new Set(names);
+		}
 		if (loc) {
 			const wanted = c.req.query('locale');
 			const fallback = c.req.query('fallback');
 			// the languages of the site
 			const allowed = siteLocales(principal.site);
-			const issues: Issues = {};
 			if (wanted !== undefined && wanted !== 'all' && !allowed.includes(wanted)) {
 				issues.locale = [`Must be one of: ${[...allowed, 'all'].join(', ')}`];
 			}
 			if (fallback !== undefined && fallback !== 'none' && !allowed.includes(fallback)) {
 				issues.fallback = [`Must be one of: ${[...allowed, 'none'].join(', ')}`];
 			}
-			if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
 			c.set('locale', { code: wanted ?? loc.defaultLocale, fallback: fallback === 'none' ? null : (fallback ?? loc.defaultLocale) });
 		} else c.set('locale', null);
+		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
+		c.set('depth', depth);
+		c.set('select', select);
 		c.set('collection', collection);
 		c.set('view', view);
 		await next();
@@ -811,27 +851,32 @@ export function createApp({
 		const titleField = collection.fields.find((f) => f.name === collection.useAsTitle);
 		if (q && titleField) {
 			const title = fieldExpr(column, titleField, locale);
-			where.push(`${title.sql} LIKE ? ESCAPE '\\'`);
-			whereParams.push(...title.params, `%${q.replace(/[\\%_]/g, '\\$&')}%`);
+			where.push(`${title} LIKE ? ESCAPE '\\'`);
+			whereParams.push(`%${q.replace(/[\\%_]/g, '\\$&')}%`);
 		}
-
-		// sort=title or sort=-title; only known names reach the SQL text
-		const sortParam = c.req.query('sort') ?? '-updatedAt';
-		const desc = sortParam.startsWith('-');
-		const sortName = desc ? sortParam.slice(1) : sortParam;
 		const system: Record<string, string> = {
 			createdAt: 'created_at',
 			updatedAt: view === 'draft' ? 'updated_at' : 'published_at',
 			publishedAt: 'published_at',
 		};
-		const orderParams: SQLInputValue[] = [];
+		const parsed = parseWhere(collection, c.req.query());
+		if (Object.keys(parsed.issues).length) return c.json({ error: 'invalid', issues: parsed.issues }, 400);
+		// the published view filters the published copy, so a draft's changes can't be found out
+		const filtered = filterSql(parsed.filters, (name) =>
+			name === 'id' ? 'id' : (system[name] ?? fieldExpr(column, collection.fields.find((f) => f.name === name)!, locale)),
+		);
+		where.push(...filtered.where);
+		whereParams.push(...filtered.params);
+
+		// sort=title or sort=-title; only known names reach the SQL text
+		const sortParam = c.req.query('sort') ?? '-updatedAt';
+		const desc = sortParam.startsWith('-');
+		const sortName = desc ? sortParam.slice(1) : sortParam;
 		let orderBy: string;
 		if (system[sortName]) {
 			orderBy = system[sortName];
 		} else if (collection.fields.some((f) => f.name === sortName)) {
-			const sort = fieldExpr(column, collection.fields.find((f) => f.name === sortName)!, locale);
-			orderBy = sort.sql;
-			orderParams.push(...sort.params);
+			orderBy = fieldExpr(column, collection.fields.find((f) => f.name === sortName)!, locale);
 		} else {
 			return c.json({ error: 'invalid', issues: { sort: [`Unknown field "${sortName}"`] } }, 400);
 		}
@@ -844,7 +889,7 @@ export function createApp({
 			.prepare(
 				`SELECT * FROM entries WHERE ${whereSql} ORDER BY ${orderBy} ${desc ? 'DESC' : 'ASC'}, id LIMIT ? OFFSET ?`,
 			)
-			.all(...whereParams, ...orderParams, limit, (page - 1) * limit) as unknown as Row[];
+			.all(...whereParams, limit, (page - 1) * limit) as unknown as Row[];
 
 		const docs = await Promise.all(rows.map((row) => present(c, toDoc(row, view))));
 		return c.json({ docs, total, page, limit });

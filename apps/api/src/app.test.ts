@@ -1756,6 +1756,14 @@ describe('query plans', () => {
 		for (const { plan } of plans) expect(plan).toContain('USING INDEX entries_published');
 	});
 
+	it('filters published entries through the published index, and draft slugs through theirs', async () => {
+		const plans = await plansOf(() => get('/api/posts?where[category][eq]=news&where[readingTime][gte]=1'));
+		expect(plans).toHaveLength(2);
+		for (const { plan } of plans) expect(plan).toContain('USING INDEX entries_published');
+		const [count] = await plansOf(() => get('/api/posts?draft=1&where[slug][eq]=hello'));
+		expect(count.plan).toContain('uniq_posts_slug');
+	});
+
 	it('checks for a taken slug in each locale through its unique index', async () => {
 		const cfg = defineConfig({
 			localization: { locales: ['en', 'bg', 'ar'] },
@@ -2507,5 +2515,140 @@ describe('two-factor columns', () => {
 			db.close();
 		}
 		rmSync(dir, { recursive: true, force: true });
+	});
+});
+
+describe('filtering', () => {
+	const titles = async (query: Record<string, string>) => {
+		const res = await get(`/api/posts?${new URLSearchParams({ sort: 'title', ...query })}`);
+		expect(res.status).toBe(200);
+		return ((await res.json()) as { docs: { title: string }[] }).docs.map((d) => d.title);
+	};
+	let ann: string;
+
+	beforeEach(async () => {
+		ann = (await create('authors', { name: 'Ann' })).id;
+		await create('posts', { title: 'a', category: 'news', readingTime: 3, featured: true, publishedOn: '2026-01-10', author: ann });
+		await create('posts', { title: 'b_1', category: 'guide', readingTime: 8, video: 'https://example.com/v', publishedOn: '2026-03-01' });
+		await create('posts', { title: 'c', featured: false });
+	});
+
+	it('filters by each kind of field', async () => {
+		const cases: [Record<string, string>, string[]][] = [
+			[{ 'where[category][eq]': 'news' }, ['a']],
+			[{ 'where[category][ne]': 'news' }, ['b_1', 'c']],
+			[{ 'where[category][in]': 'news,guide' }, ['a', 'b_1']],
+			[{ 'where[category][nin]': 'news' }, ['b_1', 'c']],
+			[{ 'where[readingTime][lt]': '8' }, ['a']],
+			[{ 'where[readingTime][gte]': '8' }, ['b_1']],
+			[{ 'where[featured][eq]': 'true' }, ['a']],
+			[{ 'where[featured][ne]': 'true' }, ['b_1', 'c']],
+			[{ 'where[publishedOn][gte]': '2026-02-01' }, ['b_1']],
+			[{ 'where[author][eq]': ann }, ['a']],
+			[{ 'where[author][exists]': 'false' }, ['b_1', 'c']],
+			[{ 'where[title][contains]': '_' }, ['b_1']],
+			[{ 'where[createdAt][gte]': '2000-01-01', 'where[category][exists]': 'true' }, ['a', 'b_1']],
+			[{ 'where[title][contains]': 'b', q: 'b', 'where[readingTime][gt]': '1' }, ['b_1']],
+			[{ 'where[title][eq]': "x' OR '1'='1" }, []],
+		];
+		for (const [query, expected] of cases) expect(await titles(query), JSON.stringify(query)).toEqual(expected);
+		const all = (await (await get('/api/posts?sort=title')).json()) as { docs: { id: string }[] };
+		expect(await titles({ 'where[id][in]': `${all.docs[0].id},${all.docs[2].id}` })).toEqual(['a', 'c']);
+		const paged = await (await get('/api/posts?where[category][exists]=true&limit=1')).json();
+		expect(paged).toMatchObject({ total: 2, limit: 1 });
+	});
+
+	it('refuses what it can’t filter on', async () => {
+		const res = await get(`/api/posts?${new URLSearchParams({ 'where[nope][eq]': '1', "where[title') OR 1=1 --][eq]": '1' })}`);
+		expect(res.status).toBe(400);
+		expect(Object.keys(((await res.json()) as { issues: object }).issues)).toEqual(['where[nope][eq]', "where[title') OR 1=1 --][eq]"]);
+	});
+
+	it('looks only at what the caller sees: the published copy, unless drafts are asked for', async () => {
+		const found = (await (await get('/api/posts?where[title][eq]=a')).json()) as { docs: { id: string }[] };
+		await send('PATCH', `/api/posts/${found.docs[0].id}`, { readingTime: 99 });
+		await send('POST', '/api/posts', { title: 'unpublished', readingTime: 99 });
+		const key = ((await (await send('POST', '/api/keys', { name: 'site', access: 'read' })).json()) as { key: string }).key;
+		const published = await (await send('GET', '/api/posts?where[readingTime][eq]=99', undefined, key)).json();
+		expect(published).toMatchObject({ total: 0 });
+		expect(await titles({ 'where[readingTime][eq]': '99', draft: '1' })).toEqual(['a', 'unpublished']);
+	});
+
+	it('matches the ids a relation to several entries holds', async () => {
+		const cfg = defineConfig({
+			collections: [
+				{ slug: 'tags', fields: [{ name: 'name', type: 'text' }] },
+				{ slug: 'notes', fields: [{ name: 'title', type: 'text' }, { name: 'tags', type: 'relation', to: 'tags', many: true }] },
+			],
+		});
+		app = createApp({ config: cfg, db: openDb(':memory:') });
+		token = ((await (await send('POST', '/api/auth/setup', admin)).json()) as { token: string }).token;
+		const x = (await create('tags', { name: 'x' })).id;
+		const y = (await create('tags', { name: 'y' })).id;
+		await create('notes', { title: 'both', tags: [x, y] });
+		await create('notes', { title: 'one', tags: [y] });
+		await create('notes', { title: 'none' });
+		const notes = async (op: string, value: string) =>
+			((await (await get(`/api/notes?sort=title&where[tags][${op}]=${value}`)).json()) as { docs: { title: string }[] }).docs.map((d) => d.title);
+		expect(await notes('contains', x)).toEqual(['both']);
+		expect(await notes('in', `${x},${y}`)).toEqual(['both', 'one']);
+		expect(await notes('nin', x)).toEqual(['none', 'one']);
+		expect(await notes('exists', 'false')).toEqual(['none']);
+	});
+});
+
+describe('relation depth and select', () => {
+	const cfg = defineConfig({
+		collections: [
+			{
+				slug: 'people',
+				useAsTitle: 'name',
+				access: { read: 'public' },
+				fields: [
+					{ name: 'name', type: 'text', required: true },
+					{ name: 'manager', type: 'relation', to: 'people' },
+					{ name: 'secret', type: 'text', access: { read: ({ user }) => user !== null } },
+				],
+			},
+		],
+	});
+	const ids: Record<string, string> = {};
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	const read = async (path: string, as = ''): Promise<any> => (await send('GET', path, undefined, as)).json();
+
+	beforeEach(async () => {
+		app = createApp({ config: cfg, db: openDb(':memory:') });
+		token = ((await (await send('POST', '/api/auth/setup', admin)).json()) as { token: string }).token;
+		// e manages nobody; a is managed by b, and so on up to e
+		let manager: string | undefined;
+		for (const name of ['e', 'd', 'c', 'b', 'a']) {
+			manager = ids[name] = (await create('people', { name, manager, secret: 's' })).id;
+		}
+	});
+
+	it('fills relations up to three levels', async () => {
+		const three = await read(`/api/people/${ids.a}?depth=3`);
+		expect(three.manager.manager.manager.name).toBe('d');
+		expect(three.manager.manager.manager.manager).toBe(ids.e);
+		expect(JSON.stringify(three)).not.toContain('secret');
+		expect((await read(`/api/people/${ids.a}?depth=2`)).manager.manager.manager).toBe(ids.d);
+		expect((await read(`/api/people/${ids.a}?depth=0`)).manager).toBe(ids.b);
+		expect((await read(`/api/people/${ids.a}`)).manager).toBe(ids.b);
+
+		await send('POST', `/api/people/${ids.c}/unpublish`);
+		expect((await read(`/api/people/${ids.a}?depth=2`)).manager.manager).toBeNull();
+		expect((await read(`/api/people/${ids.a}?depth=2&draft=1`, token)).manager.manager.name).toBe('c');
+		for (const depth of ['4', 'true', '-1']) {
+			expect(await read(`/api/people?depth=${depth}`)).toMatchObject({ issues: { depth: ['Must be 0, 1, 2 or 3'] } });
+		}
+	});
+
+	it('returns only the fields selected', async () => {
+		const keys = async (query: string) => Object.keys(await read(`/api/people/${ids.a}?${query}`)).sort();
+		expect(await keys('select=name')).toEqual(['id', 'name']);
+		expect(await keys('select=name,secret,publishedAt')).toEqual(['id', 'name', 'publishedAt']);
+		expect((await read(`/api/people/${ids.a}?select=manager&depth=1`)).manager.name).toBe('b');
+		expect((await read('/api/people?select=name&sort=name')).docs[0]).toEqual({ id: ids.a, name: 'a' });
+		expect(await read('/api/people?select=nope')).toMatchObject({ issues: { select: ['Unknown field "nope"'] } });
 	});
 });

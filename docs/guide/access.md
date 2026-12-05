@@ -111,7 +111,7 @@ admin, and it stops working at once.
 ```
 
 Anyone can read the published entries of a public collection without a key. Writing, and reading
-drafts, still need one. With `depth=1`, relations to collections the caller can't read stay ids.
+drafts, still need one. With `depth`, relations to collections the caller can't read stay ids.
 
 ## Access rules
 
@@ -156,13 +156,14 @@ Top-level fields can have `read` and `update` rules, each called with `{ user, k
 the entry being returned or changed, and null while it is being created.
 
 - A field that can't be read is left out of every response for that caller: lists, single
-  entries, drafts, old versions, and entries filled in with `depth=1`. Field rules apply to
+  entries, drafts, old versions, and entries filled in with `depth`. Field rules apply to
   preview tokens too, as `user` and `key` null, so a preview shows what the public sees.
 - A field that can't be changed keeps its value: values sent for it are ignored, not refused, and
   restoring an old version keeps the current value. A field that can't be read can't be changed
   either.
 - Webhooks always carry every field, since they go from server to server.
 - Sorting and searching still use a hidden field.
+- Filtering on a field with a `read` rule is refused with a `400`.
 
 `GET /api/:collection/:id/access` tells the caller what it may do with an entry, and the admin
 uses it to hide the buttons and fields the rules refuse; see the [API reference](api.md#access).

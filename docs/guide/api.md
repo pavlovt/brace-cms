@@ -34,7 +34,9 @@ Reading takes these queries:
 |---|---|
 | `draft=1` | Drafts instead of published entries, each with a `status` and `createdBy`, and a `stage` in a collection with a workflow. Needs a session whose role reads the collection, a read-write key or a preview token. |
 | `stage` | With `draft=1`, only the entries at that workflow stage. |
-| `depth=1` | Fills in relations and uploads, at any depth. Relations to collections the caller can't read stay ids. |
+| `depth` | `1` to `3`: fills in relations and uploads, wherever they are in the entry. `2` also fills in those of the related entries, `3` one level more. Relations to collections the caller can't read stay ids. Default `0`. |
+| `select` | Only these fields, comma-separated: `select=title,slug`. `id` is always there. Related entries come whole. |
+| `where[field][op]` | On lists, only the entries that match; see [filtering](#filtering). |
 | `locale`, `fallback` | The language to read, and the one to use where it has no value; see [languages](#languages). |
 | `limit`, `page` | Up to 100 per page; 20 by default. |
 | `sort` | A field name, or `createdAt`, `updatedAt`, `publishedAt`; `-` in front for descending. Default `-updatedAt`. |
@@ -42,6 +44,38 @@ Reading takes these queries:
 
 Every entry has `id`, `createdAt`, `updatedAt` and `publishedAt`. Fields the caller may not read, by
 the collection's [field rules](access.md#field-rules), are left out.
+
+### Filtering
+
+`where[field][operator]=value` narrows a list. Several conditions must all hold:
+
+```
+/api/posts?where[category][in]=news,guide&where[readingTime][lte]=5
+```
+
+| Fields | Operators |
+|---|---|
+| text, textarea, slug, email, url, color | `eq`, `ne`, `in`, `nin`, `contains`, `exists` |
+| select | `eq`, `ne`, `in`, `nin`, `exists` |
+| number, date, datetime, and `createdAt`, `updatedAt`, `publishedAt` | `eq`, `ne`, `in`, `nin`, `lt`, `lte`, `gt`, `gte`, `exists` |
+| boolean | `eq`, `ne`, `exists` |
+| relation or upload with one value, and `id` | `eq`, `ne`, `in`, `nin`, `exists` |
+| relation or upload with `many` | `contains` (has this id), `in` (has any of these), `nin` (has none), `exists` |
+| rich text, json, group, array, blocks | `exists` |
+
+- `in` and `nin` take up to 100 values, separated by commas, so a value can't hold a comma.
+- `exists=true` or `false`. An empty text or list counts as no value. `ne` and `nin` also match
+  entries without a value.
+- `contains` ignores the case of English letters only, as `q` does.
+- A date is `YYYY-MM-DD`; a time is any ISO 8601 form.
+- Filters read the published copy unless `draft=1`, where `updatedAt` is when the draft changed.
+  Otherwise it is when the published content changed.
+- Only top-level fields can be filtered, not those inside groups or related entries. A field with a
+  [read rule](access.md#field-rules) can't be filtered on.
+- Anything else is a `400` with issues keyed by the query, such as
+  `{ "error": "invalid", "issues": { "where[views][gt]": ["Unknown field \"views\""] } }`.
+
+Singletons ignore `where`.
 
 ### Access
 
@@ -71,8 +105,8 @@ With `localization` in the config, fields marked `localized` hold a value per lo
 | `locale=all` | Every locale: `title: { en: 'Hello', bg: 'Здравей' }`. | The body holds maps, merged locale by locale; `null` in a map clears that locale. |
 | `fallback=en` | The locale to use where `locale` has no value. Default: the default locale. `fallback=none` turns it off, and the value is `null`. | |
 
-An unknown `locale` or `fallback` is a `400` with an issue on that query. `depth=1` fills in related entries in
-the same locale, and `q` and `sort` work on that locale's text. A value counts as empty when it is `null`, `''`,
+An unknown `locale` or `fallback` is a `400` with an issue on that query. `depth` fills in related entries in
+the same locale, and `q`, `sort` and `where` work on that locale's text. A value counts as empty when it is `null`, `''`,
 an empty list or a rich text document without text. Access rules, webhooks and the audit log see the stored maps;
 the audit log names changed fields as `title.bg`. Issues from a write are on `title.bg`, and `title.en` when the
 default locale's value is missing.

@@ -14,15 +14,19 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Filtering, the first part of 0.6: `?where[field][op]=value` on lists, with `eq`, `ne`, `in`, `nin`, `lt`, `lte`, `gt`,
+  `gte`, `contains` and `exists` by field type, on `id` and the dates too. Filters read the published copy unless
+  `draft=1`, follow `locale`, `fallback` and the site, and refuse fields with a read rule. `select=title,slug` returns
+  only those fields, and `depth` goes up to 3. (API)
 - Two-factor login, the seventh and last part of 0.5. A user can add a 6-digit code from an authenticator app (TOTP,
   RFC 6238, on `node:crypto`) after their password, with 10 single-use backup codes. Codes count toward the login
   limit, work once each, and a reset link still asks for one. An admin can require it of everyone and reset it for
   another user. New: `POST /api/auth/login/code`, `/api/auth/two-factor` and its `setup`, `enable`, `backup-codes`
   and `disable`, `PUT /api/users/two-factor`, `DELETE /api/users/:id/two-factor`, and four `users` columns. The QR
-  code is drawn by the API's own encoder, so there is no new dependency. (API)
+  code is drawn by the API's own encoder, so there is no new dependency. (API) ([07669a5])
 - Admin: an Account page to set up two-factor login, the code step at login, and on Users a "Two-factor" column,
-  a reset button and the switch that requires it. (admin)
-- `brace-cms reset-two-factor <email>` turns it off for a user who is locked out. (CLI)
+  a reset button and the switch that requires it. (admin) ([07669a5])
+- `brace-cms reset-two-factor <email>` turns it off for a user who is locked out. (CLI) ([07669a5])
 - Multi-site, the sixth part of 0.5. `sites: [{ name, label?, domains?, locales? }]` in the config; the first site is the
   default. Collections are per site unless `shared: true`. The API picks the site from `?site=`, then from the request's
   host (`X-Forwarded-Host` only with `trustProxy`), then the default; an unknown `?site=` is a 400. Entries get a `site`
@@ -52,7 +56,8 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
-- `account` is a reserved collection slug. (schema)
+- `depth` must be 0 to 3, so other values are a 400; `depth=2` and `3` used to be ignored. (API)
+- `account` is a reserved collection slug. (schema) ([07669a5])
 
 ### Fixed
 
@@ -63,8 +68,9 @@ versions has a git tag or a GitHub release.
 
 ### Docs
 
+- The API and access guides cover filtering, `select` and `depth`. (docs)
 - The access, API and deployment guides cover two-factor login, the comparison has a row for it, and ROADMAP marks
-  0.5 as done. (docs)
+  0.5 as done. (docs) ([07669a5])
 - The comparison adds EmDash, Cloudflare's Astro CMS, with what we might take from its sandboxed plugins. (docs)
 - ROADMAP adds EmDash to the CMSs we take from. For 0.6 it adds hook priority, timeouts and error policy, and
   permissions that hooks and endpoints declare, and embed, tags and SEO fields. A new 0.8 phase adds forms. (docs)
@@ -584,3 +590,4 @@ The first version, published to npm.
 [6d1757a]: https://github.com/pavlovt/brace-cms/commit/6d1757a
 [e43fa2d]: https://github.com/pavlovt/brace-cms/commit/e43fa2d
 [42ba019]: https://github.com/pavlovt/brace-cms/commit/42ba019
+[07669a5]: https://github.com/pavlovt/brace-cms/commit/07669a5
