@@ -24,7 +24,8 @@ export function openDb(path: string): DatabaseSync {
 			created_by TEXT,
 			stage TEXT,
 			locale_changes TEXT,
-			site TEXT
+			site TEXT,
+			sort_order INTEGER
 		);
 		CREATE TABLE IF NOT EXISTS users (
 			id TEXT PRIMARY KEY,
@@ -167,6 +168,7 @@ export function openDb(path: string): DatabaseSync {
 		DROP INDEX IF EXISTS entries_collection;
 		DROP INDEX IF EXISTS entries_published;
 		CREATE INDEX IF NOT EXISTS entries_collection_site ON entries (collection, site, updated_at);
+		CREATE INDEX IF NOT EXISTS entries_order ON entries (collection, site, sort_order);
 		CREATE INDEX IF NOT EXISTS entries_published_by_site ON entries (collection, site, published_at, id) WHERE published IS NOT NULL;
 	`);
 	return db;
@@ -210,6 +212,8 @@ function migrate(db: DatabaseSync) {
 	if (!entryColumns.some((c) => c.name === 'locale_changes')) db.exec('ALTER TABLE entries ADD COLUMN locale_changes TEXT');
 	// 0.4.6 and before had no sites: null is the entries of a shared collection, and of every collection without `sites`
 	if (!entryColumns.some((c) => c.name === 'site')) db.exec('ALTER TABLE entries ADD COLUMN site TEXT');
+	// the place of an entry in an orderable collection
+	if (!entryColumns.some((c) => c.name === 'sort_order')) db.exec('ALTER TABLE entries ADD COLUMN sort_order INTEGER');
 	const mediaColumns = db.prepare(`SELECT name FROM pragma_table_info('media')`).all() as { name: string }[];
 	if (!mediaColumns.some((c) => c.name === 'site')) db.exec('ALTER TABLE media ADD COLUMN site TEXT');
 	const itemColumns = db.prepare(`SELECT name FROM pragma_table_info('release_items')`).all() as { name: string }[];
@@ -235,6 +239,8 @@ export interface Row {
 	locale_changes: string | null;
 	/** The site of an entry of a per-site collection; null for shared collections and without `sites`. */
 	site: string | null;
+	/** The place of an entry in an orderable collection; null in the others. */
+	sort_order: number | null;
 }
 
 /**

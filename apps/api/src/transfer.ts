@@ -17,6 +17,7 @@ import {
 } from '@brace-cms/schema';
 import { singleId, syncLocalizedFields, syncSites, syncUniqueIndexes, type Row } from './db.ts';
 import { safeFilename } from './media.ts';
+import { inCycle, syncOrder } from './order.ts';
 import { checkRenames } from './renames.ts';
 import { syncSearch } from './search.ts';
 import { createVersions } from './versions.ts';
@@ -32,6 +33,8 @@ export type ExportedEntry = {
 	createdAt: string;
 	updatedAt: string;
 	stage: string | null;
+	/** The place in an orderable collection. */
+	order?: number;
 };
 
 type MediaRow = {
@@ -75,6 +78,7 @@ export function exportData(db: DatabaseSync, config: Config): ExportFile {
 			createdAt: row.created_at,
 			updatedAt: row.updated_at,
 			stage: row.stage,
+			...(collection.orderable && row.sort_order !== null ? { order: row.sort_order } : {}),
 		})),
 	);
 	const media = db.prepare(`SELECT ${mediaColumns.join(', ')} FROM media ORDER BY created_at, id`).all() as unknown as MediaRow[];
@@ -100,6 +104,7 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 	syncSites(db, config);
 	syncLocalizedFields(db, config);
 	syncUniqueIndexes(db, config);
+	syncOrder(db, config);
 	syncSearch(db, config);
 
 	const locales = localeInfo(config);
@@ -211,6 +216,7 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 		'INSERT INTO entries (id, collection, data, created_at, updated_at, published, published_at, stage, site) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
 	);
 	const update = db.prepare('UPDATE entries SET data = ?, updated_at = ?, published = ?, published_at = ?, stage = ?, site = ? WHERE id = ?');
+	const setOrder = db.prepare('UPDATE entries SET sort_order = ? WHERE id = ?');
 	const upsertMedia = db.prepare(
 		`INSERT INTO media (${mediaColumns.join(', ')}) VALUES (${mediaColumns.map(() => '?').join(', ')})
 		 ON CONFLICT (id) DO UPDATE SET ${mediaColumns.slice(1).map((c) => `${c} = excluded.${c}`).join(', ')}`,
@@ -244,10 +250,16 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 				problem(where, 'a value that must be unique is taken');
 				continue;
 			}
+			if (collection.orderable && Number.isInteger(entry.order)) setOrder.run(entry.order!, entry.id);
 			versions.record(collection.slug, entry.id, text, 'save', 'import');
 			if (liveText) versions.record(collection.slug, entry.id, liveText, 'publish', 'import');
 			result[existing ? 'updated' : 'created']++;
 		}
+		// only now are all parents there to follow
+		for (const { where, collection, entry } of wanted) {
+			if (collection.tree && inCycle(db, collection.slug, entry.id)) problem(where, 'parent: an entry can’t be inside itself');
+		}
+		syncOrder(db, config);
 		db.exec(dryRun || result.problems.length ? 'ROLLBACK' : 'COMMIT');
 	} catch (e) {
 		db.exec('ROLLBACK');

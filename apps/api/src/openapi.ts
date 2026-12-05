@@ -160,7 +160,8 @@ export function generateOpenApi(config: Config, collections: Collection[]): Reco
 		const read = fieldSchemas(collection.fields, 'read', included);
 		const write = fieldSchemas(collection.fields, 'write', included);
 		const system = Object.fromEntries(['id', 'createdAt', 'updatedAt', 'publishedAt'].map((key) => [key, string]));
-		schemas[name] = object({ ...system, status: string, ...read.properties }, ['id', 'createdAt', 'updatedAt', ...read.required]);
+		const path: Record<string, JsonSchema> = collection.tree ? { path: { type: ['string', 'null'] } } : {};
+		schemas[name] = object({ ...system, status: string, ...path, ...read.properties }, ['id', 'createdAt', 'updatedAt', ...read.required]);
 		schemas[`${name}.Create`] = object(write.properties, write.required);
 		schemas[`${name}.Patch`] = object(write.properties);
 
@@ -189,7 +190,7 @@ export function generateOpenApi(config: Config, collections: Collection[]): Reco
 				{ docs: array(ref(name)), total: { type: 'integer' }, page: { type: 'integer' }, limit: { type: 'integer' } },
 				['docs', 'total', 'page', 'limit'],
 			);
-			const sort = [...collection.fields.map((f) => f.name), 'createdAt', 'updatedAt', 'publishedAt'];
+			const sort = [...collection.fields.map((f) => f.name), 'createdAt', 'updatedAt', 'publishedAt', ...(collection.orderable ? ['order'] : [])];
 			paths[base] = {
 				get: op('list', `List ${slug}`, {
 					security: readSecurity,

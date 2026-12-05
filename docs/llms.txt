@@ -69,6 +69,8 @@ export default defineConfig({
 - `type: 'embed'`: send a YouTube/Vimeo/Bluesky/Mastodon link; stored `{ url, provider, title, html, thumbnail? }`. `renderRichText(doc, { embeds: true })` writes embed code.
 - `type: 'tags'`: string list; `where[tags][contains]=x`; used values at `GET /api/<slug>/tags/<field>?q=`.
 - `seoFields()`: a group with title, description, image, canonical, noindex.
+- `orderable: true`: lists default to `sort=order`; `POST /api/<slug>/<id>/move` `{after: id|null}` or `{before: id}`.
+- `tree: true` (needs a slug field): adds `parent`; entries have `path`; roots are `where[parent][exists]=false`.
 - Singletons: `GET /api/<slug>` without an id.
 - Localisation: `localization: { locales: ['en', 'bg'] }` in the config (first is the default) and `localized: true`
   on top-level fields, stored as `{ en: …, bg: … }`. Read with `?locale=bg&fallback=en` (no `locale`: the default

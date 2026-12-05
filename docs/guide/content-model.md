@@ -101,6 +101,28 @@ before. Once moved, `renamedFrom` can be removed. Top-level fields only.
 `in`, `nin` and `exists`; full-text search finds them. When tags need pages of their own, use a
 `relation` to a tags collection.
 
+## Manual order
+
+`orderable: true` on a collection gives its entries an order set by hand: drag them in the admin's
+list, or use the arrow keys on the handle. Lists come back in that order unless you ask for another
+`sort`. To move one from code, `POST /api/:collection/:id/move` with `{ "after": id }`,
+`{ "after": null }` (the start) or `{ "before": id }`; it takes the right to update. The order is not
+part of the draft, so it applies to the published list at once, and it sends no webhook.
+
+## Trees
+
+`tree: true` adds a `parent` relation to the same collection, for nested pages, navigation and
+categories. The collection needs a slug field, and each entry gets a `path` made of its parents'
+slugs and its own, such as `/about/team`. It is `null` while a parent isn't published (in the
+published view) or has no slug. An entry can't be inside itself. Combine with `orderable: true` to
+order siblings; the admin then shows the tree with indentation.
+
+```ts
+{ slug: 'pages', tree: true, orderable: true, useAsTitle: 'title', fields: [{ name: 'title', type: 'text' }, { name: 'slug', type: 'slug' }] }
+```
+
+Children of a deleted entry keep an id that points nowhere, so the delete asks first.
+
 ## SEO fields
 
 `seoFields()` from `brace-cms` is a ready-made group named `seo`: `title`, `description`, `image`,

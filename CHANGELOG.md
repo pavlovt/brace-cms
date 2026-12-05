@@ -14,9 +14,12 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Manual order and trees, part of 0.6. `orderable: true` orders a collection by hand, with
+  `POST /api/:collection/:id/move`; `tree: true` adds a `parent` relation and a `path` made of slugs. (API, schema)
+- Admin: moving entries in the list by drag or arrow keys, and a tree view. (admin)
 - SEO fields, part of 0.6. `seoFields()` gives a group with title, description, image, canonical URL and `noindex`.
-  (schema)
-- Admin: length hints and a search result preview for that group. (admin)
+  (schema) ([9337535])
+- Admin: length hints and a search result preview for that group. (admin) ([9337535])
 - Tags field, part of 0.6. A list of short strings that can be filtered and searched, with the values in use at
   `GET /api/:collection/tags/:field`. (API, schema) ([747b671])
 - Admin: a tag input with suggestions. (admin) ([747b671])
@@ -661,3 +664,4 @@ The first version, published to npm.
 [c04bab3]: https://github.com/pavlovt/brace-cms/commit/c04bab3
 [7f532e7]: https://github.com/pavlovt/brace-cms/commit/7f532e7
 [747b671]: https://github.com/pavlovt/brace-cms/commit/747b671
+[9337535]: https://github.com/pavlovt/brace-cms/commit/9337535

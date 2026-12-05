@@ -36,7 +36,9 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		// a role that can't read the collection keeps the ids already chosen, with nothing to pick from
 		const target = collections.find((c) => c.slug === slug);
 		const list = target ? await apiOrError<ListResult>(`/api/${target.slug}?limit=100&draft=1`) : { docs: [] };
-		relationOptions[slug] = list.docs.map((d) => ({ value: d.id, label: entryTitle(target!, d, m.untitled()) }));
+		// an entry of a tree can't be its own parent
+		const others = collection.tree && slug === collection.slug ? list.docs.filter((d) => d.id !== params.id) : list.docs;
+		relationOptions[slug] = others.map((d) => ({ value: d.id, label: entryTitle(target!, d, m.untitled()) }));
 	}
 	// the values tags fields already have, to pick from; without the right to see them, none
 	for (const field of collection.fields) {

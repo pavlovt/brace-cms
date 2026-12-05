@@ -51,6 +51,7 @@ import { createOutside } from './outside.ts';
 import { createRealtime, type ChangeEvent } from './realtime.ts';
 import { createReferences } from './references.ts';
 import { checkRenames } from './renames.ts';
+import { inCycle, move, placeLast, syncOrder, treePath } from './order.ts';
 import { createReleases } from './releases.ts';
 import { allows, createRoles } from './roles.ts';
 import { createScheduler } from './schedules.ts';
@@ -301,6 +302,7 @@ export function createApp({
 	syncSites(db, config);
 	syncLocalizedFields(db, config);
 	syncUniqueIndexes(db, config);
+	syncOrder(db, config);
 	// after the migrations above, which rewrite entries; a change they make also changes what is indexed
 	syncSearch(db, config);
 	const media = createMedia(db, {
@@ -327,7 +329,7 @@ export function createApp({
 		'UPDATE entries SET data = ?, updated_at = ?, published = ?, published_at = ?, stage = ?, locale_changes = ? WHERE collection = ? AND id = ?',
 	);
 	const reinsertRow = db.prepare(
-		'INSERT INTO entries (id, collection, data, created_at, updated_at, published, published_at, created_by, stage, locale_changes, site) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+		'INSERT INTO entries (id, collection, data, created_at, updated_at, published, published_at, created_by, stage, locale_changes, site, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
 	);
 	const setPublished = db.prepare(
 		'UPDATE entries SET published = ?, published_at = ? WHERE collection = ? AND id = ?',
@@ -638,8 +640,27 @@ export function createApp({
 		const depth = c.get('depth');
 		const select = c.get('select');
 		const filled = depth > 0 ? await populate(collection, doc, p, c.get('view'), locale, depth, select) : doc;
-		const out = flatten(collection, await hideFields(p, collection, filled), locale);
+		const visible = await hideFields(p, collection, filled);
+		const out = flatten(collection, visible, locale);
+		addPath(c, visible, out);
 		return select ? (Object.fromEntries(Object.entries(out).filter(([key]) => key === 'id' || select.has(key))) as Doc) : out;
+	};
+
+	/**
+	 * The `path` of an entry of a tree, in the locale asked for (an object per locale with
+	 * `locale=all`). None when the caller can't see the slug it ends with.
+	 */
+	const addPath = (c: C, doc: Doc, out: Doc) => {
+		const collection = c.get('collection');
+		if (!collection.tree) return;
+		const slugField = collection.fields.find((f) => f.type === 'slug')!;
+		if (!(slugField.name in doc)) return;
+		const locale = c.get('locale');
+		const of = (codes: (string | null)[]) => treePath(db, collection, doc.id, c.get('view'), codes);
+		out.path =
+			locale?.code === 'all' && slugField.localized
+				? Object.fromEntries(siteLocales(c.get('principal').site).map((code) => [code, of([code])]))
+				: of(locale ? [locale.code === 'all' ? null : locale.code, locale.fallback] : [null]);
 	};
 
 	/** One change to one entry. `data` is the draft it should have. */
@@ -816,6 +837,7 @@ export function createApp({
 							changesOf(ch.collection, null, ch.data, null, now),
 							ch.site ?? null,
 						);
+						if (ch.collection.orderable) placeLast(db, slug, ch.id, ch.site ?? null);
 					} else if (ch.operation === 'delete') {
 						deleteRow.run(slug, ch.id);
 					} else if (ch.writesDraft) {
@@ -830,6 +852,11 @@ export function createApp({
 					}
 					if (ch.operation === 'unpublish') setPublished.run(null, null, slug, ch.id);
 					if (ch.operation === 'stage') setStage.run(ch.stage!, slug, ch.id);
+					// checked here, once the writes are in, so every way of writing is covered
+					if (ch.collection.tree && ch.writesDraft && inCycle(db, slug, ch.id)) {
+						const issues = { parent: ['An entry can’t be inside itself'] };
+						throw { refusal: { ok: false, saved: false, status: 400, body: { error: 'invalid', issues } } satisfies Refusal };
+					}
 					afters[i] = getRow.get(slug, ch.id) as Row | undefined;
 				}
 				transaction.inCommit?.();
@@ -852,7 +879,7 @@ export function createApp({
 						const was = befores[i];
 						if (!was) deleteRow.run(slug, ch.id);
 						else if (!now) {
-							reinsertRow.run(was.id, slug, was.data, was.created_at, was.updated_at, was.published, was.published_at, was.created_by, was.stage, was.locale_changes, was.site);
+							reinsertRow.run(was.id, slug, was.data, was.created_at, was.updated_at, was.published, was.published_at, was.created_by, was.stage, was.locale_changes, was.site, was.sort_order);
 						} else undoUpdate.run(was.data, was.updated_at, was.published, was.published_at, was.stage, was.locale_changes, slug, ch.id);
 					}
 					transaction.onUndo?.();
@@ -1181,7 +1208,9 @@ export function createApp({
 			if (asked !== undefined && !/^[0-3]$/.test(asked)) issues.depth = ['Must be 0, 1, 2 or 3'];
 			else depth = Number(asked ?? 0);
 			const names = c.req.query('select')?.split(',').map((name) => name.trim()).filter(Boolean) ?? [];
-			const unknown = names.filter((name) => !systemKeys.includes(name) && !collection.fields.some((f) => f.name === name));
+			const unknown = names.filter(
+				(name) => !systemKeys.includes(name) && !(name === 'path' && collection.tree) && !collection.fields.some((f) => f.name === name),
+			);
 			if (unknown.length) issues.select = unknown.map((name) => `Unknown field "${name}"`);
 			if (names.length) select = new Set(names);
 		}
@@ -1269,7 +1298,7 @@ export function createApp({
 
 		// sort=title or sort=-title; only known names reach the SQL text
 		const asked = c.req.query('sort');
-		const sortParam = asked ?? '-updatedAt';
+		const sortParam = asked ?? (collection.orderable ? 'order' : '-updatedAt');
 		// a search without a sort puts the best matches first
 		const ranked = asked === undefined && !!match;
 		const desc = !ranked && sortParam.startsWith('-');
@@ -1277,6 +1306,8 @@ export function createApp({
 		let orderBy: string;
 		if (ranked) {
 			orderBy = 'entries_search.rank';
+		} else if (sortName === 'order' && collection.orderable) {
+			orderBy = 'sort_order';
 		} else if (system[sortName]) {
 			orderBy = system[sortName];
 		} else if (collection.fields.some((f) => f.name === sortName)) {
@@ -1312,7 +1343,11 @@ export function createApp({
 	const written = async (c: C, id: string, status?: 201) => {
 		const collection = c.get('collection');
 		const doc = await hideFields(c.get('principal'), collection, findDoc(collection.slug, id, 'draft')!);
-		return c.json(flatten(collection, doc, c.get('locale')), status ?? 200);
+		const out = flatten(collection, doc, c.get('locale'));
+		// the path of the draft just written, whatever view the request named
+		c.set('view', 'draft');
+		addPath(c, doc, out);
+		return c.json(out, status ?? 200);
 	};
 
 	/** Who made a change, for the history: a user's email or an API key's name. */
@@ -1755,6 +1790,31 @@ export function createApp({
 	};
 
 	/**
+	 * Sets the place of an entry in an orderable collection: `{ after: id }`, `{ after: null }` for
+	 * the start, or `{ before: id }`. The order isn't part of the draft, so it applies at once.
+	 */
+	const moveEntry = async (c: C, id: string) => {
+		const collection = c.get('collection');
+		if (!collection.orderable) return c.json({ error: 'not_orderable' }, 404);
+		const row = rowOf(c, id);
+		// an entry of another site isn't there
+		if (!row || (perSite(collection) && row.site !== c.get('principal').site)) return c.json({ error: 'not_found' }, 404);
+		const doc = toDoc(row, 'draft');
+		const denied = may(c, 'update', row) ?? (await rule(c, 'update', { doc, data: fieldsOf(doc) }));
+		if (denied) return denied;
+		const body = await c.req.json();
+		const key = isObject(body) && 'before' in body ? 'before' : 'after';
+		const target = isObject(body) ? body[key] : undefined;
+		const other = typeof target === 'string' && target !== id ? rowOf(c, target) : undefined;
+		if (!(key === 'after' && target === null) && (!other || other.site !== row.site)) {
+			return c.json({ error: 'invalid', issues: { [key]: ['Must be the id of another entry of this collection'] } }, 400);
+		}
+		atomically(() => move(db, row, key === 'before' ? { before: target as string } : { after: target as string | null }));
+		note(c, { action: 'entry.move', collection: collection.slug, entryId: id, details: { [key]: target, ...siteField(row) }, always: true });
+		return written(c, id);
+	};
+
+	/**
 	 * What the caller may do with an entry, or with a new one when `id` is null: the role or key and
 	 * the rules together, for the admin to show only what will work.
 	 */
@@ -1833,6 +1893,7 @@ export function createApp({
 	api.get('/:collection/:id/versions/:version', notSingle, (c) => readVersion(c, c.req.param('id')));
 	api.post('/:collection/:id/versions/:version/restore', notSingle, (c) => restore(c, c.req.param('id')));
 
+	api.post('/:collection/:id/move', notSingle, (c) => moveEntry(c, c.req.param('id')));
 	api.post('/:collection/stage', single(moveStage));
 	api.post('/:collection/:id/stage', notSingle, (c) => moveStage(c, c.req.param('id')));
 	api.get('/:collection/access', (c) => {

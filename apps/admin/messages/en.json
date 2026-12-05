@@ -364,5 +364,7 @@
 	"seo_preview": "How a search result may look",
 	"seo_no_description": "No description: search engines pick their own text.",
 	"seo_hidden": "Hidden from search engines",
-	"seo_length": "Characters: {count} (best {min}–{max})"
+	"seo_length": "Characters: {count} (best {min}–{max})",
+	"order": "Order",
+	"move_entry": "Move {title}: drag, or use the up and down arrows"
 }

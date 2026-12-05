@@ -119,6 +119,8 @@ export interface RelationField extends BaseField {
 	type: 'relation';
 	to: string;
 	many?: boolean;
+	/** The `parent` field that `tree: true` adds. */
+	treeParent?: boolean;
 }
 
 /**
@@ -431,6 +433,13 @@ export interface Collection {
 	hooks?: CollectionHooks;
 	/** An optional review workflow: the stages entries move through before they are published. */
 	workflow?: Workflow;
+	/** Entries have an order set by hand, which lists use by default. */
+	orderable?: boolean;
+	/**
+	 * Entries nest, such as pages or categories: adds a `parent` relation to the same collection, and
+	 * the API gives each entry a `path` made of its parents' slugs. Needs a slug field.
+	 */
+	tree?: boolean;
 	fields: Field[];
 }
 
@@ -759,6 +768,21 @@ export function defineConfig(config: Config): Config {
 		if (reservedSlugs.has(collection.slug)) throw new Error(`${where}: the slug is reserved`);
 		if (slugs.has(collection.slug)) throw new Error(`${where} is defined twice`);
 		slugs.add(collection.slug);
+
+		if (collection.single && (collection.orderable || collection.tree)) throw new Error(`${where}: a single entry can't be orderable or a tree`);
+		const has = (name: string) => collection.fields.find((f) => f.name === name);
+		// the sort parameter and the key of a document that these two use
+		if (collection.orderable && has('order')) throw new Error(`${where}: field name "order" is reserved in an orderable collection`);
+		if (collection.tree) {
+			if (has('path')) throw new Error(`${where}: field name "path" is reserved in a tree`);
+			if (!collection.fields.some((f) => f.type === 'slug')) throw new Error(`${where}: a tree needs a slug field`);
+			const own = has('parent');
+			if (own && !(own.type === 'relation' && own.treeParent)) throw new Error(`${where}: tree adds the "parent" field, so remove yours`);
+			// once, so defining a config twice adds nothing
+			if (!own) {
+				collection.fields = [...collection.fields, { name: 'parent', label: 'Parent', type: 'relation', to: collection.slug, treeParent: true }];
+			}
+		}
 
 		checkFields(where, collection.fields, true, localization !== undefined);
 		const names = new Set(collection.fields.map((f) => f.name));

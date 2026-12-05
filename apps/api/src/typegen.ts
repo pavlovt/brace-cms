@@ -85,10 +85,10 @@ export function generateTypes(config: Config): string {
 			})
 			.join('');
 
-	const interfaceOf = ({ slug, fields }: Collection) => {
+	const interfaceOf = ({ slug, fields, tree }: Collection) => {
 		const head = `export interface ${names.get(slug)}${deep.has(slug) ? '<D extends brace.Depth = 0>' : ''} {`;
 		const system = ['id', 'createdAt', 'updatedAt', 'publishedAt'].map((name) => `\t${name}: string;\n`).join('');
-		return `${head}\n${system}${members(fields, '\t')}}\n`;
+		return `${head}\n${system}${tree ? '\tpath?: string | null;\n' : ''}${members(fields, '\t')}}\n`;
 	};
 
 	const entryOf = (collection: Collection) => {
@@ -113,7 +113,7 @@ export function generateTypes(config: Config): string {
 				]
 					.map((line) => `\t\t\t\t${line};\n`)
 					.join('')}\t\t\t}`;
-		const sort = single ? [] : [...fields.map((f) => f.name), 'createdAt', 'updatedAt', 'publishedAt'];
+		const sort = single ? [] : [...fields.map((f) => f.name), 'createdAt', 'updatedAt', 'publishedAt', ...(collection.orderable ? ['order'] : [])];
 		return [
 			`\t\t${key(slug)}: {`,
 			`\t\t\tsingle: ${!!single};`,
