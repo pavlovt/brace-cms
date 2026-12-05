@@ -93,6 +93,16 @@ The server then won't start until `npx brace-cms rename` has moved the stored va
 published copies and history. It shows how many there are and asks first (`--yes` doesn't). Back up
 before. Once moved, `renamedFrom` can be removed. Top-level fields only.
 
+## Embeds
+
+`{ name: 'video', type: 'embed' }` takes a YouTube, Vimeo, Bluesky or Mastodon link. On save the API
+asks the provider (oEmbed) and stores `{ url, provider, title, html }` with `author`, `thumbnail`,
+`width` and `height` when given, so your site renders it without calling out. Only these providers
+are called; list your Mastodon servers in `embeds: { mastodon: ['mastodon.social'] }` (the default).
+Rich text takes embeds too. `renderRichText` writes them as links, or with `{ embeds: true }` as the
+provider's own code: that is third-party HTML, so use it only on documents from your brace-cms.
+A link that stays the same is not looked up again. `brace-cms import` takes stored embeds as they are.
+
 ## Groups and arrays
 
 A `group` keeps fields together as one object; an `array` is a list of rows with the same

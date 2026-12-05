@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { flip } from 'svelte/animate';
-	import { conditionMet, fieldLabel, rowFields, rowId, type Field } from '@brace-cms/schema';
+	import { cleanEmbed, conditionMet, fieldLabel, rowFields, rowId, type Field } from '@brace-cms/schema';
 	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
 	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
 	import FileIcon from '@lucide/svelte/icons/file';
@@ -49,6 +49,14 @@
 	let errorId = $derived(`${inputId}-error`);
 	let errors = $derived(issues[path] ?? []);
 	let invalid = $derived(errors.length > 0);
+
+	// embed: what the API stored for the link, which stays while the link is unchanged
+	const storedEmbed = () => cleanEmbed(value);
+	let embedded = storedEmbed();
+	$effect.pre(() => {
+		embedded = cleanEmbed(value) ?? embedded;
+	});
+	let embedUrl = $derived(typeof value === 'string' ? value : (cleanEmbed(value)?.url ?? ''));
 
 	let options = $derived<Option[]>(
 		field.type === 'select'
@@ -326,6 +334,30 @@
 								SelectItem value={option.value} label={option.label} '{option.label}'
 							}
 						}
+					}
+				} else if field.type === 'embed' {
+					Input(
+						id={inputId}
+						type=url
+						dir=ltr
+						bind:value={() => embedUrl, (url) => (value = url === embedded?.url ? embedded : url || null)}
+						placeholder="https://"
+						class="sm:max-w-md"
+						aria-invalid={invalid || undefined}
+						aria-describedby={invalid ? errorId : undefined}
+					)
+					if embedded && embedUrl === embedded.url {
+						a href={embedded.url} target=_blank rel="noreferrer" class="flex max-w-md items-center gap-3 rounded-md border p-2 text-sm hover:bg-muted" {
+							if embedded.thumbnail {
+								img src={embedded.thumbnail} alt="" class="h-14 w-20 rounded object-cover"
+							}
+							span class="grid" {
+								span class="font-medium" dir=auto '{embedded.title}'
+								span class="text-xs text-muted-foreground" '{embedded.provider}'
+							}
+						}
+					} else {
+						p class="text-xs text-muted-foreground" '{m.embed_hint()}'
 					}
 				} else if field.type === 'richText' {
 					RichTextEditor bind:value id={inputId} label={fieldLabel(field)} invalid={invalid} describedby={invalid ? errorId : undefined}

@@ -356,5 +356,8 @@
 	"delete_referenced_title": "This entry is used elsewhere",
 	"delete_referenced_description": "Entries that point to “{title}”: {count}. Deleting it leaves them with a missing reference.",
 	"delete_anyway": "Delete anyway",
-	"login_outside": "Password login is off. Sign in through your provider; if you already have, your account has no role here."
+	"login_outside": "Password login is off. Sign in through your provider; if you already have, your account has no role here.",
+	"embed_hint": "Paste a YouTube, Vimeo, Bluesky or Mastodon link",
+	"embed_prompt": "Link to embed",
+	"rt_embed": "Embed a link"
 }

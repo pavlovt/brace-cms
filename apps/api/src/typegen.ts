@@ -44,6 +44,8 @@ export function generateTypes(config: Config): string {
 				return 'unknown';
 			case 'richText':
 				return 'brace.RichTextNode';
+			case 'embed':
+				return 'brace.Embed';
 			case 'select':
 				return union(field.options.map((o) => o.value));
 			case 'relation': {

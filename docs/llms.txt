@@ -66,6 +66,7 @@ export default defineConfig({
 - Outside logins: `auth: { resolveUser: ({ request }) => ({ email, role }) | null, passwordLogin? }`.
 - CLI: `brace-cms export [file]`, `import <file> [--dry-run]`, `seed [cms.seed.json]` ({ entries: [{ collection, id?, data, published? }] }).
 - Rename a top-level field: add `renamedFrom: '<old>'`, then run `brace-cms rename`.
+- `type: 'embed'`: send a YouTube/Vimeo/Bluesky/Mastodon link; stored `{ url, provider, title, html, thumbnail? }`. `renderRichText(doc, { embeds: true })` writes embed code.
 - Singletons: `GET /api/<slug>` without an id.
 - Localisation: `localization: { locales: ['en', 'bg'] }` in the config (first is the default) and `localized: true`
   on top-level fields, stored as `{ en: …, bg: … }`. Read with `?locale=bg&fallback=en` (no `locale`: the default

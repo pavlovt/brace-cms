@@ -47,6 +47,11 @@ const valueSchema = (field: Field, shape: Shape, included: Set<string>): JsonSch
 			return { type: 'string', format: 'date-time' };
 		case 'color':
 			return { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' };
+		case 'embed':
+			// a request sends the link
+			return shape === 'write'
+				? { type: 'string', format: 'uri' }
+				: object({ url: string, provider: string, title: string, html: string, author: string, thumbnail: string, width: { type: 'number' }, height: { type: 'number' } }, ['url', 'provider', 'title', 'html']);
 		case 'relation':
 		case 'upload': {
 			const target = field.type === 'upload' ? 'brace.Media' : included.has(field.to) ? typeName(field.to) : null;

@@ -1,3 +1,5 @@
+import { cleanEmbed, type Embed } from './embed.ts';
+
 /**
  * Rich text is stored as a document tree in the shape Tiptap and ProseMirror use, not as HTML:
  * `{ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hi', marks: [{ type: 'bold' }] }] }] }`.
@@ -25,6 +27,7 @@ const nodeTypes = new Set([
 	'horizontalRule',
 	'hardBreak',
 	'text',
+	'embed',
 ]);
 const markTypes = ['link', 'bold', 'italic', 'underline', 'strike', 'code'] as const;
 export const headingLevels = [2, 3, 4];
@@ -84,6 +87,12 @@ export function cleanRichText(value: unknown): { ok: true; value: RichTextNode }
 			return marks ? { type, text, marks } : { type, text };
 		}
 
+		if (type === 'embed') {
+			const embed = cleanEmbed(node.attrs);
+			if (!embed) fail('An embed needs a link that was looked up');
+			return { type, attrs: embed as Embed };
+		}
+
 		const out: RichTextNode = { type };
 		const attrs = isObject(node.attrs) ? node.attrs : {};
 		if (type === 'heading') {
@@ -115,7 +124,7 @@ export function cleanRichText(value: unknown): { ok: true; value: RichTextNode }
 /** Whether a document has nothing to show: no text and no rule. */
 export function isRichTextEmpty(doc: RichTextNode): boolean {
 	if (doc.type === 'text') return !doc.text;
-	if (doc.type === 'horizontalRule') return false;
+	if (doc.type === 'horizontalRule' || doc.type === 'embed') return false;
 	return (doc.content ?? []).every(isRichTextEmpty);
 }
 
@@ -127,8 +136,11 @@ const markTags: Record<string, string> = { bold: 'strong', italic: 'em', underli
 /**
  * HTML for a rich text document. Text is escaped and only known elements are written, so the
  * result is safe to insert into a page even if the document came from somewhere else.
+ *
+ * An embed is a link to it, unless `embeds` is set: then it is the provider's own code, which the
+ * API took from the provider. Set it only for documents that come from your brace-cms.
  */
-export function renderRichText(doc: unknown): string {
+export function renderRichText(doc: unknown, { embeds = false } = {}): string {
 	const checked = cleanRichText(doc);
 	if (!checked.ok) return '';
 	const render = (node: RichTextNode): string => {
@@ -156,6 +168,12 @@ export function renderRichText(doc: unknown): string {
 				return '<hr>';
 			case 'hardBreak':
 				return '<br>';
+			case 'embed': {
+				const embed = node.attrs as Embed;
+				return embeds
+					? `<div class="embed embed-${embed.provider}">${embed.html}</div>`
+					: `<p><a href="${escape(embed.url)}">${escape(embed.title || embed.url)}</a></p>`;
+			}
 			case 'text': {
 				let html = escape(node.text ?? '');
 				// the link outermost, then the styles in a fixed order
@@ -182,6 +200,7 @@ export function richTextToText(doc: unknown): string {
 	const walk = (node: RichTextNode): string => {
 		if (node.type === 'text') return node.text ?? '';
 		if (node.type === 'hardBreak') return '\n';
+		if (node.type === 'embed') return `${String(node.attrs!.title)}\n`;
 		const text = (node.content ?? []).map(walk).join('');
 		return blocks.has(node.type) ? `${text}\n` : text;
 	};

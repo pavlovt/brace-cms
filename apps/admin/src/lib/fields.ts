@@ -1,4 +1,4 @@
-import { rowFields, stageLabel, type Collection, type Field } from '@brace-cms/schema';
+import { cleanEmbed, rowFields, stageLabel, type Collection, type Field } from '@brace-cms/schema';
 
 /** The field shown as an entry's title. */
 export function titleField(collection: Collection): string | undefined {
@@ -48,6 +48,8 @@ export function cellText(field: Field, value: unknown, relationTitle?: string): 
 			return field.options.find((o) => o.value === value)?.label ?? String(value);
 		case 'relation':
 			return relationTitle ?? String(value);
+		case 'embed':
+			return cleanEmbed(value)?.title ?? '—';
 		case 'datetime':
 			// the same text on the server and in the browser, whatever their time zones
 			return String(value).slice(0, 16).replace('T', ' ') + ' UTC';

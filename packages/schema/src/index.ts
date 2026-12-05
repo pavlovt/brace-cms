@@ -1,6 +1,8 @@
 import * as v from 'valibot';
+import { cleanEmbed } from './embed.ts';
 import { cleanRichText, isRichTextEmpty, type RichTextNode } from './richtext.ts';
 
+export * from './embed.ts';
 export * from './richtext.ts';
 
 /** What a custom validator returns: `true` or nothing when the value is fine, a message when not. */
@@ -164,6 +166,14 @@ export interface UploadField extends BaseField {
 }
 
 /**
+ * A pasted YouTube, Vimeo, Bluesky or Mastodon link. Send the link; the API asks the provider and
+ * stores an `Embed`: the link, provider, title, thumbnail and embed code.
+ */
+export interface EmbedField extends BaseField {
+	type: 'embed';
+}
+
+/**
  * Formatted text stored as a document tree (see `renderRichText`): paragraphs, headings 2 to 4,
  * lists, quotes, code, rules, and bold, italic, underline, strikethrough, code and links.
  */
@@ -208,6 +218,7 @@ export interface BlocksField extends BaseField {
 }
 
 export type Field =
+	| EmbedField
 	| BlocksField
 	| RichTextField
 	| UploadField
@@ -465,6 +476,8 @@ export interface Site {
 }
 
 export interface Config {
+	/** The Mastodon servers whose posts can be embedded. */
+	embeds?: { mastodon?: string[] };
 	/**
 	 * Outside logins. `resolveUser` says who a request is from, as a login proxy or the app
 	 * brace-cms is mounted in knows it, or null. A user with the same email as one in the admin is
@@ -667,6 +680,9 @@ function checkEndpoints(endpoints: Endpoint[], slugs: Set<string>) {
 
 /** Checks the config and returns it unchanged. Throws on the first problem found. */
 export function defineConfig(config: Config): Config {
+	for (const host of config.embeds?.mastodon ?? []) {
+		if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host)) throw new Error(`embeds.mastodon: "${host}" must be a host name such as mastodon.social`);
+	}
 	const { resolveUser, passwordLogin } = config.auth ?? {};
 	if (resolveUser !== undefined && typeof resolveUser !== 'function') throw new Error('auth.resolveUser must be a function');
 	if (passwordLogin === false && !resolveUser) throw new Error('auth.passwordLogin: false needs auth.resolveUser, or nobody could sign in');
@@ -1063,6 +1079,17 @@ function fieldSchema(field: Field, conditional = false): v.GenericSchema {
 				? v.pipe(doc, v.check((value: RichTextNode) => !isRichTextEmpty(value), required))
 				: doc;
 		}
+		case 'embed':
+			// the API turns a link into this before validating
+			return v.pipe(
+				v.unknown(),
+				v.rawTransform(({ dataset, addIssue, NEVER }) => {
+					const embed = cleanEmbed(dataset.value);
+					if (embed) return embed;
+					addIssue({ message: 'Must be an embed' });
+					return NEVER;
+				}),
+			);
 		case 'upload':
 			return field.many
 				? v.array(v.string('Must be a media id'), 'Must be a list of media ids')

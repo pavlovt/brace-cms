@@ -1,8 +1,9 @@
 // The typed client, published as brace-cms/client. It runs in browsers and on servers, so it
 // imports nothing at runtime.
+import type { Embed } from './embed.ts';
 import type { RichTextNode } from './richtext.ts';
 
-export type { RichTextNode };
+export type { Embed, RichTextNode };
 
 /** A file from the media library, as an upload is filled in with `depth`. `url` is relative to the server. */
 export type Media = {

@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { Editor } from '@tiptap/core';
+	import { Editor, Node } from '@tiptap/core';
 	import StarterKit from '@tiptap/starter-kit';
 	import { toast } from 'svelte-sonner';
 	import BoldIcon from '@lucide/svelte/icons/bold';
 	import CodeIcon from '@lucide/svelte/icons/code';
 	import CodeXmlIcon from '@lucide/svelte/icons/code-xml';
+	import SquarePlayIcon from '@lucide/svelte/icons/square-play';
 	import Heading2Icon from '@lucide/svelte/icons/heading-2';
 	import Heading3Icon from '@lucide/svelte/icons/heading-3';
 	import Heading4Icon from '@lucide/svelte/icons/heading-4';
@@ -18,7 +19,7 @@
 	import StrikethroughIcon from '@lucide/svelte/icons/strikethrough';
 	import UnderlineIcon from '@lucide/svelte/icons/underline';
 	import Undo2Icon from '@lucide/svelte/icons/undo-2';
-	import { headingLevels, isSafeHref } from '@brace-cms/schema';
+	import { embedProvider, headingLevels, isSafeHref } from '@brace-cms/schema';
 	import type { Component } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -37,10 +38,35 @@
 
 	const initial = () => value;
 
+	/**
+	 * A pasted link, shown as its title. The provider's embed code is never put into the admin. A new
+	 * one has only its link until the entry is saved, which looks it up.
+	 */
+	const keys = ['url', 'provider', 'title', 'html', 'author', 'thumbnail', 'width', 'height'];
+	const EmbedNode = Node.create({
+		name: 'embed',
+		group: 'block',
+		atom: true,
+		addAttributes: () => Object.fromEntries(keys.map((key) => [key, { default: null, rendered: false }])),
+		parseHTML: () => [{ tag: 'div[data-embed]', getAttrs: (element) => ({ url: element.getAttribute('data-embed') }) }],
+		renderHTML: ({ node }) => [
+			'div',
+			{ 'data-embed': node.attrs.url, class: 'rich-text-embed', dir: 'auto' },
+			node.attrs.title ? `${node.attrs.title} (${node.attrs.url})` : node.attrs.url,
+		],
+	});
+
+	function addEmbed() {
+		const url = prompt(m.embed_prompt())?.trim();
+		if (!url) return;
+		if (embedProvider(url, [new URL(url, 'https://x.invalid').hostname])) editor!.chain().focus().insertContent({ type: 'embed', attrs: { url } }).run();
+		else toast.error(m.embed_hint());
+	}
+
 	function mount(element: HTMLElement) {
 		const instance = new Editor({
 			element,
-			extensions: [StarterKit.configure({ heading: { levels: headingLevels as (1 | 2 | 3 | 4 | 5 | 6)[] }, link: { openOnClick: false } })],
+			extensions: [StarterKit.configure({ heading: { levels: headingLevels as (1 | 2 | 3 | 4 | 5 | 6)[] }, link: { openOnClick: false } }), EmbedNode],
 			content: (initial() as object | null) ?? '',
 			editorProps: {
 				attributes: {
@@ -109,6 +135,7 @@
 						{ label: m.rt_quote(), icon: QuoteIcon, active: () => active('blockquote'), run: () => editor!.chain().focus().toggleBlockquote().run() },
 						{ label: m.rt_code_block(), icon: CodeXmlIcon, active: () => active('codeBlock'), run: () => editor!.chain().focus().toggleCodeBlock().run() },
 						{ label: m.rt_rule(), icon: MinusIcon, run: () => editor!.chain().focus().setHorizontalRule().run() },
+						{ label: m.rt_embed(), icon: SquarePlayIcon, run: addEmbed },
 					],
 					[
 						{ label: m.rt_undo(), icon: Undo2Icon, run: () => editor!.chain().focus().undo().run() },
@@ -195,6 +222,13 @@
 	:global(.rich-text a) {
 		text-decoration: underline;
 		color: var(--primary);
+	}
+	:global(.rich-text-embed) {
+		border: 1px solid var(--border);
+		border-radius: 0.375rem;
+		padding: 0.75em 1em;
+		color: var(--muted-foreground);
+		overflow-wrap: anywhere;
 	}
 	:global(.rich-text hr) {
 		border-color: var(--border);

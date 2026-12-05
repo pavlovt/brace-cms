@@ -45,6 +45,7 @@ import { searchMatch, syncSearch } from './search.ts';
 import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
 import { createMedia, typeAllowed } from './media.ts';
 import { createPreview, previewPrefix } from './preview.ts';
+import { createEmbeds } from './embeds.ts';
 import { generateOpenApi } from './openapi.ts';
 import { createOutside } from './outside.ts';
 import { createRealtime, type ChangeEvent } from './realtime.ts';
@@ -140,6 +141,7 @@ export function createApp({
 	db,
 	uploadsDir,
 	webhookFetch,
+	embedFetch,
 }: {
 	config: Config;
 	db: DatabaseSync;
@@ -147,6 +149,8 @@ export function createApp({
 	uploadsDir?: string;
 	/** How webhooks are called; for tests. */
 	webhookFetch?: typeof fetch;
+	/** How embed providers are asked; for tests. */
+	embedFetch?: typeof fetch;
 }) {
 	const bySlug = new Map(config.collections.map((c) => [c.slug, c]));
 	const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -308,6 +312,7 @@ export function createApp({
 	const webhooks = createWebhooks(db, { fetchFn: webhookFetch });
 	const preview = createPreview(db);
 	const references = createReferences(db, config);
+	const resolveEmbeds = createEmbeds({ mastodon: config.embeds?.mastodon ?? ['mastodon.social'], fetchFn: embedFetch });
 	const realtime = createRealtime();
 
 	const getRow = db.prepare('SELECT * FROM entries WHERE collection = ? AND id = ?');
@@ -772,6 +777,9 @@ export function createApp({
 			const next = structuredClone(data);
 			fillSlugs(ch.collection, next, ch.operation === 'create' ? null : ch.id, site);
 			fillRowIds(ch.collection.fields, next);
+			// against the data before the hooks, so a link they set is looked up
+			const unknown = await resolveEmbeds(ch.collection, next, ch.data);
+			if (Object.keys(unknown).length) return refuse(unknown);
 			const full = validate(ch.collection, next, { locales: loc });
 			if (!full.ok) return refuse(full.issues);
 			const issues = { ...checkRelations(ch.collection, full.data, site), ...(await validateCustom(ch.collection, full.data)) };
@@ -1364,6 +1372,8 @@ export function createApp({
 			fillSlugs(collection, input, null, c.get('principal').site);
 			fillRowIds(collection.fields, input);
 		}
+		const unknown = await resolveEmbeds(collection, input, null);
+		if (Object.keys(unknown).length) return c.json({ error: 'invalid', issues: unknown }, 400);
 		const result = validate(collection, input, { locales: loc });
 		if (!result.ok) return c.json({ error: 'invalid', issues: result.issues }, 400);
 		const issues = { ...checkRelations(collection, result.data, c.get('principal').site), ...(await validateCustom(collection, result.data)) };
@@ -1408,6 +1418,8 @@ export function createApp({
 			for (const field of collection.fields) if (field.type === 'slug' && input[field.name] === '') input[field.name] = null;
 			fillRowIds(collection.fields, input);
 		}
+		const unknown = await resolveEmbeds(collection, input, existing);
+		if (Object.keys(unknown).length) return c.json({ error: 'invalid', issues: unknown }, 400);
 		const result = validate(collection, input, { partial: true, locales: loc });
 		if (!result.ok) return c.json({ error: 'invalid', issues: result.issues }, 400);
 		const issues = checkRelations(collection, result.data, c.get('principal').site);
