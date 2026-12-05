@@ -11,6 +11,9 @@ Every endpoint of the REST API. All paths are under the server's address, such a
 - Bodies are JSON, except uploads.
 - `401`: a token is needed, or the one sent is unknown or expired. `403`: the token doesn't allow
   this. `404`: not found. `409`: not possible in this state, such as changing a published release.
+- A [hook](hooks.md) can stop a change to an entry: `422` `cancelled` with its `reason`, `500`
+  `hook_failed` with `saved` (whether the change was kept anyway), or `409` `conflict` when the entry
+  changed while it ran.
 - Invalid input gives `400` with the problems per field:
 
 ```json
@@ -195,6 +198,10 @@ Admins only. See [webhooks](webhooks.md).
 | `POST /api/webhooks/:id/test` | Sends a `ping`. |
 | `GET /api/webhooks/:id/deliveries` | The newest 50 deliveries with their tries. |
 | `POST /api/webhooks/deliveries/:delivery/resend` | Sends a delivery again. |
+
+## Custom endpoints
+
+The config can add routes of its own under `/api`; see [hooks and endpoints](hooks.md#custom-endpoints).
 
 ## Login and keys
 

@@ -18,8 +18,7 @@ import {
 	validateCustom,
 	type Collection,
 	type Field,
-	type Workflow,
-} from './index.ts';
+	type Workflow, listHooks } from './index.ts';
 
 const posts: Collection = {
 	slug: 'posts',
@@ -738,5 +737,42 @@ describe('sites', () => {
 		expect(make(roles(['b']))).toThrow('unknown site "b"');
 		expect(make(roles(['a']))).not.toThrow();
 		expect(() => defineConfig({ collections: [{ slug: 'sites', fields: [] }] })).toThrow('reserved');
+	});
+});
+
+describe('hooks and endpoints in the config', () => {
+	const fields = [{ name: 'title', type: 'text' as const }];
+	const handler = () => {};
+	const withHooks = (hooks: object) => ({ collections: [{ slug: 'posts', fields, hooks }] });
+	const withEndpoint = (endpoint: object) => ({ collections: [{ slug: 'posts', fields }], endpoints: [{ method: 'GET', path: '/stats', handler, ...endpoint }] });
+
+	it('fills in the defaults and names', () => {
+		const config = defineConfig(withHooks({ beforeChange: [handler, { name: 'mine', priority: 1, timeout: 10, onError: 'continue', handler }] }));
+		expect(listHooks(config).map(({ name, priority, timeout, onError }) => ({ name, priority, timeout, onError }))).toEqual([
+			{ name: 'posts.beforeChange[0]', priority: 100, timeout: 5000, onError: 'abort' },
+			{ name: 'mine', priority: 1, timeout: 10, onError: 'continue' },
+		]);
+	});
+
+	it('refuses hooks it can’t run', () => {
+		const bad: [object, RegExp][] = [
+			[{ beforeDelete: [handler] }, /unknown hook/],
+			[{ beforeChange: handler }, /must be a list/],
+			[{ beforeChange: [{}] }, /handler/],
+			[{ beforeChange: [{ handler, priority: 'high' }] }, /priority/],
+			[{ beforeChange: [{ handler, timeout: 0 }] }, /timeout/],
+			[{ beforeChange: [{ handler, onError: 'ignore' }] }, /onError/],
+			[{ beforeChange: [{ name: 'a', handler }], afterChange: [{ name: 'a', handler }] }, /used twice/],
+		];
+		for (const [hooks, message] of bad) expect(() => defineConfig(withHooks(hooks)), String(message)).toThrow(message);
+	});
+
+	it('refuses endpoints in the way of the API', () => {
+		expect(() => defineConfig(withEndpoint({ path: '/stats/:id' }) as never)).not.toThrow();
+		for (const path of ['stats', '/posts/stats', '/auth', '/:id', '/Stats']) {
+			expect(() => defineConfig(withEndpoint({ path }) as never), path).toThrow(/endpoint/);
+		}
+		expect(() => defineConfig(withEndpoint({ method: 'HEAD' }) as never)).toThrow(/method/);
+		expect(() => defineConfig(withEndpoint({ access: 'everyone' }) as never)).toThrow(/access/);
 	});
 });

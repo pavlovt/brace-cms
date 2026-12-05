@@ -252,6 +252,101 @@ export const publishStage = (workflow: Workflow) => workflow.publishAt ?? workfl
 /** A stage's label, or its name. */
 export const stageLabel = (stage: WorkflowStage) => stage.label ?? stage.name;
 
+/** What changes an entry, as hooks see it; deleting has hooks of its own. */
+export type HookOperation = 'create' | 'update' | 'restore' | 'publish' | 'unpublish' | 'stage';
+
+type ContentOptions = { draft?: boolean; site?: string };
+
+/**
+ * What hooks and endpoints reach the CMS through. Roles and access rules don't apply to these calls,
+ * and they run hooks like any other change. Localized fields are maps of locales.
+ */
+export interface HookContext {
+	content: {
+		/** The entry, or null when there is none. A singleton ignores the id. */
+		get(collection: string, id: string, options?: ContentOptions): Promise<AccessDoc | null>;
+		list(
+			collection: string,
+			options?: ContentOptions & { where?: Record<string, Record<string, unknown>>; sort?: string; limit?: number; page?: number },
+		): Promise<{ docs: AccessDoc[]; total: number; page: number; limit: number }>;
+		create(collection: string, data: Record<string, unknown>, options?: { publish?: boolean; site?: string }): Promise<AccessDoc>;
+		update(collection: string, id: string, data: Record<string, unknown>, options?: { publish?: boolean; site?: string }): Promise<AccessDoc>;
+		publish(collection: string, id: string, options?: { site?: string }): Promise<AccessDoc>;
+		unpublish(collection: string, id: string, options?: { site?: string }): Promise<AccessDoc>;
+		delete(collection: string, id: string, options?: { site?: string }): Promise<void>;
+	};
+	media: {
+		get(id: string): Promise<Record<string, unknown> | null>;
+		list(options?: { limit?: number; page?: number }): Promise<{ docs: Record<string, unknown>[]; total: number; page: number; limit: number }>;
+	};
+	/** `fetch`, stopped when the hook is. */
+	fetch: typeof fetch;
+}
+
+export interface HookArgs extends AccessArgs {
+	collection: string;
+	id: string;
+	ctx: HookContext;
+	/** Aborted when the hook's time is up. */
+	signal: AbortSignal;
+}
+export interface BeforeChangeArgs extends HookArgs {
+	operation: HookOperation;
+	/** The draft as it is about to be saved; change it in place or return another. */
+	data: Record<string, unknown>;
+	/** The draft as it is now; null for a new entry. */
+	doc: AccessDoc | null;
+	/** Whether the change also makes the entry live. */
+	publish: boolean;
+	autosave: boolean;
+	/** The stage a `stage` operation moves to. */
+	stage: string | null;
+	/** Stops the change; the caller is told why. */
+	cancel: (reason: string) => never;
+}
+export interface AfterChangeArgs extends HookArgs {
+	operation: HookOperation;
+	doc: AccessDoc;
+	previousDoc: AccessDoc | null;
+	publish: boolean;
+	autosave: boolean;
+}
+export interface AfterDeleteArgs extends HookArgs {
+	/** The entry as it was. */
+	doc: AccessDoc;
+}
+
+type HookFunction<A, R> = (args: A) => R | Promise<R>;
+/** A hook: a function, or one with its order, time limit and what an error does. */
+export type Hook<A, R = unknown> =
+	| HookFunction<A, R>
+	| {
+			name?: string;
+			/** Lower runs first. Default 100. */
+			priority?: number;
+			/** In milliseconds. Default 5000. */
+			timeout?: number;
+			/** `abort` (the default) undoes the change when the hook fails; `continue` goes on. */
+			onError?: 'abort' | 'continue';
+			handler: HookFunction<A, R>;
+	  };
+export interface CollectionHooks {
+	beforeChange?: Hook<BeforeChangeArgs, Record<string, unknown> | void>[];
+	afterChange?: Hook<AfterChangeArgs>[];
+	afterDelete?: Hook<AfterDeleteArgs>[];
+}
+
+/** A route of your own, under `/api`. */
+export interface Endpoint {
+	method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+	/** Such as `/stats` or `/views/:id`. */
+	path: string;
+	/** `'public'` or a rule. By default any user or API key. */
+	access?: 'public' | AccessRule;
+	/** Return a `Response`, a value sent as JSON, or nothing for a 204. */
+	handler: (args: AccessArgs & { request: Request; params: Record<string, string>; ctx: HookContext }) => unknown;
+}
+
 export interface Collection {
 	/** URL-safe name, used in API paths: `/api/<slug>`. */
 	slug: string;
@@ -279,6 +374,8 @@ export interface Collection {
 	 * narrow what roles and API keys allow. By default only users and API keys can read.
 	 */
 	access?: CollectionAccess;
+	/** Server code run when entries change. */
+	hooks?: CollectionHooks;
 	/** An optional review workflow: the stages entries move through before they are published. */
 	workflow?: Workflow;
 	fields: Field[];
@@ -337,6 +434,8 @@ export interface Site {
 }
 
 export interface Config {
+	/** Routes of your own, under `/api`. */
+	endpoints?: Endpoint[];
 	collections: Collection[];
 	/**
 	 * Several sites in one install, the first being the default. Entries are per site unless the
@@ -409,6 +508,80 @@ const collectionRules = new Set(['read', 'create', 'update', 'delete', 'publish'
 const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit', 'locales', 'sites', 'account']);
 /** Keys the API adds to every document. */
 const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'publishedAt', 'status', 'createdBy', 'stage']);
+
+export const hookKinds = ['beforeChange', 'afterChange', 'afterDelete'] as const;
+export type HookKind = (typeof hookKinds)[number];
+
+/** A hook with its defaults filled in. */
+export type HookInfo = {
+	name: string;
+	kind: HookKind;
+	collections: string[];
+	priority: number;
+	timeout: number;
+	onError: 'abort' | 'continue';
+	handler: (args: never) => unknown;
+};
+
+/** Every hook of the config, in the order it lists them. */
+export function listHooks(config: Config): HookInfo[] {
+	return config.collections.flatMap((collection) =>
+		hookKinds.flatMap((kind) =>
+			(collection.hooks?.[kind] ?? []).map((hook, i) => {
+				const { handler, name, priority, timeout, onError } = typeof hook === 'function' ? ({ handler: hook } as Exclude<Hook<never>, Function>) : hook;
+				return {
+					name: name ?? `${collection.slug}.${kind}[${i}]`,
+					kind,
+					collections: [collection.slug],
+					priority: priority ?? 100,
+					timeout: timeout ?? 5000,
+					onError: onError ?? 'abort',
+					handler,
+				};
+			}),
+		),
+	);
+}
+
+function checkHooks(where: string, hooks: CollectionHooks) {
+	for (const [kind, list] of Object.entries(hooks)) {
+		if (!(hookKinds as readonly string[]).includes(kind)) throw new Error(`${where}: unknown hook "${kind}"; use ${hookKinds.join(', ')}`);
+		if (!Array.isArray(list)) throw new Error(`${where}: hooks.${kind} must be a list`);
+		for (const hook of list as unknown[]) {
+			if (typeof hook === 'function') continue;
+			const { handler, name, priority, timeout, onError } = (hook ?? {}) as Record<string, unknown>;
+			const at = `${where}: hooks.${kind}`;
+			if (typeof handler !== 'function') throw new Error(`${at} takes functions, or objects with a handler`);
+			if (name !== undefined && (typeof name !== 'string' || !name)) throw new Error(`${at}: name must be a text`);
+			if (priority !== undefined && !Number.isFinite(priority)) throw new Error(`${at}: priority must be a number`);
+			if (timeout !== undefined && (!Number.isInteger(timeout) || (timeout as number) < 1)) {
+				throw new Error(`${at}: timeout must be a whole number of milliseconds, 1 or more`);
+			}
+			if (onError !== undefined && onError !== 'abort' && onError !== 'continue') throw new Error(`${at}: onError must be abort or continue`);
+		}
+	}
+}
+
+function checkEndpoints(endpoints: Endpoint[], slugs: Set<string>) {
+	const taken = new Set<string>();
+	for (const endpoint of endpoints) {
+		const where = `endpoint ${endpoint.method} ${endpoint.path}`;
+		if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(endpoint.method)) throw new Error(`${where}: unknown method`);
+		if (!/^(\/([a-z0-9-]+|:[a-zA-Z_][a-zA-Z0-9_]*))+$/.test(endpoint.path)) {
+			throw new Error(`${where}: the path must look like /name or /name/:id`);
+		}
+		const first = endpoint.path.split('/')[1];
+		if (first.startsWith(':') || reservedSlugs.has(first) || slugs.has(first)) {
+			throw new Error(`${where}: the path must start with a name that isn't a collection or used by the API`);
+		}
+		if (taken.has(`${endpoint.method} ${endpoint.path}`)) throw new Error(`${where} is defined twice`);
+		taken.add(`${endpoint.method} ${endpoint.path}`);
+		if (typeof endpoint.handler !== 'function') throw new Error(`${where}: handler must be a function`);
+		if (endpoint.access !== undefined && endpoint.access !== 'public' && typeof endpoint.access !== 'function') {
+			throw new Error(`${where}: access must be 'public', a function or left out`);
+		}
+	}
+}
 
 /** Checks the config and returns it unchanged. Throws on the first problem found. */
 export function defineConfig(config: Config): Config {
@@ -498,6 +671,18 @@ export function defineConfig(config: Config): Config {
 			throw new Error(`${where}: useAsTitle "${collection.useAsTitle}" is not a field`);
 		}
 	}
+	for (const collection of config.collections) {
+		if (collection.hooks) checkHooks(`collection "${collection.slug}"`, collection.hooks);
+	}
+	const hookNames = new Set<string>();
+	for (const { name, collections } of listHooks(config)) {
+		// one hook may serve several collections, but a collection can't have two of a name
+		for (const slug of collections) {
+			if (hookNames.has(`${slug} ${name}`)) throw new Error(`collection "${slug}": the hook name "${name}" is used twice`);
+			hookNames.add(`${slug} ${name}`);
+		}
+	}
+	checkEndpoints(config.endpoints ?? [], slugs);
 	for (const collection of config.collections) {
 		eachFieldDeep(collection.fields, (field) => {
 			if (field.type === 'relation' && collection.shared) {

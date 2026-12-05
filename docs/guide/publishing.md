@@ -45,7 +45,8 @@ An entry can be set to publish or unpublish at a time, from the **Schedule** box
 Each entry has at most one pending publish and one pending unpublish; setting a new time
 replaces the old one. The brace-cms process does the work on time; if it was stopped at that
 moment, it does it when it starts. A scheduled publish publishes the draft as it is then, and
-calls [webhooks](webhooks.md).
+calls [webhooks](webhooks.md). [Hooks](hooks.md) run too, and one that stops it leaves the entry
+unpublished, with `entry.publish_skipped` in the audit log.
 
 ## Review workflow
 
@@ -95,7 +96,8 @@ together: a new section of a site, say, with its pages and its menu.
 
 Publishing a release runs all its changes in one SQLite transaction, publishing each draft as it
 is at that moment; an entry deleted since it was added is skipped. A published release is kept,
-read-only, as a record. Releases are for people logged in to the admin; API keys can't use them.
+read-only, as a record. A [hook](hooks.md) that stops one entry stops the whole release, which
+stays open. Releases are for people logged in to the admin; API keys can't use them.
 
 ## Preview
 

@@ -33,6 +33,9 @@ const toRelease = (row: ReleaseRow) => ({
 	createdAt: row.created_at,
 });
 
+/** Why a release didn't go through: a hook, or an entry in the way. `saved` when it couldn't be undone. */
+type Refused = { saved: boolean; status: 400 | 404 | 409 | 422 | 500; body: Record<string, unknown> };
+
 /**
  * Releases: changes to several entries that go live together, now or at a set time. `entry`
  * describes an item for the list (its title and status), and `apply` publishes or unpublishes
@@ -53,7 +56,13 @@ export function createReleases(
 		entry: (collection: string, id: string) => { title: string; status: string; ready: boolean } | undefined;
 		/** The stage an entry must reach before it can be published, or null when it may be published now. */
 		notReady: (collection: string, id: string) => string | null;
-		apply: (item: ReleaseItem, releaseName: string) => void;
+		/** Publishes and unpublishes the items; undefined when it all went through. */
+		apply: (
+			items: ReleaseItem[],
+			releaseName: string,
+			c: Context | null,
+			transaction: { inCommit: () => void; onUndo: () => void },
+		) => Promise<Refused | undefined>;
 		onPublished: (release: ReturnType<typeof toRelease>, items: ReleaseItem[]) => void;
 		onScheduleChange: () => void;
 		/** Who is making the request, for "created by". */
@@ -72,40 +81,50 @@ export function createReleases(
 			skipped: r.skipped === 1,
 		}));
 
+	/** The releases being published right now, as hooks make that take a while. */
+	const publishing = new Set<string>();
+
 	/**
 	 * Publishes a release: every item in one transaction, then the release is marked published.
 	 * Entries a workflow hasn't approved stop it, unless `skipUnready`, as a scheduled release does:
 	 * then they are left as they are and their items marked skipped.
 	 */
-	function publish(id: string, { skipUnready = false } = {}): { ok: true } | { ok: false; unready?: ReleaseItem[] } {
+	async function publish(
+		id: string,
+		{ skipUnready = false } = {},
+		c: Context | null = null,
+	): Promise<{ ok: true } | { ok: false; unready?: ReleaseItem[]; refused?: Refused }> {
 		const row = find(id);
-		if (!row || row.status !== 'open') return { ok: false };
+		if (!row || row.status !== 'open' || publishing.has(id)) return { ok: false };
 		const list = items(id);
 		// an entry deleted since it was added is skipped
 		const present = list.filter((item) => entry(item.collection, item.entryId));
 		const unready = present.filter((item) => item.action === 'publish' && notReady(item.collection, item.entryId) !== null);
 		if (unready.length && !skipUnready) return { ok: false, unready };
-		db.exec('BEGIN');
+		const ready = present.filter((item) => !unready.includes(item));
+		publishing.add(id);
+		let refused: Refused | undefined;
 		try {
-			for (const item of present) {
-				if (unready.includes(item)) markSkipped.run(id, item.collection, item.entryId);
-				else apply(item, row.name);
-			}
-			db.prepare("UPDATE releases SET status = 'published', published_at = ?, scheduled_at = NULL WHERE id = ?").run(
-				new Date().toISOString(),
-				id,
-			);
-			db.exec('COMMIT');
-		} catch (e) {
-			db.exec('ROLLBACK');
-			throw e;
+			refused = await apply(ready, row.name, c, {
+				inCommit: () => {
+					for (const item of unready) markSkipped.run(id, item.collection, item.entryId);
+					db.prepare("UPDATE releases SET status = 'published', published_at = ?, scheduled_at = NULL WHERE id = ?").run(
+						new Date().toISOString(),
+						id,
+					);
+				},
+				onUndo: () => {
+					db.prepare('UPDATE release_items SET skipped = 0 WHERE release_id = ?').run(id);
+					db.prepare("UPDATE releases SET status = 'open', published_at = NULL, scheduled_at = ? WHERE id = ?").run(row.scheduled_at, id);
+				},
+			});
+		} finally {
+			publishing.delete(id);
 		}
-		onPublished(
-			toRelease(find(id)!),
-			present.filter((item) => !unready.includes(item)),
-		);
+		if (refused && !refused.saved) return { ok: false, refused };
+		onPublished(toRelease(find(id)!), ready);
 		onScheduleChange();
-		return { ok: true };
+		return refused ? { ok: false, refused } : { ok: true };
 	}
 
 	const name = v.pipe(v.string('Required'), v.trim(), v.nonEmpty('Required'), v.maxLength(100));
@@ -211,11 +230,18 @@ export function createReleases(
 		return changes ? c.body(null, 204) : c.json({ error: 'not_found' }, 404);
 	});
 
-	routes.post('/:id/publish', (c) => {
+	routes.post('/:id/publish', async (c) => {
 		const row = find(c.req.param('id'));
 		if (!row) return c.json({ error: 'not_found' }, 404);
-		const result = publish(row.id);
-		note(c, { action: 'release.publish', collection: 'releases', entryId: row.id, details: { name: row.name, items: items(row.id) } });
+		const result = await publish(row.id, {}, c);
+		note(c, {
+			action: 'release.publish',
+			collection: 'releases',
+			entryId: row.id,
+			details: { name: row.name, items: items(row.id) },
+			always: !result.ok && !!result.refused?.saved,
+		});
+		if (!result.ok && result.refused) return c.json(result.refused.body, result.refused.status);
 		if (!result.ok && result.unready) return c.json({ error: 'stage', items: result.unready }, 409);
 		if (!result.ok) return c.json({ error: 'published' }, 409);
 		return c.json(toRelease(find(row.id)!));

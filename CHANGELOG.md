@@ -14,12 +14,19 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Hooks and custom endpoints, part of 0.6. A collection's `hooks` (`beforeChange`, `afterChange`, `afterDelete`) run
+  for every change to its entries, scheduled publishing and releases included. A `before` hook can change the data or
+  cancel with a reason (`422`); an `after` hook that fails undoes the change unless it says `onError: 'continue'`. Each
+  has a `priority` and a `timeout`, and gets a `ctx` that reads and writes content through the API. `endpoints` adds
+  routes under `/api`. New answers: `422` `cancelled`, `500` `hook_failed`, `409` `conflict`. A guide covers both.
+  (API, schema)
+- Admin: why server code stopped a change is shown, in English, Bulgarian and Arabic. (admin)
 - `cors: { origins: [...] }` in the config lets pages on those origins call `/api` and read `/uploads`, preflight
-  requests included, without credentials. Only the same origin may without it. Part of 0.6. (API, schema)
+  requests included, without credentials. Only the same origin may without it. Part of 0.6. (API, schema) ([0a442d3])
 - Filtering, the first part of 0.6: `?where[field][op]=value` on lists, with `eq`, `ne`, `in`, `nin`, `lt`, `lte`, `gt`,
   `gte`, `contains` and `exists` by field type, on `id` and the dates too. Filters read the published copy unless
   `draft=1`, follow `locale`, `fallback` and the site, and refuse fields with a read rule. `select=title,slug` returns
-  only those fields, and `depth` goes up to 3. (API)
+  only those fields, and `depth` goes up to 3. (API) ([da6fe0b])
 - Two-factor login, the seventh and last part of 0.5. A user can add a 6-digit code from an authenticator app (TOTP,
   RFC 6238, on `node:crypto`) after their password, with 10 single-use backup codes. Codes count toward the login
   limit, work once each, and a reset link still asks for one. An admin can require it of everyone and reset it for
@@ -58,7 +65,7 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
-- `depth` must be 0 to 3, so other values are a 400; `depth=2` and `3` used to be ignored. (API)
+- `depth` must be 0 to 3, so other values are a 400; `depth=2` and `3` used to be ignored. (API) ([da6fe0b])
 - `account` is a reserved collection slug. (schema) ([07669a5])
 
 ### Fixed
@@ -70,7 +77,7 @@ versions has a git tag or a GitHub release.
 
 ### Docs
 
-- The API and access guides cover filtering, `select` and `depth`. (docs)
+- The API and access guides cover filtering, `select` and `depth`. (docs) ([da6fe0b])
 - The access, API and deployment guides cover two-factor login, the comparison has a row for it, and ROADMAP marks
   0.5 as done. (docs) ([07669a5])
 - The comparison adds EmDash, Cloudflare's Astro CMS, with what we might take from its sandboxed plugins. (docs)
@@ -593,3 +600,5 @@ The first version, published to npm.
 [e43fa2d]: https://github.com/pavlovt/brace-cms/commit/e43fa2d
 [42ba019]: https://github.com/pavlovt/brace-cms/commit/42ba019
 [07669a5]: https://github.com/pavlovt/brace-cms/commit/07669a5
+[da6fe0b]: https://github.com/pavlovt/brace-cms/commit/da6fe0b
+[0a442d3]: https://github.com/pavlovt/brace-cms/commit/0a442d3

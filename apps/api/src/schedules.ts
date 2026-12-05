@@ -41,9 +41,9 @@ const maxSleepMs = 60_000;
  */
 export function createScheduler(
 	db: DatabaseSync,
-	run: (schedule: Schedule) => void,
+	run: (schedule: Schedule) => Promise<void>,
 	/** Publishes a release whose time has come. */
-	runRelease: (id: string) => void,
+	runRelease: (id: string) => Promise<void>,
 ) {
 	const insert = db.prepare(
 		'INSERT INTO schedules (collection, entry_id, action, at, author, created_at) VALUES (?, ?, ?, ?, ?, ?)',
@@ -66,35 +66,44 @@ export function createScheduler(
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
+	let running = false;
+
 	/** Runs everything due, then sleeps until the next item. */
-	function tick() {
-		const now = new Date().toISOString();
-		for (const row of due.all(now) as unknown as ScheduleRow[]) {
-			// removed first, so an item that fails isn't run again and again
-			removeOne.run(row.id);
-			try {
-				run(toSchedule(row));
-			} catch (e) {
-				console.error(`brace-cms: scheduled ${row.action} of ${row.collection}/${row.entry_id} failed:`, e);
+	async function tick() {
+		// hooks can make a run take a while; the one under way arms the timer when it is done
+		if (running) return;
+		running = true;
+		try {
+			const now = new Date().toISOString();
+			for (const row of due.all(now) as unknown as ScheduleRow[]) {
+				// removed first, so an item that fails isn't run again and again
+				removeOne.run(row.id);
+				try {
+					await run(toSchedule(row));
+				} catch (e) {
+					console.error(`brace-cms: scheduled ${row.action} of ${row.collection}/${row.entry_id} failed:`, e);
+				}
 			}
-		}
-		for (const { id } of dueReleases.all(now) as { id: string }[]) {
-			try {
-				runRelease(id);
-			} catch (e) {
-				// not tried again and again; it stays open, without a time, for someone to look at
-				unscheduleRelease.run(id);
-				console.error(`brace-cms: the scheduled release ${id} failed:`, e);
+			for (const { id } of dueReleases.all(now) as { id: string }[]) {
+				try {
+					await runRelease(id);
+				} catch (e) {
+					// not tried again and again; it stays open, without a time, for someone to look at
+					unscheduleRelease.run(id);
+					console.error(`brace-cms: the scheduled release ${id} failed:`, e);
+				}
 			}
+		} finally {
+			running = false;
+			arm();
 		}
-		arm();
 	}
 
 	function arm() {
 		clearTimeout(timer);
 		const soonest = next.get() as { at: string | null } | undefined;
 		const wait = soonest?.at ? Math.min(Math.max(Date.parse(soonest.at) - Date.now(), 0), maxSleepMs) : maxSleepMs;
-		timer = setTimeout(tick, wait);
+		timer = setTimeout(() => void tick(), wait);
 		timer.unref();
 	}
 

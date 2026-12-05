@@ -27,10 +27,11 @@ export default defineConfig({
 | `access` | `{ read: 'public' }` lets anyone read the collection's published entries without a key. Writing always needs one. See [access](access.md). |
 | `single` | `true` for a collection with exactly one entry. See [singletons](#singletons). |
 | `preview` | `(doc) => url`: the page that shows an entry on your site, for preview links and live preview. See [publishing](publishing.md#preview). |
+| `hooks` | Server code run when entries change; see [hooks](hooks.md). |
 | `fields` | The fields, below. |
 
 The config also takes `media: { maxSize }` (see [media](media.md)), `versions: { max }`
-(see [publishing](publishing.md#history)), `roles`, `audit: { days }`, `cors` (see [deployment](deployment.md#calling-the-api-from-other-sites)) and `trustProxy` (see
+(see [publishing](publishing.md#history)), `roles`, `audit: { days }`, `cors` (see [deployment](deployment.md#calling-the-api-from-other-sites)) and `endpoints` (see [hooks](hooks.md#custom-endpoints)), `trustProxy` (see
 [access](access.md)), and a collection's `workflow` (see [publishing](publishing.md#review-workflow)).
 
 ## Fields

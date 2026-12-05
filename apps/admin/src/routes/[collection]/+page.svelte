@@ -198,6 +198,7 @@
 				use:enhance={() => async ({ result, update }) => {
 					pendingDelete = null;
 					if (result.type === 'success') toast.success(m.deleted());
+					else if (result.type === 'failure' && result.data?.message) toast.error(String(result.data.message));
 					await update();
 				}}
 			) {

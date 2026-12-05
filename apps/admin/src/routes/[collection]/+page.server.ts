@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { localizeHref } from '#lib/paraglide/runtime.js';
-import { api, apiOrError, findCollection, type ListResult } from '#lib/server/api.js';
+import { api, apiOrError, findCollection, type ListResult, serverMessage } from '#lib/server/api.js';
 import type { Actions, PageServerLoad } from './$types';
 
 const limit = 20;
@@ -30,7 +30,7 @@ export const actions: Actions = {
 		const result = await api(`/api/${params.collection}/${encodeURIComponent(id)}`, {
 			method: 'DELETE',
 		});
-		if (!result.ok) return fail(result.status);
+		if (!result.ok) return fail(result.status, { message: serverMessage(result.body) });
 		return { deleted: true };
 	},
 };

@@ -166,7 +166,7 @@
 					class="flex items-center gap-1"
 					use:enhance={() => async ({ result, update }) => {
 						if (result.type === 'success') toast.success(m.moved());
-						else if (result.type === 'failure') toast.error(m.load_failed());
+						else if (result.type === 'failure') toast.error(String(result.data?.message ?? m.load_failed()));
 						await update({ reset: false });
 					}}
 				) {
@@ -226,7 +226,7 @@
 					if (result.type === 'success') {
 						const data = result.data ?? {};
 						toast.success(data.unpublished ? m.unpublished() : data.published ? m.status_published() : m.saved());
-					} else if (result.type === 'failure') toast.error(m.fix_errors());
+					} else if (result.type === 'failure') toast.error(String(result.data?.message ?? m.fix_errors()));
 				};
 			}}
 		) {

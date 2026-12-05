@@ -86,6 +86,19 @@ export default defineConfig({
   `previewToken(url)` returns the token or null; `onPreview(adminOrigin, ({ doc }) => …)` follows
   the editor live in an iframe.
 
+## Hooks and endpoints
+
+- Per collection: `hooks: { beforeChange: [fn], afterChange: [fn], afterDelete: [fn] }`; a hook is a function or
+  `{ name, priority (100), timeout (5000), onError: 'abort'|'continue', handler }`. beforeChange gets
+  `{ operation, data, doc, publish, autosave, stage, cancel(reason), collection, id, user, key, site, ctx, signal }` and
+  may return new data. operation: create, update, restore, publish, unpublish, stage. `?publish=1` is create/update with
+  `publish: true`. An after hook that fails with abort undoes the change.
+- `ctx.content.get/list/create/update/publish/unpublish/delete`, `ctx.media.get/list`, `ctx.fetch`. No access rules apply
+  to ctx; don't update the entry a hook runs for, return data from beforeChange instead.
+- Top level: `endpoints: [{ method, path: '/name/:id', access?: 'public' | (args) => boolean, handler: ({ request, params,
+  user, key, site, ctx }) => Response | json | undefined }]`, served under `/api`. Default access: any user or key.
+- Errors: 422 `cancelled`, 500 `hook_failed` `{ saved }`, 409 `conflict`.
+
 ## Webhooks
 
 - Events: entry.publish, entry.unpublish, entry.delete, entry.stage, release.publish, ping.

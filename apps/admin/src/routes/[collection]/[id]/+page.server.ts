@@ -5,7 +5,7 @@ import { entryTitle, stageText } from '#lib/fields.js';
 import { can } from '#lib/permissions.js';
 import { m } from '#lib/paraglide/messages.js';
 import { localizeHref } from '#lib/paraglide/runtime.js';
-import { api, apiOrError, findCollection, type Doc, type ListResult } from '#lib/server/api.js';
+import { api, apiOrError, findCollection, serverMessage, type Doc, type ListResult } from '#lib/server/api.js';
 import { formToDoc } from '#lib/server/form.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -86,6 +86,12 @@ type OpenRelease = { id: string; name: string; status: string; scheduledAt: stri
 
 export type Schedule = { id: number; action: 'publish' | 'unpublish'; at: string; author: string | null };
 
+/** The failure of an action: why server code stopped it, if it did, is shown above the form. */
+function refused(result: { status: number; body: Record<string, unknown> }) {
+	const message = serverMessage(result.body);
+	return fail(result.status, { values: null, issues: (message ? { '': [message] } : {}) as Issues, message });
+}
+
 /** The API path of the entry an action is for. */
 async function entryPath(params: { collection: string; id: string }) {
 	const collections = await apiOrError<Collection[]>('/api/collections');
@@ -113,7 +119,8 @@ async function save(params: { collection: string; id: string }, request: Request
 		return fail(result.status, { values, issues: { '': [m.publish_needs_stage({ stage })] } as Issues });
 	}
 	if (!result.ok) {
-		return fail(result.status, { values, issues: result.issues ?? ({} as Issues) });
+		const message = serverMessage(result.body);
+		return fail(result.status, { values, issues: message ? ({ '': [message] } as Issues) : (result.issues ?? ({} as Issues)), message });
 	}
 	if (isNew) {
 		redirect(
@@ -133,7 +140,10 @@ export const actions: Actions = {
 		const single = findCollection(collections, params.collection).single;
 		const entry = single ? `/api/${params.collection}` : `/api/${params.collection}/${encodeURIComponent(params.id)}`;
 		const result = await api(`${entry}/versions/${encodeURIComponent(version)}/restore`, { method: 'POST' });
-		if (!result.ok) return fail(result.status, { values: null, issues: {} as Issues, restoreIssues: result.issues ?? {} });
+		if (!result.ok) {
+			const message = serverMessage(result.body);
+			return fail(result.status, { values: null, issues: {} as Issues, restoreIssues: result.issues ?? {}, message });
+		}
 		return { restored: true };
 	},
 	schedule: async ({ params, request }) => {
@@ -160,7 +170,7 @@ export const actions: Actions = {
 	stage: async ({ params, request }) => {
 		const stage = String((await request.formData()).get('stage') ?? '');
 		const result = await api(`${await entryPath(params)}/stage`, { method: 'POST', body: { stage } });
-		return result.ok ? { moved: true } : fail(result.status, { values: null, issues: {} as Issues });
+		return result.ok ? { moved: true } : refused(result);
 	},
 	unschedule: async ({ params, request }) => {
 		const schedule = encodeURIComponent(String((await request.formData()).get('schedule') ?? ''));
@@ -172,7 +182,7 @@ export const actions: Actions = {
 		const single = findCollection(collections, params.collection).single;
 		const path = single ? `/api/${params.collection}` : `/api/${params.collection}/${encodeURIComponent(params.id)}`;
 		const result = await api(`${path}/unpublish`, { method: 'POST' });
-		if (!result.ok) return fail(result.status, { values: null, issues: {} as Issues });
+		if (!result.ok) return refused(result);
 		return { unpublished: true };
 	},
 };

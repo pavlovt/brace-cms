@@ -115,7 +115,7 @@
 											version++;
 										} else if (result.type === 'failure') {
 											const fields = Object.keys((result.data?.restoreIssues as object) ?? {}).join(', ');
-											toast.error(m.version_invalid({ fields }));
+											toast.error(String(result.data?.message ?? m.version_invalid({ fields })));
 										}
 										await update({ reset: false });
 									}}

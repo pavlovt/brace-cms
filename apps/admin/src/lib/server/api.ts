@@ -89,6 +89,15 @@ export async function api<T>(
 	return { ok: false, status: res.status, issues: body.issues, body };
 }
 
+/** What to say when server code of the config stopped a change; undefined for other failures. */
+export function serverMessage(body: Record<string, unknown>): string | undefined {
+	if (body.error === 'cancelled') return String(body.reason);
+	if (body.error === 'conflict') return m.save_conflict();
+	if (body.error !== 'hook_failed') return undefined;
+	const hook = String(body.hook);
+	return body.saved ? m.hook_failed_kept({ hook }) : m.hook_failed({ hook });
+}
+
 /** Like api(), but any failure becomes an error page, and an expired session goes to the login page. */
 export async function apiOrError<T>(path: string): Promise<T> {
 	const result = await api<T>(path);

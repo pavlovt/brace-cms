@@ -1,6 +1,7 @@
 # Webhooks
 
-Tell another service when content changes, for example to rebuild a static site.
+Tell another service when content changes, for example to rebuild a static site. To run code of
+your own inside the CMS instead, or to stop a change, use [hooks](hooks.md).
 
 Add webhooks in the admin under **Webhooks**: a name, a URL and the events to send. **Send a
 test** sends a `ping`, and each webhook shows its deliveries with every try.

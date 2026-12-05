@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { m } from '#lib/paraglide/messages.js';
 import { localizeHref } from '#lib/paraglide/runtime.js';
-import { api, apiOrError } from '#lib/server/api.js';
+import { api, apiOrError, serverMessage } from '#lib/server/api.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export type ReleaseDetail = {
@@ -29,7 +29,7 @@ export const actions: Actions = {
 	publish: async ({ params }) => {
 		const result = await api(`${path(params.id)}/publish`, { method: 'POST' });
 		if (!result.ok && result.body.error === 'stage') return fail(409, { message: m.release_not_ready_all() });
-		return result.ok ? { published: true } : fail(result.status);
+		return result.ok ? { published: true } : fail(result.status, { message: serverMessage(result.body) });
 	},
 	schedule: async ({ params, request }) => {
 		const at = String((await request.formData()).get('at') ?? '');

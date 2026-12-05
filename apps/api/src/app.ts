@@ -8,6 +8,7 @@ import {
 	fillRowIds,
 	isEmpty,
 	isPerSite,
+	listHooks,
 	isUnique,
 	localeInfo,
 	localize,
@@ -25,6 +26,9 @@ import {
 	type Collection,
 	type Config,
 	type Field,
+	type HookInfo,
+	type HookKind,
+	type HookOperation,
 	type Issues,
 	type Permissions,
 	type WorkflowStage,
@@ -33,6 +37,7 @@ import { createAudit, note, type Actor } from './audit.ts';
 import { bearer, createAuth, type User } from './auth.ts';
 import { createBackups } from './backup.ts';
 import { jsonPath, singleId, syncLocalizedFields, syncSites, syncUniqueIndexes, uniqueIndexName, type Row } from './db.ts';
+import { Cancel, createContext, runHook } from './hooks.ts';
 import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
 import { createMedia, typeAllowed } from './media.ts';
 import { createPreview, previewPrefix } from './preview.ts';
@@ -88,6 +93,8 @@ export type Principal = (
 	/** A preview link's token: reads drafts and published entries, nothing else. */
 	| { type: 'preview' }
 	| { type: 'anonymous' }
+	/** A hook or endpoint, calling the API from inside the process. */
+	| { type: 'system'; name: string; depth: number }
 ) & {
 	/** The site the request is for; null when the config has no `sites`. */
 	site: string | null;
@@ -99,7 +106,11 @@ export type Principal = (
  */
 type Loc = { code: string; fallback: string | null } | null;
 
+/** Set on requests made from inside the process; a request over HTTP can't carry it. */
+type InProcess = { name: string; depth: number };
+
 type Env = {
+	Bindings: { braceCall?: InProcess };
 	Variables: {
 		collection: Collection;
 		principal: Principal;
@@ -205,7 +216,7 @@ export function createApp({
 	/** The collection's read rule: true without one, and for preview tokens, which rules don't apply to. */
 	const readRule = async (p: Principal, collection: Collection) => {
 		const rule = collection.access?.read;
-		return typeof rule !== 'function' || p.type === 'preview' || (await rule(argsOf(p)));
+		return typeof rule !== 'function' || p.type === 'preview' || p.type === 'system' || (await rule(argsOf(p)));
 	};
 
 	/**
@@ -216,6 +227,7 @@ export function createApp({
 		const rule = collection.access?.read;
 		const base =
 			rule === 'public' ||
+			p.type === 'system' ||
 			p.type === 'preview' ||
 			(p.type === 'anonymous' && typeof rule === 'function') ||
 			(p.type === 'user' && userMay(p.user, collection.slug, 'read')) ||
@@ -232,7 +244,7 @@ export function createApp({
 	const fieldRights = async (p: Principal, collection: Collection, doc: AccessDoc | null): Promise<FieldRights> => {
 		const rights: FieldRights = {};
 		for (const field of collection.fields) {
-			if (!field.access) continue;
+			if (!field.access || p.type === 'system') continue;
 			const args = { ...argsOf(p), doc };
 			const read = !field.access.read || (await field.access.read(args));
 			const update = read && (!field.access.update || (await field.access.update(args)));
@@ -281,6 +293,12 @@ export function createApp({
 		'UPDATE entries SET data = ?, updated_at = ?, locale_changes = ? WHERE collection = ? AND id = ?',
 	);
 	const deleteRow = db.prepare('DELETE FROM entries WHERE collection = ? AND id = ?');
+	const undoUpdate = db.prepare(
+		'UPDATE entries SET data = ?, updated_at = ?, published = ?, published_at = ?, stage = ?, locale_changes = ? WHERE collection = ? AND id = ?',
+	);
+	const reinsertRow = db.prepare(
+		'INSERT INTO entries (id, collection, data, created_at, updated_at, published, published_at, created_by, stage, locale_changes, site) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+	);
 	const setPublished = db.prepare(
 		'UPDATE entries SET published = ?, published_at = ? WHERE collection = ? AND id = ?',
 	);
@@ -293,28 +311,9 @@ export function createApp({
 		return toDoc(row, view);
 	};
 
-	const publish = (collection: string, id: string) => {
-		const row = getRow.get(collection, id) as unknown as Row;
-		setPublished.run(row.data, new Date().toISOString(), collection, id);
-		// the next change goes through the workflow again
-		setStage.run(null, collection, id);
-		webhooks.emit('entry.publish', { collection, id, ...siteField(row), entry: findDoc(collection, id, 'published') });
-	};
-
-	const unpublish = (collection: string, id: string) => {
-		setPublished.run(null, null, collection, id);
-		webhooks.emit('entry.unpublish', { collection, id, ...siteField(getRow.get(collection, id) as Row | undefined), entry: null });
-	};
-
-	/** Keeps a copy of the entry as it is now: its draft, or for a publish its published copy. */
-	const keep = (collection: string, id: string, kind: VersionKind, author: string | null) => {
-		const row = getRow.get(collection, id) as unknown as Row;
-		versions.record(collection, id, kind === 'publish' ? row.published! : row.data, kind, author);
-	};
-
 	const scheduler = createScheduler(
 		db,
-		({ collection, entryId, action, author }) => {
+		async ({ collection, entryId, action, author }) => {
 			// the entry or its collection may have gone since the time was set
 			const row = bySlug.has(collection) ? (getRow.get(collection, entryId) as Row | undefined) : undefined;
 			if (!row) return;
@@ -325,16 +324,26 @@ export function createApp({
 				audit.write(system, { action: 'entry.publish_skipped', collection, entryId, details: { stage: stageOf(row) } });
 				return;
 			}
-			if (action === 'publish') {
-				publish(collection, entryId);
-				keep(collection, entryId, 'publish', by);
-			} else unpublish(collection, entryId);
+			const outcome = await change(
+				[{ collection: bySlug.get(collection)!, id: entryId, operation: action, data: JSON.parse(row.data) }],
+				{ principal: null, author: by },
+			);
+			if (!outcome.ok && !outcome.saved) {
+				console.warn(`brace-cms: skipped the scheduled ${action} of ${collection}/${entryId}:`, outcome.body);
+				audit.write(system, { action: `entry.${action}_skipped`, collection, entryId, details: outcome.body });
+				return;
+			}
 			audit.write(system, { action: `entry.${action}`, collection, entryId });
 		},
-		(id) => {
-			if (releases.publish(id, { skipUnready: true }).ok) {
-				audit.write({ type: 'system', name: 'Scheduled', id: null }, { action: 'release.publish', collection: 'releases', entryId: id });
+		async (id) => {
+			const result = await releases.publish(id, { skipUnready: true });
+			const system: Actor = { type: 'system', name: 'Scheduled', id: null };
+			if (!result.ok && result.refused && !result.refused.saved) {
+				audit.write(system, { action: 'release.publish_failed', collection: 'releases', entryId: id, details: result.refused.body });
+				// the scheduler leaves it open, without a time
+				throw new Error(JSON.stringify(result.refused.body));
 			}
+			if (result.ok || result.refused) audit.write(system, { action: 'release.publish', collection: 'releases', entryId: id });
 		},
 	);
 
@@ -358,11 +367,14 @@ export function createApp({
 			const row = getRow.get(collection, id) as Row | undefined;
 			return row ? notReady(row) : null;
 		},
-		apply: ({ collection, entryId, action }, name) => {
-			if (action === 'publish') {
-				publish(collection, entryId);
-				keep(collection, entryId, 'publish', `Release: ${name}`);
-			} else unpublish(collection, entryId);
+		apply: async (items, name, c, transaction) => {
+			const changes = items.map((item) => {
+				const row = getRow.get(item.collection, item.entryId) as unknown as Row;
+				return { collection: bySlug.get(item.collection)!, id: item.entryId, operation: item.action, data: JSON.parse(row.data) };
+			});
+			const principal = c ? (c as unknown as C).get('principal') : null;
+			const outcome = await change(changes, { principal, author: `Release: ${name}` }, transaction);
+			return outcome.ok ? undefined : outcome;
 		},
 		onPublished: (release, items) => webhooks.emit('release.publish', { release, items }),
 		onScheduleChange: () => scheduler.arm(),
@@ -472,23 +484,19 @@ export function createApp({
 			return JSON.stringify(before[f.name] ?? null) !== JSON.stringify(after[f.name] ?? null) ? [f.name] : [];
 		});
 
-	/** Runs a write; a clash with a unique index becomes an issue on that field. */
-	const writeUnique = (collection: Collection, write: () => void): Issues | undefined => {
-		try {
-			write();
-		} catch (e) {
-			const message = String((e as Error).message);
-			if (!message.includes('UNIQUE constraint failed')) throw e;
-			// the index name is quoted, so `title` isn't taken for the start of `title2`
-			for (const field of collection.fields) {
-				for (const locale of field.localized && loc ? loc.locales : [undefined]) {
-					if (message.includes(`'${uniqueIndexName(collection.slug, field.name, locale, perSite(collection))}'`)) {
-						return { [locale ? `${field.name}.${locale}` : field.name]: ['Another entry already has this value'] };
-					}
+	/** A clash with a unique index as an issue on that field; undefined for any other error. */
+	const clashOf = (collection: Collection, e: unknown): Issues | undefined => {
+		const message = String((e as Error).message);
+		if (!message.includes('UNIQUE constraint failed')) return undefined;
+		// the index name is quoted, so `title` isn't taken for the start of `title2`
+		for (const field of collection.fields) {
+			for (const locale of field.localized && loc ? loc.locales : [undefined]) {
+				if (message.includes(`'${uniqueIndexName(collection.slug, field.name, locale, perSite(collection))}'`)) {
+					return { [locale ? `${field.name}.${locale}` : field.name]: ['Another entry already has this value'] };
 				}
 			}
-			return { '': ['Another entry already has this value'] };
 		}
+		return { '': ['Another entry already has this value'] };
 	};
 
 	/** Adds an issue for every relation id, at any depth, that doesn't name an existing entry. */
@@ -604,6 +612,279 @@ export function createApp({
 		return select ? (Object.fromEntries(Object.entries(out).filter(([key]) => key === 'id' || select.has(key))) as Doc) : out;
 	};
 
+	/** One change to one entry. `data` is the draft it should have. */
+	type Change = {
+		collection: Collection;
+		id: string;
+		operation: HookOperation | 'delete';
+		data: Record<string, unknown>;
+		/** For `create` and `update`: make it live too. */
+		publish?: boolean;
+		autosave?: boolean;
+		stage?: string;
+		/** The site of a new entry. */
+		site?: string | null;
+	};
+	type Who = { principal: Principal | null; author: string | null };
+	type Refusal = { ok: false; saved: boolean; status: 400 | 404 | 409 | 422 | 500; body: Record<string, unknown> };
+	type Outcome = { ok: true } | Refusal;
+	/** What else belongs in the transaction that writes the changes, or undoes them. */
+	type Transaction = { inCommit?: () => void; onUndo?: () => void };
+
+	const publishes = (ch: Change) => ch.operation === 'publish' || (!!ch.publish && (ch.operation === 'create' || ch.operation === 'update'));
+
+	/** One SQLite transaction. node:sqlite is synchronous and `fn` mustn't await, so no other request runs inside it. */
+	const atomically = (fn: () => void) => {
+		db.exec('BEGIN');
+		try {
+			fn();
+			db.exec('COMMIT');
+		} catch (e) {
+			db.exec('ROLLBACK');
+			throw e;
+		}
+	};
+
+	const hooks = listHooks(config);
+	const hooksOf = (collection: Collection, kind: HookKind) =>
+		hooks.filter((h) => h.kind === kind && h.collections.includes(collection.slug)).sort((a, b) => a.priority - b.priority);
+
+	const contextFor = (name: string, principal: Principal | null, site: string | null, signal: AbortSignal) => {
+		const depth = (principal?.type === 'system' ? principal.depth : 0) + 1;
+		return createContext({
+			call: async (path, init) => app.request(path, init, { braceCall: { name, depth } }),
+			config,
+			name,
+			site,
+			signal,
+			depth,
+		});
+	};
+
+	const runOne = (hook: HookInfo, ch: Change, who: Who, site: string | null, args: () => object) =>
+		runHook(hook.timeout, (signal) => {
+			const principal = who.principal;
+			return (hook.handler as (a: object) => unknown)({
+				...(principal ? argsOf(principal) : { user: null, key: null }),
+				site,
+				collection: ch.collection.slug,
+				id: ch.id,
+				ctx: contextFor(hook.name, principal, site, signal),
+				signal,
+				...args(),
+			});
+		});
+
+	const failed = (hook: HookInfo, ch: Change, saved: boolean): Refusal => ({
+		ok: false,
+		saved,
+		status: 500,
+		body: { error: 'hook_failed', hook: hook.name, saved, collection: ch.collection.slug, id: ch.id },
+	});
+
+	/**
+	 * Every change to entries goes through here, one or several at once, as for a release:
+	 *
+	 * 1. `beforeChange` hooks, which may change the data (then checked like a request) or stop it all.
+	 * 2. The writes, in one transaction.
+	 * 3. `afterChange` and `afterDelete` hooks. One that fails with `abort` puts the rows back.
+	 * 4. Versions and webhooks, only for changes that stayed.
+	 *
+	 * No transaction spans an await, since every request shares one connection.
+	 */
+	const change = async (list: Change[], who: Who, transaction: Transaction = {}): Promise<Outcome> => {
+		const changes = list.map((ch) => ({ ...ch, writesDraft: ['create', 'update', 'restore'].includes(ch.operation) }));
+		const sites: (string | null)[] = [];
+		/** The rows the before hooks saw, for the changes that have them. */
+		const seen: (string | undefined)[] = [];
+
+		for (const [i, ch] of changes.entries()) {
+			const row = getRow.get(ch.collection.slug, ch.id) as Row | undefined;
+			const site = (ch.operation === 'create' ? ch.site : row?.site) ?? who.principal?.site ?? null;
+			sites[i] = site;
+			const before = ch.operation === 'delete' ? [] : hooksOf(ch.collection, 'beforeChange');
+			if (!before.length) continue;
+			seen[i] = JSON.stringify(row ?? null);
+			let data = ch.data;
+			let changedBy: string | undefined;
+			for (const hook of before) {
+				const copy = structuredClone(data);
+				const result = await runOne(hook, ch, who, site, () => ({
+					operation: ch.operation,
+					data: copy,
+					doc: row ? toDoc(row, 'draft') : null,
+					publish: publishes(ch),
+					autosave: !!ch.autosave,
+					stage: ch.stage ?? null,
+					cancel: (reason: string) => {
+						throw new Cancel(reason);
+					},
+				}));
+				const next = result.ok ? (result.value ?? copy) : undefined;
+				if (!result.ok && result.error instanceof Cancel) {
+					const body = { error: 'cancelled', reason: result.error.message, hook: hook.name, collection: ch.collection.slug, id: ch.id };
+					return { ok: false, saved: false, status: 422, body };
+				}
+				if (!isObject(next)) {
+					console.error(`brace-cms: hook ${hook.name} failed:`, result.ok ? 'it must return the data or nothing' : result.error);
+					if (hook.onError === 'abort') return failed(hook, ch, false);
+					continue;
+				}
+				if (JSON.stringify(next) !== JSON.stringify(data)) {
+					changedBy = hook.name;
+					data = next;
+				}
+			}
+			if (!changedBy) continue;
+			const refuse = (issues: Issues): Refusal => ({
+				ok: false,
+				saved: false,
+				status: 400,
+				body: { error: 'invalid', issues, hook: changedBy, collection: ch.collection.slug, id: ch.id },
+			});
+			const next = structuredClone(data);
+			fillSlugs(ch.collection, next, ch.operation === 'create' ? null : ch.id, site);
+			fillRowIds(ch.collection.fields, next);
+			const full = validate(ch.collection, next, { locales: loc });
+			if (!full.ok) return refuse(full.issues);
+			const issues = { ...checkRelations(ch.collection, full.data, site), ...(await validateCustom(ch.collection, full.data)) };
+			if (Object.keys(issues).length) return refuse(issues);
+			ch.data = full.data;
+			ch.writesDraft = true;
+		}
+
+		const befores: (Row | undefined)[] = [];
+		const afters: (Row | undefined)[] = [];
+		let current = changes[0];
+		try {
+			atomically(() => {
+				for (const [i, ch] of changes.entries()) {
+					current = ch;
+					const { slug } = ch.collection;
+					const prev = getRow.get(slug, ch.id) as Row | undefined;
+					befores[i] = prev;
+					const stop = (status: 404 | 409, error: string) => {
+						throw { refusal: { ok: false, saved: false, status, body: { error, collection: slug, id: ch.id } } satisfies Refusal };
+					};
+					// the entry may have changed while the before hooks ran; their result is based on what it was
+					if (seen[i] !== undefined && seen[i] !== JSON.stringify(prev ?? null)) stop(409, 'conflict');
+					if (!prev && ch.operation !== 'create') stop(404, 'not_found');
+					const now = new Date().toISOString();
+					if (ch.operation === 'create') {
+						insertRow.run(
+							ch.id,
+							slug,
+							JSON.stringify(ch.data),
+							now,
+							now,
+							who.principal ? userIdOf(who.principal) : null,
+							changesOf(ch.collection, null, ch.data, null, now),
+							ch.site ?? null,
+						);
+					} else if (ch.operation === 'delete') {
+						deleteRow.run(slug, ch.id);
+					} else if (ch.writesDraft) {
+						const locales = changesOf(ch.collection, JSON.parse(prev!.data), ch.data, prev!.locale_changes, now);
+						updateRow.run(JSON.stringify(ch.data), now, locales, slug, ch.id);
+					}
+					if (publishes(ch)) {
+						// the very text of the draft, so its status reads as published
+						setPublished.run((getRow.get(slug, ch.id) as unknown as Row).data, now, slug, ch.id);
+						// the next change goes through the workflow again
+						setStage.run(null, slug, ch.id);
+					}
+					if (ch.operation === 'unpublish') setPublished.run(null, null, slug, ch.id);
+					if (ch.operation === 'stage') setStage.run(ch.stage!, slug, ch.id);
+					afters[i] = getRow.get(slug, ch.id) as Row | undefined;
+				}
+				transaction.inCommit?.();
+			});
+		} catch (e) {
+			if (e && typeof e === 'object' && 'refusal' in e) return e.refusal as Refusal;
+			const issues = clashOf(current.collection, e);
+			if (!issues) throw e;
+			return { ok: false, saved: false, status: 400, body: { error: 'invalid', issues } };
+		}
+
+		/** Puts the rows back as they were, unless someone has changed one since. */
+		const undo = () => {
+			try {
+				atomically(() => {
+					for (const [i, ch] of changes.entries()) {
+						const { slug } = ch.collection;
+						const now = getRow.get(slug, ch.id) as Row | undefined;
+						if (JSON.stringify(now) !== JSON.stringify(afters[i])) throw new Error(`${slug}/${ch.id} changed meanwhile`);
+						const was = befores[i];
+						if (!was) deleteRow.run(slug, ch.id);
+						else if (!now) {
+							reinsertRow.run(was.id, slug, was.data, was.created_at, was.updated_at, was.published, was.published_at, was.created_by, was.stage, was.locale_changes, was.site);
+						} else undoUpdate.run(was.data, was.updated_at, was.published, was.published_at, was.stage, was.locale_changes, slug, ch.id);
+					}
+					transaction.onUndo?.();
+				});
+				return true;
+			} catch (e) {
+				console.error('brace-cms: a change could not be undone:', e);
+				return false;
+			}
+		};
+
+		/** Versions, webhooks and what else follows a change that stays. */
+		const finish = () => {
+			for (const [i, ch] of changes.entries()) {
+				const { slug } = ch.collection;
+				const was = befores[i];
+				const row = afters[i];
+				const event = { collection: slug, id: ch.id, ...siteField(row ?? was) };
+				if (!row) {
+					versions.removeAll(slug, ch.id);
+					scheduler.removeEntry(slug, ch.id);
+					releases.removeEntry(slug, ch.id);
+					webhooks.emit('entry.delete', { ...event, entry: null });
+					continue;
+				}
+				if (ch.writesDraft) {
+					const kind: VersionKind = ch.operation === 'restore' ? 'restore' : ch.autosave ? 'autosave' : 'save';
+					versions.record(slug, ch.id, row.data, kind, who.author);
+				}
+				if (publishes(ch)) {
+					versions.record(slug, ch.id, row.published!, 'publish', who.author);
+					webhooks.emit('entry.publish', { ...event, entry: toDoc(row, 'published') });
+				}
+				if (ch.operation === 'unpublish') webhooks.emit('entry.unpublish', { ...event, entry: null });
+				if (ch.operation === 'stage' && stageOf(was!) !== ch.stage) {
+					webhooks.emit('entry.stage', { ...event, stage: ch.stage, from: stageOf(was!) });
+				}
+			}
+		};
+
+		for (const [i, ch] of changes.entries()) {
+			const was = befores[i];
+			const row = afters[i];
+			for (const hook of hooksOf(ch.collection, row ? 'afterChange' : 'afterDelete')) {
+				const result = await runOne(hook, ch, who, sites[i], () =>
+					row
+						? {
+								operation: ch.operation,
+								doc: toDoc(row, 'draft'),
+								previousDoc: was ? toDoc(was, 'draft') : null,
+								publish: publishes(ch),
+								autosave: !!ch.autosave,
+							}
+						: { doc: toDoc(was!, 'draft') },
+				);
+				if (result.ok) continue;
+				console.error(`brace-cms: hook ${hook.name} failed:`, result.error);
+				if (hook.onError === 'continue') continue;
+				if (undo()) return failed(hook, ch, false);
+				finish();
+				return failed(hook, ch, true);
+			}
+		}
+		finish();
+		return { ok: true };
+	};
+
 	const app = new Hono<Env>();
 
 	/** 401 when no token was sent, 403 when the token doesn't allow it. */
@@ -624,7 +905,9 @@ export function createApp({
 			? { type: 'user', name: p.user.email, id: p.user.id }
 			: p?.type === 'key'
 				? { type: 'key', name: `API key: ${p.key.name}`, id: p.key.id }
-				: { type: 'anonymous', name: null, id: null };
+				: p?.type === 'system'
+					? { type: 'system', name: p.name, id: null }
+					: { type: 'anonymous', name: null, id: null };
 	const audit = createAudit(db, {
 		days: config.audit?.days,
 		trustProxy: config.trustProxy,
@@ -676,7 +959,10 @@ export function createApp({
 				}
 			}
 			let principal: Principal = { type: 'anonymous', site };
-			if (token?.startsWith(keyPrefix)) {
+			// not set by the server that handles HTTP requests, whose env holds Node's request
+			const inProcess = c.env?.braceCall;
+			if (inProcess) principal = { type: 'system', ...inProcess, site };
+			else if (token?.startsWith(keyPrefix)) {
 				const key = keys.keyForToken(token);
 				if (key) principal = { type: 'key', key, site };
 			} else if (token?.startsWith(previewPrefix)) {
@@ -762,7 +1048,7 @@ export function createApp({
 		}
 		// functions stay on the server; the admin only needs to know there is a preview, and asks
 		// /access what the rules allow
-		return c.json(listed.map((collection) => ({ ...collection, preview: collection.preview ? true : undefined })));
+		return c.json(listed.map((collection) => ({ ...collection, preview: collection.preview ? true : undefined, hooks: undefined })));
 	});
 
 	// the languages of the content, for the admin and for sites that build a language switcher
@@ -786,11 +1072,12 @@ export function createApp({
 		// the collection for anything else; each handler then checks the action itself.
 		const readsPublished = c.req.method === 'GET' && view === 'published';
 		const base =
-			principal.type === 'user'
+			principal.type === 'system' ||
+			(principal.type === 'user'
 				? userMay(principal.user, collection.slug, 'read') || (readsPublished && collection.access?.read === 'public')
 				: readsPublished || (c.req.method === 'GET' && principal.type === 'preview')
 					? await canRead(principal, collection)
-					: keyCanWrite(principal, collection);
+					: keyCanWrite(principal, collection));
 		// a read rule applies to everything in the collection
 		if (!base || !(await readRule(principal, collection))) return deny(principal);
 		// a role limited to some sites works only in them, in the collections that are per site
@@ -927,12 +1214,12 @@ export function createApp({
 
 	/** Who made a change, for the history: a user's email or an API key's name. */
 	const authorOf = (p: Principal) =>
-		p.type === 'user' ? p.user.email : p.type === 'key' ? `API key: ${p.key.name}` : null;
+		p.type === 'user' ? p.user.email : p.type === 'key' ? `API key: ${p.key.name}` : p.type === 'system' ? p.name : null;
 
 	/** The user who creates an entry owns it; an API key's entries have no owner. */
 	const userIdOf = (p: Principal) => (p.type === 'user' ? p.user.id : null);
 
-	const keepVersion = (c: C, id: string, kind: VersionKind) => keep(c.get('collection').slug, id, kind, authorOf(c.get('principal')));
+	const whoOf = (c: C): Who => ({ principal: c.get('principal'), author: authorOf(c.get('principal')) });
 
 	/**
 	 * For a user, a 403 unless their role allows the action, on this entry if given. Keys were
@@ -952,7 +1239,7 @@ export function createApp({
 	 */
 	const rule = async (c: C, action: Exclude<Action, 'read'>, extra: { doc?: AccessDoc; data?: Record<string, unknown> }) => {
 		const fn = c.get('collection').access?.[action] as ((args: object) => boolean | Promise<boolean>) | undefined;
-		if (!fn || (await fn({ ...argsOf(c.get('principal')), ...extra }))) return undefined;
+		if (!fn || c.get('principal').type === 'system' || (await fn({ ...argsOf(c.get('principal')), ...extra }))) return undefined;
 		return deny(c.get('principal'));
 	};
 
@@ -991,27 +1278,23 @@ export function createApp({
 			(publishing ? await rule(c, 'publish', { doc: { id, ...result.data } }) : undefined);
 		if (refused) return refused;
 
-		const now = new Date().toISOString();
-		const clash = writeUnique(collection, () =>
-			insertRow.run(
-				id,
-				collection.slug,
-				JSON.stringify(result.data),
-				now,
-				now,
-				userIdOf(c.get('principal')),
-				changesOf(collection, null, result.data, null, now),
-				perSite(collection) ? c.get('principal').site : null,
-			),
+		const outcome = await change(
+			[
+				{
+					collection,
+					id,
+					operation: 'create',
+					data: result.data,
+					publish: publishing,
+					site: perSite(collection) ? c.get('principal').site : null,
+				},
+			],
+			whoOf(c),
 		);
-		if (clash) return c.json({ error: 'invalid', issues: clash }, 400);
-		keepVersion(c, id, 'save');
-		if (publishing) {
-			publish(collection.slug, id);
-			keepVersion(c, id, 'publish');
-		}
-		note(c, { action: 'entry.create', collection: collection.slug, entryId: id, details: publishing ? { published: true } : null });
-		return written(c, id, 201);
+		if (!outcome.ok && !outcome.saved) return c.json(outcome.body, outcome.status);
+		// always: it is logged even when an after hook failed but the change was kept
+		note(c, { action: 'entry.create', collection: collection.slug, entryId: id, details: publishing ? { published: true } : null, always: true });
+		return outcome.ok ? written(c, id, 201) : c.json(outcome.body, outcome.status);
 	};
 
 	const update = async (c: C, existing: Doc) => {
@@ -1049,32 +1332,27 @@ export function createApp({
 			(publishing ? await rule(c, 'publish', { doc: { ...existing, ...full.data } }) : undefined);
 		if (refused) return refused;
 
-		const now = new Date().toISOString();
-		const clash = writeUnique(collection, () =>
-			updateRow.run(JSON.stringify(full.data), now, changesOf(collection, existing, full.data, row!.locale_changes, now), collection.slug, id),
-		);
-		if (clash) return c.json({ error: 'invalid', issues: clash }, 400);
-		keepVersion(c, id, autosave ? 'autosave' : 'save');
 		// an autosave never publishes
-		if (publishing) {
-			publish(collection.slug, id);
-			keepVersion(c, id, 'publish');
-		}
-		// the names of the fields that changed; their values are in the history
-		const fields = changedFields(collection, existing, full.data);
+		const outcome = await change([{ collection, id, operation: 'update', data: full.data, publish: publishing, autosave }], whoOf(c));
+		if (!outcome.ok && !outcome.saved) return c.json(outcome.body, outcome.status);
+		// the names of the fields that changed, hooks' changes included; their values are in the history
+		const stored = rowOf(c, id);
+		const fields = changedFields(collection, existing, stored ? JSON.parse(stored.data) : full.data);
 		note(c, {
 			action: autosave ? 'entry.autosave' : 'entry.update',
 			collection: collection.slug,
 			entryId: id,
 			details: publishing ? { fields, published: true } : { fields },
+			always: true,
 		});
-		return written(c, id);
+		return outcome.ok ? written(c, id) : c.json(outcome.body, outcome.status);
 	};
 
 	// History reads drafts, so for a key it takes the rights to write, as ?draft=1 does; for a
 	// user, the role's right to read
 	const writersOnly = (c: C) => {
 		const principal = c.get('principal');
+		if (principal.type === 'system') return undefined;
 		if (principal.type === 'user') return may(c, 'read');
 		return keyCanWrite(principal, c.get('collection')) ? undefined : deny(principal);
 	};
@@ -1227,14 +1505,10 @@ export function createApp({
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
 		const refused = await rule(c, 'update', { doc: current, data: full.data });
 		if (refused) return refused;
-		const now = new Date().toISOString();
-		const clash = writeUnique(collection, () =>
-			updateRow.run(JSON.stringify(full.data), now, changesOf(collection, current, full.data, row.locale_changes, now), collection.slug, id),
-		);
-		if (clash) return c.json({ error: 'invalid', issues: clash }, 400);
-		keepVersion(c, id, 'restore');
-		note(c, { action: 'entry.restore', collection: collection.slug, entryId: id, details: { version: version.id } });
-		return written(c, id);
+		const outcome = await change([{ collection, id, operation: 'restore', data: full.data }], whoOf(c));
+		if (!outcome.ok && !outcome.saved) return c.json(outcome.body, outcome.status);
+		note(c, { action: 'entry.restore', collection: collection.slug, entryId: id, details: { version: version.id }, always: true });
+		return outcome.ok ? written(c, id) : c.json(outcome.body, outcome.status);
 	};
 
 	const setLive = async (c: C, id: string, live: boolean) => {
@@ -1244,12 +1518,10 @@ export function createApp({
 		const denied =
 			may(c, 'publish', row) ?? (live ? stageBlocks(c, row) : undefined) ?? (await rule(c, 'publish', { doc: toDoc(row, 'draft') }));
 		if (denied) return denied;
-		if (live) {
-			publish(collection.slug, id);
-			keepVersion(c, id, 'publish');
-		} else unpublish(collection.slug, id);
-		note(c, { action: live ? 'entry.publish' : 'entry.unpublish', collection: collection.slug, entryId: id });
-		return written(c, id);
+		const outcome = await change([{ collection, id, operation: live ? 'publish' : 'unpublish', data: JSON.parse(row.data) }], whoOf(c));
+		if (!outcome.ok && !outcome.saved) return c.json(outcome.body, outcome.status);
+		note(c, { action: live ? 'entry.publish' : 'entry.unpublish', collection: collection.slug, entryId: id, always: true });
+		return outcome.ok ? written(c, id) : c.json(outcome.body, outcome.status);
 	};
 
 	// a singleton is used through its collection's path; its item paths don't exist
@@ -1293,10 +1565,10 @@ export function createApp({
 			(mayEnter(c.get('principal'), target) ? undefined : deny(c.get('principal')));
 		if (denied) return denied;
 		const from = stageOf(row);
-		setStage.run(target.name, collection.slug, id);
-		if (from !== target.name) webhooks.emit('entry.stage', { collection: collection.slug, id, ...siteField(row), stage: target.name, from });
-		note(c, { action: 'entry.stage', collection: collection.slug, entryId: id, details: { from, to: target.name } });
-		return written(c, id);
+		const outcome = await change([{ collection, id, operation: 'stage', data: JSON.parse(row.data), stage: target.name }], whoOf(c));
+		if (!outcome.ok && !outcome.saved) return c.json(outcome.body, outcome.status);
+		note(c, { action: 'entry.stage', collection: collection.slug, entryId: id, details: { from, to: target.name }, always: true });
+		return outcome.ok ? written(c, id) : c.json(outcome.body, outcome.status);
 	};
 
 	/**
@@ -1310,7 +1582,7 @@ export function createApp({
 		if (id !== null && !row) return c.json({ error: 'not_found' }, 404);
 		const doc = row ? toDoc(row, 'draft') : null;
 		// a key writes only with write access, which withCollection checks for requests that write
-		const writer = p.type === 'user' || keyCanWrite(p, collection);
+		const writer = p.type === 'user' || p.type === 'system' || keyCanWrite(p, collection);
 		const can = async (action: Exclude<Action, 'read'>, extra: { doc?: AccessDoc; data?: Record<string, unknown> }) =>
 			writer && !may(c, action, row) && !(await rule(c, action, extra));
 		const rights = await fieldRights(p, collection, doc);
@@ -1371,20 +1643,38 @@ export function createApp({
 		if (!row) return c.json({ error: 'not_found' }, 404);
 		const denied = may(c, 'delete', row) ?? (await rule(c, 'delete', { doc: toDoc(row, 'draft') }));
 		if (denied) return denied;
-		deleteRow.run(collection.slug, c.req.param('id'));
+		const id = c.req.param('id');
+		const outcome = await change([{ collection, id, operation: 'delete', data: JSON.parse(row.data) }], whoOf(c));
+		if (!outcome.ok && !outcome.saved) return c.json(outcome.body, outcome.status);
 		note(c, {
 			action: 'entry.delete',
 			collection: collection.slug,
-			entryId: c.req.param('id'),
+			entryId: id,
 			details: { title: titleOf(collection, toDoc(row, 'draft')), ...siteField(row) },
+			always: true,
 		});
-		versions.removeAll(collection.slug, c.req.param('id'));
-		scheduler.removeEntry(collection.slug, c.req.param('id'));
-		releases.removeEntry(collection.slug, c.req.param('id'));
-		webhooks.emit('entry.delete', { collection: collection.slug, id: c.req.param('id'), ...siteField(row), entry: null });
-		return c.body(null, 204);
+		return outcome.ok ? c.body(null, 204) : c.json(outcome.body, outcome.status);
 	});
 
+	for (const endpoint of config.endpoints ?? []) {
+		app.on(endpoint.method, `/api${endpoint.path}`, async (c) => {
+			const p = c.get('principal');
+			const allowed =
+				endpoint.access === 'public' ||
+				(typeof endpoint.access === 'function'
+					? await endpoint.access(argsOf(p))
+					: p.type === 'user' || p.type === 'key' || p.type === 'system');
+			if (!allowed) return deny(p);
+			const name = `${endpoint.method} /api${endpoint.path}`;
+			const out = await endpoint.handler({
+				...argsOf(p),
+				request: c.req.raw,
+				params: c.req.param() as Record<string, string>,
+				ctx: contextFor(name, p, p.site, c.req.raw.signal),
+			});
+			return out instanceof Response ? out : out === undefined ? c.body(null, 204) : c.json(out);
+		});
+	}
 	app.route('/api', api);
 	app.notFound((c) => c.json({ error: 'not_found' }, 404));
 	return app;
