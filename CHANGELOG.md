@@ -72,6 +72,10 @@ versions has a git tag or a GitHub release.
   machine translation through DeepL and media on S3-compatible storage. After 1.0, personal data export and deletion
   for site visitors. (docs)
 
+### Infrastructure
+
+- The admin and the documentation site use BraceML 0.7.0 (`@braceml/svelte`). (admin, site)
+
 ## 0.4.6 - 2026-11-30
 
 The audit log, the fourth part of 0.5.
