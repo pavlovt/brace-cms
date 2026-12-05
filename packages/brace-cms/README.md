@@ -70,6 +70,10 @@ http://localhost:4000/api/posts.
 
 The same guides are in the repository's [`docs/guide`](https://github.com/pavlovt/brace-cms/tree/main/docs/guide)
 folder, and the changes in each version in the [changelog](CHANGELOG.md).
+## Content as JSON
+
+`brace-cms export`, `import` and `seed` move content in and out. `brace-cms --help` lists the options.
+
 ## In your own app
 
 `createCms` from `brace-cms/server` gives the API and the admin as a Node request handler. See the

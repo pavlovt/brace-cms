@@ -5,12 +5,15 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { defineConfig, type Config } from '@brace-cms/schema';
-import { backup, backupDir, backupName, createAudit, generateTypes, openDb, resetTwoFactor } from '@brace-cms/api';
+import { backup, backupDir, backupName, createAudit, exportData, generateTypes, importData, isEmptyDatabase, openDb, resetTwoFactor } from '@brace-cms/api';
 import { createCms } from './server.ts';
 
 const help = `Usage: brace-cms [start] [options]
        brace-cms types [--out <file>]
        brace-cms backup [file] [--db <file>]
+       brace-cms export [file] [--db <file>]
+       brace-cms import <file> [--dry-run] [--db <file>]
+       brace-cms seed [file] [--db <file>]
        brace-cms reset-two-factor <email> [--db <file>]
 
 Commands:
@@ -18,6 +21,9 @@ Commands:
   types          Write the TypeScript types of the content model, for brace-cms/client
   backup [file]  Copy the database to file, safely even while the server runs
                  (default: backups/brace-<time>.db next to the database)
+  export [file]  Write the content as JSON (default: cms-export.json). Uploaded files aren't in it.
+  import <file>  Create and update the entries of such a file; nothing is written if any is wrong
+  seed [file]    Import file (default: cms.seed.json) into a database that has no entries yet
   reset-two-factor <email>
                  Turn off two-factor login for a user who lost their phone and backup codes
 
@@ -26,6 +32,7 @@ Options:
   -p, --port <port>    Port (default: $PORT or 4000)
       --db <file>      SQLite database (default: $CMS_DB or data/cms.db)
   -o, --out <file>     Where the types command writes (default: cms-types.ts)
+      --dry-run        Say what import would do, without writing
   -h, --help           Show this help
   -v, --version        Show the version`;
 
@@ -47,6 +54,7 @@ const { values, positionals } = (() => {
 				out: { type: 'string', short: 'o' },
 				help: { type: 'boolean', short: 'h' },
 				version: { type: 'boolean', short: 'v' },
+				'dry-run': { type: 'boolean' },
 			},
 		});
 	} catch (e) {
@@ -89,7 +97,9 @@ if (command === 'reset-two-factor' && positionals.length === 2) {
 	console.log(`Turned off two-factor login for ${email}. They can log in with their password and set it up again.`);
 	process.exit(0);
 }
-if ((command !== 'start' && command !== 'types') || positionals.length > 1) fail(`unknown command "${positionals.join(' ')}"\n\n${help}`);
+/** The commands that need the content model, and how many arguments each takes at most. */
+const withConfig: Record<string, number> = { start: 0, types: 0, export: 1, import: 1, seed: 1 };
+if (!(command in withConfig) || positionals.length > withConfig[command] + 1 || (command === 'import' && !positionals[1])) fail(`unknown command "${positionals.join(' ')}"\n\n${help}`);
 
 const configPath = values.config
 	? resolve(values.config)
@@ -112,6 +122,39 @@ if (command === 'types') {
 		fail((e as Error).message);
 	}
 	console.log(`Wrote the types of ${configPath} to ${file}`);
+	process.exit(0);
+}
+
+if (command === 'export') {
+	if (!existsSync(dbPath)) fail(`no database at ${dbPath}. Pass --db or set CMS_DB.`);
+	const file = resolve(positionals[1] ?? 'cms-export.json');
+	const data = exportData(openDb(dbPath), config);
+	writeFileSync(file, `${JSON.stringify(data, null, '\t')}\n`);
+	console.log(`Exported ${data.entries.length} entries and ${data.media.length} media rows to ${file}`);
+	process.exit(0);
+}
+if (command === 'import' || command === 'seed') {
+	const file = resolve(positionals[1] ?? 'cms.seed.json');
+	let data: unknown;
+	try {
+		data = JSON.parse(readFileSync(file, 'utf8'));
+	} catch (e) {
+		fail(`could not read ${file}: ${(e as Error).message}`);
+	}
+	const db = openDb(dbPath);
+	if (command === 'seed' && !isEmptyDatabase(db)) {
+		console.log(`${dbPath} already has content, so it is not seeded.`);
+		process.exit(0);
+	}
+	const dryRun = !!values['dry-run'];
+	let result;
+	try {
+		result = importData(db, config, data, { dryRun });
+	} catch (e) {
+		fail((e as Error).message);
+	}
+	if (result.problems.length) fail(`nothing was written:\n  ${result.problems.join('\n  ')}`);
+	console.log(`${dryRun ? 'Would create' : 'Created'} ${result.created} and ${dryRun ? 'update' : 'updated'} ${result.updated} entries.`);
 	process.exit(0);
 }
 

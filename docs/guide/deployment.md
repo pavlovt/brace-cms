@@ -84,6 +84,19 @@ brace-cms updates its database when it starts, and keeps what you had: entries s
 drafts existed, for instance, count as published. Make a backup first all the same. The changes
 in each version are in the [changelog](https://github.com/pavlovt/brace-cms/blob/main/packages/brace-cms/CHANGELOG.md).
 
+## Moving content
+
+```sh
+npx brace-cms export content.json            # the entries and the media library's rows
+npx brace-cms import content.json --dry-run  # what it would create and update
+npx brace-cms import content.json
+```
+
+`import` creates the entries with new ids and updates the others. It checks everything first and
+writes nothing when anything is wrong. It is a data load: no hooks run, no webhooks are sent, and
+`validate` functions aren't called. Users, keys, history and releases don't move, and neither do the
+uploaded files: copy the `uploads` folder next to the database. For a full copy, use a backup.
+
 ## Inside your own app
 
 `brace-cms/server` gives the same server as the command, to run in a Node app:

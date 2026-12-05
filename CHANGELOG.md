@@ -14,9 +14,11 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Import, export and seeding, part of 0.6. `brace-cms export`, `import` (with `--dry-run`) and `seed` move content as
+  JSON; an import with any problem writes nothing. (CLI)
 - Outside logins, part of 0.6. `auth.resolveUser` says who a request is from, for a login proxy or the app brace-cms
-  is mounted in; `auth.passwordLogin: false` turns off password login. (API, schema)
-- Admin: works with an outside login, and passes the browser's headers on to the API. (admin)
+  is mounted in; `auth.passwordLogin: false` turns off password login. (API, schema) ([e84f4cc])
+- Admin: works with an outside login, and passes the browser's headers on to the API. (admin) ([e84f4cc])
 - Use as a library, part of 0.6. `createCms` from `brace-cms/server` gives the API and the admin as a Node request
   handler and the API as a Hono app; the command uses it too. (CLI) ([5cb4a39])
 - OpenAPI, part of 0.6. `GET /api/openapi.json` describes the entries API and custom endpoints for the collections the
@@ -643,3 +645,4 @@ The first version, published to npm.
 [b177ecc]: https://github.com/pavlovt/brace-cms/commit/b177ecc
 [e0f623b]: https://github.com/pavlovt/brace-cms/commit/e0f623b
 [5cb4a39]: https://github.com/pavlovt/brace-cms/commit/5cb4a39
+[e84f4cc]: https://github.com/pavlovt/brace-cms/commit/e84f4cc

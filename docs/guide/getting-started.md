@@ -109,3 +109,19 @@ const html = renderRichText(post.body); // escaped, safe to insert
 - [Publishing](publishing.md): history, scheduling, releases, preview.
 - [Media](media.md): uploads and resized images.
 - [Deployment](deployment.md): running it on a server, backups.
+
+## Seed content
+
+`npx brace-cms seed` imports `cms.seed.json` into a database that has no entries yet, so it is safe
+to run at every start in development:
+
+```json
+{
+  "entries": [
+    { "collection": "authors", "id": "ana", "data": { "name": "Ana" } },
+    { "collection": "posts", "data": { "title": "Hello", "author": "ana" }, "published": true }
+  ]
+}
+```
+
+Give an `id` to an entry that another points to. An empty slug is made from its source field.

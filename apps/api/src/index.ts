@@ -5,3 +5,4 @@ export { createAudit } from './audit.ts';
 export { backup, backupDir, backupName } from './backup.ts';
 export { defaultMaxSize } from './media.ts';
 export { generateTypes } from './typegen.ts';
+export { exportData, importData, isEmptyDatabase } from './transfer.ts';
