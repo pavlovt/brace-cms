@@ -14,12 +14,15 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Reverse relations, part of 0.6. `GET /api/:collection/:id/references` lists the entries that point to one, in
+  drafts or published copies. `ctx.content.delete` takes `force`. (API, schema)
+- Admin: a "Used in" list on each entry, and a second question before deleting an entry that is used. (admin)
 - Full-text search, part of 0.6. `?search=` on lists finds the entries with every word of three or more characters,
   anywhere in a word and ignoring case and accents, in text, textarea and rich text, groups, arrays and blocks
   included. It reads the published copy unless `draft=1`, follows `locale` and the site, leaves out fields with a read
   rule, and puts the best matches first unless `sort` is given. A SQLite FTS5 index kept current by triggers and
   rebuilt at startup after the content model changes; the first start builds it. The typed client takes `search`.
-  (API, schema)
+  (API, schema) ([80f6115])
 - Generated types and a typed client, part of 0.6. `brace-cms types` writes `cms-types.ts` (or `--out`) with an
   interface per collection, `Locale`, `Site` and a `Schema`. `createClient<Schema>()` from `brace-cms/client` reads
   entries with `list` and `get`: `where` is checked by field type as the API checks it, results are typed by
@@ -80,6 +83,7 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
+- `DELETE` on an entry that others point to answers `409` `referenced` unless `?force=1`. (API)
 - `modules` is a reserved collection slug. (schema) ([af0cb7f])
 - `depth` must be 0 to 3, so other values are a 400; `depth=2` and `3` used to be ignored. (API) ([da6fe0b])
 - `account` is a reserved collection slug. (schema) ([07669a5])
@@ -623,3 +627,4 @@ The first version, published to npm.
 [a5928d9]: https://github.com/pavlovt/brace-cms/commit/a5928d9
 [af0cb7f]: https://github.com/pavlovt/brace-cms/commit/af0cb7f
 [a628a91]: https://github.com/pavlovt/brace-cms/commit/a628a91
+[80f6115]: https://github.com/pavlovt/brace-cms/commit/80f6115

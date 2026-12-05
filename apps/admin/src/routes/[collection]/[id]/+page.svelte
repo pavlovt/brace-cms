@@ -280,6 +280,30 @@
 	if data.doc {
 		HistoryPanel bind:open={showHistory} collection={collection} current={data.doc} canRestore={data.allowed.save}
 
+		if data.references {
+			section class="mt-8 max-w-3xl rounded-md border p-4" aria-labelledby="used-in-heading" {
+				h2 id="used-in-heading" class="text-sm font-medium" '{m.used_in_title()}'
+				if data.references.docs.length {
+					ul class="mt-2 grid gap-1 text-sm" {
+						each data.references.docs as item (`${item.collection}/${item.id}`) {
+							@const source = data.collections.find((c) => c.slug === item.collection)
+							li class="flex flex-wrap items-center gap-2" {
+								span class="text-muted-foreground" '{source ? collectionLabel(source, false) : item.collection}'
+								a href={localizeHref(resolve('/[collection]/[id]', { collection: item.collection, id: source?.single ? 'edit' : item.id }))} class="font-medium hover:underline" '{item.title === item.id ? m.untitled() : item.title}'
+								StatusBadge status={item.status}
+								span class="text-xs text-muted-foreground" dir=ltr '{item.fields.join(", ")}'
+							}
+						}
+					}
+				}
+				if data.references.total === 0 {
+					p class="mt-2 text-sm text-muted-foreground" '{m.used_in_none()}'
+				} else if data.references.total > data.references.docs.length {
+					p class="mt-2 text-sm text-muted-foreground" '{m.used_in_more({ count: data.references.total - data.references.docs.length })}'
+				}
+			}
+		}
+
 		section class="mt-8 max-w-3xl rounded-md border p-4" aria-labelledby="schedule-heading" {
 			h2 id="schedule-heading" class="text-sm font-medium" '{m.schedule_title()}'
 			if data.schedules.length {

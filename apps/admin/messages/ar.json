@@ -349,5 +349,11 @@
 	"two_factor_yes": "مفعّل",
 	"two_factor_no": "غير مفعّل",
 	"reset_two_factor": "إعادة تعيين العامل الثاني",
-	"reset_two_factor_done": "أُوقف تسجيل الدخول بعاملين لهذا المستخدم"
+	"reset_two_factor_done": "أُوقف تسجيل الدخول بعاملين لهذا المستخدم",
+	"used_in_title": "مستخدم في",
+	"used_in_none": "لا شيء يشير إلى هذا المدخل.",
+	"used_in_more": "مدخلات أخرى تشير إلى هنا: {count}",
+	"delete_referenced_title": "هذا المدخل مستخدم في مكان آخر",
+	"delete_referenced_description": "المدخلات التي تشير إلى «{title}»: {count}. حذفه يتركها بمرجع مفقود.",
+	"delete_anyway": "احذف على أي حال"
 }

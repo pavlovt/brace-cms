@@ -276,6 +276,10 @@ page. The API reads and writes it at the collection's path, without an id: `GET 
 and `PATCH /api/settings` to create or change it. The admin opens it straight in the editor.
 Relations can't point to a singleton.
 
+The admin shows on an entry where it is used. An entry that others point to, in a draft or a published
+copy, isn't deleted unless you say so (`?force=1`). The ids left behind read as `null`, and an entry
+holding one must drop it before its next save.
+
 ```ts
 { slug: 'settings', labels: { singular: 'Site settings', plural: 'Site settings' }, single: true, fields: [{ name: 'siteName', type: 'text', required: true }] },
 ```

@@ -349,5 +349,11 @@
 	"two_factor_yes": "On",
 	"two_factor_no": "Off",
 	"reset_two_factor": "Reset two-factor",
-	"reset_two_factor_done": "Two-factor login turned off for this user"
+	"reset_two_factor_done": "Two-factor login turned off for this user",
+	"used_in_title": "Used in",
+	"used_in_none": "Nothing points to this entry.",
+	"used_in_more": "Other entries that point here: {count}",
+	"delete_referenced_title": "This entry is used elsewhere",
+	"delete_referenced_description": "Entries that point to “{title}”: {count}. Deleting it leaves them with a missing reference.",
+	"delete_anyway": "Delete anyway"
 }

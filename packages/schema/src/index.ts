@@ -273,7 +273,8 @@ export interface HookContext {
 		update(collection: string, id: string, data: Record<string, unknown>, options?: { publish?: boolean; site?: string }): Promise<AccessDoc>;
 		publish(collection: string, id: string, options?: { site?: string }): Promise<AccessDoc>;
 		unpublish(collection: string, id: string, options?: { site?: string }): Promise<AccessDoc>;
-		delete(collection: string, id: string, options?: { site?: string }): Promise<void>;
+		/** An entry that others point to is only deleted with `force`. */
+		delete(collection: string, id: string, options?: { site?: string; force?: boolean }): Promise<void>;
 	};
 	media: {
 		get(id: string): Promise<Record<string, unknown> | null>;

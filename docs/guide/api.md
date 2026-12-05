@@ -29,7 +29,8 @@ Every endpoint of the REST API. All paths are under the server's address, such a
 | `GET /api/:collection/:id` | One published entry. |
 | `POST /api/:collection` | Creates an entry as a draft. `?publish=1` publishes it too. |
 | `PATCH /api/:collection/:id` | Changes the fields sent, in the draft. `null` clears an optional field; a group, array or blocks field is replaced whole. `?publish=1` publishes the result. |
-| `DELETE /api/:collection/:id` | Deletes the entry, its history and its schedule. |
+| `DELETE /api/:collection/:id` | Deletes the entry, its history and its schedule. `409` `{ error: 'referenced', total }` while other entries point to it; `?force=1` deletes it anyway. |
+| `GET /api/:collection/:id/references` | The entries that point to it, drafts included, for those who may read drafts: `{ docs: [{ collection, id, title, status, fields }], total }`. `total` also counts the entries you can't read; `docs` holds at most 100. |
 
 Reading takes these queries:
 

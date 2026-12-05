@@ -67,7 +67,14 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		stages: access.stages ?? [],
 		needs: needs !== null && (doc?.stage ?? collection.workflow!.stages[0].name) !== needs ? needs : null,
 	};
-	return { collection, doc, relationOptions, schedules, releases, inReleases, allowed, fields: access.fields, workflow, translations };
+	// the entries that point here; without the right to see them, the section is left out
+	const references = doc && !collection.single ? ((await api<References>(`${entry}/references`)).data ?? null) : null;
+	return { collection, doc, relationOptions, schedules, releases, inReleases, allowed, fields: access.fields, workflow, translations, references };
+};
+
+export type References = {
+	docs: { collection: string; id: string; title: string; status: 'draft' | 'published' | 'changed'; fields: string[] }[];
+	total: number;
 };
 
 export type Translations = Record<string, { status: 'ok' | 'missing' | 'outdated'; fields: Record<string, 'ok' | 'missing' | 'outdated'> }>;

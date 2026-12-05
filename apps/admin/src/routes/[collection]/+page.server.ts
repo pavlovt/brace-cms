@@ -25,11 +25,15 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 
 export const actions: Actions = {
 	delete: async ({ params, request }) => {
-		const id = (await request.formData()).get('id');
+		const form = await request.formData();
+		const id = form.get('id');
 		if (typeof id !== 'string') return fail(400);
-		const result = await api(`/api/${params.collection}/${encodeURIComponent(id)}`, {
+		const force = form.get('force') === '1' ? '?force=1' : '';
+		const result = await api(`/api/${params.collection}/${encodeURIComponent(id)}${force}`, {
 			method: 'DELETE',
 		});
+		// other entries point to it: the page asks again
+		if (!result.ok && result.body.error === 'referenced') return fail(409, { referenced: Number(result.body.total) });
 		if (!result.ok) return fail(result.status, { message: serverMessage(result.body) });
 		return { deleted: true };
 	},

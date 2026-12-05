@@ -48,6 +48,8 @@
 	let sortDesc = $derived(data.sort.startsWith('-'));
 
 	let pendingDelete = $state<Doc | null>(null);
+	// an entry other entries point to, waiting to be deleted anyway
+	let forcing = $state<{ doc: Doc; count: number } | null>(null);
 
 	/** The current URL with some query values replaced; null removes one. */
 	function withQuery(changes: Record<string, string | null>) {
@@ -196,8 +198,10 @@
 				method=POST
 				action={deleteAction}
 				use:enhance={() => async ({ result, update }) => {
+					const doc = pendingDelete;
 					pendingDelete = null;
 					if (result.type === 'success') toast.success(m.deleted());
+					else if (result.type === 'failure' && result.data?.referenced && doc) forcing = { doc, count: Number(result.data.referenced) };
 					else if (result.type === 'failure' && result.data?.message) toast.error(String(result.data.message));
 					await update();
 				}}
@@ -206,6 +210,32 @@
 				AlertDialogFooter {
 					AlertDialogCancel type=button '{m.cancel()}'
 					Button type=submit variant=destructive '{m.delete()}'
+				}
+			}
+		}
+	}
+
+	AlertDialog open={forcing !== null} onOpenChange={(open) => { if (!open) forcing = null; }} {
+		AlertDialogContent {
+			AlertDialogHeader {
+				AlertDialogTitle '{m.delete_referenced_title()}'
+				AlertDialogDescription "{m.delete_referenced_description({ title: forcing ? entryTitle(collection, forcing.doc, m.untitled()) : '', count: forcing?.count ?? 0 })}"
+			}
+			form(
+				method=POST
+				action={deleteAction}
+				use:enhance={() => async ({ result, update }) => {
+					forcing = null;
+					if (result.type === 'success') toast.success(m.deleted());
+					else if (result.type === 'failure' && result.data?.message) toast.error(String(result.data.message));
+					await update();
+				}}
+			) {
+				input type=hidden name=id value={forcing?.doc.id}
+				input type=hidden name=force value="1"
+				AlertDialogFooter {
+					AlertDialogCancel type=button '{m.cancel()}'
+					Button type=submit variant=destructive '{m.delete_anyway()}'
 				}
 			}
 		}

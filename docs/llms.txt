@@ -59,6 +59,7 @@ export default defineConfig({
   characters; best match first unless sort).
 - Public collections need no token; others need `Authorization: Bearer bk_…` (an API key from the
   admin). Read-only keys can't read drafts.
+- Used in: `GET /api/<slug>/<id>/references`. DELETE of a referenced entry is `409 referenced` without `?force=1`.
 - Singletons: `GET /api/<slug>` without an id.
 - Localisation: `localization: { locales: ['en', 'bg'] }` in the config (first is the default) and `localized: true`
   on top-level fields, stored as `{ en: …, bg: … }`. Read with `?locale=bg&fallback=en` (no `locale`: the default

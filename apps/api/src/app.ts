@@ -43,6 +43,7 @@ import { searchMatch, syncSearch } from './search.ts';
 import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
 import { createMedia, typeAllowed } from './media.ts';
 import { createPreview, previewPrefix } from './preview.ts';
+import { createReferences } from './references.ts';
 import { createReleases } from './releases.ts';
 import { allows, createRoles } from './roles.ts';
 import { createScheduler } from './schedules.ts';
@@ -298,6 +299,7 @@ export function createApp({
 	const versions = createVersions(db, config.versions?.max);
 	const webhooks = createWebhooks(db, { fetchFn: webhookFetch });
 	const preview = createPreview(db);
+	const references = createReferences(db, config);
 
 	const getRow = db.prepare('SELECT * FROM entries WHERE collection = ? AND id = ?');
 	const insertRow = db.prepare(
@@ -1412,6 +1414,34 @@ export function createApp({
 		return keyCanWrite(principal, c.get('collection')) ? undefined : deny(principal);
 	};
 
+	/**
+	 * The entries that point to this one, for those who may read drafts. The caller is given the ones
+	 * it may read; `total` counts the rest too, as they also stop a delete.
+	 */
+	const usedIn = async (c: C, id: string) => {
+		const denied = writersOnly(c);
+		if (denied) return denied;
+		const p = c.get('principal');
+		if (!rowOf(c, id)) return c.json({ error: 'not_found' }, 404);
+		const all = references.to(c.get('collection').slug, id);
+		const docs = [];
+		for (const reference of all) {
+			if (docs.length === maxLimit) break;
+			const source = bySlug.get(reference.collection)!;
+			if (perSite(source) && reference.row.site !== p.site) continue;
+			const readable =
+				p.type === 'system' || (p.type === 'user' && userMay(p.user, source.slug, 'read', reference.row)) || keyCanWrite(p, source);
+			if (!readable || !(await readRule(p, source))) continue;
+			const doc = toDoc(reference.row, 'draft');
+			const rights = await fieldRights(p, source, doc as unknown as AccessDoc);
+			const fields = reference.fields.filter((path) => rights[path.split('.')[0]]?.read !== false);
+			if (!fields.length) continue;
+			const title = titleOf(source, await hideFields(p, source, doc));
+			docs.push({ collection: source.slug, id: reference.row.id, title, status: statusOf(reference.row), fields });
+		}
+		return c.json({ docs, total: all.length });
+	};
+
 	const listVersions = (c: C, id: string) => {
 		const denied = writersOnly(c);
 		if (denied) return denied;
@@ -1668,6 +1698,7 @@ export function createApp({
 	api.delete('/:collection/:id/schedule/:schedule', notSingle, (c) => removeSchedule(c, c.req.param('id')));
 	api.get('/:collection/translations', single(translations));
 	api.get('/:collection/:id/translations', notSingle, (c) => translations(c, c.req.param('id')));
+	api.get('/:collection/:id/references', notSingle, (c) => usedIn(c, c.req.param('id')));
 	api.get('/:collection/versions', single(listVersions));
 	api.get('/:collection/versions/:version', single(readVersion));
 	api.post('/:collection/versions/:version/restore', single(restore));
@@ -1699,13 +1730,17 @@ export function createApp({
 		const denied = may(c, 'delete', row) ?? (await rule(c, 'delete', { doc: toDoc(row, 'draft') }));
 		if (denied) return denied;
 		const id = c.req.param('id');
+		// a delete leaves the ids that point here dangling, so it takes saying so
+		const used = references.to(collection.slug, id).length;
+		const forced = c.req.query('force') === '1';
+		if (used && !forced) return c.json({ error: 'referenced', total: used }, 409);
 		const outcome = await change([{ collection, id, operation: 'delete', data: JSON.parse(row.data) }], whoOf(c));
 		if (!outcome.ok && !outcome.saved) return c.json(outcome.body, outcome.status);
 		note(c, {
 			action: 'entry.delete',
 			collection: collection.slug,
 			entryId: id,
-			details: { title: titleOf(collection, toDoc(row, 'draft')), ...siteField(row) },
+			details: { title: titleOf(collection, toDoc(row, 'draft')), ...(used ? { references: used, forced } : {}), ...siteField(row) },
 			always: true,
 		});
 		return outcome.ok ? c.body(null, 204) : c.json(outcome.body, outcome.status);

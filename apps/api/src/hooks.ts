@@ -146,7 +146,7 @@ export function createContext({
 			},
 			delete: async (collection, id, o = {}) => {
 				need('content.delete', 'content:write');
-				await request('DELETE', pathOf(collection, id), entryQuery(o));
+				await request('DELETE', pathOf(collection, id), entryQuery(o, { force: flag(o.force) }));
 			},
 		},
 		media: {

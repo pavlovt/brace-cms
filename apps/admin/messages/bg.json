@@ -349,5 +349,11 @@
 	"two_factor_yes": "Включен",
 	"two_factor_no": "Изключен",
 	"reset_two_factor": "Нулиране на двуфакторния вход",
-	"reset_two_factor_done": "Двуфакторният вход на потребителя е изключен"
+	"reset_two_factor_done": "Двуфакторният вход на потребителя е изключен",
+	"used_in_title": "Използва се в",
+	"used_in_none": "Нищо не сочи към този запис.",
+	"used_in_more": "Други записи, които сочат насам: {count}",
+	"delete_referenced_title": "Този запис се използва другаде",
+	"delete_referenced_description": "Записи, които сочат към „{title}“: {count}. Ако го изтриете, те ще останат с липсваща връзка.",
+	"delete_anyway": "Изтрий въпреки това"
 }

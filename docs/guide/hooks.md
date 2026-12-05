@@ -98,7 +98,7 @@ await ctx.content.update('posts', docs[0].id, { featured: true }, { publish: tru
 ```
 
 - `ctx.content`: `get`, `list`, `create`, `update`, `publish`, `unpublish` and `delete`. Reads see the
-  published copy unless `draft: true`.
+  published copy unless `draft: true`. `delete` of an entry that others point to takes `force: true`.
 - `ctx.media`: `get` and `list`.
 - `ctx.fetch`: `fetch`, stopped when the hook is.
 
