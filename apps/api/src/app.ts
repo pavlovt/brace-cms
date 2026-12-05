@@ -51,6 +51,7 @@ import { createOutside } from './outside.ts';
 import { createRealtime, type ChangeEvent } from './realtime.ts';
 import { createReferences } from './references.ts';
 import { createRedirects } from './redirects.ts';
+import { createTrash, type TrashRow } from './trash.ts';
 import { checkRenames } from './renames.ts';
 import { inCycle, move, placeLast, syncOrder, treePath } from './order.ts';
 import { createReleases } from './releases.ts';
@@ -316,6 +317,8 @@ export function createApp({
 	const preview = createPreview(db);
 	const references = createReferences(db, config);
 	const redirects = createRedirects(db, config);
+	const trash = createTrash(db, config.trash);
+	trash.purge();
 	const resolveEmbeds = createEmbeds({ mastodon: config.embeds?.mastodon ?? ['mastodon.social'], fetchFn: embedFetch });
 	const realtime = createRealtime();
 
@@ -844,6 +847,7 @@ export function createApp({
 						);
 						if (ch.collection.orderable) placeLast(db, slug, ch.id, ch.site ?? null);
 					} else if (ch.operation === 'delete') {
+						trash.put(slug, ch.id, who.author);
 						deleteRow.run(slug, ch.id);
 					} else if (ch.writesDraft) {
 						const locales = changesOf(ch.collection, JSON.parse(prev!.data), ch.data, prev!.locale_changes, now);
@@ -884,6 +888,7 @@ export function createApp({
 						const was = befores[i];
 						if (!was) deleteRow.run(slug, ch.id);
 						else if (!now) {
+							trash.forget(slug, was.id);
 							reinsertRow.run(was.id, slug, was.data, was.created_at, was.updated_at, was.published, was.published_at, was.created_by, was.stage, was.locale_changes, was.site, was.sort_order);
 						} else undoUpdate.run(was.data, was.updated_at, was.published, was.published_at, was.stage, was.locale_changes, slug, ch.id);
 					}
@@ -914,10 +919,8 @@ export function createApp({
 					wasPublished: was !== undefined && was.published !== null,
 				});
 				if (!row) {
-					versions.removeAll(slug, ch.id);
 					scheduler.removeEntry(slug, ch.id);
 					releases.removeEntry(slug, ch.id);
-					redirects.removeEntry(slug, ch.id);
 					webhooks.emit('entry.delete', { ...event, entry: null });
 					continue;
 				}
@@ -1198,6 +1201,72 @@ export function createApp({
 	app.delete('/api/redirects/:id', publishers, (c) =>
 		redirects.remove(c.req.param('id'), c.get('principal').site) ? c.json({ ok: true }) : c.json({ error: 'not_found' }, 404),
 	);
+
+	/** The trashed entry when the caller may delete it, which is what it takes to see and restore it. */
+	const trashed = async (c: Context<Env>, row: TrashRow | undefined) => {
+		const p = c.get('principal');
+		const collection = row && bySlug.get(row.collection);
+		if (!collection || p.type !== 'user' || (perSite(collection) && (row.site !== p.site || !roles.mayUseSite(p.user.role, p.site)))) return undefined;
+		c.set('collection', collection);
+		if (may(c, 'delete', row) || (await rule(c, 'delete', { doc: toDoc(row, 'draft') }))) return undefined;
+		return { row, collection };
+	};
+	const signedIn = usersWith(() => true);
+	app.use('/api/trash/*', async (c, next) => {
+		trash.purge();
+		await next();
+	});
+	app.get('/api/trash', signedIn, async (c) => {
+		const entries = [];
+		for (const row of trash.all()) {
+			const found = await trashed(c, row);
+			if (!found) continue;
+			entries.push({
+				collection: row.collection,
+				id: row.id,
+				title: titleOf(found.collection, toDoc(row, 'draft')),
+				deletedAt: row.deleted_at,
+				deletedBy: row.deleted_by,
+				expiresAt: new Date(Date.parse(row.deleted_at) + trash.days * 86_400_000).toISOString(),
+			});
+		}
+		return c.json(entries);
+	});
+	app.post('/api/trash/:collection/:id/restore', signedIn, async (c) => {
+		const { collection: slug, id } = c.req.param();
+		const found = await trashed(c, trash.find(slug, id));
+		if (!found) return c.json({ error: 'not_found' }, 404);
+		try {
+			atomically(() => trash.restore(slug, id));
+		} catch (e) {
+			const issues = clashOf(found.collection, e);
+			if (!issues) throw e;
+			return c.json({ error: 'invalid', issues }, 400);
+		}
+		const row = getRow.get(slug, id) as unknown as Row;
+		realtime.emit({ collection: slug, id, site: row.site, operation: 'create', row, published: false, wasPublished: false });
+		note(c, { action: 'entry.restore_from_trash', collection: slug, entryId: id, details: siteField(row), always: true });
+		return c.json({ ok: true });
+	});
+	// for good: only an admin
+	app.delete('/api/trash/:collection/:id', adminsOnly, async (c) => {
+		const { collection: slug, id } = c.req.param();
+		const found = await trashed(c, trash.find(slug, id));
+		if (!found) return c.json({ error: 'not_found' }, 404);
+		atomically(() => trash.drop(slug, id));
+		note(c, { action: 'trash.delete', collection: slug, entryId: id, details: siteField(found.row), always: true });
+		return c.json({ ok: true });
+	});
+	app.delete('/api/trash', adminsOnly, async (c) => {
+		let total = 0;
+		for (const row of trash.all()) {
+			if (!(await trashed(c, row))) continue;
+			atomically(() => trash.drop(row.collection, row.id));
+			total++;
+		}
+		note(c, { action: 'trash.empty', details: { total }, always: true });
+		return c.json({ total });
+	});
 
 	const api = new Hono<Env>();
 

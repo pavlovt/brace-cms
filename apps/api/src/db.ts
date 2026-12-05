@@ -117,6 +117,24 @@ export function openDb(path: string): DatabaseSync {
 			skipped INTEGER NOT NULL DEFAULT 0,
 			UNIQUE (release_id, collection, entry_id)
 		);
+		-- deleted entries, apart so that nothing reads them by mistake and their unique values are free
+		CREATE TABLE IF NOT EXISTS trash (
+			id TEXT PRIMARY KEY,
+			collection TEXT NOT NULL,
+			data TEXT NOT NULL CHECK (json_valid(data)),
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL,
+			published TEXT,
+			published_at TEXT,
+			created_by TEXT,
+			stage TEXT,
+			locale_changes TEXT,
+			site TEXT,
+			sort_order INTEGER,
+			deleted_at TEXT NOT NULL,
+			deleted_by TEXT
+		);
+		CREATE INDEX IF NOT EXISTS trash_deleted ON trash (deleted_at);
 		CREATE TABLE IF NOT EXISTS redirects (
 			id TEXT PRIMARY KEY,
 			site TEXT,
@@ -317,6 +335,8 @@ export function syncLocalizedFields(db: DatabaseSync, config: Config) {
 	const tables: { table: string; column: string; key: string }[] = [
 		{ table: 'entries', column: 'data', key: 'id' },
 		{ table: 'entries', column: 'published', key: 'id' },
+		{ table: 'trash', column: 'data', key: 'id' },
+		{ table: 'trash', column: 'published', key: 'id' },
 		{ table: 'versions', column: 'data', key: 'id' },
 	];
 	/** Runs `change` on every stored copy of the collection's entries that has a value. */
@@ -324,12 +344,12 @@ export function syncLocalizedFields(db: DatabaseSync, config: Config) {
 		for (const { table, column } of tables) {
 			const rows = db
 				.prepare(
-					table === 'entries'
-						? `SELECT rowid AS rid, ${column} AS json FROM entries WHERE collection = ? AND ${column} IS NOT NULL`
+					table !== 'versions'
+						? `SELECT rowid AS rid, ${column} AS json FROM ${table} WHERE collection = ? AND ${column} IS NOT NULL`
 						: `SELECT id AS rid, ${column} AS json FROM versions WHERE collection = ?`,
 				)
 				.all(slug) as { rid: number; json: string }[];
-			const update = db.prepare(`UPDATE ${table} SET ${column} = ? WHERE ${table === 'entries' ? 'rowid' : 'id'} = ?`);
+			const update = db.prepare(`UPDATE ${table} SET ${column} = ? WHERE ${table !== 'versions' ? 'rowid' : 'id'} = ?`);
 			for (const row of rows) {
 				const doc = JSON.parse(row.json) as Record<string, unknown>;
 				const text = JSON.stringify(doc);
@@ -347,7 +367,7 @@ export function syncLocalizedFields(db: DatabaseSync, config: Config) {
 			if (keep === null) continue;
 			// refuse before changing anything if a translation would be lost; old versions keep only
 			// the default locale, since their translations can't be told apart from the current ones
-			for (const { table, column } of tables.filter((t) => t.table === 'entries')) {
+			for (const { table, column } of tables.filter((t) => t.table !== 'versions')) {
 				const rows = db
 					.prepare(`SELECT ${column} AS json FROM ${table} WHERE collection = ? AND ${column} IS NOT NULL`)
 					.all(slug) as { json: string }[];
@@ -457,26 +477,32 @@ export function syncSites(db: DatabaseSync, config: Config) {
 		for (const collection of perSite) {
 			if (before.perSite.includes(collection.slug)) continue;
 			// the entries so far belong to the first site
-			db.prepare('UPDATE entries SET site = ? WHERE collection = ? AND site IS NULL').run(info!.defaultSite, collection.slug);
+			for (const table of ['entries', 'trash']) {
+				db.prepare(`UPDATE ${table} SET site = ? WHERE collection = ? AND site IS NULL`).run(info!.defaultSite, collection.slug);
+			}
 			if (collection.single) renameId(collection.slug, collection.slug, singleId(collection.slug, info!.defaultSite));
 		}
 		for (const collection of config.collections) {
 			if (!before.perSite.includes(collection.slug) || isPerSite(config, collection)) continue;
 			const used = (
-				db.prepare('SELECT DISTINCT site FROM entries WHERE collection = ? AND site IS NOT NULL').all(collection.slug) as { site: string }[]
+				db
+					.prepare(
+						'SELECT site FROM entries WHERE collection = ?1 AND site IS NOT NULL UNION SELECT site FROM trash WHERE collection = ?1 AND site IS NOT NULL',
+					)
+					.all(collection.slug) as { site: string }[]
 			).map((row) => row.site);
 			if (used.length > 1) {
 				throw new Error(
 					`collection "${collection.slug}" is no longer per site, but has entries in ${used.join(', ')}. Delete the entries of all but one site first, or keep it per site.`,
 				);
 			}
-			db.prepare('UPDATE entries SET site = NULL WHERE collection = ?').run(collection.slug);
+			for (const table of ['entries', 'trash']) db.prepare(`UPDATE ${table} SET site = NULL WHERE collection = ?`).run(collection.slug);
 			if (collection.single && used.length) renameId(collection.slug, singleId(collection.slug, used[0]), collection.slug);
 		}
 		// without sites, files are all shared
 		if (!info) db.prepare('UPDATE media SET site = NULL WHERE site IS NOT NULL').run();
 		const names = new Set(info?.sites.map((s) => s.name));
-		for (const table of ['entries', 'media']) {
+		for (const table of ['entries', 'trash', 'media']) {
 			const rows = db.prepare(`SELECT site, count(*) AS n FROM ${table} WHERE site IS NOT NULL GROUP BY site`).all() as {
 				site: string;
 				n: number;
@@ -484,7 +510,7 @@ export function syncSites(db: DatabaseSync, config: Config) {
 			const gone = rows.find((row) => !names.has(row.site));
 			if (gone) {
 				throw new Error(
-					`site "${gone.site}" is not in the config, but ${gone.n} ${table === 'entries' ? 'entries' : 'files'} still belong to it. Add the site back, or delete those first.`,
+					`site "${gone.site}" is not in the config, but ${gone.n} ${table === 'media' ? 'files' : table === 'trash' ? 'entries in the trash' : 'entries'} still belong to it. Add the site back, or delete those first.`,
 				);
 			}
 		}

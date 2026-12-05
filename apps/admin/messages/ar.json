@@ -27,7 +27,7 @@
 	"none": "لا شيء",
 	"select_placeholder": "اختر…",
 	"delete_title": "هل تريد حذف هذا الإدخال؟",
-	"delete_description": "سيتم حذف «{title}». لا يمكن التراجع عن ذلك.",
+	"delete_description": "سيُنقل «{title}» إلى سلة المحذوفات، ويمكن استعادته منها لفترة.",
 	"page_of": "الصفحة {page} من {pages}",
 	"previous": "السابق",
 	"next": "التالي",
@@ -378,5 +378,17 @@
 	"redirect_all_locales": "الكل",
 	"redirect_auto": "تلقائي",
 	"add_redirect": "إضافة",
-	"no_redirects": "لا توجد عمليات إعادة توجيه بعد."
+	"no_redirects": "لا توجد عمليات إعادة توجيه بعد.",
+	"nav_trash": "سلة المحذوفات",
+	"trash_intro": "تنتظر الإدخالات المحذوفة هنا قبل إزالتها نهائيًا. ويعود الإدخال المستعاد مسودةً.",
+	"trash_entry": "الإدخال",
+	"trash_collection": "المجموعة",
+	"trash_deleted": "تاريخ الحذف",
+	"trash_until": "يُزال بعد",
+	"trash_restore": "استعادة",
+	"restored_from_trash": "استُعيد مسودةً",
+	"delete_forever": "حذف نهائي",
+	"delete_forever_description": "سيُزال الإدخال وسجلّه. لا يمكن التراجع عن ذلك.",
+	"empty_trash": "إفراغ سلة المحذوفات",
+	"trash_empty": "سلة المحذوفات فارغة."
 }

@@ -217,6 +217,8 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 	);
 	const update = db.prepare('UPDATE entries SET data = ?, updated_at = ?, published = ?, published_at = ?, stage = ?, site = ? WHERE id = ?');
 	const setOrder = db.prepare('UPDATE entries SET sort_order = ? WHERE id = ?');
+	// an entry the file brings back is no longer deleted
+	const untrash = db.prepare('DELETE FROM trash WHERE id = ?');
 	const upsertMedia = db.prepare(
 		`INSERT INTO media (${mediaColumns.join(', ')}) VALUES (${mediaColumns.map(() => '?').join(', ')})
 		 ON CONFLICT (id) DO UPDATE SET ${mediaColumns.slice(1).map((c) => `${c} = excluded.${c}`).join(', ')}`,
@@ -251,6 +253,7 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 				continue;
 			}
 			if (collection.orderable && Number.isInteger(entry.order)) setOrder.run(entry.order!, entry.id);
+			untrash.run(entry.id);
 			versions.record(collection.slug, entry.id, text, 'save', 'import');
 			if (liveText) versions.record(collection.slug, entry.id, liveText, 'publish', 'import');
 			result[existing ? 'updated' : 'created']++;

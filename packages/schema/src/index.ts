@@ -538,6 +538,8 @@ export interface Config {
 		/** How many versions to keep per entry, newest first. Default: 100. */
 		max?: number;
 	};
+	/** Deleted entries stay in the trash this long before they are removed for good. Default: 30 days. */
+	trash?: { days?: number };
 	audit?: {
 		/** How many days to keep rows of the audit log. Default: 365. */
 		days?: number;
@@ -590,7 +592,7 @@ const uniqueTypes = new Set<FieldType>(['text', 'number', 'date', 'select', 'rel
 const namePattern = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 const collectionRules = new Set(['read', 'create', 'update', 'delete', 'publish']);
 /** Paths the API (`/api/<slug>`) or the admin (`/<slug>`) use for something else. */
-const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit', 'locales', 'sites', 'account', 'modules', 'redirects']);
+const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit', 'locales', 'sites', 'account', 'modules', 'redirects', 'trash']);
 /** Keys the API adds to every document. */
 const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'publishedAt', 'status', 'createdBy', 'stage']);
 
@@ -723,6 +725,8 @@ export function defineConfig(config: Config): Config {
 			throw new Error(`cors.origins: "${origin}" is not an origin such as https://www.example.com`);
 		}
 	}
+	const keep = config.trash?.days;
+	if (keep !== undefined && (!Number.isInteger(keep) || keep < 1)) throw new Error('trash.days must be a whole number of 1 or more');
 	const days = config.audit?.days;
 	if (days !== undefined && (!Number.isInteger(days) || days < 1)) throw new Error('audit.days must be a whole number of 1 or more');
 	const localization = config.localization;

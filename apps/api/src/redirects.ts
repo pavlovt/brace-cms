@@ -110,8 +110,6 @@ export function createRedirects(db: DatabaseSync, config: Config) {
 		for (const now of snapshot(entries)) dropAuto.run(now.site, now.locale, now.path);
 	};
 
-	const removeEntry = (collection: string, id: string) => db.prepare('DELETE FROM redirects WHERE collection = ? AND entry_id = ?').run(collection, id);
-
 	/**
 	 * The redirects of a site, with each target worked out. Those to an entry that isn't published,
 	 * that the caller can't read, or that is back at the old path are left out.
@@ -175,5 +173,5 @@ export function createRedirects(db: DatabaseSync, config: Config) {
 	const remove = (id: string, site: string | null) =>
 		db.prepare('DELETE FROM redirects WHERE id = ? AND (site IS NULL OR site IS ?)').run(id, site).changes > 0;
 
-	return { snapshot, record, removeEntry, list, add, remove };
+	return { snapshot, record, list, add, remove };
 }

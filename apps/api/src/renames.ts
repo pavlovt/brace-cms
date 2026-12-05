@@ -13,8 +13,11 @@ export function pendingRenames(db: DatabaseSync, config: Config): Rename[] {
 			// both names are checked by defineConfig, so they are safe inside a JSON path
 			const path = `$.${from}`;
 			const count = (sql: string) => (db.prepare(sql).get(collection.slug) as { n: number }).n;
-			const entries = count(
-				`SELECT count(*) AS n FROM entries WHERE collection = ? AND (json_type(data, '${path}') IS NOT NULL OR json_type(published, '${path}') IS NOT NULL)`,
+			// those in the trash too, so a restore finds them under the new name
+			const entries = ['entries', 'trash'].reduce(
+				(n, table) =>
+					n + count(`SELECT count(*) AS n FROM ${table} WHERE collection = ? AND (json_type(data, '${path}') IS NOT NULL OR json_type(published, '${path}') IS NOT NULL)`),
+				0,
 			);
 			const versions = count(`SELECT count(*) AS n FROM versions WHERE collection = ? AND json_type(data, '${path}') IS NOT NULL`);
 			return entries || versions ? [{ collection: collection.slug, from, to: field.name, entries, versions }] : [];
@@ -55,19 +58,21 @@ export function applyRenames(db: DatabaseSync, config: Config): Rename[] {
 	db.exec('BEGIN');
 	try {
 		for (const rename of renames) {
-			const rows = db.prepare('SELECT id, data, published, locale_changes FROM entries WHERE collection = ?').all(rename.collection) as {
-				id: string;
-				data: string;
-				published: string | null;
-				locale_changes: string | null;
-			}[];
-			const update = db.prepare('UPDATE entries SET data = ?, published = ?, locale_changes = ? WHERE id = ?');
-			for (const row of rows) {
-				const data = moved(row.data, rename);
-				const published = moved(row.published, rename);
-				const changes = moved(row.locale_changes, rename);
-				if (data === undefined && published === undefined && changes === undefined) continue;
-				update.run(data ?? row.data, published ?? row.published, changes ?? row.locale_changes, row.id);
+			for (const table of ['entries', 'trash']) {
+				const rows = db.prepare(`SELECT id, data, published, locale_changes FROM ${table} WHERE collection = ?`).all(rename.collection) as {
+					id: string;
+					data: string;
+					published: string | null;
+					locale_changes: string | null;
+				}[];
+				const update = db.prepare(`UPDATE ${table} SET data = ?, published = ?, locale_changes = ? WHERE id = ?`);
+				for (const row of rows) {
+					const data = moved(row.data, rename);
+					const published = moved(row.published, rename);
+					const changes = moved(row.locale_changes, rename);
+					if (data === undefined && published === undefined && changes === undefined) continue;
+					update.run(data ?? row.data, published ?? row.published, changes ?? row.locale_changes, row.id);
+				}
 			}
 			const versions = db.prepare('SELECT id, data FROM versions WHERE collection = ?').all(rename.collection) as { id: number; data: string }[];
 			const updateVersion = db.prepare('UPDATE versions SET data = ? WHERE id = ?');

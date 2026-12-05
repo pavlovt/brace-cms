@@ -27,7 +27,7 @@
 	"none": "None",
 	"select_placeholder": "Choose…",
 	"delete_title": "Delete this entry?",
-	"delete_description": "\"{title}\" will be deleted. This cannot be undone.",
+	"delete_description": "\"{title}\" will be moved to the trash, where it can be restored for a while.",
 	"page_of": "Page {page} of {pages}",
 	"previous": "Previous",
 	"next": "Next",
@@ -378,5 +378,17 @@
 	"redirect_all_locales": "All",
 	"redirect_auto": "automatic",
 	"add_redirect": "Add redirect",
-	"no_redirects": "No redirects yet."
+	"no_redirects": "No redirects yet.",
+	"nav_trash": "Trash",
+	"trash_intro": "Deleted entries wait here before they are removed for good. A restored one comes back as a draft.",
+	"trash_entry": "Entry",
+	"trash_collection": "Collection",
+	"trash_deleted": "Deleted",
+	"trash_until": "Removed after",
+	"trash_restore": "Restore",
+	"restored_from_trash": "Restored as a draft",
+	"delete_forever": "Delete forever",
+	"delete_forever_description": "The entry and its history will be removed. This cannot be undone.",
+	"empty_trash": "Empty the trash",
+	"trash_empty": "The trash is empty."
 }

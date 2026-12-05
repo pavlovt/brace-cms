@@ -141,6 +141,17 @@ the entry is published. Add your own (301 or 302, circles refused) in the admin 
 both take the right to publish everything. With sites, `?site=` names the site. Redirects are not part
 of `brace-cms export`.
 
+## Trash
+
+Deleting an entry moves it to the trash, out of every read, list and search, and frees its unique
+values. It stays 30 days (`trash: { days: 90 }` to change that) and can be restored from the admin's
+Trash page or with `POST /api/trash/:collection/:id/restore`. A restored entry keeps its history and
+comes back as a draft, so publish it again; if another entry has taken a unique value meanwhile, the
+restore says which. Restoring takes the right to delete the entry. Admins can remove entries for good
+(`DELETE /api/trash/:collection/:id`, or `DELETE /api/trash` for everything), and `GET /api/trash`
+lists what is there. Webhooks and the audit log see the move to the trash as a delete; restoring
+runs no hooks and sends no webhook. `brace-cms export` leaves the trash out.
+
 ## SEO fields
 
 `seoFields()` from `brace-cms` is a ready-made group named `seo`: `title`, `description`, `image`,

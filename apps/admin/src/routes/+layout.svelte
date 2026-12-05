@@ -8,6 +8,7 @@
 	import LayoutDashboardIcon from '@lucide/svelte/icons/layout-dashboard';
 	import ArchiveIcon from '@lucide/svelte/icons/archive';
 	import ImagesIcon from '@lucide/svelte/icons/images';
+	import ArchiveRestoreIcon from '@lucide/svelte/icons/archive-restore';
 	import PackageIcon from '@lucide/svelte/icons/package';
 	import CornerUpRightIcon from '@lucide/svelte/icons/corner-up-right';
 	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
@@ -138,6 +139,14 @@
 											CornerUpRightIcon
 											span '{m.nav_redirects()}'
 										}
+									}
+								}
+							}
+							SidebarMenuItem > SidebarMenuButton isActive={isActive(resolve('/trash'))} {
+								snippet child({ props }) {
+									a href={localizeHref(resolve('/trash'))} {...props} {
+										ArchiveRestoreIcon
+										span '{m.nav_trash()}'
 									}
 								}
 							}
