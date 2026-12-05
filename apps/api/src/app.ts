@@ -50,6 +50,7 @@ import { generateOpenApi } from './openapi.ts';
 import { createOutside } from './outside.ts';
 import { createRealtime, type ChangeEvent } from './realtime.ts';
 import { createReferences } from './references.ts';
+import { handleMcp } from './mcp.ts';
 import { createRedirects } from './redirects.ts';
 import { createTrash, type TrashRow } from './trash.ts';
 import { createViews } from './views.ts';
@@ -1300,6 +1301,40 @@ export function createApp({
 		if (view.user_id === null && !roles.of(p.user.role).admin) return deny(p);
 		views.remove(view.id);
 		return c.json({ ok: true });
+	});
+
+	app.all('/api/mcp', async (c) => {
+		// a page of another site must not reach it through someone's browser
+		const origin = c.req.header('origin');
+		if (origin && origin !== new URL(c.req.url).origin && !config.cors?.origins.includes(origin)) return c.json({ error: 'forbidden' }, 403);
+		const p = c.get('principal');
+		if (p.type !== 'key') return c.json({ error: 'unauthorized' }, 401);
+		if (c.req.method !== 'POST') return c.json({ error: 'method_not_allowed' }, 405, { Allow: 'POST' });
+		const readable: Collection[] = [];
+		for (const collection of await readableCollections(p)) {
+			if (keyCanWrite(p, collection) || (await canRead(p, collection))) readable.push(collection);
+		}
+		const writable = config.collections.filter((collection) => keyCanWrite(p, collection) && readable.includes(collection));
+		const api = async (method: string, path: string, body?: unknown) => {
+			const url = new URL(path, c.req.url);
+			// the site the MCP endpoint was reached for
+			const site = c.req.query('site');
+			if (site) url.searchParams.set('site', site);
+			const headers = new Headers({ 'content-type': 'application/json' });
+			for (const name of ['authorization', 'user-agent', 'host', 'x-forwarded-host', 'x-forwarded-for']) {
+				const value = c.req.header(name);
+				if (value) headers.set(name, value);
+			}
+			return app.fetch(new Request(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), c.env);
+		};
+		let message: unknown;
+		try {
+			message = await c.req.json();
+		} catch {
+			return c.json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, 400);
+		}
+		const reply = await handleMcp(config, message, c.req.raw.headers, { readable, writable, api });
+		return reply.body ? c.json(reply.body, reply.status) : c.body(null, 202);
 	});
 
 	const api = new Hono<Env>();

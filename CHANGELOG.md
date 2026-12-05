@@ -14,8 +14,10 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
-- Bulk actions and saved views, part of 0.6: `POST /api/:collection/bulk` and `/api/views`. (API)
-- Admin: ticking entries for bulk actions, a choice of columns and saved views. (admin)
+- MCP server, part of 0.6: `/api/mcp` lets AI assistants read, search, create, update and publish content with an
+  API key. (API)
+- Bulk actions and saved views, part of 0.6: `POST /api/:collection/bulk` and `/api/views`. (API) ([6dd9712])
+- Admin: ticking entries for bulk actions, a choice of columns and saved views. (admin) ([6dd9712])
 - Trash, part of 0.6. Deleted entries can be restored for 30 days (`trash.days`), and admins can remove them for
   good: `GET /api/trash` and the routes under it. (API, schema) ([25826db])
 - Admin: a Trash page. (admin) ([25826db])
@@ -118,7 +120,7 @@ versions has a git tag or a GitHub release.
 ### Changed
 
 - Deleting an entry now moves it to the trash instead of removing it and its history at once. (API, admin) ([25826db])
-- `redirects`, `trash` and `views` are reserved collection slugs. (schema)
+- `redirects`, `trash`, `views` and `mcp` are reserved collection slugs. (schema)
 - `DELETE` on an entry that others point to answers `409` `referenced` unless `?force=1`. (API) ([594a4e6])
 - `modules` is a reserved collection slug. (schema) ([af0cb7f])
 - `depth` must be 0 to 3, so other values are a 400; `depth=2` and `3` used to be ignored. (API) ([da6fe0b])
@@ -678,3 +680,4 @@ The first version, published to npm.
 [d216891]: https://github.com/pavlovt/brace-cms/commit/d216891
 [758a331]: https://github.com/pavlovt/brace-cms/commit/758a331
 [25826db]: https://github.com/pavlovt/brace-cms/commit/25826db
+[6dd9712]: https://github.com/pavlovt/brace-cms/commit/6dd9712

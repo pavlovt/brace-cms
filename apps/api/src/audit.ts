@@ -122,6 +122,8 @@ export function createAudit(
 		await next();
 		const method = c.req.method;
 		if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return;
+		// every MCP message is a POST, and the changes one makes are requests of their own
+		if (c.req.path === '/api/mcp') return;
 		const noted = c.get('audit' as never) as AuditNote | undefined;
 		const ok = c.res.status < 400;
 		if (!noted && !ok) return;

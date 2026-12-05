@@ -165,6 +165,17 @@ Lists let you choose columns, and the current search, filters, sorting and colum
 view: your own, or shared by an admin. `GET /api/views?collection=`, `POST /api/views`
 `{ collection, name, query, columns, shared }` and `DELETE /api/views/:id` are for signed-in users.
 
+## MCP server
+
+AI assistants that speak the Model Context Protocol can read and edit content at `/api/mcp`
+(Streamable HTTP). Create an API key for the assistant and send it as `Authorization: Bearer <key>`;
+there is no other way in. The tools are `get_entry`, `list_entries` and `search_entries`, plus
+`create_draft`, `update_draft` and `publish_entry` for a key that can write. Each call is an API
+request with that key, so its collections, the access rules, hooks and the audit log all apply.
+`create_draft` and `update_draft` never publish. Give a read-only key to an assistant that only needs
+to read, and keep in mind that what it reads is sent to whoever runs the model. There is no rate
+limit of its own; put one in front if the endpoint is public.
+
 ## SEO fields
 
 `seoFields()` from `brace-cms` is a ready-made group named `seo`: `title`, `description`, `image`,
