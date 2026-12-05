@@ -3,6 +3,7 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import * as v from 'valibot';
+import { streamSSE } from 'hono/streaming';
 import { createMiddleware } from 'hono/factory';
 import {
 	fillRowIds,
@@ -43,6 +44,7 @@ import { searchMatch, syncSearch } from './search.ts';
 import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
 import { createMedia, typeAllowed } from './media.ts';
 import { createPreview, previewPrefix } from './preview.ts';
+import { createRealtime, type ChangeEvent } from './realtime.ts';
 import { createReferences } from './references.ts';
 import { createReleases } from './releases.ts';
 import { allows, createRoles } from './roles.ts';
@@ -300,6 +302,7 @@ export function createApp({
 	const webhooks = createWebhooks(db, { fetchFn: webhookFetch });
 	const preview = createPreview(db);
 	const references = createReferences(db, config);
+	const realtime = createRealtime();
 
 	const getRow = db.prepare('SELECT * FROM entries WHERE collection = ? AND id = ?');
 	const insertRow = db.prepare(
@@ -854,6 +857,15 @@ export function createApp({
 				const was = befores[i];
 				const row = afters[i];
 				const event = { collection: slug, id: ch.id, ...siteField(row ?? was) };
+				realtime.emit({
+					collection: slug,
+					id: ch.id,
+					site: (row ?? was)?.site ?? null,
+					operation: ch.operation,
+					row,
+					published: publishes(ch) || ch.operation === 'unpublish',
+					wasPublished: was !== undefined && was.published !== null,
+				});
 				if (!row) {
 					versions.removeAll(slug, ch.id);
 					scheduler.removeEntry(slug, ch.id);
@@ -1442,6 +1454,54 @@ export function createApp({
 		return c.json({ docs, total: all.length });
 	};
 
+	/**
+	 * Server-sent events for the changes to a collection, or to one entry. Rights are those of the
+	 * request that opened the stream, so it is closed after an hour, in case they were taken away.
+	 * Nothing is replayed: a client that reconnects reads again.
+	 */
+	const events = (c: C, id: string | null) => {
+		const collection = c.get('collection');
+		const p = c.get('principal');
+		const view = c.get('view');
+		const locale = c.get('locale');
+		/** What the caller is told: drafts hear every change, others only of the published copy. */
+		const nameOf = (e: ChangeEvent) => {
+			if (view === 'draft') return e.operation;
+			if (e.operation === 'delete') return e.wasPublished ? 'delete' : null;
+			if (!e.published) return null;
+			return e.row!.published !== null ? 'publish' : 'unpublish';
+		};
+		return streamSSE(c, async (stream) => {
+			let sent = 0;
+			// one write at a time, so events arrive in the order of the changes
+			let queue = Promise.resolve();
+			const stop = realtime.listen((e) => {
+				if (e.collection !== collection.slug || (id !== null && e.id !== id)) return;
+				if (perSite(collection) && e.site !== p.site) return;
+				const event = nameOf(e);
+				if (!event) return;
+				// read now: the row may be changed again before this one is written
+				const doc = e.row && !(view === 'published' && e.row.published === null) ? toDoc(e.row, view) : null;
+				queue = queue
+					.then(async () => {
+						const shown = doc && flatten(collection, await hideFields(p, collection, doc), locale);
+						await stream.writeSSE({ event, id: String(++sent), data: JSON.stringify({ collection: e.collection, id: e.id, doc: shown }) });
+					})
+					.catch((error) => console.error('brace-cms: a change could not be sent:', error));
+			});
+			await new Promise<void>((done) => {
+				const ping = setInterval(() => void stream.write(': ping\n\n'), 30_000);
+				const end = setTimeout(() => stream.abort(), 3_600_000);
+				stream.onAbort(() => {
+					clearInterval(ping);
+					clearTimeout(end);
+					stop();
+					done();
+				});
+			});
+		});
+	};
+
 	const listVersions = (c: C, id: string) => {
 		const denied = writersOnly(c);
 		if (denied) return denied;
@@ -1699,6 +1759,11 @@ export function createApp({
 	api.get('/:collection/translations', single(translations));
 	api.get('/:collection/:id/translations', notSingle, (c) => translations(c, c.req.param('id')));
 	api.get('/:collection/:id/references', notSingle, (c) => usedIn(c, c.req.param('id')));
+	api.get('/:collection/events', (c) => {
+		const collection = c.get('collection');
+		return events(c, collection.single ? singleIdOf(collection, c.get('principal').site) : null);
+	});
+	api.get('/:collection/:id/events', notSingle, (c) => events(c, c.req.param('id')));
 	api.get('/:collection/versions', single(listVersions));
 	api.get('/:collection/versions/:version', single(readVersion));
 	api.post('/:collection/versions/:version/restore', single(restore));

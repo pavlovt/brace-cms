@@ -160,6 +160,28 @@ site (see [sites](content-model.md#sites)). `GET /api/sites` lists them without 
 of a per-site collection see that site's entries only, an id from another site is a `404`, and `GET /api/locales`
 and `?locale=` follow the site's languages. `/api/auth/me` has the `sites` the user works in.
 
+## Realtime
+
+`GET /api/:collection/events` and `GET /api/:collection/:id/events` (`/api/:single/events` for a
+singleton) are [server-sent events](https://developer.mozilla.org/docs/Web/API/Server-sent_events)
+for changes. Each event's data is `{ collection, id, doc }`, and `doc` is `null` when there is
+nothing to show.
+
+| Reading | Events |
+|---|---|
+| published (the default) | `publish`, `unpublish`, and `delete` of an entry that was published |
+| `draft=1` | `create`, `update`, `restore`, `publish`, `unpublish`, `stage`, `delete` |
+
+The same rights, `locale` and site apply as to reading. The browser's `EventSource` can't send a
+token, so it works for public collections; with a key, read the stream with `fetch`:
+
+```js
+const res = await fetch(`${cms}/api/posts/events?draft=1`, { headers: { authorization: `Bearer ${key}` } });
+for await (const chunk of res.body.pipeThrough(new TextDecoderStream())) console.log(chunk);
+```
+
+Nothing is replayed, so read again after reconnecting. A stream is closed after an hour.
+
 ## Publishing
 
 | Request | Does |

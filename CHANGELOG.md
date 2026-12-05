@@ -14,9 +14,12 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Realtime, part of 0.6. Server-sent events at `GET /api/:collection/events` and `/api/:collection/:id/events`, with
+  the rights, locale and site of reading. (API)
 - Reverse relations, part of 0.6. `GET /api/:collection/:id/references` lists the entries that point to one, in
-  drafts or published copies. `ctx.content.delete` takes `force`. (API, schema)
+  drafts or published copies. `ctx.content.delete` takes `force`. (API, schema) ([594a4e6])
 - Admin: a "Used in" list on each entry, and a second question before deleting an entry that is used. (admin)
+  ([594a4e6])
 - Full-text search, part of 0.6. `?search=` on lists finds the entries with every word of three or more characters,
   anywhere in a word and ignoring case and accents, in text, textarea and rich text, groups, arrays and blocks
   included. It reads the published copy unless `draft=1`, follows `locale` and the site, leaves out fields with a read
@@ -83,7 +86,7 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
-- `DELETE` on an entry that others point to answers `409` `referenced` unless `?force=1`. (API)
+- `DELETE` on an entry that others point to answers `409` `referenced` unless `?force=1`. (API) ([594a4e6])
 - `modules` is a reserved collection slug. (schema) ([af0cb7f])
 - `depth` must be 0 to 3, so other values are a 400; `depth=2` and `3` used to be ignored. (API) ([da6fe0b])
 - `account` is a reserved collection slug. (schema) ([07669a5])
@@ -628,3 +631,4 @@ The first version, published to npm.
 [af0cb7f]: https://github.com/pavlovt/brace-cms/commit/af0cb7f
 [a628a91]: https://github.com/pavlovt/brace-cms/commit/a628a91
 [80f6115]: https://github.com/pavlovt/brace-cms/commit/80f6115
+[594a4e6]: https://github.com/pavlovt/brace-cms/commit/594a4e6
