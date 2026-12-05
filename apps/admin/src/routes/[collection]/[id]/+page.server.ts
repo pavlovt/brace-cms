@@ -19,11 +19,11 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	if (collection.single) {
 		if (params.id !== 'edit') redirect(307, localizeHref(`/${collection.slug}/edit`));
 		// a singleton that was never saved starts empty
-		const found = await api<Doc>(`/api/${collection.slug}?draft=1`);
+		const found = await api<Doc>(`/api/${collection.slug}?draft=1&locale=all`);
 		if (found.ok) doc = found.data;
 		else if (found.status !== 404) error(found.status, `API error ${found.status}`);
 	} else if (!isNew) {
-		doc = await apiOrError<Doc>(`/api/${collection.slug}/${params.id}?draft=1`);
+		doc = await apiOrError<Doc>(`/api/${collection.slug}/${params.id}?draft=1&locale=all`);
 	}
 
 	// the entries relation fields can point to, at any depth, by collection
@@ -40,6 +40,10 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	}
 	// what is set to happen to the entry later
 	const entry = collection.single ? `/api/${collection.slug}` : `/api/${collection.slug}/${encodeURIComponent(params.id)}`;
+	// how complete the other locales are; without the right to see it, nothing is shown
+	const translations = doc && collection.fields.some((f) => f.localized)
+		? ((await api<Translations>(`${entry}/translations`)).data ?? {})
+		: {};
 	const schedules = doc ? await apiOrError<Schedule[]>(`${entry}/schedule`) : [];
 	// the open releases, and the ones this entry is in, for roles that may use releases
 	const withReleases = doc !== null && (permissions?.releases ?? false);
@@ -62,8 +66,10 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		stages: access.stages ?? [],
 		needs: needs !== null && (doc?.stage ?? collection.workflow!.stages[0].name) !== needs ? needs : null,
 	};
-	return { collection, doc, relationOptions, schedules, releases, inReleases, allowed, fields: access.fields, workflow };
+	return { collection, doc, relationOptions, schedules, releases, inReleases, allowed, fields: access.fields, workflow, translations };
 };
+
+export type Translations = Record<string, { status: 'ok' | 'missing' | 'outdated'; fields: Record<string, 'ok' | 'missing' | 'outdated'> }>;
 
 export type EntryAccess = {
 	create: boolean;
@@ -95,7 +101,8 @@ async function save(params: { collection: string; id: string }, request: Request
 	const isNew = !collection.single && params.id === 'new';
 	// a singleton is saved, created or not, with PATCH on the collection path
 	const path = isNew || collection.single ? `/api/${collection.slug}` : `/api/${collection.slug}/${params.id}`;
-	const result = await api<Doc>(publish ? `${path}?publish=1` : path, {
+	// every locale is sent, as the form holds them
+	const result = await api<Doc>(publish ? `${path}?publish=1&locale=all` : `${path}?locale=all`, {
 		method: isNew ? 'POST' : 'PATCH',
 		body: values,
 	});

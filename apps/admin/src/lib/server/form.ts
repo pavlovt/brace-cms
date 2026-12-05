@@ -26,18 +26,39 @@ function clean(fields: Field[], input: Record<string, unknown>): Record<string, 
 	const doc: Record<string, unknown> = {};
 	for (const field of fields) {
 		const value = input[field.name];
-		if (field.type === 'group') {
-			doc[field.name] = clean(field.fields, isObject(value) ? value : {});
-		} else if (field.type === 'array' || field.type === 'blocks') {
-			doc[field.name] = (Array.isArray(value) ? value.filter(isObject) : []).map((row) => ({
-				id: row.id,
-				...(field.type === 'blocks' ? { blockType: row.blockType } : {}),
-				...clean(rowFields(field, row) ?? [], row),
-			}));
-		} else {
-			const empty = value === undefined || value === null || (value === '' && !field.required);
-			doc[field.name] = empty ? null : value;
-		}
+		if (field.localized) {
+			// one value per locale; a locale left blank is cleared, and the API says if the default one is needed
+			const plain = { ...field, localized: false, required: false } as Field;
+			const map = isObject(value) ? value : {};
+			doc[field.name] = Object.fromEntries(
+				Object.entries(map).map(([code, v]) => {
+					const cleaned = cleanValue(plain, v);
+					return [code, isBlank(cleaned) ? null : cleaned];
+				}),
+			);
+		} else doc[field.name] = cleanValue(field, value);
 	}
 	return doc;
+}
+
+/** Whether a cleaned value has nothing in it: null, an empty string or list, or a group of such. */
+function isBlank(value: unknown): boolean {
+	if (value === undefined || value === null || value === '') return true;
+	if (Array.isArray(value)) return value.length === 0;
+	if (isObject(value) && !('type' in value && value.type === 'doc')) return Object.values(value).every(isBlank);
+	return false;
+}
+
+/** One field's value, cleaned. */
+function cleanValue(field: Field, value: unknown): unknown {
+	if (field.type === 'group') return clean(field.fields, isObject(value) ? value : {});
+	if (field.type === 'array' || field.type === 'blocks') {
+		return (Array.isArray(value) ? value.filter(isObject) : []).map((row) => ({
+			id: row.id,
+			...(field.type === 'blocks' ? { blockType: row.blockType } : {}),
+			...clean(rowFields(field, row) ?? [], row),
+		}));
+	}
+	const empty = value === undefined || value === null || (value === '' && !field.required);
+	return empty ? null : value;
 }

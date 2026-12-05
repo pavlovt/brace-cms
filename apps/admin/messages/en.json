@@ -280,5 +280,11 @@
 	"audit_system": "The server",
 	"audit_anonymous": "Unknown",
 	"audit_for_entry": "Only the entry {collection}/{id}.",
-	"activity": "Activity"
+	"activity": "Activity",
+	"locales_label": "Languages",
+	"locale_default": "Default",
+	"locale_missing": "Missing",
+	"locale_outdated": "Out of date",
+	"locale_ok": "Up to date",
+	"locale_has_errors": "Has errors"
 }

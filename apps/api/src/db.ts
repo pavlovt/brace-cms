@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { isUnique, type Config } from '@brace-cms/schema';
+import { isUnique, localeInfo, type Config, type Field } from '@brace-cms/schema';
 
 /**
  * Every collection shares one table: the fields live in the `data` JSON column,
@@ -22,7 +22,8 @@ export function openDb(path: string): DatabaseSync {
 			published TEXT CHECK (published IS NULL OR json_valid(published)),
 			published_at TEXT,
 			created_by TEXT,
-			stage TEXT
+			stage TEXT,
+			locale_changes TEXT
 		);
 		CREATE INDEX IF NOT EXISTS entries_collection ON entries (collection, updated_at);
 		CREATE TABLE IF NOT EXISTS users (
@@ -186,6 +187,8 @@ function migrate(db: DatabaseSync) {
 	if (!entryColumns.some((c) => c.name === 'created_by')) db.exec('ALTER TABLE entries ADD COLUMN created_by TEXT');
 	// 0.4.4 and before had no workflows; no stage means the first one
 	if (!entryColumns.some((c) => c.name === 'stage')) db.exec('ALTER TABLE entries ADD COLUMN stage TEXT');
+	// 0.4.6 and before had no localisation: when each localized value last changed, per field and locale
+	if (!entryColumns.some((c) => c.name === 'locale_changes')) db.exec('ALTER TABLE entries ADD COLUMN locale_changes TEXT');
 	const itemColumns = db.prepare(`SELECT name FROM pragma_table_info('release_items')`).all() as { name: string }[];
 	if (!itemColumns.some((c) => c.name === 'skipped')) {
 		db.exec('ALTER TABLE release_items ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0');
@@ -205,21 +208,148 @@ export interface Row {
 	created_by: string | null;
 	/** The entry's workflow stage; null means the first, as for entries that never moved. */
 	stage: string | null;
+	/** JSON `{ field: { locale: isoTime } }`: when each localized value last changed; null without localisation. */
+	locale_changes: string | null;
 }
 
-/** The name of the index that keeps a field unique. */
-export const uniqueIndexName = (collection: string, field: string) => `uniq_${collection}_${field}`;
+/** The name of the index that keeps a field unique, or its value in one locale. */
+export const uniqueIndexName = (collection: string, field: string, locale?: string) =>
+	`uniq_${collection}_${field}${locale ? `.${locale}` : ''}`;
+
+/**
+ * The JSON path of a field, or of its value in one locale. Written into SQL text, as the unique
+ * indexes are, so SQLite matches the two; names are checked by defineConfig.
+ */
+export const jsonPath = (field: string, locale?: string) => `$.${field}${locale ? `."${locale}"` : ''}`;
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+	typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The localized fields of each collection, and the default locale they were stored with. */
+type LocalizedRecord = { defaultLocale: string | null; fields: Record<string, string[]> };
+
+/**
+ * Makes the stored values match which fields the config localizes. A field that became localized
+ * gets its old value wrapped as `{ [default]: value }`, in entries, their published copies and
+ * versions; one that stopped being localized gets its default locale's value back. If that would
+ * drop values in other locales, it throws and nothing changes. Runs before `syncUniqueIndexes`.
+ */
+export function syncLocalizedFields(db: DatabaseSync, config: Config) {
+	const info = localeInfo(config);
+	const wanted: Record<string, string[]> = {};
+	for (const collection of config.collections) {
+		const names = collection.fields.filter((f: Field) => f.localized).map((f) => f.name);
+		if (names.length) wanted[collection.slug] = names;
+	}
+	const saved = db.prepare(`SELECT value FROM settings WHERE key = 'localized_fields'`).get() as { value: string } | undefined;
+	const before: LocalizedRecord = saved ? JSON.parse(saved.value) : { defaultLocale: null, fields: {} };
+	const wrap = new Map<string, string[]>();
+	const unwrap = new Map<string, string[]>();
+	for (const collection of config.collections) {
+		const now = wanted[collection.slug] ?? [];
+		const was = before.fields[collection.slug] ?? [];
+		const added = now.filter((n) => !was.includes(n));
+		if (added.length) wrap.set(collection.slug, added);
+	}
+	for (const [slug, was] of Object.entries(before.fields)) {
+		const now = wanted[slug] ?? [];
+		const removed = was.filter((n) => !now.includes(n));
+		if (removed.length) unwrap.set(slug, removed);
+	}
+	const record = JSON.stringify({ defaultLocale: info?.defaultLocale ?? null, fields: wanted } satisfies LocalizedRecord);
+	if (!wrap.size && !unwrap.size) {
+		if (!saved || saved.value !== record) {
+			db.prepare(`INSERT INTO settings (key, value) VALUES ('localized_fields', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`).run(record);
+		}
+		return;
+	}
+
+	const tables: { table: string; column: string; key: string }[] = [
+		{ table: 'entries', column: 'data', key: 'id' },
+		{ table: 'entries', column: 'published', key: 'id' },
+		{ table: 'versions', column: 'data', key: 'id' },
+	];
+	/** Runs `change` on every stored copy of the collection's entries that has a value. */
+	const rewrite = (slug: string, change: (doc: Record<string, unknown>) => void) => {
+		for (const { table, column } of tables) {
+			const rows = db
+				.prepare(
+					table === 'entries'
+						? `SELECT rowid AS rid, ${column} AS json FROM entries WHERE collection = ? AND ${column} IS NOT NULL`
+						: `SELECT id AS rid, ${column} AS json FROM versions WHERE collection = ?`,
+				)
+				.all(slug) as { rid: number; json: string }[];
+			const update = db.prepare(`UPDATE ${table} SET ${column} = ? WHERE ${table === 'entries' ? 'rowid' : 'id'} = ?`);
+			for (const row of rows) {
+				const doc = JSON.parse(row.json) as Record<string, unknown>;
+				const text = JSON.stringify(doc);
+				change(doc);
+				const next = JSON.stringify(doc);
+				if (next !== text) update.run(next, row.rid);
+			}
+		}
+	};
+
+	db.exec('BEGIN');
+	try {
+		for (const [slug, names] of unwrap) {
+			const keep = before.defaultLocale;
+			if (keep === null) continue;
+			// refuse before changing anything if a translation would be lost; old versions keep only
+			// the default locale, since their translations can't be told apart from the current ones
+			for (const { table, column } of tables.filter((t) => t.table === 'entries')) {
+				const rows = db
+					.prepare(`SELECT ${column} AS json FROM ${table} WHERE collection = ? AND ${column} IS NOT NULL`)
+					.all(slug) as { json: string }[];
+				for (const row of rows) {
+					const doc = JSON.parse(row.json) as Record<string, unknown>;
+					for (const name of names) {
+						const value = doc[name];
+						const lost = isObject(value) && Object.entries(value).some(([code, v]) => code !== keep && v !== null && v !== '');
+						if (lost) {
+							throw new Error(
+								`collection "${slug}": field "${name}" is no longer localized, but entries have values in other locales than "${keep}". Remove them first, or keep the field localized.`,
+							);
+						}
+					}
+				}
+			}
+			rewrite(slug, (doc) => {
+				for (const name of names) {
+					const value = doc[name];
+					if (isObject(value)) doc[name] = value[keep] ?? null;
+				}
+			});
+		}
+		for (const [slug, names] of wrap) {
+			const into = info!.defaultLocale;
+			rewrite(slug, (doc) => {
+				for (const name of names) {
+					const value = doc[name];
+					if (value !== undefined && value !== null) doc[name] = { [into]: value };
+				}
+			});
+		}
+		db.prepare(`INSERT INTO settings (key, value) VALUES ('localized_fields', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`).run(record);
+		db.exec('COMMIT');
+	} catch (e) {
+		db.exec('ROLLBACK');
+		throw e;
+	}
+}
 
 /**
  * Makes the database's unique indexes match the config: one partial index on the JSON value
  * for each unique field, and none left over from fields that are no longer unique.
  */
 export function syncUniqueIndexes(db: DatabaseSync, config: Config) {
-	const wanted = new Map<string, { collection: string; field: string }>();
+	const wanted = new Map<string, { collection: string; field: string; locale?: string }>();
 	for (const collection of config.collections) {
 		for (const field of collection.fields) {
-			if (isUnique(field)) {
-				wanted.set(uniqueIndexName(collection.slug, field.name), { collection: collection.slug, field: field.name });
+			if (!isUnique(field)) continue;
+			// a localized field is unique within each locale
+			for (const locale of field.localized ? localeInfo(config)!.locales : [undefined]) {
+				wanted.set(uniqueIndexName(collection.slug, field.name, locale), { collection: collection.slug, field: field.name, locale });
 			}
 		}
 	}
@@ -229,17 +359,17 @@ export function syncUniqueIndexes(db: DatabaseSync, config: Config) {
 		),
 	);
 	for (const name of existing) if (!wanted.has(name)) db.exec(`DROP INDEX "${name}"`);
-	for (const [name, { collection, field }] of wanted) {
+	for (const [name, { collection, field, locale }] of wanted) {
 		if (existing.has(name)) continue;
 		// slugs and field names are checked by defineConfig, so they are safe inside the SQL text
 		try {
 			db.exec(
-				`CREATE UNIQUE INDEX "${name}" ON entries (json_extract(data, '$.${field}')) WHERE collection = '${collection}'`,
+				`CREATE UNIQUE INDEX "${name}" ON entries (json_extract(data, '${jsonPath(field, locale)}')) WHERE collection = '${collection}'`,
 			);
 		} catch (e) {
 			if (!String((e as Error).message).includes('UNIQUE')) throw e;
 			throw new Error(
-				`collection "${collection}": field "${field}" has the same value in more than one entry, so it can't be unique. Fix those entries first.`,
+				`collection "${collection}": field "${field}"${locale ? ` in "${locale}"` : ''} has the same value in more than one entry, so it can't be unique. Fix those entries first.`,
 			);
 		}
 	}

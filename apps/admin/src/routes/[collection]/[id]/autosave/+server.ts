@@ -12,8 +12,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const collections = await apiOrError<Collection[]>('/api/collections');
 	const collection = findCollection(collections, params.collection);
 	const path = collection.single
-		? `/api/${collection.slug}?autosave=1`
-		: `/api/${collection.slug}/${encodeURIComponent(params.id)}?autosave=1`;
+		? `/api/${collection.slug}?autosave=1&locale=all`
+		: `/api/${collection.slug}/${encodeURIComponent(params.id)}?autosave=1&locale=all`;
 	const result = await api<Doc>(path, { method: 'PATCH', body: cleanDoc(collection, body.doc) });
 	if (!result.ok) return json({ ok: false, issues: result.issues ?? {} }, { status: result.status });
 	return json({ ok: true, status: result.data.status, updatedAt: result.data.updatedAt });

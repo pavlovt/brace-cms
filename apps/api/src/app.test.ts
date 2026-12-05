@@ -1721,7 +1721,7 @@ describe('audit log', () => {
 
 describe('query plans', () => {
 	/** Runs a request and returns SQLite's plan for each query it made on the entries table. */
-	const plansOf = async (run: () => unknown) => {
+	const plansOf = async (run: () => unknown, cfg = config) => {
 		const db = openDb(':memory:');
 		const queries: { sql: string; args: unknown[] }[] = [];
 		const prepare = db.prepare.bind(db);
@@ -1736,7 +1736,7 @@ describe('query plans', () => {
 			}
 			return statement;
 		};
-		app = createApp({ config, db });
+		app = createApp({ config: cfg, db });
 		token = ((await (await send('POST', '/api/auth/setup', admin)).json()) as { token: string }).token;
 		await create('posts', { title: 'Hello' });
 		queries.length = 0;
@@ -1755,9 +1755,276 @@ describe('query plans', () => {
 		for (const { plan } of plans) expect(plan).toContain('USING INDEX entries_published');
 	});
 
+	it('checks for a taken slug in each locale through its unique index', async () => {
+		const cfg = defineConfig({
+			localization: { locales: ['en', 'bg', 'ar'] },
+			collections: [
+				{
+					slug: 'posts',
+					useAsTitle: 'title',
+					fields: [
+						{ name: 'title', type: 'text', required: true, localized: true },
+						{ name: 'slug', type: 'slug', localized: true },
+					],
+				},
+			],
+		});
+		const plans = await plansOf(
+			() => send('POST', '/api/posts?locale=all', { title: { en: 'Other', bg: 'Здравей', ar: 'مرحبا' } }),
+			cfg,
+		);
+		const checks = plans.filter(({ sql }) => sql.startsWith('SELECT 1 FROM entries'));
+		expect(checks.map(({ plan }) => plan.match(/uniq_posts_slug\.\w+/)?.[0])).toEqual([
+			'uniq_posts_slug.en',
+			'uniq_posts_slug.bg',
+			'uniq_posts_slug.ar',
+		]);
+	});
+
 	it('checks for a taken slug through the unique index', async () => {
 		const plans = await plansOf(() => create('posts', { title: 'Hello' }));
 		const check = plans.find(({ sql }) => sql.startsWith('SELECT 1 FROM entries'));
 		expect(check?.plan).toContain(`USING INDEX uniq_posts_slug`);
+	});
+});
+
+describe('localisation', () => {
+	const localized = defineConfig({
+		localization: { locales: ['en', 'bg', 'ar'] },
+		collections: [
+			{
+				slug: 'posts',
+				useAsTitle: 'title',
+				preview: (doc) => `https://example.com/${doc.slug}`,
+				fields: [
+					{ name: 'title', type: 'text', required: true, localized: true },
+					{ name: 'slug', type: 'slug', localized: true },
+					{ name: 'views', type: 'number' },
+				],
+			},
+			{ slug: 'notes', fields: [{ name: 'post', type: 'relation', to: 'posts' }] },
+		],
+	});
+	const start = async (cfg = localized, db = openDb(':memory:'), webhookFetch?: typeof fetch) => {
+		app = createApp({ config: cfg, db, webhookFetch });
+		token = undefined;
+		token = ((await (await send('POST', '/api/auth/setup', admin)).json()) as { token: string }).token;
+		return db;
+	};
+	const post = async (title: unknown, query = '') => {
+		const res = await send('POST', `/api/posts?publish=1${query}`, { title });
+		expect(res.status).toBe(201);
+		return (await res.json()) as { id: string };
+	};
+	const read = async (id: string, query = '') => (await get(`/api/posts/${id}?${query}`)).json();
+
+	beforeEach(async () => {
+		await start();
+	});
+
+	it('lists the locales and their direction', async () => {
+		expect(await (await get('/api/locales')).json()).toEqual({
+			defaultLocale: 'en',
+			locales: [
+				{ code: 'en', dir: 'ltr' },
+				{ code: 'bg', dir: 'ltr' },
+				{ code: 'ar', dir: 'rtl' },
+			],
+		});
+	});
+
+	it('stores a value per locale and reads one locale at a time', async () => {
+		const { id } = await post('Hello');
+		// no locale: the default locale, as a plain value
+		expect(await read(id)).toMatchObject({ title: 'Hello', slug: 'hello' });
+		// writing one locale keeps the others
+		const patched = await send('PATCH', `/api/posts/${id}?locale=bg`, { title: 'Здравей' });
+		expect(await patched.json()).toMatchObject({ title: 'Здравей', slug: 'zdravey' });
+		await send('POST', `/api/posts/${id}/publish`);
+		expect(await read(id, 'locale=bg')).toMatchObject({ title: 'Здравей' });
+		expect(await read(id)).toMatchObject({ title: 'Hello' });
+		// arabic has no value, so it falls back to the default locale, or to nothing
+		expect(await read(id, 'locale=ar')).toMatchObject({ title: 'Hello' });
+		expect(await read(id, 'locale=ar&fallback=bg')).toMatchObject({ title: 'Здравей' });
+		expect(await read(id, 'locale=ar&fallback=none')).toMatchObject({ title: null });
+		// all: the stored maps
+		expect(await read(id, 'locale=all&draft=1')).toMatchObject({
+			title: { en: 'Hello', bg: 'Здравей' },
+			slug: { en: 'hello', bg: 'zdravey' },
+		});
+	});
+
+	it('refuses an unknown locale', async () => {
+		const res = await get('/api/posts?locale=fr');
+		expect(res.status).toBe(400);
+		expect((await res.json()).issues.locale[0]).toContain('Must be one of');
+		expect((await get('/api/posts?fallback=fr')).status).toBe(400);
+	});
+
+	it('merges maps with locale=all, and a null clears a locale', async () => {
+		const { id } = await post('Hello');
+		await send('PATCH', `/api/posts/${id}?locale=all`, { title: { bg: 'Здравей', ar: 'مرحبا' } });
+		expect(await read(id, 'locale=all&draft=1')).toMatchObject({ title: { en: 'Hello', bg: 'Здравей', ar: 'مرحبا' } });
+		await send('PATCH', `/api/posts/${id}?locale=all`, { title: { ar: null } });
+		expect((await read(id, 'locale=all&draft=1')).title).toEqual({ en: 'Hello', bg: 'Здравей' });
+		// an unknown locale in the body is refused
+		const bad = await send('PATCH', `/api/posts/${id}?locale=all`, { title: { fr: 'Salut' } });
+		expect((await bad.json()).issues).toEqual({ 'title.fr': ['Unknown field'] });
+	});
+
+	it('requires a value in the default locale only', async () => {
+		const res = await send('POST', '/api/posts?locale=bg', { title: 'Здравей' });
+		expect(res.status).toBe(400);
+		expect((await res.json()).issues).toEqual({ 'title.en': ['Required'] });
+		const { id } = await post('Hello');
+		// the other locales may stay empty, and the default can't be cleared
+		expect((await send('PATCH', `/api/posts/${id}?locale=bg`, { title: null })).status).toBe(200);
+		expect((await send('PATCH', `/api/posts/${id}`, { title: null })).status).toBe(400);
+	});
+
+	it('keeps slugs unique within a locale, not across locales', async () => {
+		const first = await post('Hello');
+		await send('PATCH', `/api/posts/${first.id}?locale=bg`, { title: 'Hello' });
+		expect(await read(first.id, 'locale=all&draft=1')).toMatchObject({ slug: { en: 'hello', bg: 'hello' } });
+		// a taken slug in one locale is a clash in that locale
+		const clash = await send('POST', '/api/posts?locale=all', { title: { en: 'Other' }, slug: { en: 'hello' } });
+		expect(clash.status).toBe(400);
+		expect((await clash.json()).issues).toEqual({ 'slug.en': ['Another entry already has this value'] });
+		// and one made from the title gets a number
+		const second = await post('Hello');
+		expect((await read(second.id)).slug).toBe('hello-2');
+	});
+
+	it('puts relations in the locale asked for', async () => {
+		const { id } = await post('Hello');
+		await send('PATCH', `/api/posts/${id}?locale=bg&publish=1`, { title: 'Здравей' });
+		const note = await (await send('POST', '/api/notes?publish=1', { post: id })).json();
+		const filled = await (await get(`/api/notes/${note.id}?depth=1&locale=bg`)).json();
+		expect(filled.post.title).toBe('Здравей');
+		expect((await (await get(`/api/notes/${note.id}?depth=1`)).json()).post.title).toBe('Hello');
+	});
+
+	it('searches and sorts in the locale asked for', async () => {
+		await post('Apple');
+		const b = await post('Banana');
+		await send('PATCH', `/api/posts/${b.id}?locale=bg&publish=1`, { title: 'Ябълка' });
+		const titles = async (query: string) =>
+			((await (await get(`/api/posts?${query}`)).json()).docs as { title: string }[]).map((d) => d.title);
+		expect(await titles('q=Ябълка&locale=bg')).toEqual(['Ябълка']);
+		expect(await titles('q=Ябълка')).toEqual([]);
+		// in Bulgarian, the post with no translation sorts by its English title
+		expect(await titles('sort=title&locale=bg')).toEqual(['Apple', 'Ябълка']);
+		expect(await titles('sort=-title')).toEqual(['Banana', 'Apple']);
+	});
+
+	it('shows which translations are missing or out of date', async () => {
+		const { id } = await post('Hello');
+		type Status = Record<string, { status: string; fields: Record<string, string> }>;
+		const status = async () => (await (await get(`/api/posts/${id}/translations`)).json()) as Status;
+		expect(await status()).toEqual({
+			bg: { status: 'missing', fields: { title: 'missing', slug: 'missing' } },
+			ar: { status: 'missing', fields: { title: 'missing', slug: 'missing' } },
+		});
+		const wait = () => new Promise((resolve) => setTimeout(resolve, 5));
+		await wait();
+		await send('PATCH', `/api/posts/${id}?locale=bg`, { title: 'Здравей' });
+		expect((await status()).bg).toEqual({ status: 'ok', fields: { title: 'ok', slug: 'ok' } });
+		await wait();
+		// changing the English title makes the Bulgarian one out of date; the slug is kept as it was
+		await send('PATCH', `/api/posts/${id}`, { title: 'Hello again' });
+		expect((await status()).bg).toEqual({ status: 'outdated', fields: { title: 'outdated', slug: 'ok' } });
+		await wait();
+		await send('PATCH', `/api/posts/${id}?locale=bg`, { title: 'Здравей отново' });
+		expect((await status()).bg.status).toBe('ok');
+	});
+
+	it('logs the locale of a changed field', async () => {
+		const { id } = await post('Hello');
+		await send('PATCH', `/api/posts/${id}?locale=bg`, { title: 'Здравей' });
+		const rows = (await (await get('/api/audit?action=entry.update')).json()).docs as { details: { fields: string[] } }[];
+		expect(rows[0].details.fields).toEqual(['title.bg', 'slug.bg']);
+	});
+
+	it('makes the preview link for the locale being edited', async () => {
+		const { id } = await post('Hello');
+		await send('PATCH', `/api/posts/${id}?locale=bg`, { title: 'Здравей' });
+		const link = async (query: string) =>
+			((await (await send('POST', `/api/posts/${id}/preview?${query}`)).json()) as { url: string }).url;
+		expect(await link('locale=bg')).toContain('https://example.com/zdravey');
+		expect(await link('locale=en')).toContain('https://example.com/hello');
+	});
+
+	it('sends every locale to webhooks', async () => {
+		const sent: string[] = [];
+		await start(localized, openDb(':memory:'), async (_url, init) => {
+			sent.push(String(init?.body));
+			return new Response('ok');
+		});
+		await send('POST', '/api/webhooks', { name: 'Site', url: 'https://example.com/hook', events: ['entry.publish'] });
+		await post('Hello');
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(JSON.parse(sent[0]).entry.title).toEqual({ en: 'Hello' });
+	});
+});
+
+describe('localised content in a database', () => {
+	const plain = defineConfig({
+		collections: [{ slug: 'posts', useAsTitle: 'title', fields: [{ name: 'title', type: 'text', required: true }] }],
+	});
+	const withLocales = defineConfig({
+		localization: { locales: ['en', 'bg'] },
+		collections: [
+			{ slug: 'posts', useAsTitle: 'title', fields: [{ name: 'title', type: 'text', required: true, localized: true }] },
+		],
+	});
+
+	it('wraps the values of a field that becomes localized, and unwraps them again', async () => {
+		const dir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
+		const path = join(dir, 'cms.db');
+		const handles: DatabaseSync[] = [];
+		const open = () => {
+			const db = openDb(path);
+			handles.push(db);
+			return db;
+		};
+		try {
+			const before = open();
+			app = createApp({ config: plain, db: before });
+			token = undefined;
+			token = ((await (await send('POST', '/api/auth/setup', admin)).json()) as { token: string }).token;
+			const post = await create('posts', { title: 'Hello' });
+			before.close();
+
+			const db = open();
+			app = createApp({ config: withLocales, db });
+			const data = (table: string, column: string) =>
+				(db.prepare(`SELECT ${column} AS json FROM ${table}`).all() as { json: string }[]).map((r) => JSON.parse(r.json));
+			expect(data('entries', 'data')).toEqual([{ title: { en: 'Hello' } }]);
+			expect(data('entries', 'published')).toEqual([{ title: { en: 'Hello' } }]);
+			expect(data('versions', 'data')).toEqual([{ title: { en: 'Hello' } }, { title: { en: 'Hello' } }]);
+			expect(await (await get(`/api/posts/${post.id}`)).json()).toMatchObject({ title: 'Hello' });
+
+			// a translation stops the field from becoming plain again
+			await send('PATCH', `/api/posts/${post.id}?locale=bg`, { title: 'Здравей' });
+			db.close();
+			const again = open();
+			expect(() => createApp({ config: plain, db: again })).toThrow('no longer localized');
+			again.close();
+
+			// without it, the default locale's value comes back
+			const last = open();
+			app = createApp({ config: withLocales, db: last });
+			await send('PATCH', `/api/posts/${post.id}?locale=bg`, { title: null });
+			last.close();
+			const plainAgain = open();
+			app = createApp({ config: plain, db: plainAgain });
+			expect(await (await get(`/api/posts/${post.id}?draft=1`)).json()).toMatchObject({ title: 'Hello' });
+			const stored = plainAgain.prepare('SELECT data FROM entries').all() as { data: string }[];
+			expect(stored.map((r) => JSON.parse(r.data))).toEqual([{ title: 'Hello' }]);
+			plainAgain.close();
+		} finally {
+			for (const db of handles) if (db.isOpen) db.close();
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });

@@ -5,9 +5,17 @@ export function titleField(collection: Collection): string | undefined {
 	return collection.useAsTitle ?? collection.fields.find((f) => f.type === 'text')?.name;
 }
 
-export function entryTitle(collection: Collection, doc: Record<string, unknown>, fallback: string): string {
+/**
+ * An entry's title. A localized title arrives as a map of locales when the entry was read with
+ * `locale=all`: the one in `locale` if it has text, else the first that has.
+ */
+export function entryTitle(collection: Collection, doc: Record<string, unknown>, fallback: string, locale?: string): string {
 	const name = titleField(collection);
-	const value = name ? doc[name] : undefined;
+	let value = name ? doc[name] : undefined;
+	if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+		const map = value as Record<string, unknown>;
+		value = (locale && map[locale]) || Object.values(map).find((v) => typeof v === 'string' && v !== '');
+	}
 	return typeof value === 'string' && value !== '' ? value : fallback;
 }
 
@@ -50,10 +58,16 @@ export function cellText(field: Field, value: unknown, relationTitle?: string): 
 
 /**
  * A value ready to edit: groups become objects and arrays lists, all the way down, so every
- * input has something to bind to. Other values stay as they are, or null.
+ * input has something to bind to. Other values stay as they are, or null. A localized field
+ * becomes a map with one such value per locale in `locales`.
  */
-export function blankValue(field: Field, value: unknown): unknown {
+export function blankValue(field: Field, value: unknown, locales?: string[]): unknown {
 	const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+	if (field.localized && locales) {
+		const map = isObject(value) ? value : {};
+		const plain = { ...field, localized: false } as Field;
+		return Object.fromEntries(locales.map((code) => [code, blankValue(plain, map[code])]));
+	}
 	if (field.type === 'group') {
 		const group = isObject(value) ? value : {};
 		return Object.fromEntries(field.fields.map((f) => [f.name, blankValue(f, group[f.name])]));

@@ -68,6 +68,12 @@ interface BaseField {
 	validate?: (value: unknown, doc: Record<string, unknown>) => ValidateResult | Promise<ValidateResult>;
 	/** Who may read and change the field. Top-level fields only. */
 	access?: FieldAccess;
+	/**
+	 * One value per locale of `config.localization`, stored as `{ en: ..., bg: ... }`. Top-level
+	 * fields only; a localized group, array or blocks field has a whole value per locale. `required`
+	 * then means the default locale has a value.
+	 */
+	localized?: boolean;
 }
 
 export interface TextField extends BaseField {
@@ -329,7 +335,28 @@ export interface Config {
 	 * behind your own proxy. It is always trusted from a loopback address, as the admin sends it.
 	 */
 	trustProxy?: boolean;
+	/** The languages of the content. Fields marked `localized` hold one value per locale. */
+	localization?: {
+		/** Codes such as `en`, `bg` or `pt-BR`. The first is the default unless `defaultLocale` says so. */
+		locales: string[];
+		defaultLocale?: string;
+	};
 }
+
+const localePattern = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
+
+/** The locales of the config and the default one, or null when the content isn't localized. */
+export function localeInfo(config: Pick<Config, 'localization'>): LocaleInfo | null {
+	const localization = config.localization;
+	if (!localization) return null;
+	return { locales: localization.locales, defaultLocale: localization.defaultLocale ?? localization.locales[0] };
+}
+
+const rtlLanguages = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'sd', 'ug', 'yi', 'dv', 'ckb']);
+
+/** The direction text in a locale runs in: `rtl` for Arabic, Hebrew, Persian and the like. */
+export const textDirection = (locale: string): 'ltr' | 'rtl' =>
+	rtlLanguages.has(locale.split('-')[0].toLowerCase()) ? 'rtl' : 'ltr';
 
 const slugPattern = /^[a-z][a-z0-9-]*$/;
 /** Field types whose values can be compared for `unique`. */
@@ -337,7 +364,7 @@ const uniqueTypes = new Set<FieldType>(['text', 'number', 'date', 'select', 'rel
 const namePattern = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 const collectionRules = new Set(['read', 'create', 'update', 'delete', 'publish']);
 /** Paths the API (`/api/<slug>`) or the admin (`/<slug>`) use for something else. */
-const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit']);
+const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit', 'locales']);
 /** Keys the API adds to every document. */
 const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'publishedAt', 'status', 'createdBy', 'stage']);
 
@@ -347,6 +374,20 @@ export function defineConfig(config: Config): Config {
 	if (max !== undefined && (!Number.isInteger(max) || max < 1)) throw new Error('versions.max must be a whole number of 1 or more');
 	const days = config.audit?.days;
 	if (days !== undefined && (!Number.isInteger(days) || days < 1)) throw new Error('audit.days must be a whole number of 1 or more');
+	const localization = config.localization;
+	if (localization) {
+		const { locales, defaultLocale } = localization;
+		if (!Array.isArray(locales) || locales.length === 0) throw new Error('localization.locales needs at least one locale');
+		for (const code of locales) {
+			if (typeof code !== 'string' || !localePattern.test(code)) {
+				throw new Error(`localization: locale "${code}" must match ${localePattern}`);
+			}
+		}
+		if (new Set(locales).size !== locales.length) throw new Error('localization.locales lists a locale twice');
+		if (defaultLocale !== undefined && !locales.includes(defaultLocale)) {
+			throw new Error(`localization.defaultLocale "${defaultLocale}" is not one of the locales`);
+		}
+	}
 	const slugs = new Set<string>();
 	for (const collection of config.collections) {
 		const where = `collection "${collection.slug}"`;
@@ -357,13 +398,19 @@ export function defineConfig(config: Config): Config {
 		if (slugs.has(collection.slug)) throw new Error(`${where} is defined twice`);
 		slugs.add(collection.slug);
 
-		checkFields(where, collection.fields, true);
+		checkFields(where, collection.fields, true, localization !== undefined);
 		const names = new Set(collection.fields.map((f) => f.name));
+		const localized = new Set(collection.fields.filter((f) => f.localized).map((f) => f.name));
 		for (const field of collection.fields) {
 			if (field.type !== 'slug') continue;
 			const from = slugSource(collection, field);
 			if (!from) throw new Error(`${where}: slug field "${field.name}" needs \`from\` or a useAsTitle`);
 			if (!names.has(from)) throw new Error(`${where}: slug field "${field.name}" is made from unknown field "${from}"`);
+			if (localized.has(from) !== !!field.localized) {
+				throw new Error(
+					`${where}: slug field "${field.name}" and the field it is made from, "${from}", must both be localized or both not`,
+				);
+			}
 		}
 		const read = collection.access?.read;
 		if (read !== undefined && read !== 'public' && typeof read !== 'function') {
@@ -423,7 +470,7 @@ export function defineConfig(config: Config): Config {
 }
 
 /** Checks one level of fields, then the fields inside groups and arrays. */
-function checkFields(where: string, fields: Field[], top: boolean) {
+function checkFields(where: string, fields: Field[], top: boolean, localization: boolean) {
 	const names = new Set<string>();
 	for (const field of fields) {
 		if (!namePattern.test(field.name)) {
@@ -445,6 +492,10 @@ function checkFields(where: string, fields: Field[], top: boolean) {
 		if (field.unique && (!top || !uniqueTypes.has(field.type) || many)) {
 			throw new Error(`${where}: field "${field.name}" can't be unique`);
 		}
+		if (field.localized) {
+			if (!localization) throw new Error(`${where}: field "${field.name}" is localized, but the config has no localization`);
+			if (!top) throw new Error(`${where}: field "${field.name}" can be localized only at the top level`);
+		}
 		if (field.type === 'slug' && !top) {
 			throw new Error(`${where}: slug field "${field.name}" must be a top-level field`);
 		}
@@ -457,7 +508,7 @@ function checkFields(where: string, fields: Field[], top: boolean) {
 		}
 		if (field.type === 'group' || field.type === 'array') {
 			if (field.fields.length === 0) throw new Error(`${where}: ${field.type} "${field.name}" has no fields`);
-			checkFields(`${where}, ${field.type} "${field.name}"`, field.fields, false);
+			checkFields(`${where}, ${field.type} "${field.name}"`, field.fields, false, localization);
 		}
 		if (field.type === 'blocks') {
 			if (field.blocks.length === 0) throw new Error(`${where}: blocks "${field.name}" has no block types`);
@@ -469,7 +520,7 @@ function checkFields(where: string, fields: Field[], top: boolean) {
 				blockSlugs.add(block.slug);
 				if (block.fields.some((f) => f.name === 'blockType')) throw new Error(`${at}: field name "blockType" is reserved`);
 				// a block may have no fields, such as a divider
-				checkFields(at, block.fields, false);
+				checkFields(at, block.fields, false, localization);
 			}
 		}
 	}
@@ -478,6 +529,9 @@ function checkFields(where: string, fields: Field[], top: boolean) {
 		if (on === undefined) continue;
 		if (on === field.name || !names.has(on)) {
 			throw new Error(`${where}: the condition of field "${field.name}" names "${on}", which isn't a field next to it`);
+		}
+		if (fields.find((f) => f.name === on)?.localized) {
+			throw new Error(`${where}: the condition of field "${field.name}" names "${on}", which is localized`);
 		}
 	}
 }
@@ -686,10 +740,18 @@ export async function validateCustom(collection: Collection, doc: Record<string,
 		for (const field of fields) {
 			const value = values[field.name];
 			const path = prefix + field.name;
-			if (field.validate) {
+			if (field.validate && field.localized && isPlainObject(value)) {
+				// once per locale that has a value, with the issue on that locale's value
+				for (const [code, localeValue] of Object.entries(value)) {
+					if (isEmpty(localeValue)) continue;
+					const result = await field.validate(localeValue, doc);
+					if (typeof result === 'string') (issues[`${path}.${code}`] ??= []).push(result);
+				}
+			} else if (field.validate) {
 				const result = await field.validate(value, doc);
 				if (typeof result === 'string') (issues[path] ??= []).push(result);
 			}
+			if (field.localized) continue;
 			if (field.type === 'group' && isPlainObject(value)) await visit(field.fields, value, `${path}.`);
 			if ((field.type === 'array' || field.type === 'blocks') && Array.isArray(value)) {
 				for (const [i, row] of value.entries()) {
@@ -704,12 +766,35 @@ export async function validateCustom(collection: Collection, doc: Record<string,
 }
 
 /** Empty for `required`: missing, null, an empty string, an empty list or a document without text. */
-const isEmpty = (value: unknown) =>
+export const isEmpty = (value: unknown) =>
 	value === undefined ||
 	value === null ||
 	value === '' ||
 	(Array.isArray(value) && value.length === 0) ||
 	(isPlainObject(value) && value.type === 'doc' && isRichTextEmpty(value as RichTextNode));
+
+export type LocaleInfo = { locales: string[]; defaultLocale: string };
+
+/** A localized field's value in the default locale; any other field's value as it is. */
+const valueIn = (field: Field, value: unknown, locales: LocaleInfo | null) =>
+	field.localized && locales ? (isPlainObject(value) ? value[locales.defaultLocale] : undefined) : value;
+
+/**
+ * The schema of a localized field: an object with a value per known locale. The values are not
+ * required one by one; `required` means the default locale has one.
+ */
+function localizedSchema(field: Field, { locales, defaultLocale }: LocaleInfo, partial: boolean): v.GenericSchema {
+	const inner = fieldSchema(field, true);
+	const map = v.strictObject(Object.fromEntries(locales.map((code) => [code, v.optional(v.nullable(inner))])));
+	if (partial || field.condition || !field.required) return v.optional(v.nullable(map));
+	return v.pipe(
+		map,
+		v.forward(
+			v.check((value: Record<string, unknown>) => !isEmpty(value[defaultLocale]), required),
+			[defaultLocale],
+		) as unknown as v.PipeItem<Record<string, unknown>, Record<string, unknown>, v.BaseIssue<unknown>>,
+	);
+}
 
 /**
  * The schema of an object of fields: unknown keys are rejected, null clears an optional field,
@@ -718,11 +803,15 @@ const isEmpty = (value: unknown) =>
 function objectSchema(
 	fields: Field[],
 	extra: Record<string, v.GenericSchema> = {},
-	{ partial = false } = {},
+	{ partial = false, locales = null as LocaleInfo | null } = {},
 ): v.GenericSchema {
 	const entries: Record<string, v.GenericSchema> = { ...extra };
 	for (const field of fields) {
 		const conditional = field.condition !== undefined;
+		if (field.localized && locales) {
+			entries[field.name] = localizedSchema(field, locales, partial);
+			continue;
+		}
 		const schema = fieldSchema(field, conditional);
 		if (partial) entries[field.name] = v.optional(v.nullable(schema));
 		// a missing group or array is an empty one, so its own required fields still count
@@ -742,7 +831,8 @@ function objectSchema(
 				v.forward(
 					v.partialCheck(
 						[[field.condition!.field], [field.name]],
-						(values: Record<string, unknown>) => !conditionMet(field.condition, values) || !isEmpty(values[field.name]),
+						(values: Record<string, unknown>) =>
+							!conditionMet(field.condition, values) || !isEmpty(valueIn(field, values[field.name], locales)),
 						required,
 					),
 					[field.name],
@@ -755,8 +845,8 @@ function objectSchema(
  * The schema of a whole document. With `partial`, every top-level field is optional, for
  * updates that send only the changed fields; a group or array that is sent is replaced whole.
  */
-export function documentSchema(collection: Collection, { partial = false } = {}) {
-	return objectSchema(collection.fields, {}, { partial });
+export function documentSchema(collection: Collection, { partial = false, locales = null as LocaleInfo | null } = {}) {
+	return objectSchema(collection.fields, {}, { partial, locales });
 }
 
 export type Issues = Record<string, string[]>;
@@ -765,7 +855,7 @@ export type Issues = Record<string, string[]>;
 export function validate(
 	collection: Collection,
 	input: unknown,
-	options?: { partial?: boolean },
+	options?: { partial?: boolean; locales?: LocaleInfo | null },
 ): { ok: true; data: Record<string, unknown> } | { ok: false; issues: Issues } {
 	const result = v.safeParse(documentSchema(collection, options), input);
 	if (result.success) return { ok: true, data: result.output as Record<string, unknown> };
@@ -780,6 +870,27 @@ export function validate(
 		(issues[key] ??= []).push(message);
 	}
 	return { ok: false, issues };
+}
+
+/**
+ * A document with each localized field flattened to one locale's value: the requested locale's,
+ * or `fallback`'s when that is empty, or null. Other fields are kept as they are.
+ */
+export function localize(
+	collection: Pick<Collection, 'fields'>,
+	doc: Record<string, unknown>,
+	locale: string,
+	fallback: string | null,
+): Record<string, unknown> {
+	const out = { ...doc };
+	for (const field of collection.fields) {
+		if (!field.localized || !(field.name in doc)) continue;
+		const value = doc[field.name];
+		if (!isPlainObject(value)) continue;
+		const own = value[locale];
+		out[field.name] = !isEmpty(own) ? own : fallback !== null && !isEmpty(value[fallback]) ? value[fallback] : null;
+	}
+	return out;
 }
 
 /** The field's label, or its name as words: `publishedOn` → "Published on". */

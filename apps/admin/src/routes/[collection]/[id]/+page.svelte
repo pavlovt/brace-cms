@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
-	import { collectionLabel } from '@brace-cms/schema';
+	import { collectionLabel, localize } from '@brace-cms/schema';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import HistoryIcon from '@lucide/svelte/icons/history';
 	import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
@@ -31,11 +31,18 @@
 		collection.single
 			? collectionLabel(collection, false)
 			: data.doc
-				? m.edit_entry({ name: entryTitle(collection, data.doc, m.untitled()) })
+				? m.edit_entry({ name: entryTitle(collection, data.doc, m.untitled(), data.contentLocales.defaultLocale ?? undefined) })
 				: m.new_entry({ name: collectionLabel(collection, false) }),
 	);
 	let saving = $state(false);
 	let showHistory = $state(false);
+
+	// the language being edited: localized fields show its value, and the preview is its page
+	let hasLocalized = $derived(collection.fields.some((f) => f.localized) && data.contentLocales.locales.length > 0);
+	let locale = $state('');
+	$effect.pre(() => {
+		if (!locale) locale = data.contentLocales.defaultLocale ?? '';
+	});
 
 	// Preview: a link to the entry's page on the site, with a token that reads drafts. Live
 	// preview shows it beside the form and sends each change to it, only to its own origin.
@@ -45,7 +52,8 @@
 	let latest: Record<string, unknown> | null = null;
 
 	async function previewLink() {
-		const res = await fetch(`${page.url.pathname.replace(/\/$/, '')}/preview`, { method: 'POST' });
+		const query = hasLocalized && locale ? `?locale=${encodeURIComponent(locale)}` : '';
+		const res = await fetch(`${page.url.pathname.replace(/\/$/, '')}/preview${query}`, { method: 'POST' });
 		const body = await res.json();
 		if (!res.ok) {
 			toast.error(body.error ?? m.load_failed());
@@ -70,8 +78,10 @@
 	}
 	function sendPreview() {
 		if (!live || !previewUrl || !frame?.contentWindow || !latest) return;
+		// the entry as the page for the locale being edited shows it
+		const doc = hasLocalized ? localize(collection, latest, locale, data.contentLocales.defaultLocale) : latest;
 		frame.contentWindow.postMessage(
-			{ type: 'brace-cms:preview', collection: collection.slug, id: data.doc?.id, doc: latest },
+			{ type: 'brace-cms:preview', collection: collection.slug, id: data.doc?.id, doc, locale: hasLocalized ? locale : undefined },
 			new URL(previewUrl).origin,
 		);
 	}
@@ -79,6 +89,13 @@
 		latest = doc;
 		sendPreview();
 	}
+	// another language has another page, and its own link
+	let linkedLocale = locale;
+	$effect(() => {
+		if (!live || locale === linkedLocale) return;
+		linkedLocale = locale;
+		previewLink().then((url) => url && (previewUrl = url));
+	});
 	$effect(() => {
 		if (!live || !previewUrl) return;
 		const origin = new URL(previewUrl).origin;
@@ -223,7 +240,7 @@
 
 			fieldset disabled={!data.allowed.save} class="contents" {
 				key values {
-					EntryFields collection={collection} initial={values} issues={issues} relationOptions={data.relationOptions} fields={data.fields} onpause={data.doc && data.allowed.save ? autosaveNow : undefined} onchange={onChange}
+					EntryFields collection={collection} initial={values} issues={issues} relationOptions={data.relationOptions} fields={data.fields} locales={hasLocalized ? data.contentLocales.locales : []} defaultLocale={data.contentLocales.defaultLocale} translations={data.translations} bind:locale={locale} onpause={data.doc && data.allowed.save ? autosaveNow : undefined} onchange={onChange}
 				}
 			}
 

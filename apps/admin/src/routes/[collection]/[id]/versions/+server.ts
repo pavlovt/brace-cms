@@ -15,7 +15,8 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 			? `/api/${encodeURIComponent(params.collection)}`
 			: `/api/${encodeURIComponent(params.collection)}/${encodeURIComponent(params.id)}`;
 	const version = url.searchParams.get('v');
-	const path = version ? `${entry}/versions/${encodeURIComponent(version)}` : `${entry}/versions`;
+	// every locale, as the diff compares whole entries
+	const path = version ? `${entry}/versions/${encodeURIComponent(version)}?locale=all` : `${entry}/versions`;
 	const res = await fetch(apiUrl() + path, { headers });
 	return json(await res.json(), { status: res.status });
 };

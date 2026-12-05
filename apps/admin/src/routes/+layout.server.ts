@@ -3,14 +3,20 @@ import type { Collection } from '@brace-cms/schema';
 import { apiOrError } from '#lib/server/api.js';
 import type { LayoutServerLoad } from './$types';
 
+/** The languages of the content: none, unless the config has `localization`. */
+export type ContentLocales = { defaultLocale: string | null; locales: { code: string; dir: 'ltr' | 'rtl' }[] };
+const noLocales: ContentLocales = { defaultLocale: null, locales: [] };
+
 export const load: LayoutServerLoad = async ({ locals }) => {
 	const { user, permissions, apiError } = locals;
-	if (!user || apiError) return { user, permissions, collections: [] as Collection[], apiError };
+	if (!user || apiError) return { user, permissions, collections: [] as Collection[], contentLocales: noLocales, apiError };
 	try {
-		return { user, permissions, collections: await apiOrError<Collection[]>('/api/collections'), apiError: null };
+		const collections = await apiOrError<Collection[]>('/api/collections');
+		const contentLocales = await apiOrError<ContentLocales>('/api/locales');
+		return { user, permissions, collections, contentLocales, apiError: null };
 	} catch (e) {
 		// an error thrown by the root layout skips +error.svelte, so show it inside the layout
-		if (isHttpError(e)) return { user, permissions, collections: [] as Collection[], apiError: e.body.message };
+		if (isHttpError(e)) return { user, permissions, collections: [] as Collection[], contentLocales: noLocales, apiError: e.body.message };
 		throw e;
 	}
 };

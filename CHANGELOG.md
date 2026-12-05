@@ -12,6 +12,22 @@ versions has a git tag or a GitHub release.
 
 ## Unreleased
 
+### Added
+
+- Localisation, the fifth part of 0.5. `localization: { locales, defaultLocale? }` in the config and `localized: true`
+  on a top-level field store a value per locale in the entry JSON, in drafts, published copies and versions. Without
+  `?locale` the API returns the default locale's value as before; `?locale=bg&fallback=en` reads one locale,
+  `locale=all` the stored maps, and a write with `?locale=bg` changes only that locale (`locale=all` takes maps). `required`
+  means the default locale has a value. Slugs and unique fields are unique per locale, through one index each. A field
+  that becomes localized has its stored values wrapped when the server starts, and one that stops being localized
+  gets its default locale's value back, or the server refuses to start if other locales would be lost. `GET /api/locales`
+  and `GET /api/:collection/:id/translations` (missing and out-of-date locales, from a new `entries.locale_changes`
+  column). Search, sorting, `depth=1` relations, preview links and the audit log (`title.bg`) follow the locale.
+  `locales` is a reserved collection slug. (API, schema)
+- Admin: locale tabs above the entry form, each with its translation status and an error mark; localized fields
+  show the chosen locale's value and run right to left for Arabic and the like. Live preview and the preview link
+  use the locale being edited, and `onPreview` gets it as `locale`. (admin)
+
 ### Fixed
 
 - Public lists read only the published entries through a new partial index on `(collection, published_at, id)`,

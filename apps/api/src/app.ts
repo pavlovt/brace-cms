@@ -5,11 +5,15 @@ import * as v from 'valibot';
 import { createMiddleware } from 'hono/factory';
 import {
 	fillRowIds,
+	isEmpty,
 	isUnique,
+	localeInfo,
+	localize,
 	publishStage,
 	rowFields,
 	slugify,
 	slugSource,
+	textDirection,
 	validate,
 	validateCustom,
 	type AccessArgs,
@@ -25,7 +29,7 @@ import {
 import { createAudit, note, type Actor } from './audit.ts';
 import { bearer, createAuth, type User } from './auth.ts';
 import { createBackups } from './backup.ts';
-import { syncUniqueIndexes, uniqueIndexName, type Row } from './db.ts';
+import { jsonPath, syncLocalizedFields, syncUniqueIndexes, uniqueIndexName, type Row } from './db.ts';
 import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
 import { createMedia, typeAllowed } from './media.ts';
 import { createPreview, previewPrefix } from './preview.ts';
@@ -81,7 +85,13 @@ export type Principal =
 	| { type: 'preview' }
 	| { type: 'anonymous' };
 
-type Env = { Variables: { collection: Collection; principal: Principal; view: View } };
+/**
+ * The locale a request asks for, or null when the content isn't localized. `code` is a locale or
+ * `all`, which keeps every locale's value; `fallback` is used where the locale has no value.
+ */
+type Loc = { code: string; fallback: string | null } | null;
+
+type Env = { Variables: { collection: Collection; principal: Principal; view: View; locale: Loc } };
 
 export function createApp({
 	config,
@@ -100,6 +110,32 @@ export function createApp({
 	const isObject = (value: unknown): value is Record<string, unknown> =>
 		typeof value === 'object' && value !== null && !Array.isArray(value);
 	const roles = createRoles(config);
+	const loc = localeInfo(config);
+
+	/** A document with its localized fields flattened to the locale asked for; maps for `all`. */
+	const flatten = <T extends Record<string, unknown>>(collection: Collection, doc: T, locale: Loc): T =>
+		!locale || locale.code === 'all' ? doc : (localize(collection, doc, locale.code, locale.fallback) as T);
+
+	/** The value of a localized field in one locale of a stored document. */
+	const inLocale = (doc: Record<string, unknown> | null | undefined, name: string, code: string) => {
+		const value = doc?.[name];
+		return isObject(value) ? value[code] : undefined;
+	};
+
+	/**
+	 * A field's value as SQL: its own JSON path, or for a localized one the locale asked for, then
+	 * its fallback. Locale codes and field names are checked, so they go into the SQL text.
+	 */
+	const fieldExpr = (column: string, field: Field, locale: Loc): { sql: string; params: string[] } => {
+		if (!field.localized || !loc) return { sql: `json_extract(${column}, '$.' || ?)`, params: [field.name] };
+		const code = !locale || locale.code === 'all' ? loc.defaultLocale : locale.code;
+		const own = `json_extract(${column}, '${jsonPath(field.name, code)}')`;
+		if (locale?.fallback == null || locale.fallback === code) return { sql: own, params: [] };
+		return {
+			sql: `coalesce(nullif(${own}, ''), json_extract(${column}, '${jsonPath(field.name, locale.fallback)}'))`,
+			params: [],
+		};
+	};
 
 	/** The stage an entry is at; null when its collection has no workflow. */
 	const stageOf = (row: Pick<Row, 'collection' | 'stage'>) => {
@@ -195,6 +231,7 @@ export function createApp({
 	/** Writing, for API keys; a user's role is checked per action with `userMay`. */
 	const keyCanWrite = (p: Principal, collection: Collection) =>
 		p.type === 'key' && p.key.access === 'write' && (p.key.collections?.includes(collection.slug) ?? true);
+	syncLocalizedFields(db, config);
 	syncUniqueIndexes(db, config);
 	const media = createMedia(db, { uploadsDir, maxSize: config.media?.maxSize });
 	const versions = createVersions(db, config.versions?.max);
@@ -203,10 +240,10 @@ export function createApp({
 
 	const getRow = db.prepare('SELECT * FROM entries WHERE collection = ? AND id = ?');
 	const insertRow = db.prepare(
-		'INSERT INTO entries (id, collection, data, created_at, updated_at, created_by) VALUES (?, ?, ?, ?, ?, ?)',
+		'INSERT INTO entries (id, collection, data, created_at, updated_at, created_by, locale_changes) VALUES (?, ?, ?, ?, ?, ?, ?)',
 	);
 	const updateRow = db.prepare(
-		'UPDATE entries SET data = ?, updated_at = ? WHERE collection = ? AND id = ?',
+		'UPDATE entries SET data = ?, updated_at = ?, locale_changes = ? WHERE collection = ? AND id = ?',
 	);
 	const deleteRow = db.prepare('DELETE FROM entries WHERE collection = ? AND id = ?');
 	const setPublished = db.prepare(
@@ -269,7 +306,8 @@ export function createApp({
 	/** An entry's title for lists outside its collection, such as a release. */
 	const titleOf = (collection: Collection, doc: Doc) => {
 		const field = collection.useAsTitle ?? collection.fields.find((f) => f.type === 'text')?.name;
-		const value = field ? doc[field] : undefined;
+		let value = field ? doc[field] : undefined;
+		if (loc && isObject(value)) value = value[loc.defaultLocale];
 		return typeof value === 'string' && value ? value : doc.id;
 	};
 
@@ -297,26 +335,105 @@ export function createApp({
 	});
 
 	/**
+	 * A slug made from `source`, with -2, -3… added while it is taken, in one locale of a localized
+	 * field. The path is written into the SQL, as in the unique index, so SQLite uses that index;
+	 * names are checked by defineConfig.
+	 */
+	const freeSlug = (collection: Collection, field: Field, source: unknown, id: string | null, locale?: string) => {
+		const base = typeof source === 'string' ? slugify(source) : '';
+		let slug = base;
+		if (!slug || !isUnique(field)) return slug;
+		const taken = db.prepare(
+			`SELECT 1 FROM entries WHERE collection = ? AND json_extract(data, '${jsonPath(field.name, locale)}') = ? AND id IS NOT ?`,
+		);
+		for (let n = 2; taken.get(collection.slug, slug, id); n++) slug = `${base}-${n}`;
+		return slug;
+	};
+
+	/**
 	 * Fills in empty slug fields from their source field, adding -2, -3… while the slug is taken.
-	 * An empty string counts as empty, so a client can ask for a new slug by clearing it.
+	 * An empty string counts as empty, so a client can ask for a new slug by clearing it. A
+	 * localized slug is made per locale from the source field in that locale.
 	 */
 	const fillSlugs = (collection: Collection, doc: Record<string, unknown>, id: string | null) => {
 		for (const field of collection.fields) {
-			if (field.type !== 'slug' || (doc[field.name] != null && doc[field.name] !== '')) continue;
-			const source = doc[slugSource(collection, field)!];
-			const base = typeof source === 'string' ? slugify(source) : '';
-			let slug = base;
-			// the path is written into the SQL, as in the unique index, so SQLite uses that index;
-			// field names are checked by defineConfig
-			const valueTaken = db.prepare(
-				`SELECT 1 FROM entries WHERE collection = ? AND json_extract(data, '$.${field.name}') = ? AND id IS NOT ?`,
-			);
-			for (let n = 2; slug && isUnique(field) && valueTaken.get(collection.slug, slug, id); n++) {
-				slug = `${base}-${n}`;
+			if (field.type !== 'slug') continue;
+			const from = slugSource(collection, field)!;
+			if (field.localized && loc) {
+				const map: Record<string, unknown> = isObject(doc[field.name]) ? { ...(doc[field.name] as object) } : {};
+				for (const code of loc.locales) {
+					if (map[code] != null && map[code] !== '') continue;
+					const slug = freeSlug(collection, field, inLocale(doc, from, code), id, code);
+					if (slug) map[code] = slug;
+					else delete map[code];
+				}
+				doc[field.name] = Object.keys(map).length ? map : null;
+				continue;
 			}
-			doc[field.name] = slug || null;
+			if (doc[field.name] != null && doc[field.name] !== '') continue;
+			doc[field.name] = freeSlug(collection, field, doc[from], id) || null;
 		}
 	};
+
+	/**
+	 * Turns the values sent for localized fields into per-locale maps, merged into the ones
+	 * stored. With `locale=all` the body holds maps; otherwise it holds plain values for the one
+	 * locale asked for (the default without `?locale`). A null clears a locale. Changes `input`.
+	 */
+	const toMaps = (collection: Collection, input: unknown, current: Record<string, unknown> | null, locale: Loc) => {
+		if (!loc || !locale || !isObject(input)) return;
+		for (const field of collection.fields) {
+			if (!field.localized || input[field.name] === undefined) continue;
+			const sent = input[field.name];
+			const before = isObject(current?.[field.name]) ? (current![field.name] as Record<string, unknown>) : {};
+			let next: Record<string, unknown>;
+			if (locale.code === 'all') {
+				// null clears the field, and anything else that isn't an object is left to validation
+				if (!isObject(sent)) continue;
+				next = { ...before, ...sent };
+			} else next = { ...before, [locale.code]: sent };
+			// an empty slug means "make one"
+			for (const [code, value] of Object.entries(next)) {
+				if (value == null || (field.type === 'slug' && value === '')) delete next[code];
+			}
+			input[field.name] = Object.keys(next).length ? next : null;
+		}
+	};
+
+	/**
+	 * When each localized value last changed: the record so far, with `now` for every locale whose
+	 * value differs between `before` and `after`. Null for content without localized fields.
+	 */
+	const changesOf = (
+		collection: Collection,
+		before: Record<string, unknown> | null,
+		after: Record<string, unknown>,
+		record: string | null,
+		now: string,
+	) => {
+		const fields = collection.fields.filter((f) => f.localized);
+		if (!loc || !fields.length) return record;
+		const changes: Record<string, Record<string, string>> = record ? JSON.parse(record) : {};
+		for (const field of fields) {
+			for (const code of loc.locales) {
+				if (JSON.stringify(inLocale(before, field.name, code) ?? null) !== JSON.stringify(inLocale(after, field.name, code) ?? null)) {
+					(changes[field.name] ??= {})[code] = now;
+				}
+			}
+		}
+		return JSON.stringify(changes);
+	};
+
+	/** The names of the fields that differ between two documents; `title.bg` for a locale of a localized one. */
+	const changedFields = (collection: Collection, before: Record<string, unknown>, after: Record<string, unknown>) =>
+		collection.fields.flatMap((f) => {
+			if (f.localized && loc) {
+				return loc.locales
+					.filter((code) => JSON.stringify(inLocale(before, f.name, code) ?? null) !== JSON.stringify(inLocale(after, f.name, code) ?? null))
+					.map((code) => `${f.name}.${code}`);
+			}
+			return JSON.stringify(before[f.name] ?? null) !== JSON.stringify(after[f.name] ?? null) ? [f.name] : [];
+		});
 
 	/** Runs a write; a clash with a unique index becomes an issue on that field. */
 	const writeUnique = (collection: Collection, write: () => void): Issues | undefined => {
@@ -325,41 +442,53 @@ export function createApp({
 		} catch (e) {
 			const message = String((e as Error).message);
 			if (!message.includes('UNIQUE constraint failed')) throw e;
-			const field = collection.fields.find((f) => message.includes(uniqueIndexName(collection.slug, f.name)));
-			return { [field?.name ?? '']: ['Another entry already has this value'] };
+			// the index name is quoted, so `title` isn't taken for the start of `title2`
+			for (const field of collection.fields) {
+				for (const locale of field.localized && loc ? loc.locales : [undefined]) {
+					if (message.includes(`'${uniqueIndexName(collection.slug, field.name, locale)}'`)) {
+						return { [locale ? `${field.name}.${locale}` : field.name]: ['Another entry already has this value'] };
+					}
+				}
+			}
+			return { '': ['Another entry already has this value'] };
 		}
 	};
 
 	/** Adds an issue for every relation id, at any depth, that doesn't name an existing entry. */
 	const checkRelations = (collection: Collection, data: Record<string, unknown>): Issues => {
 		const issues: Issues = {};
+		const check = (field: Field, value: unknown, path: string) => {
+			if (field.type === 'group') visit(field.fields, value as Record<string, unknown>, `${path}.`);
+			if (field.type === 'array' || field.type === 'blocks') {
+				(value as Record<string, unknown>[]).forEach((row, i) => visit(rowFields(field, row)!, row, `${path}.${i}.`));
+			}
+			if (field.type === 'upload') {
+				for (const id of field.many ? (value as string[]) : [value as string]) {
+					const file = media.find(id);
+					const problem = !file
+						? `No file with id "${id}"`
+						: !typeAllowed(file.mimeType, field.mimeTypes)
+							? `${file.filename} isn't one of: ${field.mimeTypes!.join(', ')}`
+							: file.mimeType.startsWith('image/') && !file.alt
+								? `${file.filename} needs alt text first`
+								: undefined;
+					if (problem) (issues[path] ??= []).push(problem);
+				}
+			}
+			if (field.type !== 'relation') return;
+			const ids = field.many ? (value as string[]) : [value as string];
+			for (const id of ids) {
+				if (!getRow.get(field.to, id)) (issues[path] ??= []).push(`No ${field.to} entry with id "${id}"`);
+			}
+		};
 		const visit = (fields: Field[], values: Record<string, unknown>, prefix: string) => {
 			for (const field of fields) {
 				const value = values[field.name];
 				const path = prefix + field.name;
 				if (value == null) continue;
-				if (field.type === 'group') visit(field.fields, value as Record<string, unknown>, `${path}.`);
-				if (field.type === 'array' || field.type === 'blocks') {
-					(value as Record<string, unknown>[]).forEach((row, i) => visit(rowFields(field, row)!, row, `${path}.${i}.`));
-				}
-				if (field.type === 'upload') {
-					for (const id of field.many ? (value as string[]) : [value as string]) {
-						const file = media.find(id);
-						const problem = !file
-							? `No file with id "${id}"`
-							: !typeAllowed(file.mimeType, field.mimeTypes)
-								? `${file.filename} isn't one of: ${field.mimeTypes!.join(', ')}`
-								: file.mimeType.startsWith('image/') && !file.alt
-									? `${file.filename} needs alt text first`
-									: undefined;
-						if (problem) (issues[path] ??= []).push(problem);
-					}
-				}
-				if (field.type !== 'relation') continue;
-				const ids = field.many ? (value as string[]) : [value as string];
-				for (const id of ids) {
-					if (!getRow.get(field.to, id)) (issues[path] ??= []).push(`No ${field.to} entry with id "${id}"`);
-				}
+				if (field.localized && isObject(value)) {
+					for (const [code, localeValue] of Object.entries(value)) if (localeValue != null) check(field, localeValue, `${path}.${code}`);
+				} else check(field, value, path);
 			}
 		};
 		visit(collection.fields, data, '');
@@ -371,32 +500,36 @@ export function createApp({
 	 * Ids that point into a collection the caller can't read stay ids, and the entries filled in
 	 * leave out the fields the caller can't read.
 	 */
-	const populate = async (collection: Collection, doc: Doc, principal: Principal, view: View): Promise<Doc> => {
+	const populate = async (collection: Collection, doc: Doc, principal: Principal, view: View, locale: Loc): Promise<Doc> => {
 		const related = async (to: string, id: string) => {
 			const found = findDoc(to, id, view);
-			return found ? hideFields(principal, bySlug.get(to)!, found) : null;
+			const target = bySlug.get(to)!;
+			return found ? flatten(target, await hideFields(principal, target, found), locale) : null;
+		};
+		const fillField = async (field: Field, value: unknown): Promise<unknown> => {
+			if (field.type === 'group') return fill(field.fields, value as Record<string, unknown>);
+			if (field.type === 'array' || field.type === 'blocks') {
+				return Promise.all((value as Record<string, unknown>[]).map((row) => fill(rowFields(field, row) ?? [], row)));
+			}
+			// files are public, so they are always filled in
+			if (field.type === 'upload') {
+				return field.many ? (value as string[]).map((id) => media.find(id) ?? null) : (media.find(value as string) ?? null);
+			}
+			if (field.type !== 'relation' || !(await canRead(principal, bySlug.get(field.to)!))) return value;
+			return field.many
+				? Promise.all((value as string[]).map((id) => related(field.to, id)))
+				: related(field.to, value as string);
 		};
 		const fill = async (fields: Field[], values: Record<string, unknown>): Promise<Record<string, unknown>> => {
 			const out = { ...values };
 			for (const field of fields) {
 				const value = values[field.name];
 				if (value == null) continue;
-				if (field.type === 'group') out[field.name] = await fill(field.fields, value as Record<string, unknown>);
-				if (field.type === 'array' || field.type === 'blocks') {
-					out[field.name] = await Promise.all(
-						(value as Record<string, unknown>[]).map((row) => fill(rowFields(field, row) ?? [], row)),
+				if (field.localized && isObject(value)) {
+					out[field.name] = Object.fromEntries(
+						await Promise.all(Object.entries(value).map(async ([code, v]) => [code, v == null ? v : await fillField(field, v)])),
 					);
-				}
-				// files are public, so they are always filled in
-				if (field.type === 'upload') {
-					out[field.name] = field.many
-						? (value as string[]).map((id) => media.find(id) ?? null)
-						: (media.find(value as string) ?? null);
-				}
-				if (field.type !== 'relation' || !(await canRead(principal, bySlug.get(field.to)!))) continue;
-				out[field.name] = field.many
-					? await Promise.all((value as string[]).map((id) => related(field.to, id)))
-					: await related(field.to, value as string);
+				} else out[field.name] = await fillField(field, value);
 			}
 			return out;
 		};
@@ -407,8 +540,9 @@ export function createApp({
 	const present = async (c: C, doc: Doc) => {
 		const p = c.get('principal');
 		const collection = c.get('collection');
-		const filled = c.req.query('depth') === '1' ? await populate(collection, doc, p, c.get('view')) : doc;
-		return hideFields(p, collection, filled);
+		const locale = c.get('locale');
+		const filled = c.req.query('depth') === '1' ? await populate(collection, doc, p, c.get('view'), locale) : doc;
+		return flatten(collection, await hideFields(p, collection, filled), locale);
 	};
 
 	const app = new Hono<Env>();
@@ -522,6 +656,14 @@ export function createApp({
 		return c.json(listed.map((collection) => ({ ...collection, preview: collection.preview ? true : undefined })));
 	});
 
+	// the languages of the content, for the admin and for sites that build a language switcher
+	app.get('/api/locales', (c) =>
+		c.json({
+			defaultLocale: loc?.defaultLocale ?? null,
+			locales: (loc?.locales ?? []).map((code) => ({ code, dir: textDirection(code) })),
+		}),
+	);
+
 	const api = new Hono<Env>();
 
 	const withCollection = createMiddleware<Env>(async (c, next) => {
@@ -541,6 +683,19 @@ export function createApp({
 					: keyCanWrite(principal, collection);
 		// a read rule applies to everything in the collection
 		if (!base || !(await readRule(principal, collection))) return deny(principal);
+		if (loc) {
+			const wanted = c.req.query('locale');
+			const fallback = c.req.query('fallback');
+			const issues: Issues = {};
+			if (wanted !== undefined && wanted !== 'all' && !loc.locales.includes(wanted)) {
+				issues.locale = [`Must be one of: ${[...loc.locales, 'all'].join(', ')}`];
+			}
+			if (fallback !== undefined && fallback !== 'none' && !loc.locales.includes(fallback)) {
+				issues.fallback = [`Must be one of: ${[...loc.locales, 'none'].join(', ')}`];
+			}
+			if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
+			c.set('locale', { code: wanted ?? loc.defaultLocale, fallback: fallback === 'none' ? null : (fallback ?? loc.defaultLocale) });
+		} else c.set('locale', null);
 		c.set('collection', collection);
 		c.set('view', view);
 		await next();
@@ -559,6 +714,7 @@ export function createApp({
 
 		const where = ['collection = ?'];
 		const whereParams: SQLInputValue[] = [collection.slug];
+		const locale = c.get('locale');
 		if (view === 'published') where.push('published IS NOT NULL');
 		// drafts only: published copies have no stage
 		const stage = c.req.query('stage');
@@ -566,9 +722,11 @@ export function createApp({
 			where.push('coalesce(stage, ?) = ?');
 			whereParams.push(collection.workflow.stages[0].name, stage);
 		}
-		if (q && collection.useAsTitle) {
-			where.push(`json_extract(${column}, '$.' || ?) LIKE ? ESCAPE '\\'`);
-			whereParams.push(collection.useAsTitle, `%${q.replace(/[\\%_]/g, '\\$&')}%`);
+		const titleField = collection.fields.find((f) => f.name === collection.useAsTitle);
+		if (q && titleField) {
+			const title = fieldExpr(column, titleField, locale);
+			where.push(`${title.sql} LIKE ? ESCAPE '\\'`);
+			whereParams.push(...title.params, `%${q.replace(/[\\%_]/g, '\\$&')}%`);
 		}
 
 		// sort=title or sort=-title; only known names reach the SQL text
@@ -585,8 +743,9 @@ export function createApp({
 		if (system[sortName]) {
 			orderBy = system[sortName];
 		} else if (collection.fields.some((f) => f.name === sortName)) {
-			orderBy = `json_extract(${column}, '$.' || ?)`;
-			orderParams.push(sortName);
+			const sort = fieldExpr(column, collection.fields.find((f) => f.name === sortName)!, locale);
+			orderBy = sort.sql;
+			orderParams.push(...sort.params);
 		} else {
 			return c.json({ error: 'invalid', issues: { sort: [`Unknown field "${sortName}"`] } }, 400);
 		}
@@ -615,8 +774,11 @@ export function createApp({
 	};
 
 	/** The draft as a write returns it, without the fields the caller can't read. */
-	const written = async (c: C, id: string, status?: 201) =>
-		c.json(await hideFields(c.get('principal'), c.get('collection'), findDoc(c.get('collection').slug, id, 'draft')!), status ?? 200);
+	const written = async (c: C, id: string, status?: 201) => {
+		const collection = c.get('collection');
+		const doc = await hideFields(c.get('principal'), collection, findDoc(collection.slug, id, 'draft')!);
+		return c.json(flatten(collection, doc, c.get('locale')), status ?? 200);
+	};
 
 	/** Who made a change, for the history: a user's email or an API key's name. */
 	const authorOf = (p: Principal) =>
@@ -670,11 +832,12 @@ export function createApp({
 		if (denied) return denied;
 		const input = await c.req.json();
 		await dropLocked(c.get('principal'), collection, input, null);
+		toMaps(collection, input, null, c.get('locale'));
 		if (isObject(input)) {
 			fillSlugs(collection, input, null);
 			fillRowIds(collection.fields, input);
 		}
-		const result = validate(collection, input);
+		const result = validate(collection, input, { locales: loc });
 		if (!result.ok) return c.json({ error: 'invalid', issues: result.issues }, 400);
 		const issues = { ...checkRelations(collection, result.data), ...(await validateCustom(collection, result.data)) };
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
@@ -685,7 +848,15 @@ export function createApp({
 
 		const now = new Date().toISOString();
 		const clash = writeUnique(collection, () =>
-			insertRow.run(id, collection.slug, JSON.stringify(result.data), now, now, userIdOf(c.get('principal'))),
+			insertRow.run(
+				id,
+				collection.slug,
+				JSON.stringify(result.data),
+				now,
+				now,
+				userIdOf(c.get('principal')),
+				changesOf(collection, null, result.data, null, now),
+			),
 		);
 		if (clash) return c.json({ error: 'invalid', issues: clash }, 400);
 		keepVersion(c, id, 'save');
@@ -707,12 +878,13 @@ export function createApp({
 		if (denied) return denied;
 		const input = await c.req.json();
 		await dropLocked(c.get('principal'), collection, input, existing);
+		toMaps(collection, input, existing, c.get('locale'));
 		// an empty slug means "make one", which only the merged document can do
 		if (isObject(input)) {
 			for (const field of collection.fields) if (field.type === 'slug' && input[field.name] === '') input[field.name] = null;
 			fillRowIds(collection.fields, input);
 		}
-		const result = validate(collection, input, { partial: true });
+		const result = validate(collection, input, { partial: true, locales: loc });
 		if (!result.ok) return c.json({ error: 'invalid', issues: result.issues }, 400);
 		const issues = checkRelations(collection, result.data);
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
@@ -721,7 +893,7 @@ export function createApp({
 		const merged = { ...fieldsOf(existing), ...result.data };
 		fillSlugs(collection, merged, id);
 		// the merged document must still have every required field
-		const full = validate(collection, merged);
+		const full = validate(collection, merged, { locales: loc });
 		if (!full.ok) return c.json({ error: 'invalid', issues: full.issues }, 400);
 		const custom = await validateCustom(collection, full.data);
 		if (Object.keys(custom).length) return c.json({ error: 'invalid', issues: custom }, 400);
@@ -731,8 +903,9 @@ export function createApp({
 			(publishing ? await rule(c, 'publish', { doc: { ...existing, ...full.data } }) : undefined);
 		if (refused) return refused;
 
+		const now = new Date().toISOString();
 		const clash = writeUnique(collection, () =>
-			updateRow.run(JSON.stringify(full.data), new Date().toISOString(), collection.slug, id),
+			updateRow.run(JSON.stringify(full.data), now, changesOf(collection, existing, full.data, row!.locale_changes, now), collection.slug, id),
 		);
 		if (clash) return c.json({ error: 'invalid', issues: clash }, 400);
 		keepVersion(c, id, autosave ? 'autosave' : 'save');
@@ -742,9 +915,7 @@ export function createApp({
 			keepVersion(c, id, 'publish');
 		}
 		// the names of the fields that changed; their values are in the history
-		const fields = collection.fields
-			.map((f) => f.name)
-			.filter((name) => JSON.stringify(existing[name] ?? null) !== JSON.stringify(full.data[name] ?? null));
+		const fields = changedFields(collection, existing, full.data);
 		note(c, {
 			action: autosave ? 'entry.autosave' : 'entry.update',
 			collection: collection.slug,
@@ -774,7 +945,44 @@ export function createApp({
 		if (denied) return denied;
 		const version = versions.get(c.get('collection').slug, id, Number(c.req.param('version')));
 		if (!version) return c.json({ error: 'not_found' }, 404);
-		return c.json({ ...version, data: await hideFields(c.get('principal'), c.get('collection'), version.data) });
+		const collection = c.get('collection');
+		return c.json({ ...version, data: flatten(collection, await hideFields(c.get('principal'), collection, version.data), c.get('locale')) });
+	};
+
+	/**
+	 * How complete each other locale of an entry is, per localized field: `missing` when the default
+	 * locale has a value and it doesn't, `outdated` when the default locale changed after it did.
+	 */
+	const translations = async (c: C, id: string) => {
+		const denied = writersOnly(c);
+		if (denied) return denied;
+		const collection = c.get('collection');
+		const row = rowOf(c, id);
+		if (!row) return c.json({ error: 'not_found' }, 404);
+		const rights = await fieldRights(c.get('principal'), collection, toDoc(row, 'draft'));
+		const fields = collection.fields.filter((f) => f.localized && rights[f.name]?.read !== false);
+		if (!loc || !fields.length) return c.json({});
+		const data = JSON.parse(row.data) as Record<string, unknown>;
+		const changes: Record<string, Record<string, string>> = row.locale_changes ? JSON.parse(row.locale_changes) : {};
+		const out: Record<string, { status: 'ok' | 'missing' | 'outdated'; fields: Record<string, 'ok' | 'missing' | 'outdated'> }> = {};
+		for (const code of loc.locales) {
+			if (code === loc.defaultLocale) continue;
+			const states: Record<string, 'ok' | 'missing' | 'outdated'> = {};
+			for (const field of fields) {
+				const base = changes[field.name]?.[loc.defaultLocale];
+				const mine = changes[field.name]?.[code];
+				states[field.name] = isEmpty(inLocale(data, field.name, loc.defaultLocale))
+					? 'ok'
+					: isEmpty(inLocale(data, field.name, code))
+						? 'missing'
+						: base && mine && base > mine
+							? 'outdated'
+							: 'ok';
+			}
+			const all = Object.values(states);
+			out[code] = { status: all.includes('missing') ? 'missing' : all.includes('outdated') ? 'outdated' : 'ok', fields: states };
+		}
+		return c.json(out);
 	};
 
 	/** A link to the entry's page on the site, with a token that lets the site read drafts for an hour. */
@@ -785,7 +993,9 @@ export function createApp({
 		if (typeof collection.preview !== 'function') return c.json({ error: 'no_preview' }, 404);
 		const doc = findDoc(collection.slug, id, 'draft');
 		if (!doc) return c.json({ error: 'not_found' }, 404);
-		const page = collection.preview(doc);
+		// the page of the locale being edited
+		const locale = c.get('locale');
+		const page = collection.preview(locale ? flatten(collection, doc, locale.code === 'all' ? { ...locale, code: loc!.defaultLocale } : locale) : doc);
 		let url: URL;
 		try {
 			url = new URL(String(page));
@@ -862,14 +1072,15 @@ export function createApp({
 			if (name in current) restored[name] = current[name];
 			else delete restored[name];
 		}
-		const full = validate(collection, restored);
+		const full = validate(collection, restored, { locales: loc });
 		if (!full.ok) return c.json({ error: 'invalid', issues: full.issues }, 400);
 		const issues = { ...checkRelations(collection, full.data), ...(await validateCustom(collection, full.data)) };
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
 		const refused = await rule(c, 'update', { doc: current, data: full.data });
 		if (refused) return refused;
+		const now = new Date().toISOString();
 		const clash = writeUnique(collection, () =>
-			updateRow.run(JSON.stringify(full.data), new Date().toISOString(), collection.slug, id),
+			updateRow.run(JSON.stringify(full.data), now, changesOf(collection, current, full.data, row.locale_changes, now), collection.slug, id),
 		);
 		if (clash) return c.json({ error: 'invalid', issues: clash }, 400);
 		keepVersion(c, id, 'restore');
@@ -978,6 +1189,8 @@ export function createApp({
 	api.get('/:collection/:id/schedule', notSingle, (c) => listSchedules(c, c.req.param('id')));
 	api.post('/:collection/:id/schedule', notSingle, (c) => addSchedule(c, c.req.param('id')));
 	api.delete('/:collection/:id/schedule/:schedule', notSingle, (c) => removeSchedule(c, c.req.param('id')));
+	api.get('/:collection/translations', single(translations));
+	api.get('/:collection/:id/translations', notSingle, (c) => translations(c, c.req.param('id')));
 	api.get('/:collection/versions', single(listVersions));
 	api.get('/:collection/versions/:version', single(readVersion));
 	api.post('/:collection/versions/:version/restore', single(restore));

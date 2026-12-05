@@ -4,10 +4,14 @@ import {
 	defineConfig,
 	fieldLabel,
 	fillRowIds,
+	isEmpty,
+	localeInfo,
+	localize,
 	publishStage,
 	renderRichText,
 	richTextToText,
 	slugify,
+	textDirection,
 	validate,
 	validateCustom,
 	type Collection,
@@ -551,5 +555,118 @@ describe('blocks', () => {
 		expect(bad([{ slug: 'x', fields: [] }, { slug: 'x', fields: [] }])).toThrow(/defined twice/);
 		expect(bad([{ slug: 'x', fields: [{ name: 'blockType', type: 'text' }] }])).toThrow(/reserved/);
 		expect(bad([{ slug: 'x', fields: [{ name: 'r', type: 'relation', to: 'nope' }] }])).toThrow(/unknown collection/);
+	});
+});
+
+describe('localization', () => {
+	const localization = { locales: ['en', 'bg', 'ar'] };
+	const page = (fields: Field[]): Collection => ({ slug: 'pages', useAsTitle: 'title', fields });
+	const title: Field = { name: 'title', type: 'text', required: true, localized: true };
+	const withLocales = { locales: { locales: ['en', 'bg', 'ar'], defaultLocale: 'en' } };
+
+	it('checks the localization settings', () => {
+		const make = (l: object) => () => defineConfig({ collections: [], localization: l as never });
+		expect(make({ locales: [] })).toThrow('at least one');
+		expect(make({ locales: ['EN'] })).toThrow('must match');
+		expect(make({ locales: ['en', 'en'] })).toThrow('twice');
+		expect(make({ locales: ['en'], defaultLocale: 'bg' })).toThrow('not one of the locales');
+		expect(make({ locales: ['en', 'pt-BR'] })).not.toThrow();
+	});
+
+	it('finds the default locale', () => {
+		expect(localeInfo({})).toBeNull();
+		expect(localeInfo({ localization })).toEqual({ locales: ['en', 'bg', 'ar'], defaultLocale: 'en' });
+		expect(localeInfo({ localization: { ...localization, defaultLocale: 'bg' } })?.defaultLocale).toBe('bg');
+	});
+
+	it('refuses localized fields it cannot store', () => {
+		const make = (fields: Field[], config: object = { localization }) => () =>
+			defineConfig({ collections: [page(fields)], ...config });
+		expect(make([title], {})).toThrow('has no localization');
+		expect(make([{ name: 'seo', type: 'group', fields: [{ name: 'a', type: 'text', localized: true }] }])).toThrow(
+			'only at the top level',
+		);
+		expect(make([title, { name: 'slug', type: 'slug', from: 'title' }])).toThrow('both be localized');
+		expect(make([{ name: 'title', type: 'text' }, { name: 'slug', type: 'slug', from: 'title', localized: true }])).toThrow(
+			'both be localized',
+		);
+		expect(make([title, { name: 'slug', type: 'slug', from: 'title', localized: true }])).not.toThrow();
+		expect(make([title, { name: 'note', type: 'text', condition: { field: 'title' } }])).toThrow('is localized');
+		expect(() => defineConfig({ collections: [{ slug: 'locales', fields: [] }] })).toThrow('reserved');
+	});
+
+	it('wants a value in the default locale only', () => {
+		const posts = page([title]);
+		expect(validate(posts, { title: { en: 'Hello' } }, withLocales)).toMatchObject({ ok: true });
+		expect(validate(posts, { title: { en: 'Hello', bg: 'Здравей', ar: null } }, withLocales)).toMatchObject({ ok: true });
+		expect(validate(posts, { title: { bg: 'Здравей' } }, withLocales)).toEqual({
+			ok: false,
+			issues: { 'title.en': ['Required'] },
+		});
+		expect(validate(posts, { title: { en: '' } }, withLocales)).toMatchObject({ ok: false });
+		expect(validate(posts, {}, withLocales)).toEqual({ ok: false, issues: { title: ['Required'] } });
+	});
+
+	it('rejects unknown locales and checks each locale as the field type', () => {
+		const posts = page([title]);
+		expect(validate(posts, { title: { en: 'Hi', fr: 'Salut' } }, withLocales)).toMatchObject({
+			ok: false,
+			issues: { 'title.fr': ['Unknown field'] },
+		});
+		expect(validate(posts, { title: { en: 'Hi', bg: 5 } }, withLocales)).toMatchObject({
+			ok: false,
+			issues: { 'title.bg': ['Must be text'] },
+		});
+		// a partial update may leave out the required field
+		expect(validate(posts, { title: { bg: 'Здравей' } }, { ...withLocales, partial: true })).toMatchObject({ ok: true });
+	});
+
+	it('judges a conditional required field on the default locale', () => {
+		const events = page([
+			{ name: 'online', type: 'boolean' },
+			{ name: 'url', type: 'text', required: true, localized: true, condition: { field: 'online', equals: true } },
+		]);
+		expect(validate(events, { online: false }, withLocales)).toMatchObject({ ok: true });
+		expect(validate(events, { online: true, url: { en: 'x' } }, withLocales)).toMatchObject({ ok: true });
+		// a value in another locale doesn't count
+		expect(validate(events, { online: true, url: { bg: 'x' } }, withLocales)).toEqual({
+			ok: false,
+			issues: { url: ['Required'] },
+		});
+	});
+
+	it('runs a custom validator once per locale with a value', async () => {
+		const seen: unknown[] = [];
+		const posts = page([
+			{
+				name: 'title',
+				type: 'text',
+				localized: true,
+				validate: (value) => {
+					seen.push(value);
+					return value === 'bad' ? 'No' : undefined;
+				},
+			},
+		]);
+		const issues = await validateCustom(posts, { title: { en: 'ok', bg: 'bad', ar: null } });
+		expect(seen).toEqual(['ok', 'bad']);
+		expect(issues).toEqual({ 'title.bg': ['No'] });
+	});
+
+	it('flattens a document to one locale', () => {
+		const posts = page([title, { name: 'views', type: 'number' }]);
+		const doc = { id: 'a', views: 3, title: { en: 'Hello', bg: 'Здравей', ar: '' } };
+		expect(localize(posts, doc, 'bg', 'en')).toEqual({ id: 'a', views: 3, title: 'Здравей' });
+		expect(localize(posts, doc, 'ar', 'en')).toMatchObject({ title: 'Hello' });
+		expect(localize(posts, doc, 'ar', null)).toMatchObject({ title: null });
+		expect(localize(posts, { title: { en: 'Hi' } }, 'bg', 'en')).toEqual({ title: 'Hi' });
+		expect(isEmpty('')).toBe(true);
+		expect(isEmpty(0)).toBe(false);
+	});
+
+	it('knows which languages run right to left', () => {
+		expect(textDirection('ar')).toBe('rtl');
+		expect(textDirection('ar-EG')).toBe('rtl');
+		expect(textDirection('bg')).toBe('ltr');
 	});
 });

@@ -54,6 +54,10 @@ export default defineConfig({
 - Public collections need no token; others need `Authorization: Bearer bk_…` (an API key from the
   admin). Read-only keys can't read drafts.
 - Singletons: `GET /api/<slug>` without an id.
+- Localisation: `localization: { locales: ['en', 'bg'] }` in the config (first is the default) and `localized: true`
+  on top-level fields, stored as `{ en: …, bg: … }`. Read with `?locale=bg&fallback=en` (no `locale`: the default
+  locale as a plain value; `locale=all`: the maps; `fallback=none`). A write with `?locale=bg` changes only that
+  locale; `locale=all` takes maps. `GET /api/locales`; `GET /api/:collection/:id/translations` (ok, missing, outdated).
 - Rich text is a Tiptap/ProseMirror JSON tree; render it with
   `import { renderRichText } from 'brace-cms'` (escaped, safe HTML) or `richTextToText`.
 - Media: upload fields hold ids; with depth=1 they become `{ url, alt, width, height, focalX, focalY, … }`.

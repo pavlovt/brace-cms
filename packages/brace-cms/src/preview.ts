@@ -1,5 +1,5 @@
 /** What the admin sends to a site in live preview: the entry as it is in the editor, unsaved. */
-export type PreviewUpdate = { collection: string; id: string; doc: Record<string, unknown> };
+export type PreviewUpdate = { collection: string; id: string; doc: Record<string, unknown>; locale?: string };
 
 /**
  * Live preview, for a page of your site that the admin shows next to the editor. Calls
@@ -7,7 +7,8 @@ export type PreviewUpdate = { collection: string; id: string; doc: Record<string
  * any origin other than `adminOrigin` are ignored. Returns a function that stops listening.
  *
  * Relations and uploads arrive as ids, as the editor holds them; read them with the preview
- * token (see `previewToken`) if the page needs them.
+ * token (see `previewToken`) if the page needs them. With localisation, `doc` holds each
+ * localized field's value in `locale`, the language being edited, falling back to the default.
  *
  * ```ts
  * import { onPreview } from 'brace-cms';
@@ -21,7 +22,7 @@ export function onPreview(adminOrigin: string, callback: (update: PreviewUpdate)
 		if (event.origin !== origin || event.source !== window.parent) return;
 		const data = event.data as { type?: unknown } & Partial<PreviewUpdate>;
 		if (data?.type !== 'brace-cms:preview' || typeof data.doc !== 'object' || data.doc === null) return;
-		callback({ collection: String(data.collection), id: String(data.id), doc: data.doc });
+		callback({ collection: String(data.collection), id: String(data.id), doc: data.doc, locale: typeof data.locale === 'string' ? data.locale : undefined });
 	};
 	window.addEventListener('message', listener);
 	// asks the editor for the entry as it is now, so the page doesn't wait for the next change

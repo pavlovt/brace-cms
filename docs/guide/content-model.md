@@ -66,6 +66,7 @@ Every field takes these:
 | `unique` | No two entries may have the same value. Kept by a SQLite index, so it holds even for two saves at once. Not for `boolean`, `json`, nested fields, and `many` relations or uploads. |
 | `validate(value, doc)` | Your own check, run on the server after the built-in ones, with the whole entry. Return `true` (or nothing) when the value is fine, or a message. May be `async`. |
 | `condition` | When the field applies; see [conditions](#conditions). |
+| `localized` | One value per language; see [localisation](#localisation). |
 
 ```ts
 {
@@ -180,6 +181,50 @@ richTextToText(post.body); // 'Who we are\nWe build small', for excerpts and sea
 
 `renderRichText` escapes all text and writes only the elements above, so its output is safe to
 insert into a page. Both helpers work on a server and in the browser.
+
+## Localisation
+
+Name the languages of the content in the config, and mark the fields that differ between them:
+
+```ts
+export default defineConfig({
+	localization: { locales: ['en', 'bg', 'ar'] }, // the first is the default; or add defaultLocale
+	collections: [
+		{
+			slug: 'posts',
+			useAsTitle: 'title',
+			fields: [
+				{ name: 'title', type: 'text', required: true, localized: true },
+				{ name: 'slug', type: 'slug', localized: true },
+				{ name: 'views', type: 'number' }, // the same in every language
+			],
+		},
+	],
+});
+```
+
+A localized field is stored as a value per locale, `{ "en": "Hello", "bg": "Здравей" }`, in drafts,
+published copies and versions alike. Codes look like `en`, `bg` or `pt-BR`. The admin shows a
+tab for each language above the form, with whether it is missing or out of date, and runs the
+fields of right-to-left languages such as Arabic right to left, whatever the language of the admin.
+
+- **Which fields.** Any type, but only at the top level, like `unique` and `access`. A localized group,
+  array or blocks field has a whole value per locale, rows and blocks included. A `condition` can't name a
+  localized field.
+- **`required`** means the default locale has a value. The other locales may stay empty and fall back to it.
+- **Slugs.** A localized slug is made from the source field in the same locale, so that field must be
+  localized too. It is unique within a locale, not across locales.
+- **`validate`** runs once for each locale that has a value, and its message lands on that locale (`title.bg`).
+- **Missing** means the default locale has a value and the other doesn't. **Out of date** means the default
+  value changed after the other one did.
+- **Publishing** is for the whole entry: every locale goes live together.
+- **Changing your mind.** Marking a field localized wraps its stored values as the default locale's, when
+  the server starts. Turning it off again keeps the default locale's value, and the server refuses to
+  start while entries still have values in other locales, so nothing is lost by accident. Old versions
+  keep only the default locale's text.
+- `locales` is a reserved collection slug.
+
+Reading and writing one locale at a time is described in the [API reference](api.md#languages).
 
 ## Singletons
 

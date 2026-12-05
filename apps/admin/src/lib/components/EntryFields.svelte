@@ -2,8 +2,11 @@
 	import { conditionMet, slugify, slugSource, type Collection } from '@brace-cms/schema';
 	import FieldInput from '#lib/components/FieldInput.svelte';
 	import { blankValue } from '#lib/fields.js';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 
 	type Option = { value: string; label: string };
+	type Status = 'ok' | 'missing' | 'outdated';
 
 	/**
 	 * The fields of an entry, edited as one object and submitted as JSON in the `doc` form
@@ -17,6 +20,10 @@
 		onpause,
 		onchange,
 		fields = {},
+		locales = [],
+		defaultLocale = null,
+		translations = {},
+		locale = $bindable(''),
 	}: {
 		collection: Collection;
 		initial: Record<string, unknown>;
@@ -29,10 +36,24 @@
 		onchange?: (doc: Record<string, unknown>) => void;
 		/** What the caller may do per field; a field it can't read is hidden, one it can't change is disabled. */
 		fields?: Record<string, { read: boolean; update: boolean }>;
+		/** The languages of the content, when the collection has localized fields. */
+		locales?: { code: string; dir: 'ltr' | 'rtl' }[];
+		defaultLocale?: string | null;
+		/** How complete each other locale is, as the API reports it. */
+		translations?: Record<string, { status: Status; fields: Record<string, Status> }>;
+		/** The locale being edited; the localized fields show this locale's value. */
+		locale?: string;
 	} = $props();
 
-	const start = () => Object.fromEntries(collection.fields.map((f) => [f.name, blankValue(f, structuredClone(initial[f.name]))]));
+	const localized = collection.fields.some((f) => f.localized) && locales.length > 0;
+	const codes = locales.map((l) => l.code);
+	const start = () =>
+		Object.fromEntries(
+			collection.fields.map((f) => [f.name, blankValue(f, structuredClone(initial[f.name]), localized ? codes : undefined)]),
+		);
 	let doc = $state<Record<string, unknown>>(start());
+	// the values of localized fields are maps of locales
+	let maps = $derived(doc as Record<string, Record<string, unknown>>);
 
 	$effect(() => {
 		const now = $state.snapshot(doc);
@@ -55,33 +76,96 @@
 	function slugPlaceholder(name: string) {
 		const field = collection.fields.find((f) => f.name === name);
 		if (field?.type !== 'slug') return undefined;
-		const source = doc[slugSource(collection, field) ?? ''];
+		const from = slugSource(collection, field) ?? '';
+		const source = field.localized ? maps[from]?.[locale] : doc[from];
 		return typeof source === 'string' ? slugify(source) || undefined : undefined;
 	}
+
+	const dirOf = (code: string) => locales.find((l) => l.code === code)?.dir ?? 'ltr';
+	const language = (code: string) => {
+		try {
+			return new Intl.DisplayNames(getLocale(), { type: 'language' }).of(code) ?? code;
+		} catch {
+			return code;
+		}
+	};
+	const statusText = (status: Status | undefined) =>
+		status === 'missing' ? m.locale_missing() : status === 'outdated' ? m.locale_outdated() : m.locale_ok();
+	/** Whether a localized field has an issue in this locale. */
+	const hasIssues = (code: string) =>
+		collection.fields.some((f) =>
+			f.localized && Object.keys(issues).some((key) => key === `${f.name}.${code}` || key.startsWith(`${f.name}.${code}.`)),
+		);
 </script>
 
 <template lang="braceml">
 	input type=hidden name=doc value={JSON.stringify(doc)}
 
 	snippet input(field: Collection['fields'][number]) {
-		FieldInput(
-			field={field}
-			bind:value={doc[field.name]}
-			path={field.name}
-			issues={issues}
-			relationOptions={relationOptions}
-			placeholder={slugPlaceholder(field.name)}
-		)
+		if field.localized && localized {
+			div lang={locale} dir={dirOf(locale)} class="grid gap-1" {
+				p class="text-xs text-muted-foreground" '{language(locale)}'
+				FieldInput(
+					field={field}
+					bind:value={maps[field.name][locale]}
+					path="{field.name}.{locale}"
+					issues={issues}
+					relationOptions={relationOptions}
+					placeholder={slugPlaceholder(field.name)}
+				)
+			}
+		} else {
+			FieldInput(
+				field={field}
+				bind:value={doc[field.name]}
+				path={field.name}
+				issues={issues}
+				relationOptions={relationOptions}
+				placeholder={slugPlaceholder(field.name)}
+			)
+		}
 	}
 
-	each collection.fields as field (field.name) {
-		if conditionMet(field.condition, doc) && fields[field.name]?.read !== false {
-			if fields[field.name]?.update === false {
-				fieldset disabled class="contents" {
+	if localized && locales.length > 1 {
+		div role=group aria-label={m.locales_label()} class="flex flex-wrap gap-1" {
+			each locales as l (l.code) {
+				button(
+					type=button
+					aria-pressed={l.code === locale}
+					data-active={l.code === locale}
+					onclick={() => (locale = l.code)}
+					class="inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm hover:bg-muted data-[active=true]:border-primary data-[active=true]:bg-primary data-[active=true]:text-primary-foreground"
+				) {
+					span '{language(l.code)}'
+					span class="text-xs opacity-70" '{l.code}'
+					if l.code === defaultLocale {
+						span class="text-xs opacity-70" '{m.locale_default()}'
+					} else if translations[l.code] {
+						span(
+							class="size-2 rounded-full data-[status=missing]:bg-destructive data-[status=outdated]:bg-amber-500 data-[status=ok]:bg-emerald-500"
+							data-status={translations[l.code].status}
+							aria-hidden=true
+						)
+						span class="sr-only" '{statusText(translations[l.code].status)}'
+					}
+					if hasIssues(l.code) {
+						span class="font-bold text-destructive" role=img aria-label={m.locale_has_errors()} '!'
+					}
+				}
+			}
+		}
+	}
+
+	key locale {
+		each collection.fields as field (field.name) {
+			if conditionMet(field.condition, doc) && fields[field.name]?.read !== false {
+				if fields[field.name]?.update === false {
+					fieldset disabled class="contents" {
+						@render input(field)
+					}
+				} else {
 					@render input(field)
 				}
-			} else {
-				@render input(field)
 			}
 		}
 	}

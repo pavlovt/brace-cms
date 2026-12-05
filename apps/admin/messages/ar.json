@@ -280,5 +280,11 @@
 	"audit_system": "الخادم",
 	"audit_anonymous": "غير معروف",
 	"audit_for_entry": "المدخل {collection}/{id} فقط.",
-	"activity": "النشاط"
+	"activity": "النشاط",
+	"locales_label": "اللغات",
+	"locale_default": "الافتراضية",
+	"locale_missing": "مفقودة",
+	"locale_outdated": "قديمة",
+	"locale_ok": "محدّثة",
+	"locale_has_errors": "فيها أخطاء"
 }

@@ -280,5 +280,11 @@
 	"audit_system": "Сървърът",
 	"audit_anonymous": "Неизвестен",
 	"audit_for_entry": "Само записът {collection}/{id}.",
-	"activity": "Действия"
+	"activity": "Действия",
+	"locales_label": "Езици",
+	"locale_default": "Основен",
+	"locale_missing": "Липсва",
+	"locale_outdated": "Остарял",
+	"locale_ok": "Актуален",
+	"locale_has_errors": "Има грешки"
 }

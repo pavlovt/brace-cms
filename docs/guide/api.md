@@ -35,6 +35,7 @@ Reading takes these queries:
 | `draft=1` | Drafts instead of published entries, each with a `status` and `createdBy`, and a `stage` in a collection with a workflow. Needs a session whose role reads the collection, a read-write key or a preview token. |
 | `stage` | With `draft=1`, only the entries at that workflow stage. |
 | `depth=1` | Fills in relations and uploads, at any depth. Relations to collections the caller can't read stay ids. |
+| `locale`, `fallback` | The language to read, and the one to use where it has no value; see [languages](#languages). |
 | `limit`, `page` | Up to 100 per page; 20 by default. |
 | `sort` | A field name, or `createdAt`, `updatedAt`, `publishedAt`; `-` in front for descending. Default `-updatedAt`. |
 | `q` | Searches the title field. |
@@ -58,6 +59,35 @@ the collection's [field rules](access.md#field-rules), are left out.
 
 A singleton's other paths below drop the `:id`: `/api/settings/publish`, `/api/settings/versions`
 and so on.
+
+### Languages
+
+With `localization` in the config, fields marked `localized` hold a value per locale.
+
+| Query | Reading | Writing |
+|---|---|---|
+| none | The default locale's value, as a plain value, so a site that doesn't know about languages keeps working. | A plain value is stored for the default locale. |
+| `locale=bg` | Bulgarian's value, or `fallback`'s when it has none. | A plain value is stored for Bulgarian only; the other locales keep theirs. `null` clears it. |
+| `locale=all` | Every locale: `title: { en: 'Hello', bg: 'Здравей' }`. | The body holds maps, merged locale by locale; `null` in a map clears that locale. |
+| `fallback=en` | The locale to use where `locale` has no value. Default: the default locale. `fallback=none` turns it off, and the value is `null`. | |
+
+An unknown `locale` or `fallback` is a `400` with an issue on that query. `depth=1` fills in related entries in
+the same locale, and `q` and `sort` work on that locale's text. A value counts as empty when it is `null`, `''`,
+an empty list or a rich text document without text. Access rules, webhooks and the audit log see the stored maps;
+the audit log names changed fields as `title.bg`. Issues from a write are on `title.bg`, and `title.en` when the
+default locale's value is missing.
+
+`GET /api/locales` needs no token: `{ defaultLocale, locales: [{ code, dir }] }`, with `dir` `ltr` or `rtl`,
+and `defaultLocale: null` when the config has no `localization`.
+
+`GET /api/:collection/:id/translations` (`/api/:single/translations` for a singleton) is for people who can
+edit: for each locale but the default, `{ status, fields }` with `ok`, `missing` or `outdated`, per localized field.
+
+```json
+{ "bg": { "status": "outdated", "fields": { "title": "outdated", "slug": "ok" } } }
+```
+
+Preview links (`POST …/preview?locale=bg`) call your `preview` function with the entry in that locale.
 
 ## Publishing
 
