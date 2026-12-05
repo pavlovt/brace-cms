@@ -14,8 +14,10 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- OpenAPI, part of 0.6. `GET /api/openapi.json` describes the entries API and custom endpoints for the collections the
+  caller may read. (API)
 - Realtime, part of 0.6. Server-sent events at `GET /api/:collection/events` and `/api/:collection/:id/events`, with
-  the rights, locale and site of reading. (API)
+  the rights, locale and site of reading. (API) ([b177ecc])
 - Reverse relations, part of 0.6. `GET /api/:collection/:id/references` lists the entries that point to one, in
   drafts or published copies. `ctx.content.delete` takes `force`. (API, schema) ([594a4e6])
 - Admin: a "Used in" list on each entry, and a second question before deleting an entry that is used. (admin)
@@ -632,3 +634,4 @@ The first version, published to npm.
 [a628a91]: https://github.com/pavlovt/brace-cms/commit/a628a91
 [80f6115]: https://github.com/pavlovt/brace-cms/commit/80f6115
 [594a4e6]: https://github.com/pavlovt/brace-cms/commit/594a4e6
+[b177ecc]: https://github.com/pavlovt/brace-cms/commit/b177ecc

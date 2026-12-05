@@ -61,6 +61,7 @@ export default defineConfig({
   admin). Read-only keys can't read drafts.
 - Used in: `GET /api/<slug>/<id>/references`. DELETE of a referenced entry is `409 referenced` without `?force=1`.
 - Realtime: server-sent events at `GET /api/<slug>/events` and `/api/<slug>/<id>/events`; data `{ collection, id, doc }`.
+- OpenAPI 3.1: `GET /api/openapi.json`, for the collections the caller may read.
 - Singletons: `GET /api/<slug>` without an id.
 - Localisation: `localization: { locales: ['en', 'bg'] }` in the config (first is the default) and `localized: true`
   on top-level fields, stored as `{ en: …, bg: … }`. Read with `?locale=bg&fallback=en` (no `locale`: the default

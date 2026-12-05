@@ -44,6 +44,7 @@ import { searchMatch, syncSearch } from './search.ts';
 import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
 import { createMedia, typeAllowed } from './media.ts';
 import { createPreview, previewPrefix } from './preview.ts';
+import { generateOpenApi } from './openapi.ts';
 import { createRealtime, type ChangeEvent } from './realtime.ts';
 import { createReferences } from './references.ts';
 import { createReleases } from './releases.ts';
@@ -1090,8 +1091,8 @@ export function createApp({
 		),
 	);
 
-	app.get('/api/collections', async (c) => {
-		const p = c.get('principal');
+	/** The collections a caller may read, in the config's order. */
+	const readableCollections = async (p: Principal) => {
 		const listed: Collection[] = [];
 		for (const collection of config.collections) {
 			// a user sees the collections their role works with, not every public one
@@ -1101,6 +1102,13 @@ export function createApp({
 					: await canRead(p, collection);
 			if (shown) listed.push(collection);
 		}
+		return listed;
+	};
+
+	app.get('/api/openapi.json', async (c) => c.json(generateOpenApi(config, await readableCollections(c.get('principal')))));
+
+	app.get('/api/collections', async (c) => {
+		const listed = await readableCollections(c.get('principal'));
 		// functions stay on the server; the admin only needs to know there is a preview, and asks
 		// /access what the rules allow
 		return c.json(listed.map((collection) => ({ ...collection, preview: collection.preview ? true : undefined, hooks: undefined })));

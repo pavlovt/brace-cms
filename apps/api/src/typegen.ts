@@ -7,7 +7,7 @@ const union = (values: string[]) => (values.length ? values.map(literal).join(' 
 const key = (name: string) => (/^[A-Za-z_$][\w$]*$/.test(name) ? name : literal(name));
 
 /** `blog-posts` → `BlogPosts`: from the slug, so that editing a label never renames a type. */
-const typeName = (slug: string) => slug.replace(/(?:^|-+)([a-z0-9])/g, (_, ch: string) => ch.toUpperCase()).replace(/-/g, '');
+export const typeName = (slug: string) => slug.replace(/(?:^|-+)([a-z0-9])/g, (_, ch: string) => ch.toUpperCase()).replace(/-/g, '');
 
 const filterTypes: Record<Exclude<FilterKind, 'select'>, string> = {
 	text: 'brace.TextFilter',

@@ -88,7 +88,7 @@ site (EmDash), or GraphQL today (most of the others).
 | Hooks / server-side logic | ✓ | ✓ | ✓ | ~ (functions) | ✓ | ✓ | ✓ (flows) | ~ (functions) | ✓ (plugins) |
 | Realtime updates | ✓ | — | — | — | ? | ✓ | ✓ | ✓ | ? |
 | Webhooks | ✓ | ~ (hooks) | ✓ | ✓ | ? | ~ (hooks) | ✓ | ✓ | ~ (plugins) |
-| OpenAPI description | 0.6 | ~ (plugin) | ~ (plugin) | — | ? | — | ✓ | — | ? |
+| OpenAPI description | ✓ | ~ (plugin) | ~ (plugin) | — | ? | — | ✓ | — | ? |
 
 ## What brace-cms takes from each
 

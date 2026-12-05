@@ -1,0 +1,6627 @@
+{
+	"openapi": "3.1.0",
+	"info": {
+		"title": "brace-cms",
+		"version": "f30d25f9"
+	},
+	"paths": {
+		"/api/settings": {
+			"get": {
+				"operationId": "get_settings",
+				"summary": "Read settings",
+				"tags": [
+					"settings"
+				],
+				"security": [
+					{},
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "draft",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"1"
+							]
+						},
+						"description": "Read drafts; needs the rights to write."
+					},
+					{
+						"name": "depth",
+						"in": "query",
+						"schema": {
+							"type": "integer",
+							"minimum": 0,
+							"maximum": 3
+						},
+						"description": "Fill in relations and uploads."
+					},
+					{
+						"name": "select",
+						"in": "query",
+						"schema": {
+							"type": "string"
+						},
+						"description": "Comma-separated: siteName."
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The entry",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Settings"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"operationId": "update_settings",
+				"summary": "Change settings",
+				"tags": [
+					"settings"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "publish",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"1"
+							]
+						},
+						"description": "Publish the result too."
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/Settings.Patch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The draft",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Settings"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/settings/publish": {
+			"post": {
+				"operationId": "publish_settings",
+				"summary": "Publish settings",
+				"tags": [
+					"settings"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The draft",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Settings"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/settings/unpublish": {
+			"post": {
+				"operationId": "unpublish_settings",
+				"summary": "Unpublish settings",
+				"tags": [
+					"settings"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The draft",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Settings"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/settings/events": {
+			"get": {
+				"operationId": "events_settings",
+				"summary": "Changes to settings, as server-sent events",
+				"tags": [
+					"settings"
+				],
+				"security": [
+					{},
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "draft",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"1"
+							]
+						},
+						"description": "Read drafts; needs the rights to write."
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Events",
+						"content": {
+							"text/event-stream": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/authors": {
+			"get": {
+				"operationId": "list_authors",
+				"summary": "List authors",
+				"tags": [
+					"authors"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "limit",
+						"in": "query",
+						"schema": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 100
+						}
+					},
+					{
+						"name": "page",
+						"in": "query",
+						"schema": {
+							"type": "integer",
+							"minimum": 1
+						}
+					},
+					{
+						"name": "sort",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"name",
+								"-name",
+								"photo",
+								"-photo",
+								"createdAt",
+								"-createdAt",
+								"updatedAt",
+								"-updatedAt",
+								"publishedAt",
+								"-publishedAt"
+							]
+						}
+					},
+					{
+						"name": "q",
+						"in": "query",
+						"schema": {
+							"type": "string"
+						},
+						"description": "The title contains this."
+					},
+					{
+						"name": "search",
+						"in": "query",
+						"schema": {
+							"type": "string"
+						},
+						"description": "Full-text search."
+					},
+					{
+						"name": "where",
+						"in": "query",
+						"schema": {
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"createdAt": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"lt": {
+											"type": "string"
+										},
+										"lte": {
+											"type": "string"
+										},
+										"gt": {
+											"type": "string"
+										},
+										"gte": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"updatedAt": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"lt": {
+											"type": "string"
+										},
+										"lte": {
+											"type": "string"
+										},
+										"gt": {
+											"type": "string"
+										},
+										"gte": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"publishedAt": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"lt": {
+											"type": "string"
+										},
+										"lte": {
+											"type": "string"
+										},
+										"gt": {
+											"type": "string"
+										},
+										"gte": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"name": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"contains": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"photo": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								}
+							}
+						},
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "draft",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"1"
+							]
+						},
+						"description": "Read drafts; needs the rights to write."
+					},
+					{
+						"name": "depth",
+						"in": "query",
+						"schema": {
+							"type": "integer",
+							"minimum": 0,
+							"maximum": 3
+						},
+						"description": "Fill in relations and uploads."
+					},
+					{
+						"name": "select",
+						"in": "query",
+						"schema": {
+							"type": "string"
+						},
+						"description": "Comma-separated: name, photo."
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A page of entries",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Authors.List"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"operationId": "create_authors",
+				"summary": "Create one of authors",
+				"tags": [
+					"authors"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "publish",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"1"
+							]
+						},
+						"description": "Publish the result too."
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/Authors.Create"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "The draft",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Authors"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/authors/{id}": {
+			"get": {
+				"operationId": "get_authors",
+				"summary": "Read one of authors",
+				"tags": [
+					"authors"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "draft",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"1"
+							]
+						},
+						"description": "Read drafts; needs the rights to write."
+					},
+					{
+						"name": "depth",
+						"in": "query",
+						"schema": {
+							"type": "integer",
+							"minimum": 0,
+							"maximum": 3
+						},
+						"description": "Fill in relations and uploads."
+					},
+					{
+						"name": "select",
+						"in": "query",
+						"schema": {
+							"type": "string"
+						},
+						"description": "Comma-separated: name, photo."
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The entry",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Authors"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"operationId": "update_authors",
+				"summary": "Change one of authors",
+				"tags": [
+					"authors"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "publish",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"1"
+							]
+						},
+						"description": "Publish the result too."
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/Authors.Patch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The draft",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Authors"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"operationId": "delete_authors",
+				"summary": "Delete one of authors",
+				"tags": [
+					"authors"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "force",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"1"
+							]
+						},
+						"description": "Delete even while other entries point to it."
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Deleted"
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Other entries point to it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/authors/{id}/publish": {
+			"post": {
+				"operationId": "publish_authors",
+				"summary": "Publish one of authors",
+				"tags": [
+					"authors"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The draft",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Authors"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/authors/{id}/unpublish": {
+			"post": {
+				"operationId": "unpublish_authors",
+				"summary": "Unpublish one of authors",
+				"tags": [
+					"authors"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The draft",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Authors"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/authors/{id}/references": {
+			"get": {
+				"operationId": "references_authors",
+				"summary": "The entries that point to one of authors",
+				"tags": [
+					"authors"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Where it is used",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"docs": {
+											"type": "array",
+											"items": {
+												"type": "object"
+											}
+										},
+										"total": {
+											"type": "integer"
+										}
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/authors/{id}/events": {
+			"get": {
+				"operationId": "events_authors",
+				"summary": "Changes to one of authors, as server-sent events",
+				"tags": [
+					"authors"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "draft",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"1"
+							]
+						},
+						"description": "Read drafts; needs the rights to write."
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Events",
+						"content": {
+							"text/event-stream": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/authors/events": {
+			"get": {
+				"operationId": "events_all_authors",
+				"summary": "Changes to authors, as server-sent events",
+				"tags": [
+					"authors"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "draft",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"1"
+							]
+						},
+						"description": "Read drafts; needs the rights to write."
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Events",
+						"content": {
+							"text/event-stream": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/blog-posts": {
+			"get": {
+				"operationId": "list_blog-posts",
+				"summary": "List blog-posts",
+				"tags": [
+					"blog-posts"
+				],
+				"security": [
+					{},
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "limit",
+						"in": "query",
+						"schema": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 100
+						}
+					},
+					{
+						"name": "page",
+						"in": "query",
+						"schema": {
+							"type": "integer",
+							"minimum": 1
+						}
+					},
+					{
+						"name": "sort",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"title",
+								"-title",
+								"slug",
+								"-slug",
+								"summary",
+								"-summary",
+								"views",
+								"-views",
+								"featured",
+								"-featured",
+								"day",
+								"-day",
+								"at",
+								"-at",
+								"kind",
+								"-kind",
+								"contact",
+								"-contact",
+								"link",
+								"-link",
+								"color",
+								"-color",
+								"meta",
+								"-meta",
+								"body",
+								"-body",
+								"author",
+								"-author",
+								"related",
+								"-related",
+								"cover",
+								"-cover",
+								"gallery",
+								"-gallery",
+								"seo",
+								"-seo",
+								"links",
+								"-links",
+								"content",
+								"-content",
+								"video",
+								"-video",
+								"notes",
+								"-notes",
+								"createdAt",
+								"-createdAt",
+								"updatedAt",
+								"-updatedAt",
+								"publishedAt",
+								"-publishedAt"
+							]
+						}
+					},
+					{
+						"name": "q",
+						"in": "query",
+						"schema": {
+							"type": "string"
+						},
+						"description": "The title contains this."
+					},
+					{
+						"name": "search",
+						"in": "query",
+						"schema": {
+							"type": "string"
+						},
+						"description": "Full-text search."
+					},
+					{
+						"name": "where",
+						"in": "query",
+						"schema": {
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"createdAt": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"lt": {
+											"type": "string"
+										},
+										"lte": {
+											"type": "string"
+										},
+										"gt": {
+											"type": "string"
+										},
+										"gte": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"updatedAt": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"lt": {
+											"type": "string"
+										},
+										"lte": {
+											"type": "string"
+										},
+										"gt": {
+											"type": "string"
+										},
+										"gte": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"publishedAt": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"lt": {
+											"type": "string"
+										},
+										"lte": {
+											"type": "string"
+										},
+										"gt": {
+											"type": "string"
+										},
+										"gte": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"title": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"contains": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"slug": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"contains": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"summary": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"contains": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"views": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "number"
+										},
+										"ne": {
+											"type": "number"
+										},
+										"in": {
+											"type": "number"
+										},
+										"nin": {
+											"type": "number"
+										},
+										"lt": {
+											"type": "number"
+										},
+										"lte": {
+											"type": "number"
+										},
+										"gt": {
+											"type": "number"
+										},
+										"gte": {
+											"type": "number"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"featured": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "boolean"
+										},
+										"ne": {
+											"type": "boolean"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"day": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"lt": {
+											"type": "string"
+										},
+										"lte": {
+											"type": "string"
+										},
+										"gt": {
+											"type": "string"
+										},
+										"gte": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"at": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"lt": {
+											"type": "string"
+										},
+										"lte": {
+											"type": "string"
+										},
+										"gt": {
+											"type": "string"
+										},
+										"gte": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"kind": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"contact": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"contains": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"link": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"contains": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"color": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"contains": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"meta": {
+									"type": "object",
+									"properties": {
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"body": {
+									"type": "object",
+									"properties": {
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"author": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"related": {
+									"type": "object",
+									"properties": {
+										"contains": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"cover": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"gallery": {
+									"type": "object",
+									"properties": {
+										"contains": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"seo": {
+									"type": "object",
+									"properties": {
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"links": {
+									"type": "object",
+									"properties": {
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"content": {
+									"type": "object",
+									"properties": {
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"video": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"contains": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								}
+							}
+						},
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "draft",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"1"
+							]
+						},
+						"description": "Read drafts; needs the rights to write."
+					},
+					{
+						"name": "depth",
+						"in": "query",
+						"schema": {
+							"type": "integer",
+							"minimum": 0,
+							"maximum": 3
+						},
+						"description": "Fill in relations and uploads."
+					},
+					{
+						"name": "select",
+						"in": "query",
+						"schema": {
+							"type": "string"
+						},
+						"description": "Comma-separated: title, slug, summary, views, featured, day, at, kind, contact, link, color, meta, body, author, related, cover, gallery, seo, links, content, video, notes."
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A page of entries",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BlogPosts.List"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"operationId": "create_blog-posts",
+				"summary": "Create one of blog-posts",
+				"tags": [
+					"blog-posts"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "publish",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"1"
+							]
+						},
+						"description": "Publish the result too."
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BlogPosts.Create"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "The draft",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BlogPosts"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/blog-posts/{id}": {
+			"get": {
+				"operationId": "get_blog-posts",
+				"summary": "Read one of blog-posts",
+				"tags": [
+					"blog-posts"
+				],
+				"security": [
+					{},
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "draft",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"1"
+							]
+						},
+						"description": "Read drafts; needs the rights to write."
+					},
+					{
+						"name": "depth",
+						"in": "query",
+						"schema": {
+							"type": "integer",
+							"minimum": 0,
+							"maximum": 3
+						},
+						"description": "Fill in relations and uploads."
+					},
+					{
+						"name": "select",
+						"in": "query",
+						"schema": {
+							"type": "string"
+						},
+						"description": "Comma-separated: title, slug, summary, views, featured, day, at, kind, contact, link, color, meta, body, author, related, cover, gallery, seo, links, content, video, notes."
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The entry",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BlogPosts"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"operationId": "update_blog-posts",
+				"summary": "Change one of blog-posts",
+				"tags": [
+					"blog-posts"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "publish",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"1"
+							]
+						},
+						"description": "Publish the result too."
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BlogPosts.Patch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The draft",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BlogPosts"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"operationId": "delete_blog-posts",
+				"summary": "Delete one of blog-posts",
+				"tags": [
+					"blog-posts"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "force",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"1"
+							]
+						},
+						"description": "Delete even while other entries point to it."
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Deleted"
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Other entries point to it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/blog-posts/{id}/publish": {
+			"post": {
+				"operationId": "publish_blog-posts",
+				"summary": "Publish one of blog-posts",
+				"tags": [
+					"blog-posts"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The draft",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BlogPosts"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/blog-posts/{id}/unpublish": {
+			"post": {
+				"operationId": "unpublish_blog-posts",
+				"summary": "Unpublish one of blog-posts",
+				"tags": [
+					"blog-posts"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The draft",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BlogPosts"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/blog-posts/{id}/references": {
+			"get": {
+				"operationId": "references_blog-posts",
+				"summary": "The entries that point to one of blog-posts",
+				"tags": [
+					"blog-posts"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Where it is used",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"docs": {
+											"type": "array",
+											"items": {
+												"type": "object"
+											}
+										},
+										"total": {
+											"type": "integer"
+										}
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/blog-posts/{id}/events": {
+			"get": {
+				"operationId": "events_blog-posts",
+				"summary": "Changes to one of blog-posts, as server-sent events",
+				"tags": [
+					"blog-posts"
+				],
+				"security": [
+					{},
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "draft",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"1"
+							]
+						},
+						"description": "Read drafts; needs the rights to write."
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Events",
+						"content": {
+							"text/event-stream": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/blog-posts/events": {
+			"get": {
+				"operationId": "events_all_blog-posts",
+				"summary": "Changes to blog-posts, as server-sent events",
+				"tags": [
+					"blog-posts"
+				],
+				"security": [
+					{},
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "draft",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"1"
+							]
+						},
+						"description": "Read drafts; needs the rights to write."
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Events",
+						"content": {
+							"text/event-stream": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/pages": {
+			"get": {
+				"operationId": "list_pages",
+				"summary": "List pages",
+				"tags": [
+					"pages"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "limit",
+						"in": "query",
+						"schema": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 100
+						}
+					},
+					{
+						"name": "page",
+						"in": "query",
+						"schema": {
+							"type": "integer",
+							"minimum": 1
+						}
+					},
+					{
+						"name": "sort",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"title",
+								"-title",
+								"createdAt",
+								"-createdAt",
+								"updatedAt",
+								"-updatedAt",
+								"publishedAt",
+								"-publishedAt"
+							]
+						}
+					},
+					{
+						"name": "q",
+						"in": "query",
+						"schema": {
+							"type": "string"
+						},
+						"description": "The title contains this."
+					},
+					{
+						"name": "search",
+						"in": "query",
+						"schema": {
+							"type": "string"
+						},
+						"description": "Full-text search."
+					},
+					{
+						"name": "where",
+						"in": "query",
+						"schema": {
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"createdAt": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"lt": {
+											"type": "string"
+										},
+										"lte": {
+											"type": "string"
+										},
+										"gt": {
+											"type": "string"
+										},
+										"gte": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"updatedAt": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"lt": {
+											"type": "string"
+										},
+										"lte": {
+											"type": "string"
+										},
+										"gt": {
+											"type": "string"
+										},
+										"gte": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"publishedAt": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"lt": {
+											"type": "string"
+										},
+										"lte": {
+											"type": "string"
+										},
+										"gt": {
+											"type": "string"
+										},
+										"gte": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"title": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"contains": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								}
+							}
+						},
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "draft",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"1"
+							]
+						},
+						"description": "Read drafts; needs the rights to write."
+					},
+					{
+						"name": "depth",
+						"in": "query",
+						"schema": {
+							"type": "integer",
+							"minimum": 0,
+							"maximum": 3
+						},
+						"description": "Fill in relations and uploads."
+					},
+					{
+						"name": "select",
+						"in": "query",
+						"schema": {
+							"type": "string"
+						},
+						"description": "Comma-separated: title."
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A page of entries",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Pages.List"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"operationId": "create_pages",
+				"summary": "Create one of pages",
+				"tags": [
+					"pages"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "publish",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"1"
+							]
+						},
+						"description": "Publish the result too."
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/Pages.Create"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "The draft",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Pages"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/pages/{id}": {
+			"get": {
+				"operationId": "get_pages",
+				"summary": "Read one of pages",
+				"tags": [
+					"pages"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "draft",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"1"
+							]
+						},
+						"description": "Read drafts; needs the rights to write."
+					},
+					{
+						"name": "depth",
+						"in": "query",
+						"schema": {
+							"type": "integer",
+							"minimum": 0,
+							"maximum": 3
+						},
+						"description": "Fill in relations and uploads."
+					},
+					{
+						"name": "select",
+						"in": "query",
+						"schema": {
+							"type": "string"
+						},
+						"description": "Comma-separated: title."
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The entry",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Pages"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"operationId": "update_pages",
+				"summary": "Change one of pages",
+				"tags": [
+					"pages"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "publish",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"1"
+							]
+						},
+						"description": "Publish the result too."
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/Pages.Patch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The draft",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Pages"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"operationId": "delete_pages",
+				"summary": "Delete one of pages",
+				"tags": [
+					"pages"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "force",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"1"
+							]
+						},
+						"description": "Delete even while other entries point to it."
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Deleted"
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Other entries point to it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/pages/{id}/publish": {
+			"post": {
+				"operationId": "publish_pages",
+				"summary": "Publish one of pages",
+				"tags": [
+					"pages"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The draft",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Pages"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/pages/{id}/unpublish": {
+			"post": {
+				"operationId": "unpublish_pages",
+				"summary": "Unpublish one of pages",
+				"tags": [
+					"pages"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The draft",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Pages"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/pages/{id}/references": {
+			"get": {
+				"operationId": "references_pages",
+				"summary": "The entries that point to one of pages",
+				"tags": [
+					"pages"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Where it is used",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"docs": {
+											"type": "array",
+											"items": {
+												"type": "object"
+											}
+										},
+										"total": {
+											"type": "integer"
+										}
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/pages/{id}/events": {
+			"get": {
+				"operationId": "events_pages",
+				"summary": "Changes to one of pages, as server-sent events",
+				"tags": [
+					"pages"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "draft",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"1"
+							]
+						},
+						"description": "Read drafts; needs the rights to write."
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Events",
+						"content": {
+							"text/event-stream": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/pages/events": {
+			"get": {
+				"operationId": "events_all_pages",
+				"summary": "Changes to pages, as server-sent events",
+				"tags": [
+					"pages"
+				],
+				"security": [
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "draft",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"1"
+							]
+						},
+						"description": "Read drafts; needs the rights to write."
+					},
+					{
+						"name": "locale",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"all"
+							]
+						}
+					},
+					{
+						"name": "fallback",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"en",
+								"bg",
+								"none"
+							]
+						}
+					},
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Events",
+						"content": {
+							"text/event-stream": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid input",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Invalid"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "A token is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The token doesn’t allow this",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/brace.Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/collections": {
+			"get": {
+				"operationId": "collections",
+				"summary": "The content model",
+				"security": [
+					{},
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": "OK"
+					}
+				}
+			}
+		},
+		"/api/locales": {
+			"get": {
+				"operationId": "locales",
+				"summary": "The languages of the content",
+				"security": [
+					{},
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "site",
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"main",
+								"shop"
+							]
+						},
+						"description": "Default: the site of the request’s host, or the first."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK"
+					}
+				}
+			}
+		},
+		"/api/sites": {
+			"get": {
+				"operationId": "sites",
+				"summary": "The sites",
+				"security": [
+					{},
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": "OK"
+					}
+				}
+			}
+		},
+		"/api/media/{id}": {
+			"get": {
+				"operationId": "media",
+				"summary": "One file’s details",
+				"security": [
+					{},
+					{
+						"bearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK"
+					}
+				}
+			}
+		}
+	},
+	"components": {
+		"schemas": {
+			"brace.Error": {
+				"type": "object",
+				"properties": {
+					"error": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"error"
+				]
+			},
+			"brace.Invalid": {
+				"type": "object",
+				"properties": {
+					"error": {
+						"const": "invalid"
+					},
+					"issues": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					}
+				},
+				"required": [
+					"error",
+					"issues"
+				]
+			},
+			"brace.Media": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"url": {
+						"type": "string"
+					},
+					"filename": {
+						"type": "string"
+					},
+					"mimeType": {
+						"type": "string"
+					},
+					"alt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id"
+				],
+				"additionalProperties": true
+			},
+			"brace.RichText": {
+				"type": "object",
+				"properties": {
+					"type": {
+						"type": "string"
+					},
+					"content": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/brace.RichText"
+						}
+					},
+					"text": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"type"
+				],
+				"additionalProperties": true
+			},
+			"Settings": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"updatedAt": {
+						"type": "string"
+					},
+					"publishedAt": {
+						"type": "string"
+					},
+					"status": {
+						"type": "string"
+					},
+					"siteName": {
+						"type": "string",
+						"description": "Localized: with locale=all, an object with a value per locale."
+					}
+				},
+				"required": [
+					"id",
+					"createdAt",
+					"updatedAt",
+					"siteName"
+				]
+			},
+			"Settings.Create": {
+				"type": "object",
+				"properties": {
+					"siteName": {
+						"type": "string",
+						"description": "Localized: with locale=all, an object with a value per locale."
+					}
+				},
+				"required": [
+					"siteName"
+				]
+			},
+			"Settings.Patch": {
+				"type": "object",
+				"properties": {
+					"siteName": {
+						"type": "string",
+						"description": "Localized: with locale=all, an object with a value per locale."
+					}
+				}
+			},
+			"Authors": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"updatedAt": {
+						"type": "string"
+					},
+					"publishedAt": {
+						"type": "string"
+					},
+					"status": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"photo": {
+						"anyOf": [
+							{
+								"anyOf": [
+									{
+										"type": "string"
+									},
+									{
+										"$ref": "#/components/schemas/brace.Media"
+									}
+								]
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"required": [
+					"id",
+					"createdAt",
+					"updatedAt",
+					"name"
+				]
+			},
+			"Authors.Create": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"photo": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"required": [
+					"name"
+				]
+			},
+			"Authors.Patch": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"photo": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				}
+			},
+			"Authors.List": {
+				"type": "object",
+				"properties": {
+					"docs": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Authors"
+						}
+					},
+					"total": {
+						"type": "integer"
+					},
+					"page": {
+						"type": "integer"
+					},
+					"limit": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"docs",
+					"total",
+					"page",
+					"limit"
+				]
+			},
+			"BlogPosts": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"updatedAt": {
+						"type": "string"
+					},
+					"publishedAt": {
+						"type": "string"
+					},
+					"status": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string",
+						"description": "Localized: with locale=all, an object with a value per locale."
+					},
+					"slug": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"description": "Localized: with locale=all, an object with a value per locale."
+					},
+					"summary": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"views": {
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"featured": {
+						"anyOf": [
+							{
+								"type": "boolean"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"day": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"kind": {
+						"type": "string",
+						"enum": [
+							"news",
+							"guide"
+						]
+					},
+					"contact": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "email"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"link": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uri"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"color": {
+						"anyOf": [
+							{
+								"type": "string",
+								"pattern": "^#[0-9a-fA-F]{6}$"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"meta": {},
+					"body": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/brace.RichText"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"author": {
+						"anyOf": [
+							{
+								"anyOf": [
+									{
+										"type": "string"
+									},
+									{
+										"$ref": "#/components/schemas/Authors"
+									}
+								]
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"related": {
+						"anyOf": [
+							{
+								"type": "array",
+								"items": {
+									"anyOf": [
+										{
+											"type": "string"
+										},
+										{
+											"$ref": "#/components/schemas/BlogPosts"
+										}
+									]
+								}
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"cover": {
+						"anyOf": [
+							{
+								"anyOf": [
+									{
+										"type": "string"
+									},
+									{
+										"$ref": "#/components/schemas/brace.Media"
+									}
+								]
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"gallery": {
+						"anyOf": [
+							{
+								"type": "array",
+								"items": {
+									"anyOf": [
+										{
+											"type": "string"
+										},
+										{
+											"$ref": "#/components/schemas/brace.Media"
+										}
+									]
+								}
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"seo": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"title": {
+										"anyOf": [
+											{
+												"type": "string"
+											},
+											{
+												"type": "null"
+											}
+										]
+									},
+									"image": {
+										"anyOf": [
+											{
+												"anyOf": [
+													{
+														"type": "string"
+													},
+													{
+														"$ref": "#/components/schemas/brace.Media"
+													}
+												]
+											},
+											{
+												"type": "null"
+											}
+										]
+									}
+								}
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"links": {
+						"anyOf": [
+							{
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"url": {
+											"type": "string",
+											"format": "uri"
+										},
+										"author": {
+											"anyOf": [
+												{
+													"anyOf": [
+														{
+															"type": "string"
+														},
+														{
+															"$ref": "#/components/schemas/Authors"
+														}
+													]
+												},
+												{
+													"type": "null"
+												}
+											]
+										}
+									},
+									"required": [
+										"url"
+									]
+								}
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"content": {
+						"anyOf": [
+							{
+								"type": "array",
+								"items": {
+									"oneOf": [
+										{
+											"type": "object",
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"blockType": {
+													"const": "hero"
+												},
+												"heading": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"blockType",
+												"heading"
+											]
+										},
+										{
+											"type": "object",
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"blockType": {
+													"const": "divider"
+												}
+											},
+											"required": [
+												"blockType"
+											]
+										}
+									]
+								}
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"video": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uri"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"notes": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"required": [
+					"id",
+					"createdAt",
+					"updatedAt",
+					"title",
+					"kind"
+				]
+			},
+			"BlogPosts.Create": {
+				"type": "object",
+				"properties": {
+					"title": {
+						"type": "string",
+						"description": "Localized: with locale=all, an object with a value per locale."
+					},
+					"slug": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"description": "Localized: with locale=all, an object with a value per locale."
+					},
+					"summary": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"views": {
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"featured": {
+						"anyOf": [
+							{
+								"type": "boolean"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"day": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"kind": {
+						"type": "string",
+						"enum": [
+							"news",
+							"guide"
+						]
+					},
+					"contact": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "email"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"link": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uri"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"color": {
+						"anyOf": [
+							{
+								"type": "string",
+								"pattern": "^#[0-9a-fA-F]{6}$"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"meta": {},
+					"body": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/brace.RichText"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"author": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"related": {
+						"anyOf": [
+							{
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"cover": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"gallery": {
+						"anyOf": [
+							{
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"seo": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"title": {
+										"anyOf": [
+											{
+												"type": "string"
+											},
+											{
+												"type": "null"
+											}
+										]
+									},
+									"image": {
+										"anyOf": [
+											{
+												"type": "string"
+											},
+											{
+												"type": "null"
+											}
+										]
+									}
+								}
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"links": {
+						"anyOf": [
+							{
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"url": {
+											"type": "string",
+											"format": "uri"
+										},
+										"author": {
+											"anyOf": [
+												{
+													"type": "string"
+												},
+												{
+													"type": "null"
+												}
+											]
+										}
+									},
+									"required": [
+										"url"
+									]
+								}
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"content": {
+						"anyOf": [
+							{
+								"type": "array",
+								"items": {
+									"oneOf": [
+										{
+											"type": "object",
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"blockType": {
+													"const": "hero"
+												},
+												"heading": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"blockType",
+												"heading"
+											]
+										},
+										{
+											"type": "object",
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"blockType": {
+													"const": "divider"
+												}
+											},
+											"required": [
+												"blockType"
+											]
+										}
+									]
+								}
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"video": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uri"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"notes": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"required": [
+					"title",
+					"kind"
+				]
+			},
+			"BlogPosts.Patch": {
+				"type": "object",
+				"properties": {
+					"title": {
+						"type": "string",
+						"description": "Localized: with locale=all, an object with a value per locale."
+					},
+					"slug": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"description": "Localized: with locale=all, an object with a value per locale."
+					},
+					"summary": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"views": {
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"featured": {
+						"anyOf": [
+							{
+								"type": "boolean"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"day": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"kind": {
+						"type": "string",
+						"enum": [
+							"news",
+							"guide"
+						]
+					},
+					"contact": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "email"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"link": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uri"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"color": {
+						"anyOf": [
+							{
+								"type": "string",
+								"pattern": "^#[0-9a-fA-F]{6}$"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"meta": {},
+					"body": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/brace.RichText"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"author": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"related": {
+						"anyOf": [
+							{
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"cover": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"gallery": {
+						"anyOf": [
+							{
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"seo": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"title": {
+										"anyOf": [
+											{
+												"type": "string"
+											},
+											{
+												"type": "null"
+											}
+										]
+									},
+									"image": {
+										"anyOf": [
+											{
+												"type": "string"
+											},
+											{
+												"type": "null"
+											}
+										]
+									}
+								}
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"links": {
+						"anyOf": [
+							{
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"url": {
+											"type": "string",
+											"format": "uri"
+										},
+										"author": {
+											"anyOf": [
+												{
+													"type": "string"
+												},
+												{
+													"type": "null"
+												}
+											]
+										}
+									},
+									"required": [
+										"url"
+									]
+								}
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"content": {
+						"anyOf": [
+							{
+								"type": "array",
+								"items": {
+									"oneOf": [
+										{
+											"type": "object",
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"blockType": {
+													"const": "hero"
+												},
+												"heading": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"blockType",
+												"heading"
+											]
+										},
+										{
+											"type": "object",
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"blockType": {
+													"const": "divider"
+												}
+											},
+											"required": [
+												"blockType"
+											]
+										}
+									]
+								}
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"video": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uri"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"notes": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				}
+			},
+			"BlogPosts.List": {
+				"type": "object",
+				"properties": {
+					"docs": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/BlogPosts"
+						}
+					},
+					"total": {
+						"type": "integer"
+					},
+					"page": {
+						"type": "integer"
+					},
+					"limit": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"docs",
+					"total",
+					"page",
+					"limit"
+				]
+			},
+			"Pages": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"updatedAt": {
+						"type": "string"
+					},
+					"publishedAt": {
+						"type": "string"
+					},
+					"status": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"createdAt",
+					"updatedAt",
+					"title"
+				]
+			},
+			"Pages.Create": {
+				"type": "object",
+				"properties": {
+					"title": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"title"
+				]
+			},
+			"Pages.Patch": {
+				"type": "object",
+				"properties": {
+					"title": {
+						"type": "string"
+					}
+				}
+			},
+			"Pages.List": {
+				"type": "object",
+				"properties": {
+					"docs": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Pages"
+						}
+					},
+					"total": {
+						"type": "integer"
+					},
+					"page": {
+						"type": "integer"
+					},
+					"limit": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"docs",
+					"total",
+					"page",
+					"limit"
+				]
+			}
+		},
+		"securitySchemes": {
+			"bearer": {
+				"type": "http",
+				"scheme": "bearer"
+			}
+		}
+	}
+}

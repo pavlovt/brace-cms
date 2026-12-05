@@ -182,6 +182,17 @@ for await (const chunk of res.body.pipeThrough(new TextDecoderStream())) console
 
 Nothing is replayed, so read again after reconnecting. A stream is closed after an hour.
 
+## OpenAPI
+
+`GET /api/openapi.json` is an OpenAPI 3.1 description of the entries API and the custom endpoints,
+made from the config. It holds the collections the caller may read, so ask with the token the client
+will use. Point Swagger UI at it, or make a client in another language:
+
+```sh
+curl -H "authorization: Bearer $KEY" https://cms.example.com/api/openapi.json > openapi.json
+npx @openapitools/openapi-generator-cli generate -i openapi.json -g python -o client
+```
+
 ## Publishing
 
 | Request | Does |
