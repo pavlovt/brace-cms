@@ -234,12 +234,14 @@
 							SunIcon class="size-4 dark:hidden"
 							MoonIcon class="hidden size-4 dark:block"
 						}
-						Button href={localizeHref(resolve('/account'))} variant=ghost size=icon aria-label={m.account()} title={m.account()} {
-							UserRoundIcon class="size-4"
-						}
-						form method=POST action="{localizeHref(resolve('/'))}?/logout" {
-							Button type=submit variant=ghost size=icon aria-label={m.log_out()} title="{m.log_out()} ({data.user.email})" {
-								LogOutIcon class="size-4 rtl:rotate-180"
+						if !data.outside {
+							Button href={localizeHref(resolve('/account'))} variant=ghost size=icon aria-label={m.account()} title={m.account()} {
+								UserRoundIcon class="size-4"
+							}
+							form method=POST action="{localizeHref(resolve('/'))}?/logout" {
+								Button type=submit variant=ghost size=icon aria-label={m.log_out()} title="{m.log_out()} ({data.user.email})" {
+									LogOutIcon class="size-4 rtl:rotate-180"
+								}
 							}
 						}
 					}

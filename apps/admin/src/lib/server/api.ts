@@ -56,6 +56,23 @@ export function clientHeaders(): Record<string, string> {
 	return headers;
 }
 
+// what describes the connection between the browser and the admin, or the browser's own origin
+const ownHeaders = /^(host|connection|keep-alive|content-length|content-type|transfer-encoding|upgrade|expect|te|accept|accept-encoding|authorization|origin|referer|x-forwarded-host|x-forwarded-proto|sec-.*)$/i;
+
+/**
+ * The headers of a call to the API for the current request: the session token, who the browser is,
+ * and what the browser sent, where an outside login (`auth.resolveUser`) finds who signed in.
+ */
+export function authHeaders(): Record<string, string> {
+	const event = getRequestEvent();
+	const { token } = event.locals;
+	return {
+		...Object.fromEntries([...event.request.headers].filter(([name]) => !ownHeaders.test(name))),
+		...clientHeaders(),
+		...(token ? { authorization: `Bearer ${token}` } : {}),
+	};
+}
+
 /**
  * Calls the content API with the session token of the current request.
  * A network failure becomes a 503 error page.
@@ -68,15 +85,14 @@ export async function api<T>(
 	path: string,
 	init?: { method?: string; body?: unknown },
 ): Promise<ApiResult<T>> {
-	const { token, site } = getRequestEvent().locals;
+	const { site } = getRequestEvent().locals;
 	let res: Response;
 	try {
 		res = await fetch(apiUrl() + withSite(path, site), {
 			method: init?.method ?? 'GET',
 			headers: {
-				...clientHeaders(),
+				...authHeaders(),
 				...(init?.body === undefined ? {} : { 'content-type': 'application/json' }),
-				...(token ? { authorization: `Bearer ${token}` } : {}),
 			},
 			body: init?.body === undefined ? undefined : JSON.stringify(init.body),
 		});

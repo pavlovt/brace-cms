@@ -409,6 +409,9 @@ export type Action = 'read' | 'create' | 'update' | 'delete' | 'publish';
 
 export const actions: readonly Action[] = ['read', 'create', 'update', 'delete', 'publish'];
 
+/** Who `auth.resolveUser` says a request is from. */
+export type OutsideUser = { email: string; role?: string; id?: string };
+
 /** The roles every install has. */
 export const builtInRoles = ['admin', 'editor', 'author'] as const;
 
@@ -457,6 +460,16 @@ export interface Site {
 }
 
 export interface Config {
+	/**
+	 * Outside logins. `resolveUser` says who a request is from, as a login proxy or the app
+	 * brace-cms is mounted in knows it, or null. A user with the same email as one in the admin is
+	 * that user; another needs a `role`. It must trust only what that proxy or app alone can send.
+	 * `passwordLogin: false` turns off brace-cms's own login.
+	 */
+	auth?: {
+		resolveUser?: (args: { request: Request }) => OutsideUser | null | undefined | Promise<OutsideUser | null | undefined>;
+		passwordLogin?: boolean;
+	};
 	/** Hooks and endpoints with the permissions they need. */
 	modules?: Module[];
 	/** Routes of your own, under `/api`. */
@@ -649,6 +662,9 @@ function checkEndpoints(endpoints: Endpoint[], slugs: Set<string>) {
 
 /** Checks the config and returns it unchanged. Throws on the first problem found. */
 export function defineConfig(config: Config): Config {
+	const { resolveUser, passwordLogin } = config.auth ?? {};
+	if (resolveUser !== undefined && typeof resolveUser !== 'function') throw new Error('auth.resolveUser must be a function');
+	if (passwordLogin === false && !resolveUser) throw new Error('auth.passwordLogin: false needs auth.resolveUser, or nobody could sign in');
 	const max = config.versions?.max;
 	if (max !== undefined && (!Number.isInteger(max) || max < 1)) throw new Error('versions.max must be a whole number of 1 or more');
 	for (const origin of config.cors?.origins ?? []) {

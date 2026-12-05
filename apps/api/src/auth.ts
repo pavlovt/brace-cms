@@ -8,6 +8,8 @@ import { qrSvg } from './qr.ts';
 
 const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
 
+import type { Outside } from './outside.ts';
+
 export type User = { id: string; email: string; role: string };
 
 /** Stored as `scrypt$<salt>$<hash>`, both base64. */
@@ -88,7 +90,19 @@ type InviteRow = { id: string; email: string; role: string; user_id: string | nu
  * Logging in, the first-run setup and accepting invites. `me` adds what the user may do to
  * `/api/auth/me`.
  */
-export function createAuth(db: DatabaseSync, { me }: { me: (user: User) => Record<string, unknown> }) {
+export function createAuth(
+	db: DatabaseSync,
+	{
+		me,
+		outside,
+		passwordLogin = true,
+	}: {
+		me: (user: User) => Record<string, unknown>;
+		/** `auth.resolveUser` of the config, when it has one. */
+		outside?: (request: Request) => Promise<Outside>;
+		passwordLogin?: boolean;
+	},
+) {
 	const countUsers = db.prepare('SELECT count(*) AS n FROM users');
 	const userByEmail = db.prepare('SELECT * FROM users WHERE email = ?');
 	const insertUser = db.prepare('INSERT INTO users (id, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)');
@@ -199,7 +213,14 @@ export function createAuth(db: DatabaseSync, { me }: { me: (user: User) => Recor
 
 	const routes = new Hono();
 
-	routes.get('/status', (c) => c.json({ setupRequired: setupRequired() }));
+	routes.get('/status', (c) =>
+		c.json({ setupRequired: passwordLogin && setupRequired(), ...(outside ? { outside: true, passwordLogin } : {}) }),
+	);
+
+	if (!passwordLogin) {
+		const off = (c: Context) => c.json({ error: 'password_login_off' }, 404);
+		for (const path of ['/setup', '/login', '/login/code', '/invite/:token']) routes.post(path, off);
+	}
 
 	routes.post('/setup', async (c) => {
 		const parsed = v.safeParse(credentials, await c.req.json());
@@ -269,7 +290,12 @@ export function createAuth(db: DatabaseSync, { me }: { me: (user: User) => Recor
 		return c.body(null, 204);
 	});
 
-	routes.get('/me', (c) => {
+	routes.get('/me', async (c) => {
+		const found = await outside?.(c.req.raw);
+		if (found) {
+			if ('refused' in found) return c.json({ error: found.refused }, found.refused === 'no_role' ? 403 : 500);
+			return c.json({ user: found.user, ...me(found.user), twoFactor: { enabled: false, required: false }, outside: true });
+		}
 		const token = bearer(c.req.header('authorization'));
 		const user = token && userForToken(token);
 		if (!user) return c.json({ error: 'unauthorized' }, 401);

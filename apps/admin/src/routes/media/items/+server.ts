@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { withSite, apiUrl } from '#lib/server/api.js';
+import { withSite, apiUrl, authHeaders } from '#lib/server/api.js';
 import type { RequestHandler } from './$types';
 
 /** The media list for the file picker, read with the session token. */
@@ -11,7 +11,7 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 		if (value) query.set(key, value);
 	}
 	const res = await fetch(withSite(`${apiUrl()}/api/media?${query}`, locals.site), {
-		headers: { authorization: `Bearer ${locals.token}` },
+		headers: authHeaders(),
 	});
 	return json(await res.json(), { status: res.status });
 };

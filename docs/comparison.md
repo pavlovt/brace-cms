@@ -72,7 +72,7 @@ site (EmDash), or GraphQL today (most of the others).
 | API keys | ✓ | ✓ | ✓ | ✓ | ✓ | ~ | ✓ | ✓ | ~ (OAuth for scripts and MCP) |
 | Roles | ✓ | ✓ (as code) | ✓ | ✓ | ✓ | ~ (rules) | ✓ | ✓ | ~ (five fixed levels) |
 | Field-level permissions | ✓ | ✓ | ~ | ~ | ✓ | ~ | ✓ | ~ | ? |
-| Single sign-on (SAML, OIDC) | 0.6 (outside logins); OIDC after 1.0 | ~ | ~ | ~ | ✓ | ~ (OAuth2) | ✓ | ~ | ~ (OAuth, Cloudflare Access) |
+| Single sign-on (SAML, OIDC) | ✓ (outside logins); OIDC after 1.0 | ~ | ~ | ~ | ✓ | ~ (OAuth2) | ✓ | ~ | ~ (OAuth, Cloudflare Access) |
 | Audit log | ✓ | ~ | ~ | ~ | ? | ~ (logs) | ✓ | ✓ | ? |
 | Backups from the admin | ✓ | — | — | n/a | ? | ✓ | — | n/a | ? |
 

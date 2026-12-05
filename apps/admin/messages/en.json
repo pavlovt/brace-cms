@@ -355,5 +355,6 @@
 	"used_in_more": "Other entries that point here: {count}",
 	"delete_referenced_title": "This entry is used elsewhere",
 	"delete_referenced_description": "Entries that point to “{title}”: {count}. Deleting it leaves them with a missing reference.",
-	"delete_anyway": "Delete anyway"
+	"delete_anyway": "Delete anyway",
+	"login_outside": "Password login is off. Sign in through your provider; if you already have, your account has no role here."
 }

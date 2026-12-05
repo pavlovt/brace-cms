@@ -6,9 +6,10 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
 	if (locals.user) redirect(303, localizeHref('/'));
-	const status = await api<{ setupRequired: boolean }>('/api/auth/status');
+	const status = await api<{ setupRequired: boolean; passwordLogin?: boolean }>('/api/auth/status');
 	if (status.ok && status.data.setupRequired) redirect(303, localizeHref('/setup'));
-	return { codeStep: cookies.get(loginCookie) !== undefined };
+	const passwordLogin = !status.ok || status.data.passwordLogin !== false;
+	return { codeStep: cookies.get(loginCookie) !== undefined, passwordLogin };
 };
 
 const locked = (body: Record<string, unknown>) => m.login_locked({ minutes: Math.ceil(Number(body.retryAfter) / 60) });

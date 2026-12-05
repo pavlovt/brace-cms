@@ -194,3 +194,35 @@ A preview link carries a `bp_…` token that reads drafts of every collection fo
 nothing else: no writing, no history, no keys. It is signed with a secret kept in the database,
 so it can't be made up or extended, but it can't be revoked either; it expires. See
 [publishing](publishing.md#preview).
+
+## Outside logins
+
+`auth.resolveUser` in the config says who a request is from, for a login proxy in front of brace-cms
+or the app it is mounted in:
+
+```ts
+auth: {
+	resolveUser: ({ request }) => {
+		const email = request.headers.get('cf-access-authenticated-user-email');
+		return email ? { email, role: 'editor' } : null;
+	},
+	passwordLogin: false, // leave out to keep brace-cms's own login too
+},
+```
+
+It returns `{ email, role?, id? }` or `null`. A user in the admin with the same email is that user,
+with the role set there. Anyone else needs a `role` it knows, or gets `403` `no_role`; nothing is
+stored for them. It is asked after API keys and before the session, gets the headers and not the body,
+and has 5 seconds. Roles, access rules and the audit log apply as usual. Two-factor login is the
+outside login's job. A request that changes something and comes from another origin is not signed in
+this way.
+
+**Trust only what the proxy alone can send.** A header such as an email is worth something only when
+nobody can reach brace-cms except through the proxy, and the proxy replaces what the browser sent.
+Otherwise verify a signed token.
+
+| In front | Header | Make sure |
+|---|---|---|
+| Cloudflare Access | `Cf-Access-Jwt-Assertion` (verify it) or `Cf-Access-Authenticated-User-Email` | the origin only accepts Cloudflare, for example through a tunnel |
+| Tailscale Serve | `Tailscale-User-Login` | brace-cms listens on loopback only |
+| oauth2-proxy | `X-Forwarded-Email` | only oauth2-proxy can reach the port |

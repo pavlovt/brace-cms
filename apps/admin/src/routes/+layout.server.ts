@@ -8,16 +8,16 @@ export type ContentLocales = { defaultLocale: string | null; locales: { code: st
 const noLocales: ContentLocales = { defaultLocale: null, locales: [] };
 
 export const load: LayoutServerLoad = async ({ locals }) => {
-	const { user, permissions, apiError, sites, site, twoFactorSetup } = locals;
+	const { user, outside, permissions, apiError, sites, site, twoFactorSetup } = locals;
 	// the API refuses these lists until two-factor login is set up
-	if (!user || apiError || twoFactorSetup) return { twoFactorSetup, user, permissions, collections: [] as Collection[], contentLocales: noLocales, sites, site, apiError };
+	if (!user || apiError || twoFactorSetup) return { twoFactorSetup, user, outside, permissions, collections: [] as Collection[], contentLocales: noLocales, sites, site, apiError };
 	try {
 		const collections = await apiOrError<Collection[]>('/api/collections');
 		const contentLocales = await apiOrError<ContentLocales>('/api/locales');
-		return { twoFactorSetup, user, permissions, collections, contentLocales, sites, site, apiError: null };
+		return { twoFactorSetup, user, outside, permissions, collections, contentLocales, sites, site, apiError: null };
 	} catch (e) {
 		// an error thrown by the root layout skips +error.svelte, so show it inside the layout
-		if (isHttpError(e)) return { twoFactorSetup, user, permissions, collections: [] as Collection[], contentLocales: noLocales, sites, site, apiError: e.body.message };
+		if (isHttpError(e)) return { twoFactorSetup, user, outside, permissions, collections: [] as Collection[], contentLocales: noLocales, sites, site, apiError: e.body.message };
 		throw e;
 	}
 };

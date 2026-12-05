@@ -30,6 +30,7 @@ import {
 	type Field,
 	type HookInfo,
 	type HookKind,
+	builtInRoles,
 	type HookOperation,
 	type Issues,
 	type Permissions,
@@ -45,6 +46,7 @@ import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
 import { createMedia, typeAllowed } from './media.ts';
 import { createPreview, previewPrefix } from './preview.ts';
 import { generateOpenApi } from './openapi.ts';
+import { createOutside } from './outside.ts';
 import { createRealtime, type ChangeEvent } from './realtime.ts';
 import { createReferences } from './references.ts';
 import { createReleases } from './releases.ts';
@@ -963,7 +965,13 @@ export function createApp({
 	/** The sites a role works in, for the admin's switcher. */
 	const sitesOf = (role: string) =>
 		(sites?.sites ?? []).filter((s) => roles.mayUseSite(role, s.name)).map((s) => ({ name: s.name, label: s.label ?? null }));
-	const auth = createAuth(db, { me: (user) => ({ permissions: roles.of(user.role), sites: sitesOf(user.role) }) });
+	const roleNames = new Set<string>([...builtInRoles, ...Object.keys(config.roles ?? {})]);
+	const outside = createOutside(db, config, (role) => roleNames.has(role));
+	const auth = createAuth(db, {
+		me: (user) => ({ permissions: roles.of(user.role), sites: sitesOf(user.role) }),
+		outside,
+		passwordLogin: config.auth?.passwordLogin,
+	});
 	app.route('/api/auth', auth.routes);
 
 	const keys = createKeys(db, config.collections.map((c) => c.slug));
@@ -998,11 +1006,18 @@ export function createApp({
 				if (key) principal = { type: 'key', key, site };
 			} else if (token?.startsWith(previewPrefix)) {
 				if (preview.verify(token)) principal = { type: 'preview', site };
-			} else if (token) {
-				const user = auth.userForToken(token);
-				// required but not set up yet: the session can only set it up, under /api/auth
-				if (user && auth.mustSetUpTwoFactor(user.id)) return c.json({ error: 'two_factor_setup' }, 403);
-				if (user) principal = { type: 'user', user, site };
+			} else {
+				// an outside login comes before the session
+				const found = await outside?.(c.req.raw);
+				if (found) {
+					if ('refused' in found) return c.json({ error: found.refused }, found.refused === 'no_role' ? 403 : 500);
+					principal = { type: 'user', user: found.user, site };
+				} else if (token) {
+					const user = auth.userForToken(token);
+					// required but not set up yet: the session can only set it up, under /api/auth
+					if (user && auth.mustSetUpTwoFactor(user.id)) return c.json({ error: 'two_factor_setup' }, 403);
+					if (user) principal = { type: 'user', user, site };
+				}
 			}
 			if (token && principal.type === 'anonymous') return c.json({ error: 'unauthorized' }, 401);
 			c.set('principal', principal);

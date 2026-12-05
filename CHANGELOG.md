@@ -14,8 +14,11 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Outside logins, part of 0.6. `auth.resolveUser` says who a request is from, for a login proxy or the app brace-cms
+  is mounted in; `auth.passwordLogin: false` turns off password login. (API, schema)
+- Admin: works with an outside login, and passes the browser's headers on to the API. (admin)
 - Use as a library, part of 0.6. `createCms` from `brace-cms/server` gives the API and the admin as a Node request
-  handler and the API as a Hono app; the command uses it too. (CLI)
+  handler and the API as a Hono app; the command uses it too. (CLI) ([5cb4a39])
 - OpenAPI, part of 0.6. `GET /api/openapi.json` describes the entries API and custom endpoints for the collections the
   caller may read. (API) ([e0f623b])
 - Realtime, part of 0.6. Server-sent events at `GET /api/:collection/events` and `/api/:collection/:id/events`, with
@@ -132,7 +135,7 @@ versions has a git tag or a GitHub release.
 
 ### Infrastructure
 
-- CI also starts the packed package through `brace-cms/server`. (CLI)
+- CI also starts the packed package through `brace-cms/server`. (CLI) ([5cb4a39])
 - CI runs `brace-cms types` and imports `brace-cms/client` from the packed package. (CLI) ([a628a91])
 - The admin and the documentation site use BraceML 0.7.0 (`@braceml/svelte`). (admin, site) ([42ba019])
 
@@ -639,3 +642,4 @@ The first version, published to npm.
 [594a4e6]: https://github.com/pavlovt/brace-cms/commit/594a4e6
 [b177ecc]: https://github.com/pavlovt/brace-cms/commit/b177ecc
 [e0f623b]: https://github.com/pavlovt/brace-cms/commit/e0f623b
+[5cb4a39]: https://github.com/pavlovt/brace-cms/commit/5cb4a39

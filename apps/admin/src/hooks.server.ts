@@ -25,6 +25,7 @@ const isPublic = (path: string) => publicPaths.has(path) || path.startsWith("/in
 const handleAuth: Handle = async ({ event, resolve }) => {
   event.locals.token = event.cookies.get(sessionCookie) ?? null;
   event.locals.user = null;
+  event.locals.outside = false;
   event.locals.twoFactorSetup = false;
   event.locals.permissions = null;
   event.locals.sites = [];
@@ -33,15 +34,19 @@ const handleAuth: Handle = async ({ event, resolve }) => {
   const path = deLocalizeUrl(event.url).pathname;
 
   try {
-    if (event.locals.token) {
+    // without a session, an outside login may still know who this is
+    const status = event.locals.token ? null : await api<{ setupRequired: boolean; outside?: boolean }>("/api/auth/status");
+    if (event.locals.token || (status?.ok && status.data.outside)) {
       const me = await api<{
         user: App.Locals["user"];
         permissions: App.Locals["permissions"];
         sites?: App.Locals["sites"];
         twoFactor: { enabled: boolean; required: boolean };
+        outside?: boolean;
       }>("/api/auth/me");
       if (me.ok) {
         event.locals.user = me.data.user;
+        event.locals.outside = me.data.outside ?? false;
         event.locals.twoFactorSetup = me.data.twoFactor.required && !me.data.twoFactor.enabled;
         event.locals.permissions = me.data.permissions;
         event.locals.sites = me.data.sites ?? [];
@@ -49,7 +54,7 @@ const handleAuth: Handle = async ({ event, resolve }) => {
         const chosen = event.cookies.get(siteCookie);
         event.locals.site = event.locals.sites.find((s) => s.name === chosen)?.name ?? event.locals.sites[0]?.name ?? null;
       }
-      else event.cookies.delete(sessionCookie, { path: "/" });
+      else if (event.locals.token) event.cookies.delete(sessionCookie, { path: "/" });
     }
     if (!event.locals.user && !isPublic(path)) {
       const status = await api<{ setupRequired: boolean }>("/api/auth/status");

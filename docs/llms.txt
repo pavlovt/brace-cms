@@ -63,6 +63,7 @@ export default defineConfig({
 - Realtime: server-sent events at `GET /api/<slug>/events` and `/api/<slug>/<id>/events`; data `{ collection, id, doc }`.
 - OpenAPI 3.1: `GET /api/openapi.json`, for the collections the caller may read.
 - As a library: `createCms({ config, db, apiUrl, admin })` from `brace-cms/server` gives `{ app, handler, close }`.
+- Outside logins: `auth: { resolveUser: ({ request }) => ({ email, role }) | null, passwordLogin? }`.
 - Singletons: `GET /api/<slug>` without an id.
 - Localisation: `localization: { locales: ['en', 'bg'] }` in the config (first is the default) and `localized: true`
   on top-level fields, stored as `{ en: …, bg: … }`. Read with `?locale=bg&fallback=en` (no `locale`: the default

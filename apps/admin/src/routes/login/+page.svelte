@@ -14,7 +14,14 @@
 </script>
 
 <template lang="braceml">
-	if data.codeStep {
+	if !data.passwordLogin {
+		Card class="w-full max-w-sm" {
+			CardHeader {
+				CardTitle > h1 class="text-xl" '{m.login_title()}'
+				CardDescription '{m.login_outside()}'
+			}
+		}
+	} else if data.codeStep {
 		Card class="w-full max-w-sm" {
 			CardHeader {
 				CardTitle > h1 class="text-xl" '{m.login_code_title()}'

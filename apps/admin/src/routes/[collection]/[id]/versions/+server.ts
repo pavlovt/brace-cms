@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { withSite, apiUrl } from '#lib/server/api.js';
+import { withSite, apiUrl, authHeaders } from '#lib/server/api.js';
 import type { RequestHandler } from './$types';
 
 /**
@@ -9,7 +9,7 @@ import type { RequestHandler } from './$types';
  */
 export const GET: RequestHandler = async ({ params, url, locals }) => {
 	if (!locals.user) error(401);
-	const headers = { authorization: `Bearer ${locals.token}` };
+	const headers = authHeaders();
 	const entry =
 		params.id === 'edit'
 			? `/api/${encodeURIComponent(params.collection)}`
