@@ -98,7 +98,7 @@ media, blocks and the publishing workflow are there to document.
 | `llms.txt` | A short reference for AI assistants, as BraceML has. |
 | A place on pavlovt.github.io | A brace-cms entry on the home page, with a banner from the site's cover generator (`covers/make_covers.py`) like BraceML's, and links between the brace-cms and BraceML sites. |
 
-## 0.5: Localisation, multi-site and permissions
+## 0.5: Localisation, multi-site and permissions (done)
 
 **Goal:** multilingual sites, several sites from one install, and teams with different roles.
 

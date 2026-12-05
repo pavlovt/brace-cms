@@ -7,6 +7,8 @@ declare global {
 			/** The API session token from the cookie, if any. */
 			token: string | null;
 			user: { id: string; email: string; role: string } | null;
+			/** An admin requires two-factor login and the user hasn't turned it on yet. */
+			twoFactorSetup: boolean;
 			/** What the user's role may do; null when no one is logged in. */
 			permissions: import('@brace-cms/schema').Permissions | null;
 			/** The sites the user works in; empty unless the config has `sites`. */

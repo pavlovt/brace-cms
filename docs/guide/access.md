@@ -19,7 +19,7 @@ A request without a token that needs one gets `401`; a token that doesn't allow 
 
 The first time the admin is opened, it asks for the first admin account. Do that before the
 server can be reached by anyone else. Passwords need at least 8 characters and are hashed with
-scrypt; sessions last 30 days. After 5 failed logins an email is locked for 15 minutes.
+scrypt; sessions last 30 days. After 5 failed logins or codes an email is locked for 15 minutes.
 
 Admins add everyone else under **Users**: enter an email and a role, and the admin makes an
 invite link. brace-cms sends no email, so pass the link on yourself. It works once, for 7 days,
@@ -63,6 +63,32 @@ for reading the published entries of a public collection, as anyone can. `media:
 role upload and change files. Releases and `GET /api/schedules` need `publish` on every
 collection, since a release can hold any entry. A role that is removed from the config can do
 nothing until its users get another one.
+
+## Two-factor login
+
+A user can add a second step to their password: a 6-digit code from an authenticator app (TOTP,
+RFC 6238), such as Google Authenticator, Microsoft Authenticator, Apple Passwords, 1Password or
+Bitwarden. Under **Account**, choose **Set up**, scan the QR code (or type the key) and enter the code
+the app shows. Logging in then asks for the code after the password. A code is accepted for 30
+seconds either side of its time, and only once.
+
+Turning it on gives 10 **backup codes** for when the app isn't at hand. Each works once, they are
+shown only then, and you can replace them under Account. Wrong codes count toward the same limit as
+wrong passwords: 5 in 15 minutes. A password reset link still asks for the code.
+
+An admin can **require two-factor login for everyone** on the Users page, after turning it on for
+their own account. Users without it can then only set it up. API keys and preview tokens aren't
+affected.
+
+An admin can also reset another user's two-factor login on the Users page, for a lost phone. If the
+last admin is locked out, run this where the database is:
+
+```bash
+npx brace-cms reset-two-factor you@example.com
+```
+
+The secrets are stored in the database, so keep backups as safe as the database itself. All this
+covers brace-cms's own password login.
 
 ## API keys
 

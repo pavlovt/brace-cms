@@ -14,6 +14,7 @@
 	import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
 	import WebhookIcon from '@lucide/svelte/icons/webhook';
 	import LogOutIcon from '@lucide/svelte/icons/log-out';
+	import UserRoundIcon from '@lucide/svelte/icons/user-round';
 	import { collectionLabel } from '@brace-cms/schema';
 	import { collectionPath } from '#lib/fields.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -79,7 +80,7 @@
 		p role=alert class="rounded-md border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive" '{message}'
 	}
 
-	if !data.user {
+	if !data.user || data.twoFactorSetup {
 		div class="flex min-h-svh flex-col" {
 			header class="flex justify-end p-4" {
 				@render languages()
@@ -223,6 +224,9 @@
 						Button variant=ghost size=icon onclick={toggleMode} aria-label={m.toggle_theme()} {
 							SunIcon class="size-4 dark:hidden"
 							MoonIcon class="hidden size-4 dark:block"
+						}
+						Button href={localizeHref(resolve('/account'))} variant=ghost size=icon aria-label={m.account()} title={m.account()} {
+							UserRoundIcon class="size-4"
 						}
 						form method=POST action="{localizeHref(resolve('/'))}?/logout" {
 							Button type=submit variant=ghost size=icon aria-label={m.log_out()} title="{m.log_out()} ({data.user.email})" {

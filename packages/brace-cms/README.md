@@ -13,7 +13,7 @@ brace-cms serves a REST API and an admin for it, with the data in a single SQLit
   preview.
 - **Media library:** uploads with alt text and a focal point, and resized images with
   [sharp](https://sharp.pixelplumbing.com).
-- **Access:** users invited by link, with admin, editor and author roles or roles of your own,
+- **Access:** two-factor login with an authenticator app, users invited by link, with admin, editor and author roles or roles of your own,
   read-only or read-write API keys, public collections, short-lived preview tokens.
 - **Webhooks**, signed and retried, to rebuild a site when content changes.
 - **One SQLite file:** Node's built-in `node:sqlite`, nothing native to install, and backups while

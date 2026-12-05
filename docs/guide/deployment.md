@@ -52,6 +52,15 @@ doesn't include `uploads`: copy that folder too.
 To restore, stop brace-cms, delete `cms.db-wal` and `cms.db-shm` if they are there, copy the
 backup over `cms.db`, put `uploads` back, and start it again.
 
+## Two-factor recovery
+
+When nobody can log in to reset a user's two-factor login, turn it off on the server. Pass the
+database with `--db` or `CMS_DB`, as for backups; the server can keep running.
+
+```bash
+npx brace-cms reset-two-factor you@example.com
+```
+
 ## Upgrading
 
 ```sh

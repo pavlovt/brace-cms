@@ -2,10 +2,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineConfig, type Collection } from '@brace-cms/schema';
 import config from '../../../cms.config.ts';
 import { createApp } from './app.ts';
+import { base32, totp } from './auth.ts';
 import { backup } from './backup.ts';
 import { imageInfo, safeFilename } from './media.ts';
 import { coverCrop, parseVariant } from './variants.ts';
@@ -2319,5 +2320,192 @@ describe('sites in a database', () => {
 			expect(() => createApp({ config: shared, db: again })).toThrow('no longer per site');
 			again.close();
 		});
+	});
+});
+
+describe('two-factor codes', () => {
+	const secret = Buffer.from('12345678901234567890');
+
+	it('computes the HOTP values of RFC 4226 and the TOTP values of RFC 6238', () => {
+		expect([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((step) => totp(secret, step))).toEqual(
+			['755224', '287082', '359152', '969429', '338314', '254676', '287922', '162583', '399871', '520489'],
+		);
+		expect([59, 1111111109, 1111111111, 1234567890, 2000000000, 20000000000].map((t) => totp(secret, Math.floor(t / 30)))).toEqual(
+			['287082', '081804', '050471', '005924', '279037', '353130'],
+		);
+	});
+
+	it('writes base32 as RFC 4648 does, without padding', () => {
+		expect(['', 'f', 'fo', 'foo', 'foob', 'fooba', 'foobar'].map((s) => base32(Buffer.from(s)))).toEqual(
+			['', 'MY', 'MZXQ', 'MZXW6', 'MZXW6YQ', 'MZXW6YTB', 'MZXW6YTBOI'],
+		);
+		expect(base32(secret)).toBe('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
+	});
+});
+
+describe('two-factor login', () => {
+	let db: DatabaseSync;
+	const start = new Date('2026-12-05T12:00:00Z').getTime();
+
+	beforeEach(async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(start);
+		db = openDb(':memory:');
+		app = createApp({ config, db });
+		token = undefined;
+		token = (await json(send('POST', '/api/auth/setup', admin), 201)).token;
+	});
+	afterEach(() => void vi.useRealTimers());
+
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	async function json(request: Response | Promise<Response>, status = 200): Promise<any> {
+		const res = await request;
+		expect(res.status).toBe(status);
+		return res.json();
+	}
+	const later = (seconds = 30) => vi.setSystemTime(Date.now() + seconds * 1000);
+	/** The code the user's app shows now. */
+	const code = (email = admin.email) => {
+		const row = db.prepare('SELECT totp_secret FROM users WHERE email = ?').get(email) as { totp_secret: string };
+		return totp(Buffer.from(row.totp_secret, 'base64'), Math.floor(Date.now() / 30_000));
+	};
+	const wrong = () => String((Number(code()) + 500_000) % 1_000_000).padStart(6, '0');
+	const enable = async (email = admin.email, as = token) => {
+		await json(send('POST', '/api/auth/two-factor/setup', undefined, as));
+		return (await json(send('POST', '/api/auth/two-factor/enable', { code: code(email) }, as))).backupCodes as string[];
+	};
+	const password = () => json(send('POST', '/api/auth/login', admin, ''));
+	const withCode = (ticket: string, value: string) => send('POST', '/api/auth/login/code', { ticket, code: value }, '');
+	const actions = () => db.prepare('SELECT action, details FROM audit_log').all() as { action: string; details: string | null }[];
+
+	it('is set up with a secret, a QR code and a first code', async () => {
+		const setup = await json(send('POST', '/api/auth/two-factor/setup'));
+		const row = db.prepare('SELECT totp_secret FROM users').get() as { totp_secret: string };
+		expect(setup.secret).toBe(base32(Buffer.from(row.totp_secret, 'base64')));
+		expect(setup.uri).toContain(`secret=${setup.secret}&issuer=brace-cms`);
+		expect((await json(get('/api/auth/two-factor'))).setup.qr).toMatch(/^<svg/);
+
+		await json(send('POST', '/api/auth/two-factor/enable', { code: wrong() }), 400);
+		const { backupCodes } = await json(send('POST', '/api/auth/two-factor/enable', { code: code() }));
+		expect(backupCodes).toHaveLength(10);
+		for (const backup of backupCodes) expect(backup).toMatch(/^\d{5}-\d{5}$/);
+		expect(await json(get('/api/auth/two-factor'))).toMatchObject({ enabled: true, backupCodes: 10, setup: null });
+		await json(send('POST', '/api/auth/two-factor/setup'), 409);
+	});
+
+	it('replaces backup codes and turns off only with a code', async () => {
+		const old = await enable();
+		later();
+		const fresh = (await json(send('POST', '/api/auth/two-factor/backup-codes', { code: code() }))).backupCodes as string[];
+		expect(fresh).not.toEqual(old);
+		expect((await withCode((await password()).ticket, old[0])).status).toBe(401);
+
+		expect((await send('POST', '/api/auth/two-factor/disable', { code: wrong() })).status).toBe(400);
+		expect((await send('POST', '/api/auth/two-factor/disable', { code: fresh[0] })).status).toBe(204);
+		expect((await password()).token).toBeTypeOf('string');
+	});
+
+	it('asks for a code after the password, and takes each code once', async () => {
+		await enable();
+		const first = await password();
+		expect(first).toEqual({ twoFactor: true, ticket: expect.any(String) });
+		// the code that turned it on is used up
+		expect((await withCode(first.ticket, code())).status).toBe(401);
+		later();
+		const used = code();
+		const session = await json(withCode(first.ticket, used));
+		await json(send('GET', '/api/auth/me', undefined, session.token));
+		// the ticket and the code are both spent
+		expect(await json(withCode(first.ticket, used), 401)).toEqual({ error: 'login_expired' });
+		expect(await json(withCode((await password()).ticket, used), 401)).toEqual({ error: 'invalid_code' });
+
+		const log = actions();
+		expect(log.map((a) => a.action)).toContain('auth.login_password');
+		expect(log).toContainEqual({ action: 'auth.login', details: '{"twoFactor":"app"}' });
+		expect(log).toContainEqual({ action: 'auth.login_failed', details: '{"step":"code"}' });
+	});
+
+	it('takes a backup code once, with or without the dash', async () => {
+		const [one, two] = await enable();
+		await json(withCode((await password()).ticket, one));
+		expect((await withCode((await password()).ticket, one)).status).toBe(401);
+		await json(withCode((await password()).ticket, two.replace('-', '')));
+		expect(await json(get('/api/auth/two-factor'))).toMatchObject({ backupCodes: 8 });
+	});
+
+	it('counts wrong codes toward the login limit, which the password does not reset', async () => {
+		await enable();
+		later();
+		const { ticket } = await password();
+		for (let i = 0; i < 4; i++) expect((await withCode(ticket, wrong())).status).toBe(401);
+		const again = await password();
+		expect((await withCode(again.ticket, wrong())).status).toBe(401);
+		expect((await withCode(again.ticket, code())).status).toBe(429);
+		expect((await send('POST', '/api/auth/login', admin, '')).status).toBe(429);
+	});
+
+	it('lets a ticket lapse after five minutes', async () => {
+		await enable();
+		const { ticket } = await password();
+		later(301);
+		expect(await json(withCode(ticket, code()), 401)).toEqual({ error: 'login_expired' });
+		expect(await json(withCode('nonsense', code()), 401)).toEqual({ error: 'login_expired' });
+	});
+
+	it('still asks for the code after a password reset link', async () => {
+		await enable();
+		later();
+		const id = (await json(get('/api/users'))).users[0].id;
+		const link = await json(send('POST', `/api/users/${id}/reset`), 201);
+		const reset = await json(send('POST', `/api/auth/invite/${link.token}`, { password: 'another password' }, ''));
+		expect(reset).toEqual({ twoFactor: true, ticket: expect.any(String) });
+		expect((await json(withCode(reset.ticket, code()))).token).toBeTypeOf('string');
+	});
+
+	it('can be required of everyone, and reset by an admin', async () => {
+		const link = await json(send('POST', '/api/users/invites', { email: 'ed@example.com', role: 'editor' }), 201);
+		const joined = await json(send('POST', `/api/auth/invite/${link.token}`, { password: 'editor password' }, ''), 201);
+		const editor = joined.token as string;
+		const key = (await json(send('POST', '/api/keys', { name: 'site', access: 'read' }), 201)).key as string;
+
+		expect(await json(send('PUT', '/api/users/two-factor', { required: true }), 409)).toEqual({ error: 'own_two_factor' });
+		await enable();
+		await json(send('PUT', '/api/users/two-factor', { required: true }));
+		const listed = await json(get('/api/users'));
+		expect(listed.twoFactorRequired).toBe(true);
+		expect(listed.users.map((u: { twoFactor: boolean }) => u.twoFactor)).toEqual([true, false]);
+
+		expect(await json(send('GET', '/api/posts', undefined, editor), 403)).toEqual({ error: 'two_factor_setup' });
+		expect((await json(send('GET', '/api/auth/me', undefined, editor))).twoFactor).toEqual({ enabled: false, required: true });
+		expect((await send('GET', '/api/posts', undefined, key)).status).toBe(200);
+		const [backup] = await enable('ed@example.com', editor);
+		expect((await send('GET', '/api/posts', undefined, editor)).status).toBe(200);
+		expect((await send('DELETE', `/api/users/${joined.user.id}/two-factor`, undefined, editor)).status).toBe(403);
+		expect((await send('POST', '/api/auth/two-factor/disable', { code: backup }, editor)).status).toBe(204);
+		expect((await send('GET', '/api/posts', undefined, editor)).status).toBe(403);
+
+		await enable('ed@example.com', editor);
+		expect((await send('DELETE', `/api/users/${listed.users[0].id}/two-factor`)).status).toBe(409);
+		expect((await send('DELETE', `/api/users/${joined.user.id}/two-factor`)).status).toBe(204);
+		const login = await json(send('POST', '/api/auth/login', { email: 'ed@example.com', password: 'editor password' }, ''));
+		expect(login.token).toBeTypeOf('string');
+		expect(actions().map((a) => a.action)).toEqual(expect.arrayContaining(['user.two_factor_required', 'user.two_factor_reset']));
+	});
+});
+
+describe('two-factor columns', () => {
+	it('are added to the users of an older database, once', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'brace-2fa-'));
+		const file = join(dir, 'old.db');
+		const old = new DatabaseSync(file);
+		old.exec('CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, created_at TEXT NOT NULL)');
+		old.close();
+		for (let i = 0; i < 2; i++) {
+			const db = openDb(file);
+			const columns = (db.prepare("SELECT name FROM pragma_table_info('users')").all() as { name: string }[]).map((c) => c.name);
+			expect(columns).toEqual(expect.arrayContaining(['totp_secret', 'totp_enabled_at', 'totp_step', 'backup_codes']));
+			db.close();
+		}
+		rmSync(dir, { recursive: true, force: true });
 	});
 });

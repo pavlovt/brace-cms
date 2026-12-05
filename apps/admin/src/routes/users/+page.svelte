@@ -124,12 +124,37 @@
 	}
 
 	h2 class="mt-8 text-lg font-semibold" '{m.users()}'
+	form(
+		method=POST
+		action="?/requireTwoFactor"
+		class="mt-3"
+		use:enhance={({ formElement }) => async ({ result, update }) => {
+			if (result.type === 'success') toast.success(result.data?.twoFactorRequired ? m.two_factor_required_on() : m.two_factor_required_off());
+			else if (result.type === 'failure') {
+				toast.error(String(result.data?.message ?? m.something_wrong()));
+				formElement.querySelector('input')!.checked = data.twoFactorRequired;
+			}
+			await update({ reset: false });
+		}}
+	) {
+		label class="flex items-center gap-2 text-sm font-medium" {
+			input(
+				type=checkbox
+				name=required
+				checked={data.twoFactorRequired}
+				onchange={(e) => e.currentTarget.form?.requestSubmit()}
+			)
+			'{m.require_two_factor()}'
+		}
+		p class="mt-1 text-sm text-muted-foreground" '{m.require_two_factor_hint()}'
+	}
 	div class="mt-3 rounded-md border" {
 		Table {
 			TableHeader > TableRow {
 				TableHead '{m.email()}'
 				TableHead '{m.role()}'
 				TableHead '{m.created()}'
+				TableHead '{m.two_factor_column()}'
 				TableHead class="w-0" > span class="sr-only" '{m.actions()}'
 			}
 			TableBody {
@@ -172,7 +197,14 @@
 							}
 						}
 						TableCell class="whitespace-nowrap text-muted-foreground" '{dateFormat.format(new Date(user.createdAt))}'
+						TableCell class="text-muted-foreground" '{user.twoFactor ? m.two_factor_yes() : m.two_factor_no()}'
 						TableCell class="whitespace-nowrap text-end" {
+							if user.twoFactor && user.id !== data.user?.id {
+								form method=POST action="?/resetTwoFactor" class="inline" use:enhance={report(m.reset_two_factor_done())} {
+									input type=hidden name=id value={user.id}
+									Button type=submit variant=ghost size=sm '{m.reset_two_factor()}'
+								}
+							}
 							form method=POST action="?/reset" class="inline" use:enhance={report(m.reset_link_ready())} {
 								input type=hidden name=id value={user.id}
 								Button type=submit variant=ghost size=sm '{m.reset_password()}'

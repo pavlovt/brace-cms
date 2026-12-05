@@ -31,7 +31,11 @@ export function openDb(path: string): DatabaseSync {
 			email TEXT NOT NULL UNIQUE,
 			password_hash TEXT NOT NULL,
 			role TEXT NOT NULL DEFAULT 'admin',
-			created_at TEXT NOT NULL
+			created_at TEXT NOT NULL,
+			totp_secret TEXT,
+			totp_enabled_at TEXT,
+			totp_step INTEGER,
+			backup_codes TEXT CHECK (backup_codes IS NULL OR json_valid(backup_codes))
 		);
 		CREATE TABLE IF NOT EXISTS invites (
 			id TEXT PRIMARY KEY,
@@ -185,6 +189,17 @@ function migrate(db: DatabaseSync) {
 	const userColumns = db.prepare(`SELECT name FROM pragma_table_info('users')`).all() as { name: string }[];
 	if (!userColumns.some((c) => c.name === 'role')) {
 		db.exec(`ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'admin'`);
+	}
+	// 0.4.6 and before had no two-factor login
+	if (!userColumns.some((c) => c.name === 'totp_secret')) {
+		db.exec(`
+			BEGIN;
+			ALTER TABLE users ADD COLUMN totp_secret TEXT;
+			ALTER TABLE users ADD COLUMN totp_enabled_at TEXT;
+			ALTER TABLE users ADD COLUMN totp_step INTEGER;
+			ALTER TABLE users ADD COLUMN backup_codes TEXT CHECK (backup_codes IS NULL OR json_valid(backup_codes));
+			COMMIT;
+		`);
 	}
 	// entries from before have no known creator, so an author can't edit them
 	const entryColumns = db.prepare(`SELECT name FROM pragma_table_info('entries')`).all() as { name: string }[];

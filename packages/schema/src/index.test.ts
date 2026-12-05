@@ -56,7 +56,7 @@ describe('defineConfig', () => {
 	});
 
 	it('rejects slugs the API or the admin use', () => {
-		for (const slug of ['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit']) {
+		for (const slug of ['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit', 'account']) {
 			expect(() => defineConfig({ collections: [{ slug, fields: [] }] })).toThrow(/reserved/);
 		}
 	});

@@ -14,6 +14,15 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Two-factor login, the seventh and last part of 0.5. A user can add a 6-digit code from an authenticator app (TOTP,
+  RFC 6238, on `node:crypto`) after their password, with 10 single-use backup codes. Codes count toward the login
+  limit, work once each, and a reset link still asks for one. An admin can require it of everyone and reset it for
+  another user. New: `POST /api/auth/login/code`, `/api/auth/two-factor` and its `setup`, `enable`, `backup-codes`
+  and `disable`, `PUT /api/users/two-factor`, `DELETE /api/users/:id/two-factor`, and four `users` columns. The QR
+  code is drawn by the API's own encoder, so there is no new dependency. (API)
+- Admin: an Account page to set up two-factor login, the code step at login, and on Users a "Two-factor" column,
+  a reset button and the switch that requires it. (admin)
+- `brace-cms reset-two-factor <email>` turns it off for a user who is locked out. (CLI)
 - Multi-site, the sixth part of 0.5. `sites: [{ name, label?, domains?, locales? }]` in the config; the first site is the
   default. Collections are per site unless `shared: true`. The API picks the site from `?site=`, then from the request's
   host (`X-Forwarded-Host` only with `trustProxy`), then the default; an unknown `?site=` is a 400. Entries get a `site`
@@ -24,9 +33,9 @@ versions has a git tag or a GitHub release.
   `site`, `preview` gets `{ site }`, and there are `GET /api/sites` and `sites` in `/api/auth/me`. When `sites` is added,
   existing entries move to the first site and singletons are renamed; the server refuses to start if a removed site still
   has entries or files, or a collection becomes shared while several sites have entries. `sites` is a reserved collection
-  slug. (API, schema)
+  slug. (API, schema) ([fd7b2dd])
 - Admin: a site switcher in the header (with two or more sites; a POST to `/site` sets a `brace_site` cookie), a "Shared"
-  badge on shared collections and files, and a "Share with all sites" option for uploads and files. (admin)
+  badge on shared collections and files, and a "Share with all sites" option for uploads and files. (admin) ([fd7b2dd])
 - Localisation, the fifth part of 0.5. `localization: { locales, defaultLocale? }` in the config and `localized: true`
   on a top-level field store a value per locale in the entry JSON, in drafts, published copies and versions. Without
   `?locale` the API returns the default locale's value as before; `?locale=bg&fallback=en` reads one locale,
@@ -36,20 +45,26 @@ versions has a git tag or a GitHub release.
   gets its default locale's value back, or the server refuses to start if other locales would be lost. `GET /api/locales`
   and `GET /api/:collection/:id/translations` (missing and out-of-date locales, from a new `entries.locale_changes`
   column). Search, sorting, `depth=1` relations, preview links and the audit log (`title.bg`) follow the locale.
-  `locales` is a reserved collection slug. (API, schema)
+  `locales` is a reserved collection slug. (API, schema) ([6d1757a])
 - Admin: locale tabs above the entry form, each with its translation status and an error mark; localized fields
   show the chosen locale's value and run right to left for Arabic and the like. Live preview and the preview link
-  use the locale being edited, and `onPreview` gets it as `locale`. (admin)
+  use the locale being edited, and `onPreview` gets it as `locale`. (admin) ([6d1757a])
+
+### Changed
+
+- `account` is a reserved collection slug. (schema)
 
 ### Fixed
 
 - Public lists read only the published entries through a new partial index on `(collection, published_at, id)`,
   and the check for a taken slug writes the field name into its SQL so it uses the unique index. Both read the whole
   collection before: with 100,000 posts the list took about 758 ms and the slug check 567 ms; they now use an index.
-  A test checks each query's plan. (API)
+  A test checks each query's plan. (API) ([e43fa2d])
 
 ### Docs
 
+- The access, API and deployment guides cover two-factor login, the comparison has a row for it, and ROADMAP marks
+  0.5 as done. (docs)
 - The comparison adds EmDash, Cloudflare's Astro CMS, with what we might take from its sandboxed plugins. (docs)
 - ROADMAP adds EmDash to the CMSs we take from. For 0.6 it adds hook priority, timeouts and error policy, and
   permissions that hooks and endpoints declare, and embed, tags and SEO fields. A new 0.8 phase adds forms. (docs)
@@ -74,7 +89,7 @@ versions has a git tag or a GitHub release.
 
 ### Infrastructure
 
-- The admin and the documentation site use BraceML 0.7.0 (`@braceml/svelte`). (admin, site)
+- The admin and the documentation site use BraceML 0.7.0 (`@braceml/svelte`). (admin, site) ([42ba019])
 
 ## 0.4.6 - 2026-11-30
 
@@ -565,3 +580,7 @@ The first version, published to npm.
 [73f95a8]: https://github.com/pavlovt/brace-cms/commit/73f95a8
 [e2fee0b]: https://github.com/pavlovt/brace-cms/commit/e2fee0b
 [a7037c9]: https://github.com/pavlovt/brace-cms/commit/a7037c9
+[fd7b2dd]: https://github.com/pavlovt/brace-cms/commit/fd7b2dd
+[6d1757a]: https://github.com/pavlovt/brace-cms/commit/6d1757a
+[e43fa2d]: https://github.com/pavlovt/brace-cms/commit/e43fa2d
+[42ba019]: https://github.com/pavlovt/brace-cms/commit/42ba019

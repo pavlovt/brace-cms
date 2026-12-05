@@ -5,7 +5,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { api, apiOrError } from '#lib/server/api.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export type UserInfo = { id: string; email: string; role: string; createdAt: string };
+export type UserInfo = { id: string; email: string; role: string; createdAt: string; twoFactor: boolean };
 export type InviteInfo = {
 	id: string;
 	email: string;
@@ -18,7 +18,7 @@ export type InviteInfo = {
 export type RoleInfo = { name: string; label: string | null; builtIn: boolean };
 
 export const load: PageServerLoad = async () =>
-	apiOrError<{ users: UserInfo[]; invites: InviteInfo[]; roles: RoleInfo[] }>('/api/users');
+	apiOrError<{ users: UserInfo[]; invites: InviteInfo[]; roles: RoleInfo[]; twoFactorRequired: boolean }>('/api/users');
 
 const idOf = async (request: Request) => encodeURIComponent(String((await request.formData()).get('id') ?? ''));
 
@@ -50,6 +50,17 @@ export const actions: Actions = {
 		const result = await api(`/api/users/${await idOf(request)}`, { method: 'DELETE' });
 		if (!result.ok) return fail(result.status, { message: result.status === 409 ? m.last_admin() : m.load_failed() });
 		return { removed: true };
+	},
+	resetTwoFactor: async ({ request }) => {
+		const result = await api(`/api/users/${await idOf(request)}/two-factor`, { method: 'DELETE' });
+		if (!result.ok) return fail(result.status, { message: m.something_wrong() });
+		return { twoFactorReset: true };
+	},
+	requireTwoFactor: async ({ request }) => {
+		const required = (await request.formData()).get('required') === 'on';
+		const result = await api('/api/users/two-factor', { method: 'PUT', body: { required } });
+		if (!result.ok) return fail(result.status, { message: result.status === 409 ? m.two_factor_required_own() : m.something_wrong() });
+		return { twoFactorRequired: required };
 	},
 	revoke: async ({ request }) => {
 		const result = await api(`/api/users/invites/${await idOf(request)}`, { method: 'DELETE' });

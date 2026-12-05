@@ -16,6 +16,8 @@ type ApiResult<T> =
 
 export const sessionCookie = 'brace_session';
 export const siteCookie = 'brace_site';
+/** Holds what the password step of a two-factor login hands to the code step. */
+export const loginCookie = 'brace_login';
 
 /** Adds the site being edited to an API path. */
 export const withSite = (path: string, site: string | null) =>
@@ -31,6 +33,10 @@ export function setSessionCookie(cookies: Cookies, url: URL, token: string) {
 		secure: url.protocol === 'https:',
 		maxAge: 30 * 86_400,
 	});
+}
+
+export function setLoginCookie(cookies: Cookies, url: URL, ticket: string) {
+	cookies.set(loginCookie, ticket, { path: '/', httpOnly: true, sameSite: 'lax', secure: url.protocol === 'https:', maxAge: 300 });
 }
 
 /**

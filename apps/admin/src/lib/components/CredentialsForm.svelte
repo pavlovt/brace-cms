@@ -13,12 +13,15 @@
 		submit,
 		autocomplete,
 		form,
+		action,
 	}: {
 		title: string;
 		intro: string;
 		submit: string;
 		autocomplete: 'current-password' | 'new-password';
 		form: { email?: string; message?: string; issues?: Record<string, string[]> } | null;
+		/** A named form action; the default one when left out. */
+		action?: string;
 	} = $props();
 
 	const id = $props.id();
@@ -37,6 +40,7 @@
 		CardContent {
 			form(
 				method=POST
+				action={action}
 				class="grid gap-4"
 				use:enhance={() => {
 					busy = true;

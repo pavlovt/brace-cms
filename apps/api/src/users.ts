@@ -3,11 +3,11 @@ import type { DatabaseSync } from 'node:sqlite';
 import { Hono, type Context } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
-import { emailSchema, hashToken } from './auth.ts';
+import { emailSchema, hashToken, resetTwoFactor, twoFactorRequiredKey } from './auth.ts';
 
 const inviteDays = 7;
 
-type UserRow = { id: string; email: string; role: string; created_at: string };
+type UserRow = { id: string; email: string; role: string; created_at: string; totp_enabled_at: string | null };
 type InviteRow = {
 	id: string;
 	email: string;
@@ -18,7 +18,13 @@ type InviteRow = {
 	created_at: string;
 };
 
-const toUser = (row: UserRow) => ({ id: row.id, email: row.email, role: row.role, createdAt: row.created_at });
+const toUser = (row: UserRow) => ({
+	id: row.id,
+	email: row.email,
+	role: row.role,
+	createdAt: row.created_at,
+	twoFactor: row.totp_enabled_at !== null,
+});
 const toInvite = (row: InviteRow) => ({
 	id: row.id,
 	email: row.email,
@@ -39,14 +45,18 @@ export function createUsers(
 	{
 		roles,
 		author,
+		userId,
 	}: {
 		roles: { list: { name: string; label: string | null; builtIn: boolean }[]; exists: (role: string) => boolean };
 		/** Who is making the request, for "invited by". */
 		author: (c: Context) => string | null;
+		userId: (c: Context) => string | null;
 	},
 ) {
-	const listUsers = db.prepare('SELECT id, email, role, created_at FROM users ORDER BY created_at');
-	const getUser = db.prepare('SELECT id, email, role, created_at FROM users WHERE id = ?');
+	const listUsers = db.prepare('SELECT id, email, role, created_at, totp_enabled_at FROM users ORDER BY created_at');
+	const getUser = db.prepare('SELECT id, email, role, created_at, totp_enabled_at FROM users WHERE id = ?');
+	const getSetting = db.prepare('SELECT value FROM settings WHERE key = ?');
+	const setSetting = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value');
 	const userByEmail = db.prepare('SELECT id FROM users WHERE email = ?');
 	const countAdmins = db.prepare("SELECT count(*) AS n FROM users WHERE role = 'admin'");
 	const setRole = db.prepare('UPDATE users SET role = ? WHERE id = ?');
@@ -95,7 +105,32 @@ export function createUsers(
 			users: (listUsers.all() as unknown as UserRow[]).map(toUser),
 			invites: (listInvites.all() as unknown as InviteRow[]).map(toInvite),
 			roles: roles.list,
+			twoFactorRequired: (getSetting.get(twoFactorRequiredKey) as { value: string } | undefined)?.value === 'true',
 		});
+	});
+
+	// whether every user must log in with two factors
+	routes.put('/two-factor', async (c) => {
+		const parsed = v.safeParse(v.object({ required: v.boolean() }), await c.req.json());
+		if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
+		const { required } = parsed.output;
+		// an admin without it would be shut out of this very page by the switch
+		const own = getUser.get(userId(c) ?? '') as UserRow | undefined;
+		if (required && !own?.totp_enabled_at) return c.json({ error: 'own_two_factor' }, 409);
+		setSetting.run(twoFactorRequiredKey, String(required));
+		note(c, { action: 'user.two_factor_required', collection: 'users', details: { required } });
+		return c.json({ required });
+	});
+
+	// for a user who lost their phone and backup codes
+	routes.delete('/:id/two-factor', (c) => {
+		const user = getUser.get(c.req.param('id')) as UserRow | undefined;
+		if (!user) return c.json({ error: 'not_found' }, 404);
+		// turning off your own takes a code, so a session left open can't do it
+		if (user.id === userId(c)) return c.json({ error: 'own_two_factor' }, 409);
+		resetTwoFactor(db, user.email);
+		note(c, { action: 'user.two_factor_reset', collection: 'users', entryId: user.id, details: { email: user.email } });
+		return c.body(null, 204);
 	});
 
 	routes.post('/invites', async (c) => {

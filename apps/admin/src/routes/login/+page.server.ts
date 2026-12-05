@@ -1,31 +1,50 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { m } from '#lib/paraglide/messages.js';
 import { localizeHref } from '#lib/paraglide/runtime.js';
-import { api, setSessionCookie } from '#lib/server/api.js';
+import { api, loginCookie, setLoginCookie, setSessionCookie } from '#lib/server/api.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, cookies }) => {
 	if (locals.user) redirect(303, localizeHref('/'));
 	const status = await api<{ setupRequired: boolean }>('/api/auth/status');
 	if (status.ok && status.data.setupRequired) redirect(303, localizeHref('/setup'));
+	return { codeStep: cookies.get(loginCookie) !== undefined };
 };
 
+const locked = (body: Record<string, unknown>) => m.login_locked({ minutes: Math.ceil(Number(body.retryAfter) / 60) });
+
 export const actions: Actions = {
-	default: async ({ request, cookies, url }) => {
+	password: async ({ request, cookies, url }) => {
 		const form = await request.formData();
 		const email = String(form.get('email') ?? '');
-		const result = await api<{ token: string }>('/api/auth/login', {
+		const result = await api<{ token?: string; ticket?: string }>('/api/auth/login', {
 			method: 'POST',
 			body: { email, password: String(form.get('password') ?? '') },
 		});
 		if (!result.ok) {
-			const message =
-				result.status === 429
-					? m.login_locked({ minutes: Math.ceil(Number(result.body.retryAfter) / 60) })
-					: m.login_failed();
-			return fail(result.status, { email, message });
+			return fail(result.status, { email, message: result.status === 429 ? locked(result.body) : m.login_failed() });
 		}
+		if (result.data.ticket) {
+			setLoginCookie(cookies, url, result.data.ticket);
+			return { email };
+		}
+		setSessionCookie(cookies, url, result.data.token!);
+		redirect(303, localizeHref('/'));
+	},
+	code: async ({ request, cookies, url }) => {
+		const code = String((await request.formData()).get('code') ?? '');
+		const ticket = cookies.get(loginCookie);
+		const result = ticket ? await api<{ token: string }>('/api/auth/login/code', { method: 'POST', body: { ticket, code } }) : null;
+		if (!result || (!result.ok && result.body.error === 'login_expired')) {
+			cookies.delete(loginCookie, { path: '/' });
+			return fail(401, { message: m.code_expired() });
+		}
+		if (!result.ok) return fail(result.status, { message: result.status === 429 ? locked(result.body) : m.code_wrong() });
+		cookies.delete(loginCookie, { path: '/' });
 		setSessionCookie(cookies, url, result.data.token);
 		redirect(303, localizeHref('/'));
+	},
+	restart: async ({ cookies }) => {
+		cookies.delete(loginCookie, { path: '/' });
 	},
 };

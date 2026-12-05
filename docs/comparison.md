@@ -67,6 +67,7 @@ site (EmDash), or GraphQL today (most of the others).
 | | brace-cms | Payload | Strapi | Contentful | SveltyCMS | PocketBase | Directus | Sanity | EmDash |
 |---|---|---|---|---|---|---|---|---|---|
 | Admin login | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ (passkeys, magic links) |
+| Two-factor login | ✓ | ? | ? | ? | ? | ~ (emailed code) | ✓ | ? | ? |
 | First-run installer | ✓ | ~ | ✓ | — | ✓ | ✓ | ✓ | — | ✓ |
 | API keys | ✓ | ✓ | ✓ | ✓ | ✓ | ~ | ✓ | ✓ | ~ (OAuth for scripts and MCP) |
 | Roles | ✓ | ✓ (as code) | ✓ | ✓ | ✓ | ~ (rules) | ✓ | ✓ | ~ (five fixed levels) |

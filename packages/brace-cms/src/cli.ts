@@ -6,15 +6,18 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { getRequestListener } from '@hono/node-server';
 import { defineConfig, type Config } from '@brace-cms/schema';
-import { backup, backupDir, backupName, createApp, defaultMaxSize, openDb } from '@brace-cms/api';
+import { backup, backupDir, backupName, createApp, createAudit, defaultMaxSize, openDb, resetTwoFactor } from '@brace-cms/api';
 
 const help = `Usage: brace-cms [start] [options]
        brace-cms backup [file] [--db <file>]
+       brace-cms reset-two-factor <email> [--db <file>]
 
 Commands:
   start          Serve the content API (/api) and the admin UI on one port (the default)
   backup [file]  Copy the database to file, safely even while the server runs
                  (default: backups/brace-<time>.db next to the database)
+  reset-two-factor <email>
+                 Turn off two-factor login for a user who lost their phone and backup codes
 
 Options:
   -c, --config <file>  Content model (default: cms.config.ts, .mts, .js or .mjs)
@@ -70,6 +73,16 @@ if (command === 'backup' && positionals.length <= 2) {
 		fail((e as Error).message);
 	}
 	console.log(`Backed up ${dbPath} to ${file}`);
+	process.exit(0);
+}
+if (command === 'reset-two-factor' && positionals.length === 2) {
+	if (!existsSync(dbPath)) fail(`no database at ${dbPath}. Pass --db or set CMS_DB.`);
+	const db = openDb(dbPath);
+	const email = positionals[1].trim().toLowerCase();
+	if (!resetTwoFactor(db, email)) fail(`no user with the email ${email}`);
+	const actor = { type: 'system' as const, name: 'brace-cms reset-two-factor', id: null };
+	createAudit(db, { actorOf: () => actor }).write(actor, { action: 'user.two_factor_reset', collection: 'users', details: { email } });
+	console.log(`Turned off two-factor login for ${email}. They can log in with their password and set it up again.`);
 	process.exit(0);
 }
 if (command !== 'start' || positionals.length > 1) fail(`unknown command "${positionals.join(' ')}"\n\n${help}`);

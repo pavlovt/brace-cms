@@ -168,11 +168,17 @@ Admins only. See [webhooks](webhooks.md).
 |---|---|
 | `GET /api/auth/status` | `{ setupRequired }`: whether the first admin is still to be made. |
 | `POST /api/auth/setup` | `{ email, password }` makes the first admin and returns `{ token, user }`. Only while there are no users. |
-| `POST /api/auth/login` | `{ email, password }` returns `{ token, user }`. `429` with `Retry-After` after 5 failures. |
+| `POST /api/auth/login` | `{ email, password }` returns `{ token, user }`, or `{ twoFactor: true, ticket }` for a user with two-factor login. `429` with `Retry-After` after 5 failures. |
+| `POST /api/auth/login/code` | `{ ticket, code }`, with a code from the app or a backup code, returns `{ token, user }`. The ticket lasts 5 minutes: `401` `login_expired` after that, `invalid_code` for a wrong code. |
+| `GET /api/auth/two-factor` | `{ enabled, enabledAt, backupCodes, required, setup }` for the session's user; `backupCodes` is how many are left, `setup` an unfinished setup. |
+| `POST /api/auth/two-factor/setup` | Starts a setup: `{ secret, uri, qr }` (`qr` is an SVG, or `null` for a very long email). `409` when it is on. |
+| `POST /api/auth/two-factor/enable` | `{ code }` turns it on and returns `{ backupCodes }`. A wrong code is a `400` `invalid_code`. |
+| `POST /api/auth/two-factor/backup-codes` | `{ code }` replaces the backup codes. |
+| `POST /api/auth/two-factor/disable` | `{ code }` turns it off (`204`). |
 | `POST /api/auth/logout` | Ends the session in the header. |
-| `GET /api/auth/me` | `{ user, permissions }`: the current user with their `role`, and what the role may do. |
+| `GET /api/auth/me` | `{ user, permissions, twoFactor }`: the current user with their `role`, what the role may do, and `{ enabled, required }`. |
 | `GET /api/auth/invite/:token` | `{ email, role, reset }` for an open invite or reset link; `404` once used, revoked or expired. |
-| `POST /api/auth/invite/:token` | `{ password }` makes the invited user (`201`) or sets the new password and ends the user's other sessions (`200`). Returns `{ token, user }`. |
+| `POST /api/auth/invite/:token` | `{ password }` makes the invited user (`201`) or sets the new password and ends the user's other sessions (`200`). Returns `{ token, user }`; a reset for a user with two-factor login returns `{ twoFactor: true, ticket }` instead. |
 | `GET /api/keys` | The API keys, without the keys themselves. Admins only. |
 | `POST /api/keys` | `{ name, access: 'read' \| 'write', collections? }` returns the new key, once, in `key`. Admins only. |
 | `DELETE /api/keys/:id` | Revokes a key. Admins only. |
@@ -183,12 +189,14 @@ Admins only. See [access](access.md#users-and-roles).
 
 | Request | Does |
 |---|---|
-| `GET /api/users` | `{ users, invites, roles }`: the users, the open invite and reset links (without their tokens), and the roles. |
+| `GET /api/users` | `{ users, invites, roles, twoFactorRequired }`: the users (each with `twoFactor`), the open invite and reset links (without their tokens), the roles, and whether two-factor login is required. |
 | `POST /api/users/invites` | `{ email, role }` returns the invite with its `token`, once. It replaces any open link for that email. |
 | `DELETE /api/users/invites/:id` | Revokes an invite or reset link. |
 | `PATCH /api/users/:id` | `{ role }` changes the user's role. `409` would leave no admin. |
 | `POST /api/users/:id/reset` | A password reset link for the user, with its `token`, once. |
 | `DELETE /api/users/:id` | Removes the user and ends their sessions; their entries stay. `409` would leave no admin. |
+| `PUT /api/users/two-factor` | `{ required }` requires two-factor login of everyone. `409` `own_two_factor` until yours is on. While required, a session without it gets `403` `two_factor_setup` everywhere but `/api/auth`. |
+| `DELETE /api/users/:id/two-factor` | Turns off another user's two-factor login. `409` for your own. |
 
 ## Audit log
 

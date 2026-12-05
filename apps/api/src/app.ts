@@ -642,6 +642,8 @@ export function createApp({
 				if (preview.verify(token)) principal = { type: 'preview', site };
 			} else if (token) {
 				const user = auth.userForToken(token);
+				// required but not set up yet: the session can only set it up, under /api/auth
+				if (user && auth.mustSetUpTwoFactor(user.id)) return c.json({ error: 'two_factor_setup' }, 403);
 				if (user) principal = { type: 'user', user, site };
 			}
 			if (token && principal.type === 'anonymous') return c.json({ error: 'unauthorized' }, 401);
@@ -663,7 +665,11 @@ export function createApp({
 	app.use('/api/keys/*', adminsOnly);
 	app.route('/api/keys', keys.routes);
 	app.use('/api/users/*', adminsOnly);
-	app.route('/api/users', createUsers(db, { roles, author: (c) => authorOf((c as unknown as C).get('principal')) }).routes);
+	app.route('/api/users', createUsers(db, {
+		roles,
+		author: (c) => authorOf((c as unknown as C).get('principal')),
+		userId: (c) => userIdOf((c as unknown as C).get('principal')),
+	}).routes);
 	app.use('/api/releases/*', publishers);
 	app.route('/api/releases', releases.routes);
 	app.get('/api/:collection/:id/releases', publishers, (c) =>

@@ -1,9 +1,10 @@
-import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
+import { qrSvg } from './qr.ts';
 
 const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
 
@@ -27,7 +28,53 @@ export async function verifyPassword(password: string, stored: string): Promise<
 /** Tokens are stored only as a hash, so a copy of the database can't be used to log in. */
 export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
+/** HOTP (RFC 4226) for a counter; TOTP (RFC 6238) passes the number of the 30-second step. Six digits. */
+export function totp(secret: Buffer, step: number): string {
+	const counter = Buffer.alloc(8);
+	counter.writeBigUInt64BE(BigInt(step));
+	const mac = createHmac('sha1', secret).update(counter).digest();
+	const at = mac[mac.length - 1] & 0xf;
+	return String((mac.readUInt32BE(at) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
+
+/** RFC 4648 base32 without padding, which is how authenticator apps take secrets. */
+export function base32(bytes: Buffer): string {
+	const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+	let out = '';
+	let bits = 0;
+	let value = 0;
+	for (const byte of bytes) {
+		value = ((value << 8) | byte) & 0xfff;
+		bits += 8;
+		while (bits >= 5) {
+			out += alphabet[(value >>> (bits - 5)) & 31];
+			bits -= 5;
+		}
+	}
+	return bits > 0 ? out + alphabet[(value << (5 - bits)) & 31] : out;
+}
+
+/** Turns two-factor login off and forgets the secret and the backup codes. False when no user has the email. */
+export function resetTwoFactor(db: DatabaseSync, email: string): boolean {
+	const { changes } = db
+		.prepare('UPDATE users SET totp_secret = NULL, totp_enabled_at = NULL, totp_step = NULL, backup_codes = NULL WHERE email = ?')
+		.run(email);
+	return changes > 0;
+}
+
+/** The setting an admin turns on to require every user to log in with two factors. */
+export const twoFactorRequiredKey = 'two_factor_required';
+
 const sessionDays = 30;
+const ticketMinutes = 5;
+const backupCodeCount = 10;
+
+type TwoFactorRow = {
+	totp_secret: string | null;
+	totp_enabled_at: string | null;
+	totp_step: number | null;
+	backup_codes: string | null;
+};
 export const maxFailures = 5;
 export const lockMinutes = 15;
 
@@ -56,6 +103,49 @@ export function createAuth(db: DatabaseSync, { me }: { me: (user: User) => Recor
 	const deleteSession = db.prepare('DELETE FROM sessions WHERE token_hash = ?');
 	const deleteExpired = db.prepare('DELETE FROM sessions WHERE expires_at <= ?');
 	const userById = db.prepare('SELECT id, email, role FROM users WHERE id = ?');
+	const twoFactorOf = db.prepare('SELECT totp_secret, totp_enabled_at, totp_step, backup_codes FROM users WHERE id = ?');
+	const startTwoFactor = db.prepare('UPDATE users SET totp_secret = ?, totp_step = NULL WHERE id = ?');
+	const enableTwoFactor = db.prepare('UPDATE users SET totp_enabled_at = ? WHERE id = ?');
+	const setStep = db.prepare('UPDATE users SET totp_step = ? WHERE id = ?');
+	const setBackupCodes = db.prepare('UPDATE users SET backup_codes = ? WHERE id = ?');
+	const requiredSetting = db.prepare('SELECT value FROM settings WHERE key = ?');
+
+	const twoFactor = (userId: string) => twoFactorOf.get(userId) as TwoFactorRow | undefined;
+	const enabled = (userId: string) => !!twoFactor(userId)?.totp_enabled_at;
+	const required = () => (requiredSetting.get(twoFactorRequiredKey) as { value: string } | undefined)?.value === 'true';
+
+	/** New backup codes, replacing the old ones. Only their hashes are kept, so they are shown once. */
+	const newBackupCodes = (userId: string) => {
+		const codes = Array.from({ length: backupCodeCount }, () => String(randomInt(0, 1e10)).padStart(10, '0'));
+		setBackupCodes.run(JSON.stringify(codes.map(hashToken)), userId);
+		return codes.map((code) => `${code.slice(0, 5)}-${code.slice(5)}`);
+	};
+
+	/** Checks a code from the app or a backup code, and uses it up, so neither works twice. */
+	const useCode = (userId: string, input: unknown): 'app' | 'backup' | null => {
+		const row = twoFactor(userId);
+		const code = typeof input === 'string' ? input.replace(/[\s-]/g, '') : '';
+		if (!row?.totp_secret) return null;
+		if (/^\d{6}$/.test(code)) {
+			const secret = Buffer.from(row.totp_secret, 'base64');
+			const now = Math.floor(Date.now() / 30_000);
+			// a step either side allows for a phone whose clock is a little off
+			for (const step of [now - 1, now, now + 1]) {
+				if (step > (row.totp_step ?? -1) && timingSafeEqual(Buffer.from(totp(secret, step)), Buffer.from(code))) {
+					setStep.run(step, userId);
+					return 'app';
+				}
+			}
+		} else if (/^\d{10}$/.test(code) && row.backup_codes) {
+			const hashes = JSON.parse(row.backup_codes) as string[];
+			const at = hashes.indexOf(hashToken(code));
+			if (at >= 0) {
+				setBackupCodes.run(JSON.stringify(hashes.toSpliced(at, 1)), userId);
+				return 'backup';
+			}
+		}
+		return null;
+	};
 
 	const setupRequired = () => (countUsers.get() as { n: number }).n === 0;
 
@@ -89,6 +179,21 @@ export function createAuth(db: DatabaseSync, { me }: { me: (user: User) => Recor
 		else entry.count++;
 	};
 
+	const tooMany = (c: Context, wait: number) => {
+		c.header('Retry-After', String(wait));
+		return c.json({ error: 'too_many_attempts', retryAfter: wait }, 429);
+	};
+
+	// What the password step hands to the code step, in memory like the failures above.
+	const tickets = new Map<string, { userId: string; email: string; until: number }>();
+	const newTicket = (user: { id: string; email: string }) => {
+		const now = Date.now();
+		for (const [key, old] of tickets) if (old.until <= now) tickets.delete(key);
+		const ticket = randomBytes(32).toString('base64url');
+		tickets.set(hashToken(ticket), { userId: user.id, email: user.email, until: now + ticketMinutes * 60_000 });
+		return ticket;
+	};
+
 	// a hash to check against when the email is unknown, so both cases take as long
 	const dummyHash = hashPassword(randomUUID());
 
@@ -118,8 +223,7 @@ export function createAuth(db: DatabaseSync, { me }: { me: (user: User) => Recor
 		const wait = lockedFor(email);
 		if (wait) {
 			note(c, { action: 'auth.login_failed', actor: email, details: { locked: true }, always: true });
-			c.header('Retry-After', String(wait));
-			return c.json({ error: 'too_many_attempts', retryAfter: wait }, 429);
+			return tooMany(c, wait);
 		}
 		const row = userByEmail.get(email) as (User & { password_hash: string }) | undefined;
 		const ok = await verifyPassword(password, row?.password_hash ?? (await dummyHash));
@@ -127,9 +231,34 @@ export function createAuth(db: DatabaseSync, { me }: { me: (user: User) => Recor
 			recordFailure(email);
 			return c.json({ error: 'invalid_credentials' }, 401);
 		}
+		if (enabled(row.id)) {
+			// the failures are kept: the right password mustn't buy more guesses at the code
+			note(c, { action: 'auth.login_password', actor: row.email, collection: 'users', entryId: row.id });
+			return c.json({ twoFactor: true, ticket: newTicket(row) });
+		}
 		failures.delete(email);
 		note(c, { action: 'auth.login', actor: row.email, collection: 'users', entryId: row.id });
 		return c.json({ token: startSession(row.id), user: { id: row.id, email: row.email, role: row.role } });
+	});
+
+	routes.post('/login/code', async (c) => {
+		const body = await c.req.json();
+		const key = hashToken(typeof body?.ticket === 'string' ? body.ticket : '');
+		const ticket = tickets.get(key);
+		const user = ticket && ticket.until > Date.now() ? (userById.get(ticket.userId) as User | undefined) : undefined;
+		if (!ticket || !user || !enabled(user.id)) return c.json({ error: 'login_expired' }, 401);
+		note(c, { action: 'auth.login_failed', actor: ticket.email, details: { step: 'code' }, always: true });
+		const wait = lockedFor(ticket.email);
+		if (wait) return tooMany(c, wait);
+		const used = useCode(user.id, body?.code);
+		if (!used) {
+			recordFailure(ticket.email);
+			return c.json({ error: 'invalid_code' }, 401);
+		}
+		tickets.delete(key);
+		failures.delete(ticket.email);
+		note(c, { action: 'auth.login', actor: user.email, collection: 'users', entryId: user.id, details: { twoFactor: used } });
+		return c.json({ token: startSession(user.id), user });
 	});
 
 	routes.post('/logout', (c) => {
@@ -143,7 +272,75 @@ export function createAuth(db: DatabaseSync, { me }: { me: (user: User) => Recor
 	routes.get('/me', (c) => {
 		const token = bearer(c.req.header('authorization'));
 		const user = token && userForToken(token);
-		return user ? c.json({ user, ...me(user) }) : c.json({ error: 'unauthorized' }, 401);
+		if (!user) return c.json({ error: 'unauthorized' }, 401);
+		return c.json({ user, ...me(user), twoFactor: { enabled: enabled(user.id), required: required() } });
+	});
+
+	// Setting up two-factor login. These are mounted before the token check of the other routes,
+	// so a user who must set it up can still reach them.
+	const sessionOf = (c: Context) => {
+		const token = bearer(c.req.header('authorization'));
+		return token ? userForToken(token) : undefined;
+	};
+
+	const otpSetup = (email: string, secret: Buffer) => {
+		const key = base32(secret);
+		const uri = `otpauth://totp/brace-cms:${encodeURIComponent(email)}?secret=${key}&issuer=brace-cms`;
+		return { secret: key, uri, qr: qrSvg(uri) };
+	};
+
+	routes.get('/two-factor', (c) => {
+		const user = sessionOf(c);
+		if (!user) return c.json({ error: 'unauthorized' }, 401);
+		const row = twoFactor(user.id)!;
+		return c.json({
+			enabled: !!row.totp_enabled_at,
+			enabledAt: row.totp_enabled_at,
+			backupCodes: row.backup_codes ? (JSON.parse(row.backup_codes) as string[]).length : 0,
+			required: required(),
+			setup: row.totp_secret && !row.totp_enabled_at ? otpSetup(user.email, Buffer.from(row.totp_secret, 'base64')) : null,
+		});
+	});
+
+	routes.post('/two-factor/setup', (c) => {
+		const user = sessionOf(c);
+		if (!user) return c.json({ error: 'unauthorized' }, 401);
+		if (enabled(user.id)) return c.json({ error: 'already_enabled' }, 409);
+		const secret = randomBytes(20);
+		startTwoFactor.run(secret.toString('base64'), user.id);
+		note(c, { action: 'auth.two_factor_setup', actor: user.email, collection: 'users', entryId: user.id });
+		return c.json(otpSetup(user.email, secret));
+	});
+
+	/** A route that changes two-factor login and takes a code, under the same limit as logging in. */
+	const withCode = (path: string, action: string, wanted: 'on' | 'off', run: (c: Context, user: User) => Response) =>
+		routes.post(path, async (c) => {
+			const user = sessionOf(c);
+			if (!user) return c.json({ error: 'unauthorized' }, 401);
+			const body = await c.req.json();
+			const row = twoFactor(user.id)!;
+			if (wanted === 'on' && !row.totp_enabled_at) return c.json({ error: 'not_enabled' }, 409);
+			if (wanted === 'off' && row.totp_enabled_at) return c.json({ error: 'already_enabled' }, 409);
+			if (!row.totp_secret) return c.json({ error: 'no_setup' }, 409);
+			const wait = lockedFor(user.email);
+			if (wait) return tooMany(c, wait);
+			if (!useCode(user.id, body?.code)) {
+				note(c, { action: 'auth.two_factor_failed', actor: user.email, collection: 'users', entryId: user.id, always: true });
+				recordFailure(user.email);
+				return c.json({ error: 'invalid_code' }, 400);
+			}
+			note(c, { action, actor: user.email, collection: 'users', entryId: user.id });
+			return run(c, user);
+		});
+
+	withCode('/two-factor/enable', 'auth.two_factor_enable', 'off', (c, user) => {
+		enableTwoFactor.run(new Date().toISOString(), user.id);
+		return c.json({ backupCodes: newBackupCodes(user.id) });
+	});
+	withCode('/two-factor/backup-codes', 'auth.backup_codes', 'on', (c, user) => c.json({ backupCodes: newBackupCodes(user.id) }));
+	withCode('/two-factor/disable', 'auth.two_factor_disable', 'on', (c, user) => {
+		resetTwoFactor(db, user.email);
+		return c.body(null, 204);
 	});
 
 	const findInvite = (token: string) => inviteByToken.get(hashToken(token), new Date().toISOString()) as InviteRow | undefined;
@@ -181,10 +378,15 @@ export function createAuth(db: DatabaseSync, { me }: { me: (user: User) => Recor
 			entryId: user.id,
 			details: invite.user_id ? null : { role: user.role },
 		});
+		// a reset link sets the password only: the code is still asked for
+		if (invite.user_id && enabled(user.id)) return c.json({ twoFactor: true, ticket: newTicket(user) });
 		return c.json({ token: startSession(user.id), user }, invite.user_id ? 200 : 201);
 	});
 
-	return { routes, userForToken };
+	/** An admin requires two-factor login and this user hasn't turned it on. */
+	const mustSetUpTwoFactor = (userId: string) => required() && !enabled(userId);
+
+	return { routes, userForToken, mustSetUpTwoFactor };
 }
 
 export function bearer(header: string | undefined): string | undefined {

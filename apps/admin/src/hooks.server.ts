@@ -25,6 +25,7 @@ const isPublic = (path: string) => publicPaths.has(path) || path.startsWith("/in
 const handleAuth: Handle = async ({ event, resolve }) => {
   event.locals.token = event.cookies.get(sessionCookie) ?? null;
   event.locals.user = null;
+  event.locals.twoFactorSetup = false;
   event.locals.permissions = null;
   event.locals.sites = [];
   event.locals.site = null;
@@ -33,9 +34,15 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 
   try {
     if (event.locals.token) {
-      const me = await api<{ user: App.Locals["user"]; permissions: App.Locals["permissions"]; sites?: App.Locals["sites"] }>("/api/auth/me");
+      const me = await api<{
+        user: App.Locals["user"];
+        permissions: App.Locals["permissions"];
+        sites?: App.Locals["sites"];
+        twoFactor: { enabled: boolean; required: boolean };
+      }>("/api/auth/me");
       if (me.ok) {
         event.locals.user = me.data.user;
+        event.locals.twoFactorSetup = me.data.twoFactor.required && !me.data.twoFactor.enabled;
         event.locals.permissions = me.data.permissions;
         event.locals.sites = me.data.sites ?? [];
         // the site last chosen, if the user still works in it, else the first one
@@ -47,6 +54,10 @@ const handleAuth: Handle = async ({ event, resolve }) => {
     if (!event.locals.user && !isPublic(path)) {
       const status = await api<{ setupRequired: boolean }>("/api/auth/status");
       redirect(303, localizeHref(status.ok && status.data.setupRequired ? "/setup" : "/login"));
+    }
+    // until it is set up, the API answers nothing else, so every page goes to the account page
+    if (event.locals.twoFactorSetup && event.request.method === "GET" && path !== "/account") {
+      redirect(303, localizeHref("/account"));
     }
   } catch (e) {
     // api() throws a 503 when the API is down; the layout shows it instead of the page
