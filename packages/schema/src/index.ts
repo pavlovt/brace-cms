@@ -58,6 +58,11 @@ export interface FieldAccess {
 interface BaseField {
 	/** Key in the stored document. */
 	name: string;
+	/**
+	 * The name this field had before, on a top-level field. The server won't start while values are
+	 * stored under it; `brace-cms rename` moves them, and then this can be removed.
+	 */
+	renamedFrom?: string;
 	label?: string;
 	required?: boolean;
 	condition?: Condition;
@@ -833,6 +838,10 @@ function checkFields(where: string, fields: Field[], top: boolean, localization:
 		}
 		if (names.has(field.name)) throw new Error(`${where}: field "${field.name}" is defined twice`);
 		names.add(field.name);
+		const from = field.renamedFrom;
+		if (from !== undefined && (!top || !namePattern.test(from) || reservedNames.has(from) || fields.some((f) => f.name === from))) {
+			throw new Error(`${where}: field "${field.name}": renamedFrom must be the old name of a top-level field, not one in use`);
+		}
 		if (field.type === 'select' && field.options.length === 0) {
 			throw new Error(`${where}: select field "${field.name}" has no options`);
 		}

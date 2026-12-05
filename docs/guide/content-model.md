@@ -86,6 +86,13 @@ changes by itself when the title changes, so links keep working; clear it to mak
 Slugs are unique unless `unique: false`. Bulgarian is written in Latin letters (Здравей →
 `zdravey`); other scripts, such as Arabic, are kept.
 
+### Renaming a field
+
+Give the field its new name and say what it was: `{ name: 'heading', renamedFrom: 'title', type: 'text' }`.
+The server then won't start until `npx brace-cms rename` has moved the stored values, in drafts,
+published copies and history. It shows how many there are and asks first (`--yes` doesn't). Back up
+before. Once moved, `renamedFrom` can be removed. Top-level fields only.
+
 ## Groups and arrays
 
 A `group` keeps fields together as one object; an `array` is a list of rows with the same

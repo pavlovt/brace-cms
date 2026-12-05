@@ -17,6 +17,7 @@ import {
 } from '@brace-cms/schema';
 import { singleId, syncLocalizedFields, syncSites, syncUniqueIndexes, type Row } from './db.ts';
 import { safeFilename } from './media.ts';
+import { checkRenames } from './renames.ts';
 import { syncSearch } from './search.ts';
 import { createVersions } from './versions.ts';
 
@@ -60,6 +61,8 @@ const known = (collection: Collection, doc: Record<string, unknown>) =>
 	Object.fromEntries(Object.entries(doc).filter(([name]) => collection.fields.some((f) => f.name === name)));
 
 export function exportData(db: DatabaseSync, config: Config): ExportFile {
+	// an export of renamed fields would leave their values out
+	checkRenames(db, config);
 	const select = db.prepare('SELECT * FROM entries WHERE collection = ? ORDER BY created_at, id');
 	const entries = config.collections.flatMap((collection) =>
 		(select.all(collection.slug) as unknown as Row[]).map((row): ExportedEntry => ({
@@ -93,6 +96,7 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 	}
 	if (input.version !== undefined && input.version !== 1) return { ...result, problems: [`unknown format version ${input.version}`] };
 
+	checkRenames(db, config);
 	syncSites(db, config);
 	syncLocalizedFields(db, config);
 	syncUniqueIndexes(db, config);

@@ -2,10 +2,11 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
+import { createInterface } from 'node:readline/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { defineConfig, type Config } from '@brace-cms/schema';
-import { backup, backupDir, backupName, createAudit, exportData, generateTypes, importData, isEmptyDatabase, openDb, resetTwoFactor } from '@brace-cms/api';
+import { applyRenames, backup, backupDir, backupName, createAudit, exportData, generateTypes, importData, isEmptyDatabase, openDb, pendingRenames, resetTwoFactor } from '@brace-cms/api';
 import { createCms } from './server.ts';
 
 const help = `Usage: brace-cms [start] [options]
@@ -14,6 +15,7 @@ const help = `Usage: brace-cms [start] [options]
        brace-cms export [file] [--db <file>]
        brace-cms import <file> [--dry-run] [--db <file>]
        brace-cms seed [file] [--db <file>]
+       brace-cms rename [--yes] [--db <file>]
        brace-cms reset-two-factor <email> [--db <file>]
 
 Commands:
@@ -24,6 +26,7 @@ Commands:
   export [file]  Write the content as JSON (default: cms-export.json). Uploaded files aren't in it.
   import <file>  Create and update the entries of such a file; nothing is written if any is wrong
   seed [file]    Import file (default: cms.seed.json) into a database that has no entries yet
+  rename         Move the stored values of fields renamed with renamedFrom, after asking
   reset-two-factor <email>
                  Turn off two-factor login for a user who lost their phone and backup codes
 
@@ -33,6 +36,7 @@ Options:
       --db <file>      SQLite database (default: $CMS_DB or data/cms.db)
   -o, --out <file>     Where the types command writes (default: cms-types.ts)
       --dry-run        Say what import would do, without writing
+  -y, --yes            Don't ask before renaming
   -h, --help           Show this help
   -v, --version        Show the version`;
 
@@ -55,6 +59,7 @@ const { values, positionals } = (() => {
 				help: { type: 'boolean', short: 'h' },
 				version: { type: 'boolean', short: 'v' },
 				'dry-run': { type: 'boolean' },
+				yes: { type: 'boolean', short: 'y' },
 			},
 		});
 	} catch (e) {
@@ -98,7 +103,7 @@ if (command === 'reset-two-factor' && positionals.length === 2) {
 	process.exit(0);
 }
 /** The commands that need the content model, and how many arguments each takes at most. */
-const withConfig: Record<string, number> = { start: 0, types: 0, export: 1, import: 1, seed: 1 };
+const withConfig: Record<string, number> = { start: 0, types: 0, export: 1, import: 1, seed: 1, rename: 0 };
 if (!(command in withConfig) || positionals.length > withConfig[command] + 1 || (command === 'import' && !positionals[1])) fail(`unknown command "${positionals.join(' ')}"\n\n${help}`);
 
 const configPath = values.config
@@ -125,10 +130,38 @@ if (command === 'types') {
 	process.exit(0);
 }
 
+if (command === 'rename') {
+	if (!existsSync(dbPath)) fail(`no database at ${dbPath}. Pass --db or set CMS_DB.`);
+	const db = openDb(dbPath);
+	const renames = pendingRenames(db, config);
+	if (!renames.length) {
+		console.log('No values are stored under an old field name.');
+		process.exit(0);
+	}
+	for (const r of renames) console.log(`${r.collection}: ${r.from} → ${r.to} (${r.entries} entries, ${r.versions} versions)`);
+	if (!values.yes) {
+		const prompt = createInterface({ input: process.stdin, output: process.stdout });
+		const answer = await prompt.question('Move these values? A backup first is a good idea. [y/N] ');
+		prompt.close();
+		if (!/^y(es)?$/i.test(answer.trim())) fail('nothing was moved');
+	}
+	try {
+		applyRenames(db, config);
+	} catch (e) {
+		fail((e as Error).message);
+	}
+	console.log('Moved. renamedFrom can now be removed from the config.');
+	process.exit(0);
+}
 if (command === 'export') {
 	if (!existsSync(dbPath)) fail(`no database at ${dbPath}. Pass --db or set CMS_DB.`);
 	const file = resolve(positionals[1] ?? 'cms-export.json');
-	const data = exportData(openDb(dbPath), config);
+	let data;
+	try {
+		data = exportData(openDb(dbPath), config);
+	} catch (e) {
+		fail((e as Error).message);
+	}
 	writeFileSync(file, `${JSON.stringify(data, null, '\t')}\n`);
 	console.log(`Exported ${data.entries.length} entries and ${data.media.length} media rows to ${file}`);
 	process.exit(0);

@@ -49,6 +49,7 @@ import { generateOpenApi } from './openapi.ts';
 import { createOutside } from './outside.ts';
 import { createRealtime, type ChangeEvent } from './realtime.ts';
 import { createReferences } from './references.ts';
+import { checkRenames } from './renames.ts';
 import { createReleases } from './releases.ts';
 import { allows, createRoles } from './roles.ts';
 import { createScheduler } from './schedules.ts';
@@ -291,6 +292,8 @@ export function createApp({
 	/** Writing, for API keys; a user's role is checked per action with `userMay`. */
 	const keyCanWrite = (p: Principal, collection: Collection) =>
 		p.type === 'key' && p.key.access === 'write' && (p.key.collections?.includes(collection.slug) ?? true);
+	// first: the others would take a renamed field for a new one
+	checkRenames(db, config);
 	syncSites(db, config);
 	syncLocalizedFields(db, config);
 	syncUniqueIndexes(db, config);

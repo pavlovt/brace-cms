@@ -14,8 +14,10 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Field renames, part of 0.6. `renamedFrom` on a field, and `brace-cms rename` moves the stored values after asking;
+  the server won't start before. (CLI, API, schema)
 - Import, export and seeding, part of 0.6. `brace-cms export`, `import` (with `--dry-run`) and `seed` move content as
-  JSON; an import with any problem writes nothing. (CLI)
+  JSON; an import with any problem writes nothing. (CLI) ([a180125])
 - Outside logins, part of 0.6. `auth.resolveUser` says who a request is from, for a login proxy or the app brace-cms
   is mounted in; `auth.passwordLogin: false` turns off password login. (API, schema) ([e84f4cc])
 - Admin: works with an outside login, and passes the browser's headers on to the API. (admin) ([e84f4cc])
@@ -646,3 +648,4 @@ The first version, published to npm.
 [e0f623b]: https://github.com/pavlovt/brace-cms/commit/e0f623b
 [5cb4a39]: https://github.com/pavlovt/brace-cms/commit/5cb4a39
 [e84f4cc]: https://github.com/pavlovt/brace-cms/commit/e84f4cc
+[a180125]: https://github.com/pavlovt/brace-cms/commit/a180125

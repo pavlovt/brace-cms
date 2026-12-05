@@ -108,7 +108,7 @@ site (EmDash), or GraphQL today (most of the others).
 1. **One npm package, one process, one file.** `npx brace-cms` runs the API and the admin. All the
    content is one SQLite file, which you back up or move by copying it.
 2. **Schema changes need no migrations.** Entries are stored as JSON documents, so adding a field
-   or a collection is a config change. Renames move data in a single command (0.6).
+   or a collection is a config change. Renames move data in a single command.
 3. **MIT, all of it.** No paid tier and no feature gates. SveltyCMS and Directus are under the
    Business Source License; Strapi and Contentful keep some features for paid plans.
 4. **The admin is written in BraceML,** which also makes brace-cms a large test of BraceML.

@@ -1,0 +1,97 @@
+// A field renamed in the config (`renamedFrom`): its stored values move with `brace-cms rename`.
+import type { DatabaseSync } from 'node:sqlite';
+import type { Config } from '@brace-cms/schema';
+
+export type Rename = { collection: string; from: string; to: string; entries: number; versions: number };
+
+/** The renames of the config whose old name is still stored. */
+export function pendingRenames(db: DatabaseSync, config: Config): Rename[] {
+	return config.collections.flatMap((collection) =>
+		collection.fields.flatMap((field) => {
+			const from = field.renamedFrom;
+			if (!from) return [];
+			// both names are checked by defineConfig, so they are safe inside a JSON path
+			const path = `$.${from}`;
+			const count = (sql: string) => (db.prepare(sql).get(collection.slug) as { n: number }).n;
+			const entries = count(
+				`SELECT count(*) AS n FROM entries WHERE collection = ? AND (json_type(data, '${path}') IS NOT NULL OR json_type(published, '${path}') IS NOT NULL)`,
+			);
+			const versions = count(`SELECT count(*) AS n FROM versions WHERE collection = ? AND json_type(data, '${path}') IS NOT NULL`);
+			return entries || versions ? [{ collection: collection.slug, from, to: field.name, entries, versions }] : [];
+		}),
+	);
+}
+
+/** Stops the server rather than let it treat a renamed field as a new, empty one. */
+export function checkRenames(db: DatabaseSync, config: Config) {
+	const [first] = pendingRenames(db, config);
+	if (!first) return;
+	throw new Error(
+		`collection "${first.collection}": field "${first.from}" was renamed to "${first.to}", and its values are still stored under the old name. Run "brace-cms rename" to move them.`,
+	);
+}
+
+/** Moves the stored values to the new names, all or nothing: entries, published copies and versions. */
+export function applyRenames(db: DatabaseSync, config: Config): Rename[] {
+	const renames = pendingRenames(db, config);
+	if (!renames.length) return renames;
+	/** The document with the key moved; undefined when it doesn't have the old one. */
+	const moved = (json: string | null, { collection, from, to }: Rename) => {
+		if (json === null) return undefined;
+		const doc = JSON.parse(json) as Record<string, unknown>;
+		if (!(from in doc)) return undefined;
+		if (doc[to] != null && doc[from] != null) {
+			throw new Error(`collection "${collection}": an entry has values under both "${from}" and "${to}", so nothing was moved`);
+		}
+		// in place, so the keys keep their order
+		return JSON.stringify(
+			Object.fromEntries(
+				Object.entries(doc)
+					.filter(([name]) => name !== to || doc[from] == null)
+					.map(([name, value]) => [name === from ? to : name, value]),
+			),
+		);
+	};
+	db.exec('BEGIN');
+	try {
+		for (const rename of renames) {
+			const rows = db.prepare('SELECT id, data, published, locale_changes FROM entries WHERE collection = ?').all(rename.collection) as {
+				id: string;
+				data: string;
+				published: string | null;
+				locale_changes: string | null;
+			}[];
+			const update = db.prepare('UPDATE entries SET data = ?, published = ?, locale_changes = ? WHERE id = ?');
+			for (const row of rows) {
+				const data = moved(row.data, rename);
+				const published = moved(row.published, rename);
+				const changes = moved(row.locale_changes, rename);
+				if (data === undefined && published === undefined && changes === undefined) continue;
+				update.run(data ?? row.data, published ?? row.published, changes ?? row.locale_changes, row.id);
+			}
+			const versions = db.prepare('SELECT id, data FROM versions WHERE collection = ?').all(rename.collection) as { id: number; data: string }[];
+			const updateVersion = db.prepare('UPDATE versions SET data = ? WHERE id = ?');
+			for (const row of versions) {
+				const data = moved(row.data, rename);
+				if (data !== undefined) updateVersion.run(data, row.id);
+			}
+			renameLocalized(db, rename);
+		}
+		db.exec('COMMIT');
+	} catch (e) {
+		db.exec('ROLLBACK');
+		throw e;
+	}
+	return renames;
+}
+
+/** The record of localized fields names them too; left as it was, their values would be wrapped again. */
+function renameLocalized(db: DatabaseSync, { collection, from, to }: Rename) {
+	const saved = db.prepare(`SELECT value FROM settings WHERE key = 'localized_fields'`).get() as { value: string } | undefined;
+	if (!saved) return;
+	const record = JSON.parse(saved.value) as { fields: Record<string, string[]> };
+	const names = record.fields[collection];
+	if (!names?.includes(from)) return;
+	record.fields[collection] = names.map((name) => (name === from ? to : name));
+	db.prepare(`UPDATE settings SET value = ? WHERE key = 'localized_fields'`).run(JSON.stringify(record));
+}
