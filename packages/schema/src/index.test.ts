@@ -61,6 +61,14 @@ describe('defineConfig', () => {
 		}
 	});
 
+	it('takes only exact origins for CORS', () => {
+		const collections = [{ slug: 'posts', fields: [] }];
+		expect(() => defineConfig({ collections, cors: { origins: ['https://www.example.com', 'http://localhost:5173'] } })).not.toThrow();
+		for (const origin of ['*', 'example.com', 'https://example.com/', 'https://example.com/blog']) {
+			expect(() => defineConfig({ collections, cors: { origins: [origin] } })).toThrow(/cors/);
+		}
+	});
+
 	it('checks roles of your own', () => {
 		const collections = [{ slug: 'posts', fields: [] }];
 		expect(() => defineConfig({ collections, roles: { translator: { collections: { posts: ['read', 'update'] } } } })).not.toThrow();

@@ -14,6 +14,8 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- `cors: { origins: [...] }` in the config lets pages on those origins call `/api` and read `/uploads`, preflight
+  requests included, without credentials. Only the same origin may without it. Part of 0.6. (API, schema)
 - Filtering, the first part of 0.6: `?where[field][op]=value` on lists, with `eq`, `ne`, `in`, `nin`, `lt`, `lte`, `gt`,
   `gte`, `contains` and `exists` by field type, on `id` and the dates too. Filters read the published copy unless
   `draft=1`, follow `locale`, `fallback` and the site, and refuse fields with a read rule. `select=title,slug` returns

@@ -30,7 +30,7 @@ export default defineConfig({
 | `fields` | The fields, below. |
 
 The config also takes `media: { maxSize }` (see [media](media.md)), `versions: { max }`
-(see [publishing](publishing.md#history)), `roles`, `audit: { days }` and `trustProxy` (see
+(see [publishing](publishing.md#history)), `roles`, `audit: { days }`, `cors` (see [deployment](deployment.md#calling-the-api-from-other-sites)) and `trustProxy` (see
 [access](access.md)), and a collection's `workflow` (see [publishing](publishing.md#review-workflow)).
 
 ## Fields

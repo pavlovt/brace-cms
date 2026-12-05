@@ -363,6 +363,11 @@ export interface Config {
 	 * behind your own proxy. It is always trusted from a loopback address, as the admin sends it.
 	 */
 	trustProxy?: boolean;
+	/**
+	 * Sites on other domains whose pages may call the API and read uploads from the browser, as
+	 * origins such as `https://www.example.com`. Only the same origin may without this.
+	 */
+	cors?: { origins: string[] };
 	/** The languages of the content. Fields marked `localized` hold one value per locale. */
 	localization?: {
 		/** Codes such as `en`, `bg` or `pt-BR`. The first is the default unless `defaultLocale` says so. */
@@ -409,6 +414,12 @@ const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'publishedAt', 's
 export function defineConfig(config: Config): Config {
 	const max = config.versions?.max;
 	if (max !== undefined && (!Number.isInteger(max) || max < 1)) throw new Error('versions.max must be a whole number of 1 or more');
+	for (const origin of config.cors?.origins ?? []) {
+		// the browser compares origins as text, so anything but the exact form would never match
+		if (!URL.canParse(origin) || new URL(origin).origin !== origin) {
+			throw new Error(`cors.origins: "${origin}" is not an origin such as https://www.example.com`);
+		}
+	}
 	const days = config.audit?.days;
 	if (days !== undefined && (!Number.isInteger(days) || days < 1)) throw new Error('audit.days must be a whole number of 1 or more');
 	const localization = config.localization;

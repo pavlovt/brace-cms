@@ -2652,3 +2652,25 @@ describe('relation depth and select', () => {
 		expect(await read('/api/people?select=nope')).toMatchObject({ issues: { select: ['Unknown field "nope"'] } });
 	});
 });
+
+describe('CORS', () => {
+	const site = 'https://www.example.com';
+	const from = (origin: string, method = 'GET') =>
+		app.request('/api/posts', { method, headers: { origin, ...(method === 'OPTIONS' ? { 'access-control-request-method': 'GET' } : {}) } });
+
+	it('is off without cors in the config', async () => {
+		expect((await from(site)).headers.get('access-control-allow-origin')).toBeNull();
+	});
+
+	it('lets the listed origins read, preflights included, without credentials', async () => {
+		app = createApp({ config: defineConfig({ ...config, cors: { origins: [site] } }), db: openDb(':memory:') });
+		const read = await from(site);
+		expect(read.status).toBe(200);
+		expect(read.headers.get('access-control-allow-origin')).toBe(site);
+		expect(read.headers.get('access-control-allow-credentials')).toBeNull();
+		const preflight = await from(site, 'OPTIONS');
+		expect(preflight.status).toBe(204);
+		expect(preflight.headers.get('access-control-allow-headers')).toBe('Authorization,Content-Type');
+		expect((await from('https://other.example')).headers.get('access-control-allow-origin')).toBeNull();
+	});
+});

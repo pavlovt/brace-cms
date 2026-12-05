@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { Hono, type Context } from 'hono';
+import { cors } from 'hono/cors';
 import * as v from 'valibot';
 import { createMiddleware } from 'hono/factory';
 import {
@@ -629,7 +630,20 @@ export function createApp({
 		trustProxy: config.trustProxy,
 		actorOf: (c) => actorOf(c.get('principal')),
 	});
-	// first, so it also sees logins, which come before the token is checked
+	// before anything else, as a browser's preflight request carries no token. Credentials stay off,
+	// so a cookie never goes across origins.
+	if (config.cors) {
+		const allow = cors({
+			origin: config.cors.origins,
+			allowMethods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
+			allowHeaders: ['Authorization', 'Content-Type'],
+			exposeHeaders: ['Retry-After'],
+			maxAge: 600,
+		});
+		app.use('/api/*', allow);
+		app.use('/uploads/*', allow);
+	}
+	// first of the rest, so it also sees logins, which come before the token is checked
 	app.use('/api/*', audit.middleware);
 
 	/** The sites a role works in, for the admin's switcher. */

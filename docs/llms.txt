@@ -26,6 +26,7 @@ export default defineConfig({
   versions: { max: 100 },           // optional
   audit: { days: 365 },             // optional: how long the audit log keeps rows
   trustProxy: false,                // optional: trust X-Forwarded-For from any address
+  cors: { origins: ['https://www.example.com'] }, // optional: other sites that may call the API
 });
 ```
 

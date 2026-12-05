@@ -38,6 +38,19 @@ brace-cms except through the proxy, or anyone could send a made-up address.
 The first admin account is made by whoever opens the admin first, so open it yourself before the
 server is reachable from outside.
 
+## Calling the API from other sites
+
+Pages on another domain can't read the API from the browser until you list their origins:
+
+```ts
+cors: { origins: ['https://www.example.com', 'http://localhost:5173'] },
+```
+
+This covers `/api` and `/uploads`. Such pages read public collections without a token, or send an API
+key in the `Authorization` header. A key in a web page can be read by anyone, so give it only what
+the public may have. Cookies are never accepted across origins. Servers and build steps that call
+the API aren't affected by this setting.
+
 ## Backups
 
 ```sh
