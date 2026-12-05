@@ -43,7 +43,8 @@ Reading takes these queries:
 | `locale`, `fallback` | The language to read, and the one to use where it has no value; see [languages](#languages). |
 | `limit`, `page` | Up to 100 per page; 20 by default. |
 | `sort` | A field name, or `createdAt`, `updatedAt`, `publishedAt`; `-` in front for descending. Default `-updatedAt`. |
-| `q` | Searches the title field. |
+| `q` | On lists, entries whose title field has this text in it. |
+| `search` | On lists, full-text search; see [search](#search). |
 
 Every entry has `id`, `createdAt`, `updatedAt` and `publishedAt`. Fields the caller may not read, by
 the collection's [field rules](access.md#field-rules), are left out.
@@ -80,6 +81,30 @@ the collection's [field rules](access.md#field-rules), are left out.
 
 Singletons ignore `where`.
 
+### Search
+
+`search=words` lists the entries that have every word, anywhere in their text:
+
+```
+/api/posts?search=sqlite backup&limit=10
+```
+
+- It looks in `text`, `textarea` and `richText` fields, also inside groups, arrays and blocks. A field with
+  a [read rule](access.md#field-rules) is never searched, for anyone.
+- A word matches any part of a word (`base` finds "database"), ignoring case, accents and Arabic vowel
+  marks. Words of one or two characters are ignored, and a search with nothing longer finds nothing.
+- What is typed is only words: quotes, `AND` or `*` have no special meaning. At most 16 words count.
+- The best matches come first, unless `sort` is given.
+- It reads the published copy unless `draft=1`, and one site. With languages it searches the text of
+  `locale`, with the default language's where that one has none, and every language for `locale=all`.
+  With another `fallback`, what matches can differ a little from what is returned.
+- `where`, `q`, `limit` and `page` apply too. Singletons ignore `search`.
+
+The index is SQLite's FTS5 with trigrams, in the same database, so backups include it. It is a few times
+the size of the text it holds. It is rebuilt when the server starts after the content model changes,
+which can take a while on a large site. Rows written by other tools, such as the `sqlite3` shell, aren't
+indexed until that happens.
+
 ### Access
 
 | Request | Does |
@@ -109,7 +134,7 @@ With `localization` in the config, fields marked `localized` hold a value per lo
 | `fallback=en` | The locale to use where `locale` has no value. Default: the default locale. `fallback=none` turns it off, and the value is `null`. | |
 
 An unknown `locale` or `fallback` is a `400` with an issue on that query. `depth` fills in related entries in
-the same locale, and `q`, `sort` and `where` work on that locale's text. A value counts as empty when it is `null`, `''`,
+the same locale, and `q`, `search`, `sort` and `where` work on that locale's text. A value counts as empty when it is `null`, `''`,
 an empty list or a rich text document without text. Access rules, webhooks and the audit log see the stored maps;
 the audit log names changed fields as `title.bg`. Issues from a write are on `title.bg`, and `title.en` when the
 default locale's value is missing.

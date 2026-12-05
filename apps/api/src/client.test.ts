@@ -99,6 +99,7 @@ describe('client', () => {
 
 		expect((await cms['blog-posts'].list({ limit: 1, page: 2, sort: 'views' })).docs.map((d) => d.id)).toEqual([ids.second]);
 		expect(await found(cms['blog-posts'].list({ q: 'Second' }))).toEqual([ids.second]);
+		expect(await found(cms['blog-posts'].list({ search: 'second' }))).toEqual([ids.second]);
 		expect(await cms['blog-posts'].get('missing')).toBeNull();
 	});
 

@@ -1764,6 +1764,15 @@ describe('query plans', () => {
 		expect(count.plan).toContain('uniq_posts_slug');
 	});
 
+	it('searches through the full-text index', async () => {
+		const plans = await plansOf(() => get('/api/posts?search=hello'));
+		expect(plans).toHaveLength(2);
+		for (const { plan } of plans) {
+			expect(plan).toContain('VIRTUAL TABLE INDEX');
+			expect(plan).toContain('SEARCH entries USING INTEGER PRIMARY KEY');
+		}
+	});
+
 	it('checks for a taken slug in each locale through its unique index', async () => {
 		const cfg = defineConfig({
 			localization: { locales: ['en', 'bg', 'ar'] },

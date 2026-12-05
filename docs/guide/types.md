@@ -73,7 +73,7 @@ export const load = async ({ fetch }) => {
 };
 ```
 
-`list` takes `where`, `sort`, `limit`, `page` and `q`, and both `list` and `get` take `depth`,
+`list` takes `where`, `sort`, `limit`, `page`, `q` and [`search`](api.md#search), and both `list` and `get` take `depth`,
 `select`, `draft`, `locale` and `site`:
 
 - **`where`** has the [conditions of the API](api.md#filtering), by field type: `contains` on text,

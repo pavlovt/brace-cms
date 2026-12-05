@@ -90,8 +90,13 @@ export type ListOptions<S extends SchemaShape, K extends Slug<S>, D extends Dept
 	sort?: Of<S, K>['sort'] | `-${Of<S, K>['sort']}`;
 	limit?: number;
 	page?: number;
-	/** Search text. */
+	/** Part of the title. */
 	q?: string;
+	/**
+	 * Full-text search: every word of three or more characters, in text, textarea and rich text.
+	 * Best matches first unless `sort` is given.
+	 */
+	search?: string;
 };
 
 export type ListResult<T> = { docs: T[]; total: number; page: number; limit: number };
@@ -158,6 +163,7 @@ type Options = {
 	limit?: number;
 	page?: number;
 	q?: string;
+	search?: string;
 };
 
 /**
@@ -197,6 +203,7 @@ export function createClient<S extends SchemaShape>(options: ClientOptions<S>): 
 		set('limit', o.limit);
 		set('page', o.page);
 		set('q', o.q);
+		set('search', o.search);
 		return query.toString();
 	};
 

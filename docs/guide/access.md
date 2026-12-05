@@ -162,7 +162,7 @@ the entry being returned or changed, and null while it is being created.
   restoring an old version keeps the current value. A field that can't be read can't be changed
   either.
 - Webhooks always carry every field, since they go from server to server.
-- Sorting and searching still use a hidden field.
+- Sorting and `q` still use a hidden field. `search` never looks in a field with a `read` rule.
 - Filtering on a field with a `read` rule is refused with a `400`.
 
 `GET /api/:collection/:id/access` tells the caller what it may do with an entry, and the admin

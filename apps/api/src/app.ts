@@ -39,6 +39,7 @@ import { bearer, createAuth, type User } from './auth.ts';
 import { createBackups } from './backup.ts';
 import { jsonPath, singleId, syncLocalizedFields, syncSites, syncUniqueIndexes, uniqueIndexName, type Row } from './db.ts';
 import { Cancel, createContext, runHook } from './hooks.ts';
+import { searchMatch, syncSearch } from './search.ts';
 import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
 import { createMedia, typeAllowed } from './media.ts';
 import { createPreview, previewPrefix } from './preview.ts';
@@ -178,6 +179,16 @@ export function createApp({
 		return `coalesce(nullif(${own}, ''), json_extract(${column}, '${jsonPath(field.name, locale.fallback)}'))`;
 	};
 
+	/**
+	 * The search index's columns for the copy being read: the text that isn't localized, and the
+	 * localized text in the locale asked for, or in every locale for `all`.
+	 */
+	const searchColumns = (view: View, locale: Loc) => {
+		const column = view === 'draft' ? 'd' : 'p';
+		const indexes = !loc ? [] : !locale || locale.code === 'all' ? loc.locales.map((_, i) => i) : [loc.locales.indexOf(locale.code)];
+		return [column, ...indexes.map((i) => `${column}${i}`)];
+	};
+
 	/** The stage an entry is at; null when its collection has no workflow. */
 	const stageOf = (row: Pick<Row, 'collection' | 'stage'>) => {
 		const workflow = bySlug.get(row.collection)?.workflow;
@@ -277,6 +288,8 @@ export function createApp({
 	syncSites(db, config);
 	syncLocalizedFields(db, config);
 	syncUniqueIndexes(db, config);
+	// after the migrations above, which rewrite entries; a change they make also changes what is indexed
+	syncSearch(db, config);
 	const media = createMedia(db, {
 		uploadsDir,
 		maxSize: config.media?.maxSize,
@@ -1183,6 +1196,15 @@ export function createApp({
 			where.push(`${title} LIKE ? ESCAPE '\\'`);
 			whereParams.push(`%${q.replace(/[\\%_]/g, '\\$&')}%`);
 		}
+		const search = c.req.query('search')?.trim();
+		const match = search ? searchMatch(search, searchColumns(view, locale)) : undefined;
+		// only words too short for the index to look up
+		if (match === null) where.push('FALSE');
+		else if (match) {
+			where.push('entries_search MATCH ?');
+			whereParams.push(match);
+		}
+		const from = match ? 'entries JOIN entries_search ON entries_search.rowid = entries.rowid' : 'entries';
 		const system: Record<string, string> = {
 			createdAt: 'created_at',
 			updatedAt: view === 'draft' ? 'updated_at' : 'published_at',
@@ -1198,11 +1220,16 @@ export function createApp({
 		whereParams.push(...filtered.params);
 
 		// sort=title or sort=-title; only known names reach the SQL text
-		const sortParam = c.req.query('sort') ?? '-updatedAt';
-		const desc = sortParam.startsWith('-');
-		const sortName = desc ? sortParam.slice(1) : sortParam;
+		const asked = c.req.query('sort');
+		const sortParam = asked ?? '-updatedAt';
+		// a search without a sort puts the best matches first
+		const ranked = asked === undefined && !!match;
+		const desc = !ranked && sortParam.startsWith('-');
+		const sortName = sortParam.startsWith('-') ? sortParam.slice(1) : sortParam;
 		let orderBy: string;
-		if (system[sortName]) {
+		if (ranked) {
+			orderBy = 'entries_search.rank';
+		} else if (system[sortName]) {
 			orderBy = system[sortName];
 		} else if (collection.fields.some((f) => f.name === sortName)) {
 			orderBy = fieldExpr(column, collection.fields.find((f) => f.name === sortName)!, locale);
@@ -1212,11 +1239,11 @@ export function createApp({
 
 		const whereSql = where.join(' AND ');
 		const { total } = db
-			.prepare(`SELECT count(*) AS total FROM entries WHERE ${whereSql}`)
+			.prepare(`SELECT count(*) AS total FROM ${from} WHERE ${whereSql}`)
 			.get(...whereParams) as { total: number };
 		const rows = db
 			.prepare(
-				`SELECT * FROM entries WHERE ${whereSql} ORDER BY ${orderBy} ${desc ? 'DESC' : 'ASC'}, id LIMIT ? OFFSET ?`,
+				`SELECT entries.* FROM ${from} WHERE ${whereSql} ORDER BY ${orderBy} ${desc ? 'DESC' : 'ASC'}, id LIMIT ? OFFSET ?`,
 			)
 			.all(...whereParams, limit, (page - 1) * limit) as unknown as Row[];
 

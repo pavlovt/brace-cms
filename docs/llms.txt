@@ -55,7 +55,8 @@ export default defineConfig({
 - Filtering: where[field][op]=value on lists; eq, ne, in, nin, lt, lte, gt, gte, contains, exists.
   select=title,slug returns only those fields.
 - Queries: depth=1 to 3 (fill relations and uploads), draft=1 (drafts, needs write rights or a preview
-  token), limit (≤100), page, sort=field or -field, q (title search).
+  token), limit (≤100), page, sort=field or -field, q (title contains), search=words (full text in text, textarea and rich text; every word of 3+
+  characters; best match first unless sort).
 - Public collections need no token; others need `Authorization: Bearer bk_…` (an API key from the
   admin). Read-only keys can't read drafts.
 - Singletons: `GET /api/<slug>` without an id.

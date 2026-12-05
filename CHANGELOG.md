@@ -14,11 +14,17 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Full-text search, part of 0.6. `?search=` on lists finds the entries with every word of three or more characters,
+  anywhere in a word and ignoring case and accents, in text, textarea and rich text, groups, arrays and blocks
+  included. It reads the published copy unless `draft=1`, follows `locale` and the site, leaves out fields with a read
+  rule, and puts the best matches first unless `sort` is given. A SQLite FTS5 index kept current by triggers and
+  rebuilt at startup after the content model changes; the first start builds it. The typed client takes `search`.
+  (API, schema)
 - Generated types and a typed client, part of 0.6. `brace-cms types` writes `cms-types.ts` (or `--out`) with an
   interface per collection, `Locale`, `Site` and a `Schema`. `createClient<Schema>()` from `brace-cms/client` reads
   entries with `list` and `get`: `where` is checked by field type as the API checks it, results are typed by
   `depth`, `select` and `draft`, a missing entry is `null` and other failures throw `CmsError`. It only uses
-  `fetch`, for browsers and servers, and only reads. (CLI, schema)
+  `fetch`, for browsers and servers, and only reads. (CLI, schema) ([a628a91])
 - Declared permissions, part of 0.6. `modules` in the config groups hooks and endpoints with what they need
   (`content:read`, `content:write`, `content:publish`, `media:read`, `network` with `allowedHosts`), and their `ctx`
   does only that. It is not a sandbox. `GET /api/modules` lists them for admins. (API, schema) ([af0cb7f])
@@ -87,7 +93,7 @@ versions has a git tag or a GitHub release.
 
 ### Docs
 
-- A guide to the generated types and the typed client. (docs)
+- A guide to the generated types and the typed client. (docs) ([a628a91])
 - The API and access guides cover filtering, `select` and `depth`. (docs) ([da6fe0b])
 - The access, API and deployment guides cover two-factor login, the comparison has a row for it, and ROADMAP marks
   0.5 as done. (docs) ([07669a5])
@@ -115,7 +121,7 @@ versions has a git tag or a GitHub release.
 
 ### Infrastructure
 
-- CI runs `brace-cms types` and imports `brace-cms/client` from the packed package. (CLI)
+- CI runs `brace-cms types` and imports `brace-cms/client` from the packed package. (CLI) ([a628a91])
 - The admin and the documentation site use BraceML 0.7.0 (`@braceml/svelte`). (admin, site) ([42ba019])
 
 ## 0.4.6 - 2026-11-30
@@ -616,3 +622,4 @@ The first version, published to npm.
 [0a442d3]: https://github.com/pavlovt/brace-cms/commit/0a442d3
 [a5928d9]: https://github.com/pavlovt/brace-cms/commit/a5928d9
 [af0cb7f]: https://github.com/pavlovt/brace-cms/commit/af0cb7f
+[a628a91]: https://github.com/pavlovt/brace-cms/commit/a628a91
