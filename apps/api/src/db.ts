@@ -135,6 +135,15 @@ export function openDb(path: string): DatabaseSync {
 			deleted_by TEXT
 		);
 		CREATE INDEX IF NOT EXISTS trash_deleted ON trash (deleted_at);
+		CREATE TABLE IF NOT EXISTS views (
+			id TEXT PRIMARY KEY,
+			collection TEXT NOT NULL,
+			name TEXT NOT NULL,
+			query TEXT NOT NULL,
+			columns TEXT NOT NULL CHECK (json_valid(columns)),
+			user_id TEXT,
+			created_at TEXT NOT NULL
+		);
 		CREATE TABLE IF NOT EXISTS redirects (
 			id TEXT PRIMARY KEY,
 			site TEXT,

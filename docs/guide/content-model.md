@@ -152,6 +152,19 @@ restore says which. Restoring takes the right to delete the entry. Admins can re
 lists what is there. Webhooks and the audit log see the move to the trash as a delete; restoring
 runs no hooks and sends no webhook. `brace-cms export` leaves the trash out.
 
+## Bulk actions and saved views
+
+Tick entries in a list to publish, unpublish, move to the trash, move to a review stage or set one
+field. From code: `POST /api/:collection/bulk` with up to 100 `ids`, an `action` (`publish`,
+`unpublish`, `trash`, `stage` with `stage`, `set` with `data`) and the answer is
+`{ results: [{ id, ok, status, error?, issues? }] }`. Each entry is handled as its own request, so it
+is checked against the access rules and gets its own version, webhooks and audit line; one that is
+refused doesn't stop the others, and an entry others point to is not trashed this way.
+
+Lists let you choose columns, and the current search, filters, sorting and columns can be saved as a
+view: your own, or shared by an admin. `GET /api/views?collection=`, `POST /api/views`
+`{ collection, name, query, columns, shared }` and `DELETE /api/views/:id` are for signed-in users.
+
 ## SEO fields
 
 `seoFields()` from `brace-cms` is a ready-made group named `seo`: `title`, `description`, `image`,

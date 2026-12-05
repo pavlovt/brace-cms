@@ -390,5 +390,21 @@
 	"delete_forever": "Изтриване завинаги",
 	"delete_forever_description": "Записът и историята му ще бъдат премахнати. Това не може да се отмени.",
 	"empty_trash": "Изпразване на кошчето",
-	"trash_empty": "Кошчето е празно."
+	"trash_empty": "Кошчето е празно.",
+	"columns": "Колони",
+	"apply": "Прилагане",
+	"save_view": "Запазване на изглед",
+	"view_name": "Име на изгледа",
+	"view_shared": "За всички",
+	"view_saved": "Изгледът е запазен",
+	"remove_view": "Премахване на изглед",
+	"select_all": "Избиране",
+	"selected_count": "Избрани: {count}",
+	"set_field": "Задаване на поле",
+	"move_to_trash": "Преместване в кошчето",
+	"bulk_trash_confirm": "Преместване в кошчето: {count}?",
+	"bulk_done": "Готови: {count}",
+	"bulk_failed": "Неуспешни: {count}",
+	"yes": "Да",
+	"no": "Не"
 }

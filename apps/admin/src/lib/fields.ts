@@ -26,16 +26,21 @@ export function stageText(collection: Collection, name: unknown): string {
 }
 
 /** The fields shown as list columns after the title: short values only. */
-export function listColumns(collection: Collection): Field[] {
+export function listColumns(collection: Collection, chosen?: string[]): Field[] {
+	const fields = listable(collection);
+	// those asked for, or the first few
+	return chosen?.length ? fields.filter((f) => chosen.includes(f.name)) : fields.slice(0, 3);
+}
+
+/** The fields that read well in a table cell, apart from the title, which is always shown. */
+export function listable(collection: Collection): Field[] {
 	const title = titleField(collection);
-	return collection.fields
-		.filter(
-			(f) =>
-				f.name !== title &&
-				!['textarea', 'richText', 'json', 'group', 'array', 'blocks', 'upload'].includes(f.type) &&
-				!(f.type === 'relation' && f.many),
-		)
-		.slice(0, 3);
+	return collection.fields.filter(
+		(f) =>
+			f.name !== title &&
+			!['textarea', 'richText', 'json', 'group', 'array', 'blocks', 'upload'].includes(f.type) &&
+			!(f.type === 'relation' && f.many),
+	);
 }
 
 /** A field's value as plain text for a table cell. */

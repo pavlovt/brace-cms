@@ -390,5 +390,21 @@
 	"delete_forever": "Delete forever",
 	"delete_forever_description": "The entry and its history will be removed. This cannot be undone.",
 	"empty_trash": "Empty the trash",
-	"trash_empty": "The trash is empty."
+	"trash_empty": "The trash is empty.",
+	"columns": "Columns",
+	"apply": "Apply",
+	"save_view": "Save view",
+	"view_name": "Name of the view",
+	"view_shared": "For everyone",
+	"view_saved": "View saved",
+	"remove_view": "Remove view",
+	"select_all": "Select",
+	"selected_count": "Selected: {count}",
+	"set_field": "Set a field",
+	"move_to_trash": "Move to trash",
+	"bulk_trash_confirm": "Move to trash: {count}?",
+	"bulk_done": "Done: {count}",
+	"bulk_failed": "Not done: {count}",
+	"yes": "Yes",
+	"no": "No"
 }

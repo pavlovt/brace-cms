@@ -390,5 +390,21 @@
 	"delete_forever": "حذف نهائي",
 	"delete_forever_description": "سيُزال الإدخال وسجلّه. لا يمكن التراجع عن ذلك.",
 	"empty_trash": "إفراغ سلة المحذوفات",
-	"trash_empty": "سلة المحذوفات فارغة."
+	"trash_empty": "سلة المحذوفات فارغة.",
+	"columns": "الأعمدة",
+	"apply": "تطبيق",
+	"save_view": "حفظ العرض",
+	"view_name": "اسم العرض",
+	"view_shared": "للجميع",
+	"view_saved": "حُفظ العرض",
+	"remove_view": "إزالة العرض",
+	"select_all": "تحديد",
+	"selected_count": "المحدد: {count}",
+	"set_field": "تعيين حقل",
+	"move_to_trash": "نقل إلى سلة المحذوفات",
+	"bulk_trash_confirm": "نقل إلى سلة المحذوفات: {count}؟",
+	"bulk_done": "تم: {count}",
+	"bulk_failed": "لم يتم: {count}",
+	"yes": "نعم",
+	"no": "لا"
 }

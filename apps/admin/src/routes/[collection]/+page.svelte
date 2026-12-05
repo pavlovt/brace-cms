@@ -31,7 +31,7 @@
 	} from '#lib/components/ui/table/index.js';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
 	import { can } from '#lib/permissions.js';
-	import { cellText, entryTitle, listColumns, stageText, titleField } from '#lib/fields.js';
+	import { cellText, entryTitle, listable, listColumns, stageText, titleField } from '#lib/fields.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale, localizeHref } from '#lib/paraglide/runtime.js';
 	import type { Doc } from '#lib/server/api.js';
@@ -41,7 +41,7 @@
 
 	let collection = $derived(data.collection);
 	let title = $derived(titleField(collection));
-	let columns = $derived(listColumns(collection));
+	let columns = $derived(listColumns(collection, data.columns));
 	let headers = $derived(
 		[title, ...columns.map((c) => c.name), 'updatedAt'].filter((n): n is string => !!n),
 	);
@@ -65,10 +65,27 @@
 		return localizeHref(list) + (search ? `?${search}` : '');
 	}
 
-	// keep the list's sort, search and page after deleting
-	let deleteAction = $derived(
-		'?' + [page.url.searchParams.toString(), '/delete'].filter(Boolean).join('&'),
+	// keep the list's sort, search and page after an action
+	const actionUrl = (name: string) => '?' + [page.url.searchParams.toString(), `/${name}`].filter(Boolean).join('&');
+	let deleteAction = $derived(actionUrl('delete'));
+
+	// the ticked entries; a new list starts with none
+	let selected = $derived.by<string[]>(() => (data.list, []));
+	const toggle = (id: string, on: boolean) => (selected = on ? [...selected, id] : selected.filter((other) => other !== id));
+	let allSelected = $derived(data.list.docs.length > 0 && data.list.docs.every((d) => selected.includes(d.id)));
+	let bulkAction = $state('publish');
+	let settable = $derived(
+		collection.fields.filter((f) => ['text', 'textarea', 'number', 'boolean', 'select'].includes(f.type) && !f.unique && !f.localized),
 	);
+	let setName = $state('');
+	let setField = $derived(settable.find((f) => f.name === setName) ?? settable[0]);
+	const viewHref = (view: { query: string; columns: string[] }) => {
+		const params = new URLSearchParams(view.query);
+		if (view.columns.length) params.set('columns', view.columns.join(','));
+		const list = localizeHref(resolve('/[collection]', { collection: collection.slug }));
+		return params.size ? `${list}?${params}` : list;
+	};
+	const control = 'h-9 rounded-md border bg-background px-2 text-sm';
 
 	const sortHref =(name: string) =>
 		withQuery({ sort: sortName === name && !sortDesc ? `-${name}` : name, page: null });
@@ -177,9 +194,130 @@
 		}
 	}
 
-	div class="mt-4 rounded-md border" {
+	div class="mt-4 flex flex-wrap items-center gap-2 text-sm" {
+		each data.views as view (view.id) {
+			span class="flex items-center rounded-md border" {
+				a href={viewHref(view)} class="px-2 py-1 hover:bg-muted" '{view.name}'
+				if !view.shared || data.permissions?.admin {
+					form method=POST action={actionUrl('removeView')} use:enhance {
+						input type=hidden name=id value={view.id}
+						button type=submit class="px-1.5 py-1 text-muted-foreground hover:text-foreground" aria-label="{m.remove_view()}: {view.name}" '×'
+					}
+				}
+			}
+		}
+		details class="relative ms-auto" {
+			summary class="cursor-pointer rounded-md border px-2 py-1" '{m.columns()}'
+			form method=POST action={actionUrl('columns')} class="absolute end-0 z-10 mt-1 grid min-w-48 gap-1 rounded-md border bg-popover p-3 shadow-md" {
+				each listable(collection) as field (field.name) {
+					label class="flex items-center gap-2" {
+						input type=checkbox name=column value={field.name} checked={columns.some((c) => c.name === field.name)}
+						'{fieldLabel(field)}'
+					}
+				}
+				Button type=submit size=sm class="mt-2" '{m.apply()}'
+			}
+		}
+		details class="relative" {
+			summary class="cursor-pointer rounded-md border px-2 py-1" '{m.save_view()}'
+			form(
+				method=POST
+				action={actionUrl('saveView')}
+				class="absolute end-0 z-10 mt-1 grid min-w-56 gap-2 rounded-md border bg-popover p-3 shadow-md"
+				use:enhance={() => async ({ result, update }) => {
+					if (result.type === 'success') toast.success(m.view_saved());
+					else if (result.type === 'failure' && result.data?.message) toast.error(String(result.data.message));
+					await update();
+				}}
+			) {
+				Input name=name required maxlength={100} placeholder={m.view_name()} aria-label={m.view_name()}
+				if data.permissions?.admin {
+					label class="flex items-center gap-2" {
+						input type=checkbox name=shared
+						'{m.view_shared()}'
+					}
+				}
+				Button type=submit size=sm '{m.save_view()}'
+			}
+		}
+	}
+
+	if selected.length {
+		form(
+			method=POST
+			action={actionUrl('bulk')}
+			class="mt-3 flex flex-wrap items-center gap-2 rounded-md border bg-muted p-2 text-sm"
+			use:enhance={({ cancel }) => {
+				if (bulkAction === 'trash' && !confirm(m.bulk_trash_confirm({ count: selected.length }))) cancel();
+				return async ({ result, update }) => {
+					if (result.type === 'success') {
+						const { done, failed } = result.data!.bulk as { done: number; failed: number };
+						if (done) toast.success(m.bulk_done({ count: done }));
+						if (failed) toast.error(m.bulk_failed({ count: failed }));
+					} else if (result.type === 'failure') toast.error(String(result.data?.message ?? m.bulk_failed({ count: selected.length })));
+					await update();
+				};
+			}}
+		) {
+			each selected as id (id) {
+				input type=hidden name=id value={id}
+			}
+			span class="me-1 font-medium" '{m.selected_count({ count: selected.length })}'
+			select name=action class={control} aria-label={m.actions()} bind:value={bulkAction} {
+				option value=publish '{m.publish()}'
+				option value=unpublish '{m.unpublish()}'
+				if collection.workflow {
+					option value=stage '{m.stage()}'
+				}
+				if settable.length {
+					option value=set '{m.set_field()}'
+				}
+				option value=trash '{m.move_to_trash()}'
+			}
+			if bulkAction === 'stage' && collection.workflow {
+				select name=stage class={control} aria-label={m.stage()} {
+					each collection.workflow.stages as stage (stage.name) {
+						option value={stage.name} '{stageText(collection, stage.name)}'
+					}
+				}
+			}
+			if bulkAction === 'set' && setField {
+				select name=field class={control} aria-label={m.set_field()} value={setField.name} onchange={(e) => (setName = e.currentTarget.value)} {
+					each settable as field (field.name) {
+						option value={field.name} '{fieldLabel(field)}'
+					}
+				}
+				input type=hidden name=type value={setField.type}
+				if setField.type === 'boolean' {
+					select name=value class={control} aria-label={fieldLabel(setField)} {
+						option value=true '{m.yes()}'
+						option value=false '{m.no()}'
+					}
+				} else if setField.type === 'select' {
+					select name=value class={control} aria-label={fieldLabel(setField)} {
+						each setField.options as choice (choice.value) {
+							option value={choice.value} '{choice.label}'
+						}
+					}
+				} else {
+					Input name=value type={setField.type === 'number' ? 'number' : 'text'} step=any class="w-56" aria-label={fieldLabel(setField)}
+				}
+			}
+			Button type=submit size=sm '{m.apply()}'
+		}
+	}
+
+	div class="mt-3 rounded-md border" {
 		Table {
 			TableHeader > TableRow {
+				TableHead class="w-0" {
+					input(
+						type=checkbox
+						checked={allSelected}
+						aria-label={m.select_all()}
+						onchange={(e) => (selected = e.currentTarget.checked ? data.list.docs.map((d) => d.id) : [])}
+					)
+				}
 				if movable {
 					TableHead class="w-0" > span class="sr-only" '{m.order()}'
 				}
@@ -211,6 +349,14 @@
 						ondragover={(e: DragEvent) => { if (dragged && siblings(dragged, doc)) e.preventDefault(); }}
 						ondrop={(e: DragEvent) => { e.preventDefault(); drop(doc); }}
 					) {
+						TableCell {
+							input(
+								type=checkbox
+								checked={selected.includes(doc.id)}
+								aria-label="{m.select_all()}: {entryTitle(collection, doc, m.untitled())}"
+								onchange={(e) => toggle(doc.id, e.currentTarget.checked)}
+							)
+						}
 						if movable {
 							TableCell {
 								if can(data.permissions, data.user?.id, collection.slug, 'update', doc) {
@@ -253,7 +399,7 @@
 						}
 					}
 				} else {
-					TableRow > TableCell colspan={headers.length + (collection.workflow ? 3 : 2) + (movable ? 1 : 0)} class="h-24 text-center text-muted-foreground" {
+					TableRow > TableCell colspan={headers.length + (collection.workflow ? 4 : 3) + (movable ? 1 : 0)} class="h-24 text-center text-muted-foreground" {
 						if data.q {
 							'{m.no_matches({ q: data.q })}'
 						} else {

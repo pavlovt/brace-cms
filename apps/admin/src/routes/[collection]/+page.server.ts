@@ -20,13 +20,75 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 	if (q) query.set('q', q);
 	const stage = collection.workflow ? (url.searchParams.get('stage') ?? '') : '';
 	if (stage) query.set('stage', stage);
+	// filters in the address, such as a saved view's, go to the API as they are
+	for (const [key, value] of url.searchParams) if (key.startsWith('where[')) query.append(key, value);
 	const list = await apiOrError<ListResult>(`/api/${collection.slug}?${query}`);
 	// whether the role and the collection's create rule allow a new entry
 	const { create } = await apiOrError<{ create: boolean }>(`/api/${collection.slug}/access`);
-	return { collection, list, q, sort, defaultSort, stage, canCreate: create };
+	const columns = url.searchParams.get('columns')?.split(',').filter(Boolean) ?? [];
+	const saved = await api<SavedView[]>(`/api/views?collection=${collection.slug}`);
+	return { collection, list, q, sort, defaultSort, stage, columns, views: saved.ok ? saved.data : [], canCreate: create };
+};
+
+export type SavedView = { id: string; name: string; query: string; columns: string[]; shared: boolean };
+type BulkResult = { results: { ok: boolean; error?: string }[] };
+
+/** A value typed into the bulk form, as the field's type has it. */
+const typed = (type: string | undefined, value: string) => {
+	if (type === 'boolean') return value === 'true';
+	if (value === '') return null;
+	return type === 'number' ? Number(value) : value;
 };
 
 export const actions: Actions = {
+	bulk: async ({ params, request }) => {
+		const form = await request.formData();
+		const action = String(form.get('action'));
+		const name = String(form.get('field') ?? '');
+		const result = await api<BulkResult>(`/api/${params.collection}/bulk`, {
+			method: 'POST',
+			body: {
+				ids: form.getAll('id').map(String),
+				action,
+				...(action === 'stage' ? { stage: String(form.get('stage')) } : {}),
+				...(action === 'set' ? { data: { [name]: typed(String(form.get('type')), String(form.get('value') ?? '')) } } : {}),
+			},
+		});
+		if (!result.ok) return fail(result.status, { message: serverMessage(result.body) });
+		const done = result.data.results.filter((r) => r.ok).length;
+		return { bulk: { done, failed: result.data.results.length - done } };
+	},
+	saveView: async ({ params, request, url }) => {
+		const form = await request.formData();
+		// the list as it is now, without the page and the name of this action
+		const query = new URLSearchParams([...url.searchParams].filter(([key]) => !key.startsWith('/') && key !== 'page' && key !== 'columns'));
+		const result = await api('/api/views', {
+			method: 'POST',
+			body: {
+				collection: params.collection,
+				name: String(form.get('name') ?? ''),
+				shared: form.get('shared') === 'on',
+				query: query.toString(),
+				columns: url.searchParams.get('columns')?.split(',').filter(Boolean) ?? [],
+			},
+		});
+		if (!result.ok) return fail(result.status, { message: result.issues?.name?.join(' ') });
+		return { saved: true };
+	},
+	removeView: async ({ request }) => {
+		const id = (await request.formData()).get('id');
+		if (typeof id !== 'string') return fail(400);
+		const result = await api(`/api/views/${encodeURIComponent(id)}`, { method: 'DELETE' });
+		if (!result.ok) return fail(result.status);
+		return { removed: true };
+	},
+	columns: async ({ request, url }) => {
+		const chosen = (await request.formData()).getAll('column').map(String);
+		const query = new URLSearchParams([...url.searchParams].filter(([key]) => !key.startsWith('/')));
+		if (chosen.length) query.set('columns', chosen.join(','));
+		else query.delete('columns');
+		redirect(303, `${url.pathname}?${query}`);
+	},
 	move: async ({ params, request }) => {
 		const form = await request.formData();
 		const id = form.get('id');

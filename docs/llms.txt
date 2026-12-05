@@ -73,6 +73,7 @@ export default defineConfig({
 - `tree: true` (needs a slug field): adds `parent`; entries have `path`; roots are `where[parent][exists]=false`.
 - `GET /api/redirects`: `[{from, to, status, locale, auto}]`; automatic when a published path changes (collection `path: (doc) => string`, or `tree`).
 - DELETE moves to the trash (30 days, config `trash.days`): `GET /api/trash`, `POST /api/trash/<slug>/<id>/restore` (as a draft).
+- `POST /api/<slug>/bulk` `{ids, action: publish|unpublish|trash|stage|set, stage?, data?}` → `{results:[{id,ok,status,error?}]}`.
 - Singletons: `GET /api/<slug>` without an id.
 - Localisation: `localization: { locales: ['en', 'bg'] }` in the config (first is the default) and `localized: true`
   on top-level fields, stored as `{ en: …, bg: … }`. Read with `?locale=bg&fallback=en` (no `locale`: the default

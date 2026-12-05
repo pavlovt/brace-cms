@@ -52,6 +52,7 @@ import { createRealtime, type ChangeEvent } from './realtime.ts';
 import { createReferences } from './references.ts';
 import { createRedirects } from './redirects.ts';
 import { createTrash, type TrashRow } from './trash.ts';
+import { createViews } from './views.ts';
 import { checkRenames } from './renames.ts';
 import { inCycle, move, placeLast, syncOrder, treePath } from './order.ts';
 import { createReleases } from './releases.ts';
@@ -317,6 +318,7 @@ export function createApp({
 	const preview = createPreview(db);
 	const references = createReferences(db, config);
 	const redirects = createRedirects(db, config);
+	const views = createViews(db);
 	const trash = createTrash(db, config.trash);
 	trash.purge();
 	const resolveEmbeds = createEmbeds({ mastodon: config.embeds?.mastodon ?? ['mastodon.social'], fetchFn: embedFetch });
@@ -1268,6 +1270,38 @@ export function createApp({
 		return c.json({ total });
 	});
 
+	// saved views belong to people, so keys have none
+	const viewer = async (c: Context<Env>, slug: string) => {
+		const p = c.get('principal');
+		const collection = bySlug.get(slug);
+		return p.type === 'user' && collection && userMay(p.user, slug, 'read') && (await readRule(p, collection)) ? p.user : undefined;
+	};
+	app.get('/api/views', signedIn, async (c) => {
+		const slug = c.req.query('collection') ?? '';
+		const user = await viewer(c, slug);
+		return user ? c.json(views.list(slug, user.id)) : c.json({ error: 'not_found' }, 404);
+	});
+	app.post('/api/views', signedIn, async (c) => {
+		const body = await c.req.json().catch(() => null);
+		const input = isObject(body) ? body : {};
+		const slug = String(input.collection ?? '');
+		const user = await viewer(c, slug);
+		if (!user) return c.json({ error: 'not_found' }, 404);
+		const shared = input.shared === true;
+		if (shared && !roles.of(user.role).admin) return deny(c.get('principal'));
+		const result = views.add(input, slug, shared ? null : user.id);
+		return 'issues' in result ? c.json({ error: 'invalid', issues: result.issues }, 400) : c.json(result.view, 201);
+	});
+	app.delete('/api/views/:id', signedIn, (c) => {
+		const p = c.get('principal');
+		const view = views.find(c.req.param('id'));
+		// someone else's own view isn't there; a shared one takes an admin
+		if (p.type !== 'user' || !view || (view.user_id !== null && view.user_id !== p.user.id)) return c.json({ error: 'not_found' }, 404);
+		if (view.user_id === null && !roles.of(p.user.role).admin) return deny(p);
+		views.remove(view.id);
+		return c.json({ ok: true });
+	});
+
 	const api = new Hono<Env>();
 
 	const withCollection = createMiddleware<Env>(async (c, next) => {
@@ -1984,6 +2018,45 @@ export function createApp({
 	api.get('/:collection/:id/versions', notSingle, (c) => listVersions(c, c.req.param('id')));
 	api.get('/:collection/:id/versions/:version', notSingle, (c) => readVersion(c, c.req.param('id')));
 	api.post('/:collection/:id/versions/:version/restore', notSingle, (c) => restore(c, c.req.param('id')));
+
+	/**
+	 * One action on up to 100 entries. Each goes through the request that does it to one entry, with
+	 * the caller's headers, so access rules, hooks, versions and the audit log apply to each.
+	 */
+	api.post('/:collection/bulk', notSingle, async (c) => {
+		const body = await c.req.json().catch(() => null);
+		const { ids, action, stage, data } = (isObject(body) ? body : {}) as Record<string, unknown>;
+		const issues: Issues = {};
+		// ids go into a URL path
+		const usable = (id: unknown) => typeof id === 'string' && /^[\w.:-]{1,200}$/.test(id) && id !== '.' && id !== '..';
+		if (!Array.isArray(ids) || !ids.length || ids.length > maxLimit || !ids.every(usable)) issues.ids = [`Must be 1 to ${maxLimit} ids`];
+		const bulkActions = ['publish', 'unpublish', 'trash', 'stage', 'set'];
+		if (!bulkActions.includes(action as string)) issues.action = [`Must be one of: ${bulkActions.join(', ')}`];
+		if (action === 'stage' && typeof stage !== 'string') issues.stage = ['Required'];
+		if (action === 'set' && (!isObject(data) || !Object.keys(data).length)) issues.data = ['Must be the fields to set'];
+		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
+
+		const url = new URL(c.req.url);
+		const headers = new Headers(c.req.raw.headers);
+		headers.set('content-type', 'application/json');
+		headers.delete('content-length');
+		const results = [];
+		for (const id of new Set(ids as string[])) {
+			const [method, suffix, send] =
+				action === 'trash'
+					? ['DELETE', '', undefined]
+					: action === 'set'
+						? ['PATCH', '', data]
+						: action === 'stage'
+							? ['POST', '/stage', { stage }]
+							: ['POST', `/${action}`, undefined];
+			const path = new URL(`${url.pathname.replace(/\/bulk$/, '')}/${id}${suffix}${url.search}`, url);
+			const res = await app.fetch(new Request(path, { method: method as string, headers, body: send ? JSON.stringify(send) : undefined }), c.env);
+			const failed = res.ok ? null : ((await res.json().catch(() => ({}))) as { error?: string; issues?: Issues });
+			results.push({ id, ok: res.ok, status: res.status, ...(failed ? { error: failed.error, issues: failed.issues } : {}) });
+		}
+		return c.json({ results });
+	});
 
 	api.post('/:collection/:id/move', notSingle, (c) => moveEntry(c, c.req.param('id')));
 	api.post('/:collection/stage', single(moveStage));
