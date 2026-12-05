@@ -776,3 +776,31 @@ describe('hooks and endpoints in the config', () => {
 		expect(() => defineConfig(withEndpoint({ access: 'everyone' }) as never)).toThrow(/access/);
 	});
 });
+
+describe('modules in the config', () => {
+	const collections = [{ slug: 'posts', fields: [] }, { slug: 'pages', fields: [] }];
+	const handler = () => {};
+	const withModule = (module: object) => ({ collections, modules: [{ name: 'search', ...module }] }) as never;
+
+	it('adds their hooks after the collections’ own, for the collections they name', () => {
+		const config = defineConfig(withModule({ hooks: { afterChange: [handler] } }));
+		expect(listHooks(config)).toMatchObject([{ name: 'search.afterChange[0]', module: 'search', collections: ['posts', 'pages'] }]);
+		const named = defineConfig(withModule({ collections: ['pages'], hooks: { afterChange: [handler] } }));
+		expect(listHooks(named)[0].collections).toEqual(['pages']);
+	});
+
+	it('refuses what it can’t hold to', () => {
+		const bad: [object, RegExp][] = [
+			[{ name: 'Search' }, /must match/],
+			[{ name: 'posts' }, /used twice/],
+			[{ permissions: ['everything'] }, /unknown permission/],
+			[{ permissions: ['network'] }, /go together/],
+			[{ allowedHosts: ['example.com'] }, /go together/],
+			[{ permissions: ['network'], allowedHosts: ['https://example.com'] }, /not a host/],
+			[{ collections: ['nope'] }, /no collection/],
+			[{ hooks: { onChange: [] } }, /unknown hook/],
+			[{ endpoints: [{ method: 'GET', path: '/posts/x', handler }] }, /endpoint/],
+		];
+		for (const [module, message] of bad) expect(() => defineConfig(withModule(module)), String(message)).toThrow(message);
+	});
+});

@@ -110,6 +110,49 @@ They also run hooks. A hook that changes the entry it runs for would go on for e
 it fails. To change the entry being saved, return data from `beforeChange` instead. `ctx` works only
 while its hook runs.
 
+## Modules and permissions
+
+A module is a group of hooks and endpoints that says what it needs:
+
+```ts
+export default defineConfig({
+	collections: [/* … */],
+	modules: [
+		{
+			name: 'search',
+			label: 'Search index',
+			permissions: ['content:read', 'network'],
+			allowedHosts: ['search.example.com'],
+			collections: ['posts'],
+			hooks: { afterChange: [/* … */] },
+			endpoints: [/* … */],
+		},
+	],
+});
+```
+
+Its `ctx` does only what it lists; with no `permissions`, nothing.
+
+| Permission | Allows |
+|---|---|
+| `content:read` | `ctx.content.get` and `list` |
+| `content:write` | `create`, `update` and `delete` |
+| `content:publish` | `publish` and `unpublish`, and with `content:write`, `{ publish: true }` |
+| `media:read` | `ctx.media` |
+| `network` | `ctx.fetch`, to the `allowedHosts` only |
+
+A host is exact, or `*.example.com` for its subdomains (not `example.com` itself). A module's
+`ctx.fetch` doesn't follow redirects, so a listed host can't send the call elsewhere.
+
+`collections` limits the hooks to those collections; without it they run for all. The hooks are
+otherwise the same as a collection's own, and run in one order with them, by `priority`. Admins see
+every module and its permissions under **Modules**.
+
+This is not a sandbox. A module is code in the same process: it can import what it likes, call the
+global `fetch`, and change the `data` of its `beforeChange` hooks without `content:write`. The
+permissions catch mistakes and show what a module means to do; read code you didn't write before you
+add it. Hooks and endpoints outside a module may do everything.
+
 ## Custom endpoints
 
 ```ts

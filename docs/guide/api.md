@@ -202,6 +202,8 @@ Admins only. See [webhooks](webhooks.md).
 ## Custom endpoints
 
 The config can add routes of its own under `/api`; see [hooks and endpoints](hooks.md#custom-endpoints).
+`GET /api/modules`, for admins, lists the config's hooks and endpoints with each [module](hooks.md#modules-and-permissions)'s
+permissions.
 
 ## Login and keys
 

@@ -1,4 +1,4 @@
-import type { AccessDoc, Config, HookContext } from '@brace-cms/schema';
+import type { AccessDoc, Config, HookContext, Module, Permission } from '@brace-cms/schema';
 
 /** Thrown by `cancel(reason)` in a before hook. */
 export class Cancel extends Error {}
@@ -43,6 +43,7 @@ export function createContext({
 	site,
 	signal,
 	depth,
+	module,
 }: {
 	call: (path: string, init: RequestInit) => Promise<Response>;
 	config: Config;
@@ -51,6 +52,8 @@ export function createContext({
 	site: string | null;
 	signal: AbortSignal;
 	depth: number;
+	/** The module whose permissions limit the calls; null for the config's own code, which may do all. */
+	module: Module | null;
 }): HookContext {
 	const check = () => {
 		if (signal.aborted) throw new Error(`${name} used ctx after it finished or timed out`);
@@ -59,6 +62,26 @@ export function createContext({
 				`hooks nested more than ${maxDepth} deep at ${name}; a hook probably changes the entry it runs for. Return data from beforeChange instead`,
 			);
 		}
+	};
+
+	const need = (what: string, ...needed: Permission[]) => {
+		const missing = module && needed.find((permission) => !module.permissions?.includes(permission));
+		if (missing) throw new Error(`module "${module!.name}" needs the "${missing}" permission for ctx.${what}`);
+	};
+	const needPublishing = (what: string, publish: boolean | undefined) =>
+		need(what, 'content:write', ...(publish ? (['content:publish'] as const) : []));
+
+	/** `fetch` for a module: only to its hosts, and a redirect is returned rather than followed. */
+	const moduleFetch = (module: Module, input: Parameters<typeof fetch>[0], init: RequestInit) => {
+		need('fetch', 'network');
+		const url = new URL(input instanceof Request ? input.url : input);
+		const allowed = module.allowedHosts!.some((host) =>
+			host.startsWith('*.') ? url.hostname.endsWith(host.slice(1)) : url.hostname === host,
+		);
+		if (!allowed || (url.protocol !== 'https:' && url.protocol !== 'http:')) {
+			throw new Error(`module "${module.name}" may not call host "${url.hostname}"; add it to allowedHosts`);
+		}
+		return globalThis.fetch(input, { ...init, redirect: 'manual' });
 	};
 
 	type Query = Record<string, string | number | undefined>;
@@ -91,8 +114,12 @@ export function createContext({
 
 	return {
 		content: {
-			get: async (collection, id, o = {}) => (await request('GET', pathOf(collection, id), entryQuery(o, { draft: flag(o.draft) }))) as AccessDoc | null,
+			get: async (collection, id, o = {}) => {
+				need('content.get', 'content:read');
+				return (await request('GET', pathOf(collection, id), entryQuery(o, { draft: flag(o.draft) }))) as AccessDoc | null;
+			},
 			list: async (collection, o = {}) => {
+				need('content.list', 'content:read');
 				const where: Query = {};
 				for (const [field, conditions] of Object.entries(o.where ?? {})) {
 					for (const [op, value] of Object.entries(conditions)) where[`where[${field}][${op}]`] = String(value);
@@ -101,28 +128,46 @@ export function createContext({
 				return (await request('GET', `/api/${collection}`, query)) as { docs: AccessDoc[]; total: number; page: number; limit: number };
 			},
 			create: async (collection, data, o = {}) => {
+				needPublishing('content.create', o.publish);
 				const single = config.collections.find((c) => c.slug === collection)?.single;
 				return (await request(single ? 'PATCH' : 'POST', `/api/${collection}`, entryQuery(o, { publish: flag(o.publish) }), data)) as AccessDoc;
 			},
-			update: async (collection, id, data, o = {}) =>
-				(await request('PATCH', pathOf(collection, id), entryQuery(o, { publish: flag(o.publish) }), data)) as AccessDoc,
-			publish: async (collection, id, o = {}) => (await request('POST', `${pathOf(collection, id)}/publish`, entryQuery(o))) as AccessDoc,
-			unpublish: async (collection, id, o = {}) => (await request('POST', `${pathOf(collection, id)}/unpublish`, entryQuery(o))) as AccessDoc,
-			delete: async (collection, id, o = {}) => void (await request('DELETE', pathOf(collection, id), entryQuery(o))),
+			update: async (collection, id, data, o = {}) => {
+				needPublishing('content.update', o.publish);
+				return (await request('PATCH', pathOf(collection, id), entryQuery(o, { publish: flag(o.publish) }), data)) as AccessDoc;
+			},
+			publish: async (collection, id, o = {}) => {
+				need('content.publish', 'content:publish');
+				return (await request('POST', `${pathOf(collection, id)}/publish`, entryQuery(o))) as AccessDoc;
+			},
+			unpublish: async (collection, id, o = {}) => {
+				need('content.unpublish', 'content:publish');
+				return (await request('POST', `${pathOf(collection, id)}/unpublish`, entryQuery(o))) as AccessDoc;
+			},
+			delete: async (collection, id, o = {}) => {
+				need('content.delete', 'content:write');
+				await request('DELETE', pathOf(collection, id), entryQuery(o));
+			},
 		},
 		media: {
-			get: async (id) => (await request('GET', `/api/media/${encodeURIComponent(id)}`, { site: site ?? undefined })) as Record<string, unknown> | null,
-			list: async (o = {}) =>
-				(await request('GET', '/api/media', { site: site ?? undefined, limit: o.limit, page: o.page })) as {
+			get: async (id) => {
+				need('media.get', 'media:read');
+				return (await request('GET', `/api/media/${encodeURIComponent(id)}`, { site: site ?? undefined })) as Record<string, unknown> | null;
+			},
+			list: async (o = {}) => {
+				need('media.list', 'media:read');
+				return (await request('GET', '/api/media', { site: site ?? undefined, limit: o.limit, page: o.page })) as {
 					docs: Record<string, unknown>[];
 					total: number;
 					page: number;
 					limit: number;
-				},
+				};
+			},
 		},
 		fetch: async (input, init) => {
 			check();
-			return globalThis.fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, signal]) : signal });
+			const stopped = { ...init, signal: init?.signal ? AbortSignal.any([init.signal, signal]) : signal };
+			return module ? moduleFetch(module, input, stopped) : globalThis.fetch(input, stopped);
 		},
 	};
 }

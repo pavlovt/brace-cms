@@ -14,13 +14,17 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Declared permissions, part of 0.6. `modules` in the config groups hooks and endpoints with what they need
+  (`content:read`, `content:write`, `content:publish`, `media:read`, `network` with `allowedHosts`), and their `ctx`
+  does only that. It is not a sandbox. `GET /api/modules` lists them for admins. (API, schema)
+- Admin: a Modules page under Settings with each module's permissions, hooks and endpoints. (admin)
 - Hooks and custom endpoints, part of 0.6. A collection's `hooks` (`beforeChange`, `afterChange`, `afterDelete`) run
   for every change to its entries, scheduled publishing and releases included. A `before` hook can change the data or
   cancel with a reason (`422`); an `after` hook that fails undoes the change unless it says `onError: 'continue'`. Each
   has a `priority` and a `timeout`, and gets a `ctx` that reads and writes content through the API. `endpoints` adds
   routes under `/api`. New answers: `422` `cancelled`, `500` `hook_failed`, `409` `conflict`. A guide covers both.
-  (API, schema)
-- Admin: why server code stopped a change is shown, in English, Bulgarian and Arabic. (admin)
+  (API, schema) ([a5928d9])
+- Admin: why server code stopped a change is shown, in English, Bulgarian and Arabic. (admin) ([a5928d9])
 - `cors: { origins: [...] }` in the config lets pages on those origins call `/api` and read `/uploads`, preflight
   requests included, without credentials. Only the same origin may without it. Part of 0.6. (API, schema) ([0a442d3])
 - Filtering, the first part of 0.6: `?where[field][op]=value` on lists, with `eq`, `ne`, `in`, `nin`, `lt`, `lte`, `gt`,
@@ -65,6 +69,7 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
+- `modules` is a reserved collection slug. (schema)
 - `depth` must be 0 to 3, so other values are a 400; `depth=2` and `3` used to be ignored. (API) ([da6fe0b])
 - `account` is a reserved collection slug. (schema) ([07669a5])
 
@@ -602,3 +607,4 @@ The first version, published to npm.
 [07669a5]: https://github.com/pavlovt/brace-cms/commit/07669a5
 [da6fe0b]: https://github.com/pavlovt/brace-cms/commit/da6fe0b
 [0a442d3]: https://github.com/pavlovt/brace-cms/commit/0a442d3
+[a5928d9]: https://github.com/pavlovt/brace-cms/commit/a5928d9

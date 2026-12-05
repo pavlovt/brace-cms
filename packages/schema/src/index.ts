@@ -347,6 +347,28 @@ export interface Endpoint {
 	handler: (args: AccessArgs & { request: Request; params: Record<string, string>; ctx: HookContext }) => unknown;
 }
 
+export const permissions = ['content:read', 'content:write', 'content:publish', 'media:read', 'network'] as const;
+export type Permission = (typeof permissions)[number];
+
+/**
+ * Hooks and endpoints that say what they need: their `ctx` does only that. It catches mistakes; it is
+ * not a sandbox, as a module runs in the same process.
+ */
+export interface Module {
+	/** Lowercase letters, digits and `-`. */
+	name: string;
+	label?: string;
+	description?: string;
+	/** None by default. */
+	permissions?: Permission[];
+	/** The hosts `ctx.fetch` may call with `network`, such as `api.example.com` or `*.example.com`. */
+	allowedHosts?: string[];
+	/** Whose entries the hooks run for. All by default. */
+	collections?: string[];
+	hooks?: CollectionHooks;
+	endpoints?: Endpoint[];
+}
+
 export interface Collection {
 	/** URL-safe name, used in API paths: `/api/<slug>`. */
 	slug: string;
@@ -434,6 +456,8 @@ export interface Site {
 }
 
 export interface Config {
+	/** Hooks and endpoints with the permissions they need. */
+	modules?: Module[];
 	/** Routes of your own, under `/api`. */
 	endpoints?: Endpoint[];
 	collections: Collection[];
@@ -505,7 +529,7 @@ const uniqueTypes = new Set<FieldType>(['text', 'number', 'date', 'select', 'rel
 const namePattern = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 const collectionRules = new Set(['read', 'create', 'update', 'delete', 'publish']);
 /** Paths the API (`/api/<slug>`) or the admin (`/<slug>`) use for something else. */
-const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit', 'locales', 'sites', 'account']);
+const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit', 'locales', 'sites', 'account', 'modules']);
 /** Keys the API adds to every document. */
 const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'publishedAt', 'status', 'createdBy', 'stage']);
 
@@ -516,6 +540,8 @@ export type HookKind = (typeof hookKinds)[number];
 export type HookInfo = {
 	name: string;
 	kind: HookKind;
+	/** The module it belongs to; null for a collection's own. */
+	module: string | null;
 	collections: string[];
 	priority: number;
 	timeout: number;
@@ -523,24 +549,61 @@ export type HookInfo = {
 	handler: (args: never) => unknown;
 };
 
-/** Every hook of the config, in the order it lists them. */
+/** Every hook of the config: the collections' own, then the modules'. */
 export function listHooks(config: Config): HookInfo[] {
-	return config.collections.flatMap((collection) =>
+	const infos = (module: string | null, collections: string[], hooks: CollectionHooks | undefined) =>
 		hookKinds.flatMap((kind) =>
-			(collection.hooks?.[kind] ?? []).map((hook, i) => {
+			(hooks?.[kind] ?? []).map((hook, i) => {
 				const { handler, name, priority, timeout, onError } = typeof hook === 'function' ? ({ handler: hook } as Exclude<Hook<never>, Function>) : hook;
 				return {
-					name: name ?? `${collection.slug}.${kind}[${i}]`,
+					name: name ?? `${module ?? collections[0]}.${kind}[${i}]`,
 					kind,
-					collections: [collection.slug],
+					module,
+					collections,
 					priority: priority ?? 100,
 					timeout: timeout ?? 5000,
 					onError: onError ?? 'abort',
 					handler,
 				};
 			}),
-		),
-	);
+		);
+	const all = config.collections.map((c) => c.slug);
+	return [
+		...config.collections.flatMap((c) => infos(null, [c.slug], c.hooks)),
+		...(config.modules ?? []).flatMap((m) => infos(m.name, m.collections ?? all, m.hooks)),
+	];
+}
+
+/** Every endpoint of the config, with the module it belongs to. */
+export const listEndpoints = (config: Config): { endpoint: Endpoint; module: string | null }[] => [
+	...(config.endpoints ?? []).map((endpoint) => ({ endpoint, module: null })),
+	...(config.modules ?? []).flatMap((m) => (m.endpoints ?? []).map((endpoint) => ({ endpoint, module: m.name }))),
+];
+
+function checkModules(modules: Module[], slugs: Set<string>) {
+	const names = new Set<string>();
+	for (const module of modules) {
+		const where = `module "${module.name}"`;
+		if (!slugPattern.test(module.name)) throw new Error(`${where}: the name must match ${slugPattern}`);
+		// a collection's own hooks are named after it
+		if (names.has(module.name) || slugs.has(module.name)) throw new Error(`${where}: the name is used twice, or is a collection`);
+		names.add(module.name);
+		for (const permission of module.permissions ?? []) {
+			if (!permissions.includes(permission)) throw new Error(`${where}: unknown permission "${permission}"; use ${permissions.join(', ')}`);
+		}
+		if (!!module.permissions?.includes('network') !== !!module.allowedHosts?.length) {
+			throw new Error(`${where}: the network permission and allowedHosts go together`);
+		}
+		for (const host of module.allowedHosts ?? []) {
+			if (!/^(\*\.)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(host)) {
+				throw new Error(`${where}: "${host}" is not a host such as api.example.com or *.example.com`);
+			}
+		}
+		for (const slug of module.collections ?? []) {
+			if (!slugs.has(slug)) throw new Error(`${where}: there is no collection "${slug}"`);
+		}
+		if (module.hooks) checkHooks(where, module.hooks);
+	}
 }
 
 function checkHooks(where: string, hooks: CollectionHooks) {
@@ -674,6 +737,7 @@ export function defineConfig(config: Config): Config {
 	for (const collection of config.collections) {
 		if (collection.hooks) checkHooks(`collection "${collection.slug}"`, collection.hooks);
 	}
+	checkModules(config.modules ?? [], slugs);
 	const hookNames = new Set<string>();
 	for (const { name, collections } of listHooks(config)) {
 		// one hook may serve several collections, but a collection can't have two of a name
@@ -682,7 +746,7 @@ export function defineConfig(config: Config): Config {
 			hookNames.add(`${slug} ${name}`);
 		}
 	}
-	checkEndpoints(config.endpoints ?? [], slugs);
+	checkEndpoints(listEndpoints(config).map((e) => e.endpoint), slugs);
 	for (const collection of config.collections) {
 		eachFieldDeep(collection.fields, (field) => {
 			if (field.type === 'relation' && collection.shared) {

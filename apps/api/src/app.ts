@@ -8,6 +8,7 @@ import {
 	fillRowIds,
 	isEmpty,
 	isPerSite,
+	listEndpoints,
 	listHooks,
 	isUnique,
 	localeInfo,
@@ -649,7 +650,8 @@ export function createApp({
 	const hooksOf = (collection: Collection, kind: HookKind) =>
 		hooks.filter((h) => h.kind === kind && h.collections.includes(collection.slug)).sort((a, b) => a.priority - b.priority);
 
-	const contextFor = (name: string, principal: Principal | null, site: string | null, signal: AbortSignal) => {
+	const moduleOf = (name: string | null) => config.modules?.find((m) => m.name === name) ?? null;
+	const contextFor = (name: string, module: string | null, principal: Principal | null, site: string | null, signal: AbortSignal) => {
 		const depth = (principal?.type === 'system' ? principal.depth : 0) + 1;
 		return createContext({
 			call: async (path, init) => app.request(path, init, { braceCall: { name, depth } }),
@@ -658,6 +660,7 @@ export function createApp({
 			site,
 			signal,
 			depth,
+			module: moduleOf(module),
 		});
 	};
 
@@ -669,7 +672,7 @@ export function createApp({
 				site,
 				collection: ch.collection.slug,
 				id: ch.id,
-				ctx: contextFor(hook.name, principal, site, signal),
+				ctx: contextFor(hook.name, hook.module, principal, site, signal),
 				signal,
 				...args(),
 			});
@@ -1008,6 +1011,31 @@ export function createApp({
 	app.route('/api/webhooks', webhooks.routes);
 	app.use('/api/audit/*', adminsOnly);
 	app.route('/api/audit', audit.routes);
+	// the server code of the config, for admins to see what each part may do
+	app.get('/api/modules', adminsOnly, (c) => {
+		const listed = [null, ...(config.modules ?? [])].map((module) => {
+			const name = module?.name ?? null;
+			return {
+				name,
+				label: module?.label ?? null,
+				description: module?.description ?? null,
+				permissions: module ? (module.permissions ?? []) : null,
+				allowedHosts: module?.allowedHosts ?? [],
+				hooks: hooks
+					.filter((h) => h.module === name)
+					.map(({ name, kind, collections, priority, timeout, onError }) => ({ name, kind, collections, priority, timeout, onError })),
+				endpoints: listEndpoints(config)
+					.filter((e) => e.module === name)
+					.map(({ endpoint: { method, path, access } }) => ({
+						method,
+						path: `/api${path}`,
+						access: access === 'public' ? 'public' : access ? 'rule' : 'signed-in',
+					})),
+			};
+		});
+		// the config's own code is listed only when it has some
+		return c.json(listed.filter((m) => m.name !== null || m.hooks.length || m.endpoints.length));
+	});
 	app.use('/api/backups/*', adminsOnly);
 	app.route('/api/backups', createBackups(db).routes);
 
@@ -1656,7 +1684,7 @@ export function createApp({
 		return outcome.ok ? c.body(null, 204) : c.json(outcome.body, outcome.status);
 	});
 
-	for (const endpoint of config.endpoints ?? []) {
+	for (const { endpoint, module } of listEndpoints(config)) {
 		app.on(endpoint.method, `/api${endpoint.path}`, async (c) => {
 			const p = c.get('principal');
 			const allowed =
@@ -1665,12 +1693,12 @@ export function createApp({
 					? await endpoint.access(argsOf(p))
 					: p.type === 'user' || p.type === 'key' || p.type === 'system');
 			if (!allowed) return deny(p);
-			const name = `${endpoint.method} /api${endpoint.path}`;
+			const name = `${module ? `${module}: ` : ''}${endpoint.method} /api${endpoint.path}`;
 			const out = await endpoint.handler({
 				...argsOf(p),
 				request: c.req.raw,
 				params: c.req.param() as Record<string, string>,
-				ctx: contextFor(name, p, p.site, c.req.raw.signal),
+				ctx: contextFor(name, module, p, p.site, c.req.raw.signal),
 			});
 			return out instanceof Response ? out : out === undefined ? c.body(null, 204) : c.json(out);
 		});

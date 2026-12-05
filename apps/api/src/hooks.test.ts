@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defineConfig, type Collection, type CollectionHooks, type Endpoint } from '@brace-cms/schema';
+import { defineConfig, type Collection, type CollectionHooks, type Endpoint, type HookContext, type Module } from '@brace-cms/schema';
 import config from '../../../cms.config.ts';
 import { createApp } from './app.ts';
 import { openDb } from './db.ts';
@@ -27,10 +27,11 @@ const soon = (ms: number) => new Date(Date.now() + ms).toISOString();
 const admin = { email: 'admin@example.com', password: 'correct horse' };
 
 /** The example config, with hooks on posts, a hidden field on them and a review workflow. */
-async function start(hooks: CollectionHooks = {}, endpoints: Endpoint[] = []) {
+async function start(hooks: CollectionHooks = {}, endpoints: Endpoint[] = [], modules: Module[] = []) {
 	const custom = defineConfig({
 		...config,
 		endpoints,
+		modules,
 		collections: config.collections.map((collection): Collection => {
 			if (collection.slug !== 'posts') return { ...collection, hooks: collection.single ? hooks : undefined };
 			return {
@@ -398,5 +399,105 @@ describe('endpoints', () => {
 	it('are not part of what the collections list says', async () => {
 		await start({ afterChange: [() => {}] });
 		for (const collection of await json('/api/collections')) expect(collection).not.toHaveProperty('hooks');
+	});
+});
+
+describe('modules', () => {
+	/** Runs `use` in an endpoint of a module with these permissions; the error it threw, or "ok". */
+	const attempt = async (module: Partial<Module>, use: (ctx: HookContext) => Promise<unknown>) => {
+		await start({}, [], [
+			{
+				name: 'probe',
+				...module,
+				endpoints: [
+					{
+						method: 'POST',
+						path: '/probe',
+						handler: async ({ ctx }) => {
+							try {
+								await use(ctx);
+								return { said: 'ok' };
+							} catch (e) {
+								return { said: (e as Error).message };
+							}
+						},
+					},
+				],
+			},
+		]);
+		return ((await (await send('POST', '/api/probe')).json()) as { said: string }).said;
+	};
+
+	it('give ctx only what they list', async () => {
+		const create = (publish?: boolean) => (ctx: HookContext) => ctx.content.create('authors', { name: 'a' }, { publish });
+		expect(await attempt({}, (ctx) => ctx.content.list('posts'))).toBe('module "probe" needs the "content:read" permission for ctx.content.list');
+		expect(await attempt({ permissions: ['content:read'] }, (ctx) => ctx.content.list('posts'))).toBe('ok');
+		expect(await attempt({ permissions: ['content:read'] }, create())).toMatch(/"content:write"/);
+		expect(await attempt({ permissions: ['content:write'] }, create())).toBe('ok');
+		expect(await attempt({ permissions: ['content:write'] }, create(true))).toMatch(/"content:publish"/);
+		expect(await attempt({ permissions: ['content:write', 'content:publish'] }, create(true))).toBe('ok');
+		expect(await attempt({ permissions: ['content:write'] }, (ctx) => ctx.content.publish('posts', 'x'))).toMatch(/"content:publish"/);
+		expect(await attempt({ permissions: ['content:publish'] }, (ctx) => ctx.content.delete('posts', 'x'))).toMatch(/"content:write"/);
+		expect(await attempt({}, (ctx) => ctx.media.list())).toMatch(/"media:read"/);
+		expect(await attempt({ permissions: ['media:read'] }, (ctx) => ctx.media.list())).toBe('ok');
+	});
+
+	it('call only their hosts, without following redirects', async () => {
+		const real = globalThis.fetch;
+		const calls: { url: string; redirect?: string }[] = [];
+		globalThis.fetch = (async (url: string, init: RequestInit) => {
+			calls.push({ url: String(url), redirect: init.redirect });
+			return new Response(null, { status: 204 });
+		}) as typeof fetch;
+		try {
+			const network: Partial<Module> = { permissions: ['network'], allowedHosts: ['api.example.com', '*.example.org'] };
+			const call = (url: string) => attempt(network, (ctx) => ctx.fetch(url, { redirect: 'follow' }));
+			expect(await attempt({}, (ctx) => ctx.fetch('https://api.example.com'))).toMatch(/"network"/);
+			expect(await call('https://api.example.com/x')).toBe('ok');
+			expect(await call('https://a.b.example.org/x')).toBe('ok');
+			for (const url of ['https://example.com', 'https://example.org', 'https://badexample.org', 'https://api.example.com.evil.test']) {
+				expect(await call(url), url).toMatch(/may not call host/);
+			}
+			expect(calls).toEqual([
+				{ url: 'https://api.example.com/x', redirect: 'manual' },
+				{ url: 'https://a.b.example.org/x', redirect: 'manual' },
+			]);
+		} finally {
+			globalThis.fetch = real;
+		}
+	});
+
+	it('run their hooks for their collections, with their permissions', async () => {
+		const seen: string[] = [];
+		await start({}, [], [
+			{
+				name: 'search',
+				label: 'Search',
+				collections: ['posts'],
+				hooks: { afterChange: [({ collection }) => void seen.push(collection)] },
+			},
+		]);
+		await post('x');
+		await send('PATCH', '/api/settings', { siteName: 'Site' });
+		expect(seen).toEqual(['posts']);
+		expect(await json('/api/modules')).toEqual([
+			{
+				name: 'search',
+				label: 'Search',
+				description: null,
+				permissions: [],
+				allowedHosts: [],
+				hooks: [{ name: 'search.afterChange[0]', kind: 'afterChange', collections: ['posts'], priority: 100, timeout: 5000, onError: 'abort' }],
+				endpoints: [],
+			},
+		]);
+		expect((await send('GET', '/api/modules', undefined, '')).status).toBe(401);
+	});
+
+	it('are listed after the config’s own code', async () => {
+		await start({}, [{ method: 'GET', path: '/stats', access: 'public', handler: () => 1 }]);
+		expect(await json('/api/modules')).toEqual([
+			expect.objectContaining({ name: null, permissions: null, endpoints: [{ method: 'GET', path: '/api/stats', access: 'public' }] }),
+		]);
 	});
 });
