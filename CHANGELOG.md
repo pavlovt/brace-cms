@@ -14,9 +14,12 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- SEO fields, part of 0.6. `seoFields()` gives a group with title, description, image, canonical URL and `noindex`.
+  (schema)
+- Admin: length hints and a search result preview for that group. (admin)
 - Tags field, part of 0.6. A list of short strings that can be filtered and searched, with the values in use at
-  `GET /api/:collection/tags/:field`. (API, schema)
-- Admin: a tag input with suggestions. (admin)
+  `GET /api/:collection/tags/:field`. (API, schema) ([747b671])
+- Admin: a tag input with suggestions. (admin) ([747b671])
 - Embed field and rich text embeds, part of 0.6. A YouTube, Vimeo, Bluesky or Mastodon link is looked up with oEmbed
   on save; `renderRichText` writes the embed code only with `{ embeds: true }`. (API, schema) ([7f532e7])
 - Admin: the embed field with a preview, and a rich text toolbar button. (admin) ([7f532e7])
@@ -657,3 +660,4 @@ The first version, published to npm.
 [a180125]: https://github.com/pavlovt/brace-cms/commit/a180125
 [c04bab3]: https://github.com/pavlovt/brace-cms/commit/c04bab3
 [7f532e7]: https://github.com/pavlovt/brace-cms/commit/7f532e7
+[747b671]: https://github.com/pavlovt/brace-cms/commit/747b671

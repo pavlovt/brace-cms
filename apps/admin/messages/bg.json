@@ -360,5 +360,9 @@
 	"embed_hint": "Поставете връзка от YouTube, Vimeo, Bluesky или Mastodon",
 	"embed_prompt": "Връзка за вграждане",
 	"rt_embed": "Вграждане на връзка",
-	"tags_hint": "Напишете етикет и натиснете Enter"
+	"tags_hint": "Напишете етикет и натиснете Enter",
+	"seo_preview": "Как може да изглежда резултатът при търсене",
+	"seo_no_description": "Без описание: търсачките избират свой текст.",
+	"seo_hidden": "Скрито от търсачките",
+	"seo_length": "Знаци: {count} (най-добре {min}–{max})"
 }

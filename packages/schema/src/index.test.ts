@@ -1,24 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	conditionMet,
-	defineConfig,
-	fieldLabel,
-	fillRowIds,
-	isEmpty,
-	isPerSite,
-	localeInfo,
-	localize,
-	publishStage,
-	renderRichText,
-	richTextToText,
-	siteInfo,
-	slugify,
-	textDirection,
-	validate,
-	validateCustom,
-	type Collection,
-	type Field,
-	type Workflow, listHooks } from './index.ts';
+import { conditionMet, defineConfig, fieldLabel, fillRowIds, isEmpty, isPerSite, localeInfo, localize, publishStage, renderRichText, richTextToText, siteInfo, slugify, textDirection, validate, validateCustom, type Collection, type Field, type Workflow, listHooks, seoFields } from './index.ts';
 
 const posts: Collection = {
 	slug: 'posts',
@@ -802,5 +783,15 @@ describe('modules in the config', () => {
 			[{ endpoints: [{ method: 'GET', path: '/posts/x', handler }] }, /endpoint/],
 		];
 		for (const [module, message] of bad) expect(() => defineConfig(withModule(module)), String(message)).toThrow(message);
+	});
+});
+
+describe('seoFields', () => {
+	it('is a group that validates like any other', () => {
+		const config = defineConfig({ collections: [{ slug: 'pages', fields: [seoFields(), seoFields({ name: 'social' })] }] });
+		const [pages] = config.collections;
+		expect(pages.fields.map((f) => f.name)).toEqual(['seo', 'social']);
+		expect(validate(pages, { seo: { title: 'T', canonical: 'https://example.com/', noindex: true } }).ok).toBe(true);
+		expect(validate(pages, { seo: { canonical: 'nope' } }).ok).toBe(false);
 	});
 });

@@ -101,6 +101,16 @@ before. Once moved, `renamedFrom` can be removed. Top-level fields only.
 `in`, `nin` and `exists`; full-text search finds them. When tags need pages of their own, use a
 `relation` to a tags collection.
 
+## SEO fields
+
+`seoFields()` from `brace-cms` is a ready-made group named `seo`: `title`, `description`, `image`,
+`canonical` and `noindex`. The admin shows length hints and how a search result may look; nothing is
+enforced. It is a plain group, so name it with `seoFields({ name: 'social' })` or change its `fields`.
+
+```ts
+fields: [{ name: 'title', type: 'text' }, seoFields()]
+```
+
 ## Embeds
 
 `{ name: 'video', type: 'embed' }` takes a YouTube, Vimeo, Bluesky or Mastodon link. On save the API

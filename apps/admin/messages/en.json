@@ -360,5 +360,9 @@
 	"embed_hint": "Paste a YouTube, Vimeo, Bluesky or Mastodon link",
 	"embed_prompt": "Link to embed",
 	"rt_embed": "Embed a link",
-	"tags_hint": "Type a tag and press Enter"
+	"tags_hint": "Type a tag and press Enter",
+	"seo_preview": "How a search result may look",
+	"seo_no_description": "No description: search engines pick their own text.",
+	"seo_hidden": "Hidden from search engines",
+	"seo_length": "Characters: {count} (best {min}–{max})"
 }

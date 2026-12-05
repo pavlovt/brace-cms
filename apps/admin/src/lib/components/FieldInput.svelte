@@ -34,6 +34,7 @@
 		issues = {},
 		relationOptions = {},
 		placeholder,
+		seo = false,
 	}: {
 		field: Field;
 		value: unknown;
@@ -42,7 +43,13 @@
 		/** Entries to pick from, by collection slug. */
 		relationOptions?: Record<string, Option[]>;
 		placeholder?: string;
+		/** A field of `seoFields()`, which gets a length hint. */
+		seo?: boolean;
 	} = $props();
+
+	// what search results usually show
+	const seoLengths: Record<string, [number, number]> = { title: [50, 60], description: [120, 160] };
+	let seoLength = $derived(seo ? seoLengths[field.name] : undefined);
 
 	const id = $props.id();
 	let inputId = $derived(`${id}-${field.name}`);
@@ -186,10 +193,10 @@
 </script>
 
 <template lang="braceml">
-	snippet subFields(fields: Field[], values: Record<string, unknown>, prefix: string) {
+	snippet subFields(fields: Field[], values: Record<string, unknown>, prefix: string, forSearch = false) {
 		each fields as sub (sub.name) {
 			if conditionMet(sub.condition, values) {
-				FieldInput field={sub} bind:value={values[sub.name]} path="{prefix}.{sub.name}" issues={issues} relationOptions={relationOptions}
+				FieldInput field={sub} bind:value={values[sub.name]} path="{prefix}.{sub.name}" issues={issues} relationOptions={relationOptions} seo={forSearch}
 			}
 		}
 	}
@@ -197,7 +204,20 @@
 	if field.type === 'group' {
 		fieldset class="grid gap-4 rounded-md border p-4" {
 			legend class="px-1 text-sm font-medium" '{fieldLabel(field)}'
-			@render subFields(field.fields, group, path)
+			@render subFields(field.fields, group, path, field.seo)
+			if field.seo {
+				figure class="grid max-w-md gap-0.5 rounded-md border p-3" {
+					figcaption class="mb-1 text-xs text-muted-foreground" '{m.seo_preview()}'
+					if group.canonical {
+						span class="truncate text-xs text-muted-foreground" dir=ltr '{group.canonical}'
+					}
+					span class="truncate text-base text-primary" dir=auto '{group.title || m.untitled()}'
+					span class="line-clamp-2 text-sm text-muted-foreground" dir=auto '{group.description || m.seo_no_description()}'
+					if group.noindex {
+						span class="text-xs text-destructive" '{m.seo_hidden()}'
+					}
+				}
+			}
 		}
 	} else if field.type === 'array' || field.type === 'blocks' {
 		fieldset class="grid gap-3" aria-describedby={invalid ? errorId : undefined} {
@@ -481,6 +501,9 @@
 				}
 			}
 
+			if seoLength {
+				p class="text-xs text-muted-foreground" '{m.seo_length({ count: String(value ?? "").length, min: seoLength[0], max: seoLength[1] })}'
+			}
 			if jsonError {
 				p id={errorId} class="text-sm text-destructive" '{m.json_invalid()}'
 			} else if invalid {

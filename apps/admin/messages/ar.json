@@ -360,5 +360,9 @@
 	"embed_hint": "الصق رابطًا من YouTube أو Vimeo أو Bluesky أو Mastodon",
 	"embed_prompt": "رابط للتضمين",
 	"rt_embed": "تضمين رابط",
-	"tags_hint": "اكتب وسمًا واضغط Enter"
+	"tags_hint": "اكتب وسمًا واضغط Enter",
+	"seo_preview": "كيف قد تبدو نتيجة البحث",
+	"seo_no_description": "لا وصف: تختار محركات البحث نصًا من عندها.",
+	"seo_hidden": "مخفي عن محركات البحث",
+	"seo_length": "الأحرف: {count} (الأفضل {min}–{max})"
 }

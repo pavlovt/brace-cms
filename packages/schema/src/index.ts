@@ -196,6 +196,8 @@ export interface RichTextField extends BaseField {
 export interface GroupField extends BaseField {
 	type: 'group';
 	fields: Field[];
+	/** The group of `seoFields()`: the admin adds length hints and a search result preview. */
+	seo?: boolean;
 }
 
 /**
@@ -922,6 +924,26 @@ function checkFields(where: string, fields: Field[], top: boolean, localization:
 			throw new Error(`${where}: the condition of field "${field.name}" names "${on}", which is localized`);
 		}
 	}
+}
+
+/**
+ * A group for search engines and link previews: title, description, image, canonical URL and
+ * `noindex`. A plain group, so `fields` can be added to or filtered.
+ */
+export function seoFields(options: { name?: string; label?: string } = {}): GroupField {
+	return {
+		name: options.name ?? 'seo',
+		label: options.label ?? 'SEO',
+		type: 'group',
+		seo: true,
+		fields: [
+			{ name: 'title', label: 'Title', type: 'text' },
+			{ name: 'description', label: 'Description', type: 'textarea' },
+			{ name: 'image', label: 'Image', type: 'upload', mimeTypes: ['image/*'] },
+			{ name: 'canonical', label: 'Canonical URL', type: 'url' },
+			{ name: 'noindex', label: 'Hide from search engines', type: 'boolean' },
+		],
+	};
 }
 
 /** Calls `visit` for every field, including those inside groups and arrays. */
