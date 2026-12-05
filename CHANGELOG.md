@@ -14,8 +14,10 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Use as a library, part of 0.6. `createCms` from `brace-cms/server` gives the API and the admin as a Node request
+  handler and the API as a Hono app; the command uses it too. (CLI)
 - OpenAPI, part of 0.6. `GET /api/openapi.json` describes the entries API and custom endpoints for the collections the
-  caller may read. (API)
+  caller may read. (API) ([e0f623b])
 - Realtime, part of 0.6. Server-sent events at `GET /api/:collection/events` and `/api/:collection/:id/events`, with
   the rights, locale and site of reading. (API) ([b177ecc])
 - Reverse relations, part of 0.6. `GET /api/:collection/:id/references` lists the entries that point to one, in
@@ -130,6 +132,7 @@ versions has a git tag or a GitHub release.
 
 ### Infrastructure
 
+- CI also starts the packed package through `brace-cms/server`. (CLI)
 - CI runs `brace-cms types` and imports `brace-cms/client` from the packed package. (CLI) ([a628a91])
 - The admin and the documentation site use BraceML 0.7.0 (`@braceml/svelte`). (admin, site) ([42ba019])
 
@@ -635,3 +638,4 @@ The first version, published to npm.
 [80f6115]: https://github.com/pavlovt/brace-cms/commit/80f6115
 [594a4e6]: https://github.com/pavlovt/brace-cms/commit/594a4e6
 [b177ecc]: https://github.com/pavlovt/brace-cms/commit/b177ecc
+[e0f623b]: https://github.com/pavlovt/brace-cms/commit/e0f623b

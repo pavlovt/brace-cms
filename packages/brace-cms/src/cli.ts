@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { getRequestListener } from '@hono/node-server';
 import { defineConfig, type Config } from '@brace-cms/schema';
-import { backup, backupDir, backupName, createApp, createAudit, defaultMaxSize, generateTypes, openDb, resetTwoFactor } from '@brace-cms/api';
+import { backup, backupDir, backupName, createAudit, generateTypes, openDb, resetTwoFactor } from '@brace-cms/api';
+import { createCms } from './server.ts';
 
 const help = `Usage: brace-cms [start] [options]
        brace-cms types [--out <file>]
@@ -118,31 +118,9 @@ if (command === 'types') {
 const port = Number(values.port ?? process.env.PORT ?? 4000);
 if (!Number.isInteger(port) || port <= 0) fail(`invalid port "${values.port ?? process.env.PORT}"`);
 
-const api = getRequestListener(createApp({ config, db: openDb(dbPath) }).fetch);
+const cms = await createCms({ config, db: dbPath, apiUrl: process.env.CMS_API_URL ?? `http://127.0.0.1:${port}` });
 
-// the admin's server-side code calls the API over HTTP, on this same server
-process.env.CMS_API_URL ??= `http://127.0.0.1:${port}`;
-// adapter-node assumes https unless ORIGIN is set, which fails its check on form posts.
-// This server speaks plain http, so take the origin from the request's Host header,
-// and from X-Forwarded-Proto when a TLS proxy sits in front.
-process.env.PROTOCOL_HEADER ??= 'x-forwarded-proto';
-// the admin passes uploads on to the API, so it must accept bodies as large as the API does
-process.env.BODY_SIZE_LIMIT ??= String((config.media?.maxSize ?? defaultMaxSize) + 1024 * 1024);
-process.env.HOST_HEADER ??= 'host';
-const { handler: admin } = (await import(new URL('./admin/handler.js', import.meta.url).href)) as {
-	handler: (req: IncomingMessage, res: ServerResponse) => void;
-};
-
-createServer((req, res) => {
-	const path = req.url ?? '/';
-	if (path === '/api' || path.startsWith('/api/') || path.startsWith('/api?') || path.startsWith('/uploads/')) {
-		api(req, res);
-	}
-	else {
-		req.headers['x-forwarded-proto'] ??= 'http';
-		admin(req, res);
-	}
-})
+createServer(cms.handler)
 	.on('error', (e) => fail(e.message))
 	.listen(port, () => {
 		console.log(`brace-cms on http://localhost:${port}`);

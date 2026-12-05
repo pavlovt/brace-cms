@@ -50,3 +50,15 @@ jobs:
           curl -sf localhost:4100/api/pages -H "authorization: Bearer $token" | grep -q Home
           # the admin sends visitors without a session to the login page
           curl -s -o /dev/null -w '%{redirect_url}' localhost:4100/pages | grep -q /login
+          # the same inside an app of its own, through brace-cms/server
+          cat > lib.mjs <<'LIB'
+          import { createServer } from 'node:http';
+          import { createCms } from 'brace-cms/server';
+          import config from './cms.config.ts';
+          const cms = await createCms({ config, db: 'lib.db', apiUrl: 'http://127.0.0.1:4200' });
+          createServer(cms.handler).listen(4200);
+          LIB
+          node lib.mjs &
+          for i in $(seq 1 30); do curl -sf localhost:4200/api/auth/status && break; sleep 1; done
+          curl -sf localhost:4200/api/auth/status | grep -q '"setupRequired":true'
+          curl -s -o /dev/null -w '%{redirect_url}' localhost:4200/pages | grep -q /setup

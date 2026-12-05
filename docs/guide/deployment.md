@@ -83,3 +83,23 @@ npm install brace-cms@latest
 brace-cms updates its database when it starts, and keeps what you had: entries saved before
 drafts existed, for instance, count as published. Make a backup first all the same. The changes
 in each version are in the [changelog](https://github.com/pavlovt/brace-cms/blob/main/packages/brace-cms/CHANGELOG.md).
+
+## Inside your own app
+
+`brace-cms/server` gives the same server as the command, to run in a Node app:
+
+```js
+import { createServer } from 'node:http';
+import { createCms } from 'brace-cms/server';
+import config from './cms.config.ts';
+
+const cms = await createCms({ config, db: 'data/cms.db', apiUrl: 'http://127.0.0.1:3000' });
+createServer(cms.handler).listen(3000);
+```
+
+With Express, add `app.use(cms.handler)` after your own routes. With Hono, `app.route('/', cms.app)`
+mounts the API; the admin is only a Node handler.
+
+- The paths are `/api`, `/uploads` and, for the admin, the root. None can be moved under a prefix.
+- `apiUrl` is where the admin reaches the server it runs in. `admin: false` leaves the admin out.
+- One admin can run in a process.

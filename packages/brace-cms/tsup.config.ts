@@ -2,7 +2,7 @@ import { cpSync, rmSync } from 'node:fs';
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
-	entry: ['src/index.ts', 'src/cli.ts', 'src/client.ts'],
+	entry: ['src/index.ts', 'src/cli.ts', 'src/client.ts', 'src/server.ts'],
 	format: ['esm'],
 	target: 'node24',
 	clean: true,
@@ -10,7 +10,7 @@ export default defineConfig({
 	removeNodeProtocol: false,
 	// the workspace packages are TypeScript source, so they go into the bundle
 	noExternal: ['@brace-cms/schema', '@brace-cms/api'],
-	dts: { entry: ['src/index.ts', 'src/client.ts'] },
+	dts: { entry: ['src/index.ts', 'src/client.ts', 'src/server.ts'] },
 	onSuccess: async () => {
 		// the admin is a built SvelteKit app (adapter-node) with its dependencies bundled
 		rmSync('dist/admin', { recursive: true, force: true });
