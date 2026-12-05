@@ -9,6 +9,7 @@
 	import ArchiveIcon from '@lucide/svelte/icons/archive';
 	import ImagesIcon from '@lucide/svelte/icons/images';
 	import PackageIcon from '@lucide/svelte/icons/package';
+	import CornerUpRightIcon from '@lucide/svelte/icons/corner-up-right';
 	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
 	import UsersIcon from '@lucide/svelte/icons/users';
 	import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
@@ -128,6 +129,14 @@
 										a href={localizeHref(resolve('/releases'))} {...props} {
 											PackageIcon
 											span '{m.nav_releases()}'
+										}
+									}
+								}
+								SidebarMenuItem > SidebarMenuButton isActive={isActive(resolve('/redirects'))} {
+									snippet child({ props }) {
+										a href={localizeHref(resolve('/redirects'))} {...props} {
+											CornerUpRightIcon
+											span '{m.nav_redirects()}'
 										}
 									}
 								}

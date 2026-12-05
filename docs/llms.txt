@@ -71,6 +71,7 @@ export default defineConfig({
 - `seoFields()`: a group with title, description, image, canonical, noindex.
 - `orderable: true`: lists default to `sort=order`; `POST /api/<slug>/<id>/move` `{after: id|null}` or `{before: id}`.
 - `tree: true` (needs a slug field): adds `parent`; entries have `path`; roots are `where[parent][exists]=false`.
+- `GET /api/redirects`: `[{from, to, status, locale, auto}]`; automatic when a published path changes (collection `path: (doc) => string`, or `tree`).
 - Singletons: `GET /api/<slug>` without an id.
 - Localisation: `localization: { locales: ['en', 'bg'] }` in the config (first is the default) and `localized: true`
   on top-level fields, stored as `{ en: …, bg: … }`. Read with `?locale=bg&fallback=en` (no `locale`: the default

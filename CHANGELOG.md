@@ -14,9 +14,12 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Redirects, part of 0.6. A collection's `path` function (trees have one without it) keeps old paths when published
+  ones change; `GET /api/redirects` lists them with the ones made by hand. (API, schema)
+- Admin: a Redirects page. (admin)
 - Manual order and trees, part of 0.6. `orderable: true` orders a collection by hand, with
-  `POST /api/:collection/:id/move`; `tree: true` adds a `parent` relation and a `path` made of slugs. (API, schema)
-- Admin: moving entries in the list by drag or arrow keys, and a tree view. (admin)
+  `POST /api/:collection/:id/move`; `tree: true` adds a `parent` relation and a `path` made of slugs. (API, schema) ([d216891])
+- Admin: moving entries in the list by drag or arrow keys, and a tree view. (admin) ([d216891])
 - SEO fields, part of 0.6. `seoFields()` gives a group with title, description, image, canonical URL and `noindex`.
   (schema) ([9337535])
 - Admin: length hints and a search result preview for that group. (admin) ([9337535])
@@ -665,3 +668,4 @@ The first version, published to npm.
 [7f532e7]: https://github.com/pavlovt/brace-cms/commit/7f532e7
 [747b671]: https://github.com/pavlovt/brace-cms/commit/747b671
 [9337535]: https://github.com/pavlovt/brace-cms/commit/9337535
+[d216891]: https://github.com/pavlovt/brace-cms/commit/d216891

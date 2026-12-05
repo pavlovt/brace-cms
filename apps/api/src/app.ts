@@ -50,6 +50,7 @@ import { generateOpenApi } from './openapi.ts';
 import { createOutside } from './outside.ts';
 import { createRealtime, type ChangeEvent } from './realtime.ts';
 import { createReferences } from './references.ts';
+import { createRedirects } from './redirects.ts';
 import { checkRenames } from './renames.ts';
 import { inCycle, move, placeLast, syncOrder, treePath } from './order.ts';
 import { createReleases } from './releases.ts';
@@ -314,6 +315,7 @@ export function createApp({
 	const webhooks = createWebhooks(db, { fetchFn: webhookFetch });
 	const preview = createPreview(db);
 	const references = createReferences(db, config);
+	const redirects = createRedirects(db, config);
 	const resolveEmbeds = createEmbeds({ mastodon: config.embeds?.mastodon ?? ['mastodon.social'], fetchFn: embedFetch });
 	const realtime = createRealtime();
 
@@ -812,6 +814,9 @@ export function createApp({
 		const befores: (Row | undefined)[] = [];
 		const afters: (Row | undefined)[] = [];
 		let current = changes[0];
+		// the entries whose live path may change, and where they are now
+		const moving = changes.filter((ch) => publishes(ch) || ch.operation === 'unpublish');
+		const paths = redirects.snapshot(moving);
 		try {
 			atomically(() => {
 				for (const [i, ch] of changes.entries()) {
@@ -893,6 +898,7 @@ export function createApp({
 
 		/** Versions, webhooks and what else follows a change that stays. */
 		const finish = () => {
+			redirects.record(paths, moving);
 			for (const [i, ch] of changes.entries()) {
 				const { slug } = ch.collection;
 				const was = befores[i];
@@ -911,6 +917,7 @@ export function createApp({
 					versions.removeAll(slug, ch.id);
 					scheduler.removeEntry(slug, ch.id);
 					releases.removeEntry(slug, ch.id);
+					redirects.removeEntry(slug, ch.id);
 					webhooks.emit('entry.delete', { ...event, entry: null });
 					continue;
 				}
@@ -1174,6 +1181,22 @@ export function createApp({
 			// the languages of the site asked for
 			locales: siteLocales(c.get('principal').site).map((code) => ({ code, dir: textDirection(code) })),
 		}),
+	);
+
+	// open to all, as the site needs them to answer old addresses
+	app.get('/api/redirects', async (c) => {
+		const p = c.get('principal');
+		const locale = c.req.query('locale') ?? null;
+		const readable = new Set((await readableCollections(p)).map((collection) => collection.slug));
+		return c.json(redirects.list(p.site, locale, readable));
+	});
+	app.post('/api/redirects', publishers, async (c) => {
+		const p = c.get('principal');
+		const result = redirects.add(await c.req.json().catch(() => null), p.site, p.type === 'user' ? p.user.email : null);
+		return 'issues' in result ? c.json({ error: 'invalid', issues: result.issues }, 400) : c.json(result.redirect, 201);
+	});
+	app.delete('/api/redirects/:id', publishers, (c) =>
+		redirects.remove(c.req.param('id'), c.get('principal').site) ? c.json({ ok: true }) : c.json({ error: 'not_found' }, 404),
 	);
 
 	const api = new Hono<Env>();

@@ -366,5 +366,17 @@
 	"seo_hidden": "مخفي عن محركات البحث",
 	"seo_length": "الأحرف: {count} (الأفضل {min}–{max})",
 	"order": "الترتيب",
-	"move_entry": "نقل {title}: اسحب أو استخدم سهمي الأعلى والأسفل"
+	"move_entry": "نقل {title}: اسحب أو استخدم سهمي الأعلى والأسفل",
+	"nav_redirects": "عمليات إعادة التوجيه",
+	"redirects_intro": "العناوين القديمة ووجهاتها. يقرؤها موقعك ويعيد التوجيه، وبعضها ينشأ عند تغيّر عنوان منشور.",
+	"redirect_from": "من",
+	"redirect_to": "إلى",
+	"redirect_kind": "النوع",
+	"redirect_permanent": "301، دائم",
+	"redirect_temporary": "302، مؤقت",
+	"redirect_locale": "اللغة",
+	"redirect_all_locales": "الكل",
+	"redirect_auto": "تلقائي",
+	"add_redirect": "إضافة",
+	"no_redirects": "لا توجد عمليات إعادة توجيه بعد."
 }

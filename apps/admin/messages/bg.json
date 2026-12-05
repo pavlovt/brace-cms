@@ -366,5 +366,17 @@
 	"seo_hidden": "Скрито от търсачките",
 	"seo_length": "Знаци: {count} (най-добре {min}–{max})",
 	"order": "Ред",
-	"move_entry": "Преместване на {title}: плъзнете или използвайте стрелките нагоре и надолу"
+	"move_entry": "Преместване на {title}: плъзнете или използвайте стрелките нагоре и надолу",
+	"nav_redirects": "Пренасочвания",
+	"redirects_intro": "Стари адреси и накъде водят. Сайтът ви ги чете и пренасочва; някои се създават, когато публикуван адрес се промени.",
+	"redirect_from": "От",
+	"redirect_to": "Към",
+	"redirect_kind": "Вид",
+	"redirect_permanent": "301, постоянно",
+	"redirect_temporary": "302, временно",
+	"redirect_locale": "Език",
+	"redirect_all_locales": "Всички",
+	"redirect_auto": "автоматично",
+	"add_redirect": "Добавяне",
+	"no_redirects": "Все още няма пренасочвания."
 }

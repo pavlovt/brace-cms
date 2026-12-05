@@ -117,6 +117,19 @@ export function openDb(path: string): DatabaseSync {
 			skipped INTEGER NOT NULL DEFAULT 0,
 			UNIQUE (release_id, collection, entry_id)
 		);
+		CREATE TABLE IF NOT EXISTS redirects (
+			id TEXT PRIMARY KEY,
+			site TEXT,
+			locale TEXT,
+			from_path TEXT NOT NULL,
+			to_path TEXT,
+			collection TEXT,
+			entry_id TEXT,
+			status INTEGER NOT NULL CHECK (status IN (301, 302)),
+			created_by TEXT,
+			created_at TEXT NOT NULL
+		);
+		CREATE UNIQUE INDEX IF NOT EXISTS redirects_from ON redirects (ifnull(site, ''), ifnull(locale, ''), from_path);
 		CREATE TABLE IF NOT EXISTS webhooks (
 			id TEXT PRIMARY KEY,
 			name TEXT NOT NULL,

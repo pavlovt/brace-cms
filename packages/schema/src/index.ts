@@ -420,6 +420,12 @@ export interface Collection {
 	 */
 	preview?: ((doc: Record<string, unknown>, context: { site: string | null }) => string | null | undefined) | true;
 	/**
+	 * The path of a published entry on your site, such as `(doc) => '/blog/' + doc.slug`. When it
+	 * changes, the old path is kept as a redirect. Trees have one without this, and give theirs as
+	 * `doc.path`. Runs on the server only.
+	 */
+	path?: (doc: Record<string, unknown>, context: { site: string | null; locale: string | null }) => string | null | undefined;
+	/**
 	 * With `config.sites`, entries belong to one site unless the collection is `shared`: then
 	 * there is one set of entries for all sites. A singleton that isn't shared is one entry per site.
 	 */
@@ -584,7 +590,7 @@ const uniqueTypes = new Set<FieldType>(['text', 'number', 'date', 'select', 'rel
 const namePattern = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 const collectionRules = new Set(['read', 'create', 'update', 'delete', 'publish']);
 /** Paths the API (`/api/<slug>`) or the admin (`/<slug>`) use for something else. */
-const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit', 'locales', 'sites', 'account', 'modules']);
+const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit', 'locales', 'sites', 'account', 'modules', 'redirects']);
 /** Keys the API adds to every document. */
 const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'publishedAt', 'status', 'createdBy', 'stage']);
 
@@ -798,6 +804,7 @@ export function defineConfig(config: Config): Config {
 				);
 			}
 		}
+		if (collection.path !== undefined && typeof collection.path !== 'function') throw new Error(`${where}: path must be a function`);
 		const read = collection.access?.read;
 		if (read !== undefined && read !== 'public' && typeof read !== 'function') {
 			throw new Error(`${where}: access.read must be 'public', a function or left out`);

@@ -366,5 +366,17 @@
 	"seo_hidden": "Hidden from search engines",
 	"seo_length": "Characters: {count} (best {min}–{max})",
 	"order": "Order",
-	"move_entry": "Move {title}: drag, or use the up and down arrows"
+	"move_entry": "Move {title}: drag, or use the up and down arrows",
+	"nav_redirects": "Redirects",
+	"redirects_intro": "Old addresses and where they lead. Your site reads them and redirects; some are made when a published address changes.",
+	"redirect_from": "From",
+	"redirect_to": "To",
+	"redirect_kind": "Kind",
+	"redirect_permanent": "301, permanent",
+	"redirect_temporary": "302, temporary",
+	"redirect_locale": "Language",
+	"redirect_all_locales": "All",
+	"redirect_auto": "automatic",
+	"add_redirect": "Add redirect",
+	"no_redirects": "No redirects yet."
 }

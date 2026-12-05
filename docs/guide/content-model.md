@@ -123,6 +123,24 @@ order siblings; the admin then shows the tree with indentation.
 
 Children of a deleted entry keep an id that points nowhere, so the delete asks first.
 
+## Redirects
+
+Give a collection the path its entries have on your site, and brace-cms keeps the old one whenever a
+published path changes:
+
+```ts
+{ slug: 'posts', path: (doc) => '/blog/' + doc.slug, fields: [...] }
+```
+
+Trees have a path without this (a `path` function there gets it as `doc.path`). The function also
+gets `{ site, locale }`. `GET /api/redirects` lists the redirects as
+`{ from, to, status, locale, auto }`; brace-cms doesn't serve your site, so apply them there. Anyone
+may read them, but one to an entry shows only to those who may read that collection, and only while
+the entry is published. Add your own (301 or 302, circles refused) in the admin or with
+`POST /api/redirects` `{ from, to, status, locale }`, and remove them with `DELETE /api/redirects/:id`;
+both take the right to publish everything. With sites, `?site=` names the site. Redirects are not part
+of `brace-cms export`.
+
 ## SEO fields
 
 `seoFields()` from `brace-cms` is a ready-made group named `seo`: `title`, `description`, `image`,
