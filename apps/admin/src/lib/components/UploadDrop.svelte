@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import UploadIcon from '@lucide/svelte/icons/upload';
 	import { uploadFile, type MediaItem } from '#lib/media.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -15,12 +16,15 @@
 
 	const id = $props.id();
 	let dragging = $state(false);
+	// with several sites, a file belongs to the site being edited unless it is shared
+	let shared = $state(false);
+	let withSites = $derived(((page.data.sites as unknown[] | undefined)?.length ?? 0) > 1);
 	let uploads = $state<{ key: number; name: string; result: Promise<MediaItem> }[]>([]);
 	let next = 0;
 
 	function start(files: FileList | null) {
 		for (const file of files ?? []) {
-			const result = uploadFile(file).then((item) => {
+			const result = uploadFile(file, shared).then((item) => {
 				onuploaded?.(item);
 				return item;
 			});
@@ -64,6 +68,12 @@
 				e.currentTarget.value = '';
 			}}
 		)
+		if withSites {
+			label class="flex items-center gap-2 text-foreground" {
+				input type=checkbox bind:checked={shared}
+				'{m.share_with_all_sites()}'
+			}
+		}
 	}
 
 	if uploads.length {

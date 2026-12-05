@@ -3,7 +3,7 @@ import type { Handle } from "@sveltejs/kit";
 import { sequence } from "@sveltejs/kit/hooks";
 import { deLocalizeUrl, getTextDirection, localizeHref } from "#lib/paraglide/runtime.js";
 import { paraglideMiddleware } from "#lib/paraglide/server.js";
-import { api, sessionCookie } from "#lib/server/api.js";
+import { api, sessionCookie, siteCookie } from "#lib/server/api.js";
 
 const handleParaglide: Handle = ({ event, resolve }) =>
   paraglideMiddleware(event.request, ({ request, locale }) => {
@@ -26,15 +26,21 @@ const handleAuth: Handle = async ({ event, resolve }) => {
   event.locals.token = event.cookies.get(sessionCookie) ?? null;
   event.locals.user = null;
   event.locals.permissions = null;
+  event.locals.sites = [];
+  event.locals.site = null;
   event.locals.apiError = null;
   const path = deLocalizeUrl(event.url).pathname;
 
   try {
     if (event.locals.token) {
-      const me = await api<{ user: App.Locals["user"]; permissions: App.Locals["permissions"] }>("/api/auth/me");
+      const me = await api<{ user: App.Locals["user"]; permissions: App.Locals["permissions"]; sites?: App.Locals["sites"] }>("/api/auth/me");
       if (me.ok) {
         event.locals.user = me.data.user;
         event.locals.permissions = me.data.permissions;
+        event.locals.sites = me.data.sites ?? [];
+        // the site last chosen, if the user still works in it, else the first one
+        const chosen = event.cookies.get(siteCookie);
+        event.locals.site = event.locals.sites.find((s) => s.name === chosen)?.name ?? event.locals.sites[0]?.name ?? null;
       }
       else event.cookies.delete(sessionCookie, { path: "/" });
     }

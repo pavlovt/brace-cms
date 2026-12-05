@@ -286,5 +286,10 @@
 	"locale_missing": "مفقودة",
 	"locale_outdated": "قديمة",
 	"locale_ok": "محدّثة",
-	"locale_has_errors": "فيها أخطاء"
+	"locale_has_errors": "فيها أخطاء",
+	"site_switcher": "الموقع",
+	"shared_badge": "مشترك",
+	"share_with_all_sites": "المشاركة مع جميع المواقع",
+	"share_with_all_sites_hint": "يمكن لكل موقع استخدام الملف المشترك. لا يمكن التراجع عن ذلك.",
+	"shared_file_note": "مشترك مع جميع المواقع"
 }

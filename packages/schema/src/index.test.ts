@@ -5,11 +5,13 @@ import {
 	fieldLabel,
 	fillRowIds,
 	isEmpty,
+	isPerSite,
 	localeInfo,
 	localize,
 	publishStage,
 	renderRichText,
 	richTextToText,
+	siteInfo,
 	slugify,
 	textDirection,
 	validate,
@@ -668,5 +670,65 @@ describe('localization', () => {
 		expect(textDirection('ar')).toBe('rtl');
 		expect(textDirection('ar-EG')).toBe('rtl');
 		expect(textDirection('bg')).toBe('ltr');
+	});
+});
+
+describe('sites', () => {
+	const posts: Collection = { slug: 'posts', fields: [{ name: 'title', type: 'text' }] };
+	const make = (config: object) => () => defineConfig({ collections: [posts], ...config });
+
+	it('checks the sites', () => {
+		expect(make({ sites: [] })).toThrow('at least one');
+		expect(make({ sites: [{ name: 'Shop' }] })).toThrow('must match');
+		expect(make({ sites: [{ name: 'a' }, { name: 'a' }] })).toThrow('twice');
+		expect(make({ sites: [{ name: 'a', domains: ['A.example.com'] }] })).toThrow('lowercase host name');
+		expect(make({ sites: [{ name: 'a', domains: ['a.example.com:8080'] }] })).toThrow('without a port');
+		expect(make({ sites: [{ name: 'a', domains: ['x.com'] }, { name: 'b', domains: ['x.com'] }] })).toThrow('more than one site');
+		expect(make({ sites: [{ name: 'a', domains: ['x.com'] }, { name: 'b', domains: ['y.com'] }] })).not.toThrow();
+	});
+
+	it('checks the languages of a site', () => {
+		const localization = { locales: ['en', 'bg', 'ar'] };
+		expect(make({ sites: [{ name: 'a', locales: ['en'] }] })).toThrow('need localization');
+		expect(make({ localization, sites: [{ name: 'a', locales: ['en', 'fr'] }] })).toThrow('not one of');
+		expect(make({ localization, sites: [{ name: 'a', locales: ['bg'] }] })).toThrow('include the default locale "en"');
+		expect(make({ localization, sites: [{ name: 'a', locales: ['en', 'bg'] }, { name: 'b' }] })).not.toThrow();
+	});
+
+	it('knows which collections are per site', () => {
+		const config = { sites: [{ name: 'a' }, { name: 'b' }] };
+		expect(siteInfo({})).toBeNull();
+		expect(siteInfo(config)).toEqual({ sites: config.sites, defaultSite: 'a' });
+		expect(isPerSite(config, posts)).toBe(true);
+		expect(isPerSite(config, { shared: true })).toBe(false);
+		expect(isPerSite({}, posts)).toBe(false);
+	});
+
+	it('refuses shared without sites, and a shared collection that points to a per-site one', () => {
+		expect(() => defineConfig({ collections: [{ ...posts, shared: true }] })).toThrow('shared needs sites');
+		const config = {
+			sites: [{ name: 'a' }],
+			collections: [
+				{ slug: 'authors', shared: true, fields: [{ name: 'post', type: 'relation', to: 'posts' }] },
+				posts,
+			],
+		};
+		expect(() => defineConfig(config as never)).toThrow('per site, from a shared collection');
+		// the other way round is fine
+		const ok = {
+			sites: [{ name: 'a' }],
+			collections: [
+				{ slug: 'authors', shared: true, fields: [{ name: 'name', type: 'text' }] },
+				{ slug: 'posts', fields: [{ name: 'author', type: 'relation', to: 'authors' }] },
+			],
+		};
+		expect(() => defineConfig(ok as never)).not.toThrow();
+	});
+
+	it('limits a role to known sites, and reserves the slug', () => {
+		const roles = (sites: string[]) => ({ sites: [{ name: 'a' }], roles: { shop: { collections: {}, sites } } });
+		expect(make(roles(['b']))).toThrow('unknown site "b"');
+		expect(make(roles(['a']))).not.toThrow();
+		expect(() => defineConfig({ collections: [{ slug: 'sites', fields: [] }] })).toThrow('reserved');
 	});
 });

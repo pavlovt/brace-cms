@@ -14,6 +14,19 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Multi-site, the sixth part of 0.5. `sites: [{ name, label?, domains?, locales? }]` in the config; the first site is the
+  default. Collections are per site unless `shared: true`. The API picks the site from `?site=`, then from the request's
+  host (`X-Forwarded-Host` only with `trustProxy`), then the default; an unknown `?site=` is a 400. Entries get a `site`
+  column and every list uses indexes that start with it. Slugs and unique fields are unique within a site, an entry of
+  another site is a 404, a per-site entry can relate to entries of its own site or shared ones, and a per-site singleton's
+  id is `<slug>:<site>`. A site can limit its `locales`; a role can limit its `sites` (and then has no releases).
+  Media is per site or shared (`media.site`, `shared` on upload and `PATCH`). Webhook payloads get the
+  `site`, `preview` gets `{ site }`, and there are `GET /api/sites` and `sites` in `/api/auth/me`. When `sites` is added,
+  existing entries move to the first site and singletons are renamed; the server refuses to start if a removed site still
+  has entries or files, or a collection becomes shared while several sites have entries. `sites` is a reserved collection
+  slug. (API, schema)
+- Admin: a site switcher in the header (with two or more sites; a POST to `/site` sets a `brace_site` cookie), a "Shared"
+  badge on shared collections and files, and a "Share with all sites" option for uploads and files. (admin)
 - Localisation, the fifth part of 0.5. `localization: { locales, defaultLocale? }` in the config and `localized: true`
   on a top-level field store a value per locale in the entry JSON, in drafts, published copies and versions. Without
   `?locale` the API returns the default locale's value as before; `?locale=bg&fallback=en` reads one locale,

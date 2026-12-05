@@ -3,7 +3,7 @@ import { createReadStream, existsSync, mkdirSync, rmSync, writeFileSync } from '
 import { dirname, join } from 'node:path';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { Readable } from 'node:stream';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import * as v from 'valibot';
 import { loadSharp, makeVariant, parseVariant, resizable } from './variants.ts';
@@ -23,6 +23,8 @@ export type Media = {
 	focalY: number | null;
 	url: string;
 	createdAt: string;
+	/** The site the file belongs to; null when it is shared by all sites, and without `sites`. */
+	site: string | null;
 };
 
 type MediaRow = {
@@ -36,6 +38,7 @@ type MediaRow = {
 	focal_x: number | null;
 	focal_y: number | null;
 	created_at: string;
+	site: string | null;
 };
 
 export const defaultMaxSize = 20 * 1024 * 1024;
@@ -52,6 +55,7 @@ const toMedia = (row: MediaRow): Media => ({
 	focalY: row.focal_y,
 	url: `/uploads/${row.id}/${encodeURIComponent(row.filename)}`,
 	createdAt: row.created_at,
+	site: row.site,
 });
 
 /** Types a browser may show in place. Everything else is sent as a download. */
@@ -122,17 +126,22 @@ const changes = v.strictObject({
 	alt: v.optional(v.nullable(v.pipe(v.string('Must be text'), v.trim(), v.maxLength(500, 'At most 500 characters')))),
 	focalX: v.optional(v.nullable(v.pipe(v.number('Must be a number'), v.minValue(0), v.maxValue(1)))),
 	focalY: v.optional(v.nullable(v.pipe(v.number('Must be a number'), v.minValue(0), v.maxValue(1)))),
+	/** true shares the file with all sites; false makes a file of this site that was shared its own is refused. */
+	shared: v.optional(v.boolean('Must be true or false')),
 });
 
 /**
  * Uploads: rows in the `media` table and files in `<uploadsDir>/<id>/<filename>`. The caller
  * checks who may read and write before these routes run.
  */
-export function createMedia(db: DatabaseSync, { uploadsDir, maxSize = defaultMaxSize }: { uploadsDir?: string; maxSize?: number }) {
+export function createMedia(
+	db: DatabaseSync,
+	{ uploadsDir, maxSize = defaultMaxSize, siteOf }: { uploadsDir?: string; maxSize?: number; siteOf: (c: Context) => string | null },
+) {
 	const dir = uploadsDir ?? (db.location() ? join(dirname(db.location()!), 'uploads') : undefined);
 	const getRow = db.prepare('SELECT * FROM media WHERE id = ?');
 	const insertRow = db.prepare(
-		'INSERT INTO media (id, filename, mime_type, size, width, height, alt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+		'INSERT INTO media (id, filename, mime_type, size, width, height, alt, created_at, site) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
 	);
 	const deleteRow = db.prepare('DELETE FROM media WHERE id = ?');
 
@@ -143,6 +152,12 @@ export function createMedia(db: DatabaseSync, { uploadsDir, maxSize = defaultMax
 
 	const routes = new Hono();
 
+	/** The file, if the request's site may see it: its own files and the shared ones. */
+	const visible = (c: Context, id: string) => {
+		const media = find(id);
+		return media && (media.site === null || media.site === siteOf(c)) ? media : undefined;
+	};
+
 	routes.use('*', async (c, next) => {
 		if (!dir) return c.json({ error: 'not_available', message: 'The database is in memory' }, 404);
 		await next();
@@ -151,8 +166,9 @@ export function createMedia(db: DatabaseSync, { uploadsDir, maxSize = defaultMax
 	routes.get('/', (c) => {
 		const limit = Math.min(Math.max(Number(c.req.query('limit')) || 40, 1), 100);
 		const page = Math.max(Number(c.req.query('page')) || 1, 1);
-		const where: string[] = [];
-		const params: SQLInputValue[] = [];
+		// the site's own files and the shared ones
+		const where: string[] = ['(site IS NULL OR site = ?)'];
+		const params: SQLInputValue[] = [siteOf(c)];
 		const q = c.req.query('q')?.trim();
 		if (q) {
 			where.push(`(filename LIKE ? ESCAPE '\\' OR alt LIKE ? ESCAPE '\\')`);
@@ -179,7 +195,7 @@ export function createMedia(db: DatabaseSync, { uploadsDir, maxSize = defaultMax
 	});
 
 	routes.get('/:id', (c) => {
-		const media = find(c.req.param('id'));
+		const media = visible(c, c.req.param('id'));
 		return media ? c.json(media) : c.json({ error: 'not_found' }, 404);
 	});
 
@@ -218,6 +234,8 @@ export function createMedia(db: DatabaseSync, { uploadsDir, maxSize = defaultMax
 				image?.height ?? null,
 				alt,
 				new Date().toISOString(),
+				// a file belongs to the site it is uploaded in, unless it is shared
+				body.shared === '1' || body.shared === 'true' ? null : siteOf(c),
 			);
 			note(c, { action: 'media.upload', collection: 'media', entryId: id, details: { filename } });
 			return c.json(find(id), 201);
@@ -225,15 +243,21 @@ export function createMedia(db: DatabaseSync, { uploadsDir, maxSize = defaultMax
 	);
 
 	routes.patch('/:id', async (c) => {
-		const media = find(c.req.param('id'));
+		const media = visible(c, c.req.param('id'));
 		if (!media) return c.json({ error: 'not_found' }, 404);
 		const parsed = v.safeParse(changes, await c.req.json());
 		if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
-		const next = { ...media, ...parsed.output };
-		db.prepare('UPDATE media SET alt = ?, focal_x = ?, focal_y = ? WHERE id = ?').run(
+		// other sites may already use a shared file, so it can't be taken into one site
+		if (parsed.output.shared === false && media.site === null && siteOf(c) !== null) {
+			return c.json({ error: 'invalid', issues: { shared: ['Other sites may use a shared file'] } }, 400);
+		}
+		const { shared, ...rest } = parsed.output;
+		const next = { ...media, ...rest };
+		db.prepare('UPDATE media SET alt = ?, focal_x = ?, focal_y = ?, site = ? WHERE id = ?').run(
 			next.alt || null,
 			next.focalX ?? null,
 			next.focalY ?? null,
+			shared === true ? null : media.site,
 			media.id,
 		);
 		note(c, { action: 'media.update', collection: 'media', entryId: media.id, details: { filename: media.filename, fields: Object.keys(parsed.output) } });
@@ -242,6 +266,7 @@ export function createMedia(db: DatabaseSync, { uploadsDir, maxSize = defaultMax
 
 	routes.delete('/:id', (c) => {
 		const id = c.req.param('id');
+		if (!visible(c, id)) return c.json({ error: 'not_found' }, 404);
 		note(c, { action: 'media.delete', collection: 'media', entryId: id, details: { filename: find(id)?.filename } });
 		const { changes: removed } = deleteRow.run(id);
 		if (!removed) return c.json({ error: 'not_found' }, 404);

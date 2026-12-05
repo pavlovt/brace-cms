@@ -43,6 +43,11 @@
 	const languageNames: Record<string, string> = { en: 'English', bg: 'Български', ar: 'العربية' };
 
 	let path = $derived(deLocalizeHref(page.url.pathname));
+	// after switching site: the same page, or the list when it is one entry, as another site doesn't have that entry
+	let back = $derived.by(() => {
+		const parts = path.split('/').filter(Boolean);
+		return localizeHref(parts.length > 1 && parts[0] !== 'media' ? '/' + parts[0] : path);
+	});
 	const isActive = (href: string) => path === href || path.startsWith(href + '/');
 </script>
 
@@ -134,7 +139,12 @@
 								@const href = collectionPath(collection)
 								SidebarMenuItem > SidebarMenuButton isActive={isActive(href)} {
 									snippet child({ props }) {
-										a href={localizeHref(href)} {...props} > span '{collectionLabel(collection)}'
+										a href={localizeHref(href)} {...props} {
+											span '{collectionLabel(collection)}'
+											if collection.shared && data.sites.length > 1 {
+												span class="ms-auto rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground" '{m.shared_badge()}'
+											}
+										}
 									}
 								}
 							}
@@ -193,6 +203,21 @@
 			SidebarInset {
 				header class="flex h-12 items-center gap-2 border-b px-4" {
 					SidebarTrigger aria-label={m.toggle_sidebar()}
+					if data.sites.length > 1 {
+						form method=POST action={resolve('/site')} class="flex items-center gap-1" aria-label={m.site_switcher()} {
+							input type=hidden name=back value={back}
+							each data.sites as site (site.name) {
+								Button(
+									type=submit
+									name=site
+									value={site.name}
+									variant={site.name === data.site ? 'secondary' : 'ghost'}
+									size=sm
+									aria-pressed={site.name === data.site}
+								) '{site.label ?? site.name}'
+							}
+						}
+					}
 					div class="ms-auto flex items-center gap-1" {
 						@render languages()
 						Button variant=ghost size=icon onclick={toggleMode} aria-label={m.toggle_theme()} {

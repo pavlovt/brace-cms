@@ -13,6 +13,8 @@ export type MediaItem = {
 	focalY: number | null;
 	url: string;
 	createdAt: string;
+	/** The site the file belongs to; null when shared by all sites, and without sites. */
+	site: string | null;
 };
 
 export type MediaList = { docs: MediaItem[]; total: number; page: number; limit: number };
@@ -20,9 +22,10 @@ export type MediaList = { docs: MediaItem[]; total: number; page: number; limit:
 export const isImage = (item: MediaItem) => item.mimeType.startsWith('image/');
 
 /** Uploads one file through the admin, which adds the session token. */
-export async function uploadFile(file: File): Promise<MediaItem> {
+export async function uploadFile(file: File, shared = false): Promise<MediaItem> {
 	const form = new FormData();
 	form.set('file', file);
+	if (shared) form.set('shared', '1');
 	const res = await fetch(resolve('/media/upload'), { method: 'POST', body: form });
 	const body = await res.json().catch(() => ({}));
 	if (!res.ok) throw Object.assign(new Error(body.issues?.file?.[0] ?? `HTTP ${res.status}`), { status: res.status });

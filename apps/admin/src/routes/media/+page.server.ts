@@ -25,7 +25,13 @@ export const actions: Actions = {
 		const id = String(form.get('id') ?? '');
 		const result = await api<MediaItem>(`/api/media/${encodeURIComponent(id)}`, {
 			method: 'PATCH',
-			body: { alt: String(form.get('alt') ?? ''), focalX: fraction(form.get('focalX')), focalY: fraction(form.get('focalY')) },
+			body: {
+				alt: String(form.get('alt') ?? ''),
+				focalX: fraction(form.get('focalX')),
+				focalY: fraction(form.get('focalY')),
+				// the checkbox only appears for files that are still the site's own
+				...(form.get('shared') === 'on' ? { shared: true } : {}),
+			},
 		});
 		if (!result.ok) return fail(result.status, { issues: result.issues ?? {} });
 		return { updated: result.data.id };

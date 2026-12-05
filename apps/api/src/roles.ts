@@ -11,7 +11,7 @@ export function createRoles(config: Config) {
 
 	const build = (role: string): Permissions => {
 		if (role === 'admin' || role === 'editor') {
-			return { collections: each(() => all(true)), media: true, releases: true, admin: role === 'admin' };
+			return { collections: each(() => all(true)), media: true, releases: true, admin: role === 'admin', sites: null };
 		}
 		if (role === 'author') {
 			return {
@@ -19,6 +19,7 @@ export function createRoles(config: Config) {
 				media: true,
 				releases: false,
 				admin: false,
+				sites: null,
 			};
 		}
 		// a role that is no longer in the config may do nothing until it is changed
@@ -30,11 +31,14 @@ export function createRoles(config: Config) {
 			if (listed.length) perms.read = true;
 			return perms;
 		});
+		const sites = custom?.sites ?? null;
 		return {
 			collections,
 			media: custom?.media ?? false,
-			releases: slugs.every((s) => collections[s].publish === true),
+			// a release can hold entries of any site, so a role limited to some sites can't use them
+			releases: sites === null && slugs.every((s) => collections[s].publish === true),
 			admin: false,
+			sites,
 		};
 	};
 
@@ -45,6 +49,11 @@ export function createRoles(config: Config) {
 		/** The built-in roles first, then the config's, with the config's labels. */
 		list: names.map((name) => ({ name, label: config.roles?.[name]?.label ?? null, builtIn: !config.roles?.[name] })),
 		exists: (role: string) => cache.has(role),
+		/** Whether a role works in a site; a role without a site list works in all of them. */
+		mayUseSite: (role: string, site: string | null) => {
+			const sites = (cache.get(role) ?? build(role)).sites;
+			return sites === null || (site !== null && sites.includes(site));
+		},
 		of: (role: string) => cache.get(role) ?? build(role),
 	};
 }

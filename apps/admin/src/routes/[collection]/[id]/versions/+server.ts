@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { apiUrl } from '#lib/server/api.js';
+import { withSite, apiUrl } from '#lib/server/api.js';
 import type { RequestHandler } from './$types';
 
 /**
@@ -17,6 +17,6 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 	const version = url.searchParams.get('v');
 	// every locale, as the diff compares whole entries
 	const path = version ? `${entry}/versions/${encodeURIComponent(version)}?locale=all` : `${entry}/versions`;
-	const res = await fetch(apiUrl() + path, { headers });
+	const res = await fetch(withSite(apiUrl() + path, locals.site), { headers });
 	return json(await res.json(), { status: res.status });
 };

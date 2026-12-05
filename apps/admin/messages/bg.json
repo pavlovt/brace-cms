@@ -286,5 +286,10 @@
 	"locale_missing": "Липсва",
 	"locale_outdated": "Остарял",
 	"locale_ok": "Актуален",
-	"locale_has_errors": "Има грешки"
+	"locale_has_errors": "Има грешки",
+	"site_switcher": "Сайт",
+	"shared_badge": "Споделено",
+	"share_with_all_sites": "Споделяне с всички сайтове",
+	"share_with_all_sites_hint": "Всеки сайт може да ползва споделен файл. Това не може да се върне.",
+	"shared_file_note": "Споделен с всички сайтове"
 }

@@ -89,6 +89,14 @@ edit: for each locale but the default, `{ status, fields }` with `ok`, `missing`
 
 Preview links (`POST …/preview?locale=bg`) call your `preview` function with the entry in that locale.
 
+### Sites
+
+With `sites` in the config, every request is for one site: `?site=shop`, else the request's host, else the first
+site (see [sites](content-model.md#sites)). `GET /api/sites` lists them without a token:
+`[{ "name": "shop", "label": null, "locales": ["en"], "domains": ["shop-cms.example.com"] }]`. Lists, reads and writes
+of a per-site collection see that site's entries only, an id from another site is a `404`, and `GET /api/locales`
+and `?locale=` follow the site's languages. `/api/auth/me` has the `sites` the user works in.
+
 ## Publishing
 
 | Request | Does |
@@ -130,10 +138,10 @@ For roles that may publish in every collection (admin, editor).
 
 | Request | Does |
 |---|---|
-| `GET /api/media` | A page of files, newest first. `q` (name or alt text), `type` (`image/*` or an exact type), `ids` (comma-separated), `limit` (up to 100), `page`. |
+| `GET /api/media` | A page of files, newest first (with `sites`: the current site's and the shared ones). `q` (name or alt text), `type` (`image/*` or an exact type), `ids` (comma-separated), `limit` (up to 100), `page`. |
 | `GET /api/media/:id` | One file's details. |
-| `POST /api/media` | Uploads `multipart/form-data` with a `file`, and optionally `alt`. `413` over the size limit. |
-| `PATCH /api/media/:id` | Changes `alt`, `focalX` and `focalY` (0 to 1, or `null`). |
+| `POST /api/media` | Uploads `multipart/form-data` with a `file`, and optionally `alt`. `413` over the size limit. With `sites`, the file belongs to the current site, or to all with `shared=1`. |
+| `PATCH /api/media/:id` | Changes `alt`, `focalX` and `focalY` (0 to 1, or `null`), and with `sites` `shared: true` to share the file with all sites. |
 | `DELETE /api/media/:id` | Deletes the file. |
 | `GET /uploads/:id/:filename` | The file. Takes `w`, `h`, `fit` and `format` for images; see [media](media.md#resized-images). |
 

@@ -2028,3 +2028,296 @@ describe('localised content in a database', () => {
 		}
 	});
 });
+
+describe('sites', () => {
+	const multi = defineConfig({
+		localization: { locales: ['en', 'bg'] },
+		sites: [
+			{ name: 'main', label: 'Main', domains: ['main.example.com'] },
+			{ name: 'shop', domains: ['shop.example.com'], locales: ['en'] },
+		],
+		roles: { shopper: { collections: { posts: ['read', 'create', 'update'] }, sites: ['shop'] } },
+		collections: [
+			{
+				slug: 'posts',
+				useAsTitle: 'title',
+				fields: [
+					{ name: 'title', type: 'text', required: true, localized: true },
+					{ name: 'slug', type: 'slug', from: 'title', localized: true },
+					{ name: 'author', type: 'relation', to: 'authors' },
+					{ name: 'cover', type: 'upload' },
+				],
+			},
+			{ slug: 'authors', shared: true, useAsTitle: 'name', fields: [{ name: 'name', type: 'text' }] },
+			{ slug: 'settings', single: true, fields: [{ name: 'tagline', type: 'text' }] },
+			{ slug: 'rules', single: true, shared: true, fields: [{ name: 'text', type: 'text' }] },
+		],
+	});
+	const start = async (cfg = multi, db = openDb(':memory:'), extra: object = {}) => {
+		app = createApp({ config: cfg, db, ...extra });
+		token = undefined;
+		token = ((await (await send('POST', '/api/auth/setup', admin)).json()) as { token: string }).token;
+		return db;
+	};
+	const post = async (site: string, title: string, extra: object = {}) => {
+		const res = await send('POST', `/api/posts?site=${site}&publish=1`, { title, ...extra });
+		expect(res.status).toBe(201);
+		return (await res.json()) as { id: string };
+	};
+	const titles = async (path: string) => ((await (await get(path)).json()).docs as { title: string }[]).map((d) => d.title);
+
+	beforeEach(async () => {
+		await start();
+	});
+
+	it('lists the sites', async () => {
+		expect(await (await send('GET', '/api/sites', undefined, '')).json()).toEqual([
+			{ name: 'main', label: 'Main', locales: ['en', 'bg'], domains: ['main.example.com'] },
+			{ name: 'shop', label: null, locales: ['en'], domains: ['shop.example.com'] },
+		]);
+		expect((await (await get('/api/auth/me')).json()).sites.map((s: { name: string }) => s.name)).toEqual(['main', 'shop']);
+	});
+
+	it('keeps entries apart, with the same slug in each site', async () => {
+		const a = await post('main', 'Hello');
+		const b = await post('shop', 'Hello');
+		expect(await (await get(`/api/posts/${a.id}?site=main`)).json()).toMatchObject({ slug: 'hello' });
+		expect(await (await get(`/api/posts/${b.id}?site=shop`)).json()).toMatchObject({ slug: 'hello' });
+		expect(await titles('/api/posts?site=main')).toEqual(['Hello']);
+		expect(await titles('/api/posts?site=shop')).toEqual(['Hello']);
+		// the same slug twice in one site still gets a number
+		const again = await post('main', 'Hello');
+		expect(await (await get(`/api/posts/${again.id}?site=main`)).json()).toMatchObject({ slug: 'hello-2' });
+		// an entry doesn't exist in the other site
+		expect((await get(`/api/posts/${a.id}?site=shop`)).status).toBe(404);
+		expect((await send('PATCH', `/api/posts/${a.id}?site=shop`, { title: 'x' })).status).toBe(404);
+		expect((await send('DELETE', `/api/posts/${a.id}?site=shop`)).status).toBe(404);
+		expect((await send('POST', `/api/posts/${a.id}/publish?site=shop`)).status).toBe(404);
+	});
+
+	it('picks the site from ?site=, then the host, then the first site', async () => {
+		await post('shop', 'In the shop');
+		await post('main', 'On main');
+		const viaHost = async (host: string, path = '/api/posts') =>
+			((await (await app.request(path, { headers: { host, authorization: `Bearer ${token}` } })).json()).docs as { title: string }[]).map(
+				(d) => d.title,
+			);
+		expect(await viaHost('shop.example.com')).toEqual(['In the shop']);
+		expect(await viaHost('Shop.Example.com:8080')).toEqual(['In the shop']);
+		expect(await viaHost('other.example.com')).toEqual(['On main']);
+		expect(await titles('/api/posts')).toEqual(['On main']);
+		// ?site= wins over the host
+		expect(await viaHost('shop.example.com', '/api/posts?site=main')).toEqual(['On main']);
+		// X-Forwarded-Host counts only when the proxy is trusted
+		const forwarded = async () => {
+			const res = await app.request('/api/posts', {
+				headers: { 'x-forwarded-host': 'shop.example.com', authorization: `Bearer ${token}` },
+			});
+			return ((await res.json()).docs as { title: string }[]).map((d) => d.title);
+		};
+		expect(await forwarded()).toEqual(['On main']);
+		const db = openDb(':memory:');
+		app = createApp({ config: { ...multi, trustProxy: true }, db });
+		token = ((await (await send('POST', '/api/auth/setup', admin)).json()) as { token: string }).token;
+		await post('shop', 'In the shop');
+		expect(await forwarded()).toEqual(['In the shop']);
+	});
+
+	it('refuses an unknown site', async () => {
+		const res = await get('/api/posts?site=nope');
+		expect(res.status).toBe(400);
+		expect((await res.json()).issues.site[0]).toContain('main, shop');
+	});
+
+	it('has one singleton per site, with the site in its id, and shared ones with the slug', async () => {
+		await send('PATCH', '/api/settings?site=main', { tagline: 'Main' });
+		await send('PATCH', '/api/settings?site=shop', { tagline: 'Shop' });
+		expect(await (await get('/api/settings?site=main&draft=1')).json()).toMatchObject({ id: 'settings:main', tagline: 'Main' });
+		expect(await (await get('/api/settings?site=shop&draft=1')).json()).toMatchObject({ id: 'settings:shop', tagline: 'Shop' });
+		expect((await send('POST', '/api/settings/publish?site=shop')).status).toBe(200);
+		expect(await (await get('/api/settings?site=shop')).json()).toMatchObject({ tagline: 'Shop' });
+		await send('PATCH', '/api/rules?site=main', { text: 'One' });
+		expect(await (await get('/api/rules?site=shop&draft=1')).json()).toMatchObject({ id: 'rules', text: 'One' });
+	});
+
+	it('shares the entries of a shared collection', async () => {
+		const author = await create('authors', { name: 'Ana' });
+		expect(((await (await get('/api/authors?site=shop')).json()).docs as unknown[]).length).toBe(1);
+		const a = await post('main', 'With author', { author: author.id });
+		expect(await (await get(`/api/posts/${a.id}?site=main&depth=1`)).json()).toMatchObject({ author: { name: 'Ana' } });
+	});
+
+	it("refuses a relation to another site's entry in a per-site collection", async () => {
+		const cfg = defineConfig({
+			sites: [{ name: 'a' }, { name: 'b' }],
+			collections: [
+				{ slug: 'pages', fields: [{ name: 'title', type: 'text' }] },
+				{ slug: 'links', fields: [{ name: 'page', type: 'relation', to: 'pages' }] },
+			],
+		});
+		await start(cfg);
+		const page = (await (await send('POST', '/api/pages?site=a', { title: 'x' })).json()) as { id: string };
+		expect((await send('POST', '/api/links?site=a', { page: page.id })).status).toBe(201);
+		const res = await send('POST', '/api/links?site=b', { page: page.id });
+		expect(res.status).toBe(400);
+		expect((await res.json()).issues.page[0]).toContain('No pages entry');
+	});
+
+	it('limits a role to its sites', async () => {
+		const invite = await (await send('POST', '/api/users/invites', { email: 'sam@example.com', role: 'shopper' })).json();
+		const joined = await send('POST', `/api/auth/invite/${invite.token}`, { password: 'long enough' }, '');
+		const sam = (await joined.json()).token as string;
+		const me = await (await send('GET', '/api/auth/me', undefined, sam)).json();
+		expect(me.sites.map((s: { name: string }) => s.name)).toEqual(['shop']);
+		expect(me.permissions.releases).toBe(false);
+		expect((await send('GET', '/api/posts?site=shop', undefined, sam)).status).toBe(200);
+		expect((await send('POST', '/api/posts?site=shop', { title: 'Mine' }, sam)).status).toBe(201);
+		expect((await send('GET', '/api/posts?site=main', undefined, sam)).status).toBe(403);
+		expect((await send('POST', '/api/posts?site=main', { title: 'No' }, sam)).status).toBe(403);
+	});
+
+	it('limits the languages to those of the site', async () => {
+		expect((await (await get('/api/locales?site=shop')).json()).locales.map((l: { code: string }) => l.code)).toEqual(['en']);
+		expect((await get('/api/posts?site=shop&locale=bg')).status).toBe(400);
+		expect((await get('/api/posts?site=main&locale=bg')).status).toBe(200);
+	});
+
+	it('keeps unique fields unique per site', async () => {
+		const cfg = defineConfig({
+			sites: [{ name: 'a' }, { name: 'b' }],
+			collections: [{ slug: 'tags', fields: [{ name: 'code', type: 'text', unique: true }] }],
+		});
+		await start(cfg);
+		expect((await send('POST', '/api/tags?site=a', { code: 'x' })).status).toBe(201);
+		expect((await send('POST', '/api/tags?site=b', { code: 'x' })).status).toBe(201);
+		expect((await send('POST', '/api/tags?site=a', { code: 'x' })).status).toBe(400);
+	});
+
+	it('adds the site to webhooks', async () => {
+		const calls: { body: string }[] = [];
+		const webhookFetch = (async (_url: unknown, init: { body: string }) => {
+			calls.push(init);
+			return new Response('ok');
+		}) as unknown as typeof fetch;
+		await start(multi, openDb(':memory:'), { webhookFetch });
+		await send('POST', '/api/webhooks', { name: 'Hook', url: 'https://hooks.example.com/x', events: ['entry.publish'] });
+		await post('shop', 'Hooked');
+		await new Promise((r) => setTimeout(r, 100));
+		expect(JSON.parse(calls[0].body)).toMatchObject({ event: 'entry.publish', site: 'shop', collection: 'posts' });
+	});
+
+	it('shows the files of the site and the shared ones', async () => {
+		const dir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
+		try {
+			await start(multi, openDb(':memory:'), { uploadsDir: dir });
+			const up = async (site: string, name: string, shared = false) => {
+				const form = new FormData();
+				form.set('file', new File([new Uint8Array([1, 2, 3])], name));
+				if (shared) form.set('shared', '1');
+				const res = await app.request(`/api/media?site=${site}`, {
+					method: 'POST',
+					body: form,
+					headers: { authorization: `Bearer ${token}` },
+				});
+				expect(res.status).toBe(201);
+				return (await res.json()) as { id: string; site: string | null };
+			};
+			const mainFile = await up('main', 'a.bin');
+			const shopFile = await up('shop', 'b.bin');
+			const shared = await up('shop', 'c.bin', true);
+			expect([mainFile.site, shopFile.site, shared.site]).toEqual(['main', 'shop', null]);
+			const names = async (site: string) =>
+				((await (await get(`/api/media?site=${site}`)).json()).docs as { filename: string }[]).map((m) => m.filename).sort();
+			expect(await names('main')).toEqual(['a.bin', 'c.bin']);
+			expect(await names('shop')).toEqual(['b.bin', 'c.bin']);
+			expect((await get(`/api/media/${mainFile.id}?site=shop`)).status).toBe(404);
+			expect((await get(`/api/media/${shared.id}?site=main`)).status).toBe(200);
+			// a post can't use the other site's file
+			expect((await send('POST', '/api/posts?site=shop', { title: 'x', cover: mainFile.id })).status).toBe(400);
+			expect((await send('POST', '/api/posts?site=shop', { title: 'x', cover: shared.id })).status).toBe(201);
+			// sharing a file of the site
+			const res = await send('PATCH', `/api/media/${shopFile.id}?site=shop`, { shared: true });
+			expect((await res.json()).site).toBeNull();
+			expect(await names('main')).toEqual(['a.bin', 'b.bin', 'c.bin']);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it('uses an index for the published list of a site', async () => {
+		const db = await start();
+		const sql = 'SELECT id FROM entries WHERE collection = ? AND site IS ? AND published IS NOT NULL ORDER BY published_at DESC, id LIMIT 10';
+		const plan = (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all('posts', 'main') as { detail: string }[]).map((r) => r.detail).join(' ');
+		expect(plan).toContain('USING INDEX entries_published_by_site');
+	});
+});
+
+describe('sites in a database', () => {
+	const plain = defineConfig({
+		collections: [
+			{ slug: 'posts', useAsTitle: 'title', fields: [{ name: 'title', type: 'text', required: true }] },
+			{ slug: 'settings', single: true, fields: [{ name: 'tagline', type: 'text' }] },
+		],
+	});
+	const two = defineConfig({ ...plain, sites: [{ name: 'main' }, { name: 'shop' }] });
+	const one = defineConfig({ ...plain, sites: [{ name: 'main' }] });
+
+	const inFile = async (run: (open: () => DatabaseSync) => Promise<void>) => {
+		const dir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
+		const handles: DatabaseSync[] = [];
+		const open = () => {
+			const db = openDb(join(dir, 'cms.db'));
+			handles.push(db);
+			return db;
+		};
+		try {
+			await run(open);
+		} finally {
+			for (const db of handles) if (db.isOpen) db.close();
+			rmSync(dir, { recursive: true, force: true });
+		}
+	};
+
+	it('moves existing entries to the first site, renames a singleton, and refuses to drop a site that is used', async () => {
+		await inFile(async (open) => {
+			const before = open();
+			app = createApp({ config: plain, db: before });
+			token = undefined;
+			token = ((await (await send('POST', '/api/auth/setup', admin)).json()) as { token: string }).token;
+			await create('posts', { title: 'Hello' });
+			await send('PATCH', '/api/settings', { tagline: 'Hi' });
+			await send('POST', '/api/settings/publish');
+			before.close();
+
+			const db = open();
+			app = createApp({ config: two, db });
+			expect(await (await get('/api/posts?site=main')).json()).toMatchObject({ total: 1 });
+			expect(await (await get('/api/posts?site=shop')).json()).toMatchObject({ total: 0 });
+			expect(await (await get('/api/settings?site=main')).json()).toMatchObject({ id: 'settings:main', tagline: 'Hi' });
+			expect(db.prepare(`SELECT count(*) AS n FROM versions WHERE entry_id = 'settings:main'`).get()).toMatchObject({ n: 2 });
+			await send('POST', '/api/posts?site=shop', { title: 'Other' });
+			db.close();
+
+			// the shop's entry blocks removing it
+			const again = open();
+			expect(() => createApp({ config: one, db: again })).toThrow('site "shop" is not in the config');
+			again.close();
+		});
+	});
+
+	it('goes back to shared only when one site has entries', async () => {
+		await inFile(async (open) => {
+			const db = open();
+			app = createApp({ config: two, db });
+			token = undefined;
+			token = ((await (await send('POST', '/api/auth/setup', admin)).json()) as { token: string }).token;
+			await send('POST', '/api/posts?site=main', { title: 'A' });
+			await send('POST', '/api/posts?site=shop', { title: 'B' });
+			db.close();
+			const shared = defineConfig({ ...two, collections: [{ ...two.collections[0], shared: true }, two.collections[1]] });
+			const again = open();
+			expect(() => createApp({ config: shared, db: again })).toThrow('no longer per site');
+			again.close();
+		});
+	});
+});

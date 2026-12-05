@@ -286,5 +286,10 @@
 	"locale_missing": "Missing",
 	"locale_outdated": "Out of date",
 	"locale_ok": "Up to date",
-	"locale_has_errors": "Has errors"
+	"locale_has_errors": "Has errors",
+	"site_switcher": "Site",
+	"shared_badge": "Shared",
+	"share_with_all_sites": "Share with all sites",
+	"share_with_all_sites_hint": "Every site can use a shared file. This can’t be undone.",
+	"shared_file_note": "Shared with all sites"
 }

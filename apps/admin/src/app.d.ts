@@ -9,6 +9,10 @@ declare global {
 			user: { id: string; email: string; role: string } | null;
 			/** What the user's role may do; null when no one is logged in. */
 			permissions: import('@brace-cms/schema').Permissions | null;
+			/** The sites the user works in; empty unless the config has `sites`. */
+			sites: { name: string; label: string | null }[];
+			/** The site being edited: the cookie's, if the user may use it, else the first one; null without `sites`. */
+			site: string | null;
 			/** Set when the API couldn't be reached while checking the session. */
 			apiError: string | null;
 		}

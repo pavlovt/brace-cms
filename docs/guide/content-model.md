@@ -226,6 +226,48 @@ fields of right-to-left languages such as Arabic right to left, whatever the lan
 
 Reading and writing one locale at a time is described in the [API reference](api.md#languages).
 
+## Sites
+
+Several sites can share one install, each with its own entries, settings and, if you want, languages.
+
+```ts
+defineConfig({
+	localization: { locales: ['en', 'bg'] },
+	sites: [
+		{ name: 'main', label: 'Main site', domains: ['cms.example.com'] }, // the first is the default
+		{ name: 'shop', domains: ['shop-cms.example.com'], locales: ['en'] },
+	],
+	collections: [
+		{ slug: 'posts', fields: [/* … */] }, // per site, like every collection by default
+		{ slug: 'authors', shared: true, fields: [/* … */] }, // one set of entries for all sites
+		{ slug: 'settings', single: true, fields: [/* … */] }, // one settings entry per site
+	],
+});
+```
+
+- **Which site.** The API picks it from `?site=shop`, then from the host the request came through
+  (`domains`, without a port; with `trustProxy`, `X-Forwarded-Host` counts), then the first site. An
+  unknown `?site=` is a `400`; an unknown host falls back to the first site. So each site's frontend should
+  reach the API through its own host name, or send `?site=`.
+- **Per site or shared.** A collection is per site unless it has `shared: true`. Entries of a per-site
+  collection exist in one site only: another site gets a `404` for their id, slugs and `unique` fields only
+  need to be unique within a site, and a relation may point to an entry of the same site or to a shared one.
+  A shared collection can't have a relation to a per-site one.
+- **Singletons.** A per-site singleton has one entry per site, so its id carries the site: `settings:shop`.
+  You never build it yourself: `GET /api/settings?site=shop` works as before, and only the `id` in responses,
+  webhooks and release items shows it. A shared singleton keeps the plain slug.
+- **Languages.** `locales` on a site limits its languages to some of `localization.locales`, including the
+  default one. `?locale=` and the editor's tabs follow the site.
+- **Media.** A file belongs to the site it was uploaded in, or is shared with all sites (`shared` on upload,
+  or `PATCH` with `shared: true`; a shared file can't be taken back). A site's media library shows its own files and the shared ones.
+  `/uploads/…` links work for every file.
+- **Roles.** `sites: ['shop']` on a custom [role](access.md#roles) limits it to those sites for per-site collections. Such a
+  role can't use releases, which can hold entries of any site. API keys work for all sites.
+- **Changing your mind.** When `sites` is added, the existing entries move to the first site (and a singleton `settings`
+  becomes `settings:main`). A collection that becomes shared again keeps its entries when only one site has any;
+  otherwise, and when a site that still has entries or files is removed from the config, the server refuses to start and
+  says what to delete first.
+
 ## Singletons
 
 A collection with `single: true` has one entry and no list, for site settings, a footer or a home

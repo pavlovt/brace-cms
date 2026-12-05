@@ -79,6 +79,9 @@
 							}
 						}
 						span class="truncate text-sm" dir=ltr '{item.filename}'
+						if item.site === null && data.sites.length > 1 {
+							span class="w-fit rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground" '{m.shared_badge()}'
+						}
 						if isImage(item) && !item.alt {
 							span class="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400" {
 								TriangleAlertIcon class="size-3"
@@ -153,6 +156,19 @@
 									Input id="{id}-alt" name=alt value={selected.alt ?? ''} maxlength={500} aria-describedby="{id}-alt-hint"
 								}
 								p id="{id}-alt-hint" class="text-xs text-muted-foreground" '{m.alt_hint()}'
+							}
+						}
+						if data.sites.length > 1 {
+							if selected.site === null {
+								p class="text-sm text-muted-foreground" '{m.shared_file_note()}'
+							} else if data.permissions?.media {
+								div class="grid gap-1" {
+									label class="flex items-center gap-2 text-sm" {
+										input type=checkbox name=shared
+										'{m.share_with_all_sites()}'
+									}
+									p class="text-xs text-muted-foreground" '{m.share_with_all_sites_hint()}'
+								}
 							}
 						}
 						if data.permissions?.media {

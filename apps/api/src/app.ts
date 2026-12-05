@@ -6,12 +6,14 @@ import { createMiddleware } from 'hono/factory';
 import {
 	fillRowIds,
 	isEmpty,
+	isPerSite,
 	isUnique,
 	localeInfo,
 	localize,
 	publishStage,
 	rowFields,
 	slugify,
+	siteInfo,
 	slugSource,
 	textDirection,
 	validate,
@@ -29,7 +31,7 @@ import {
 import { createAudit, note, type Actor } from './audit.ts';
 import { bearer, createAuth, type User } from './auth.ts';
 import { createBackups } from './backup.ts';
-import { jsonPath, syncLocalizedFields, syncUniqueIndexes, uniqueIndexName, type Row } from './db.ts';
+import { jsonPath, singleId, syncLocalizedFields, syncSites, syncUniqueIndexes, uniqueIndexName, type Row } from './db.ts';
 import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
 import { createMedia, typeAllowed } from './media.ts';
 import { createPreview, previewPrefix } from './preview.ts';
@@ -78,12 +80,16 @@ const rowToDoc = (row: Row, view: View): Doc =>
 const maxLimit = 100;
 
 /** Who is calling: a logged-in user, an API key, or anyone (no token). */
-export type Principal =
+export type Principal = (
 	| { type: 'user'; user: User }
 	| { type: 'key'; key: ApiKey }
 	/** A preview link's token: reads drafts and published entries, nothing else. */
 	| { type: 'preview' }
-	| { type: 'anonymous' };
+	| { type: 'anonymous' }
+) & {
+	/** The site the request is for; null when the config has no `sites`. */
+	site: string | null;
+};
 
 /**
  * The locale a request asks for, or null when the content isn't localized. `code` is a locale or
@@ -111,6 +117,15 @@ export function createApp({
 		typeof value === 'object' && value !== null && !Array.isArray(value);
 	const roles = createRoles(config);
 	const loc = localeInfo(config);
+	const sites = siteInfo(config);
+	const perSite = (collection: Collection) => isPerSite(config, collection);
+	/** The id of a singleton's entry: one per site when the singleton is per site. */
+	const singleIdOf = (collection: Collection, site: string | null) =>
+		singleId(collection.slug, perSite(collection) ? site : null);
+	/** The languages a site uses: its own, or all of them. */
+	const siteLocales = (site: string | null) => (loc ? (sites?.sites.find((s) => s.name === site)?.locales ?? loc.locales) : []);
+	/** The site of a webhook or log entry, when the config has sites. */
+	const siteField = (row: Pick<Row, 'site'> | undefined) => (sites ? { site: row?.site ?? null } : {});
 
 	/** A document with its localized fields flattened to the locale asked for; maps for `all`. */
 	const flatten = <T extends Record<string, unknown>>(collection: Collection, doc: T, locale: Loc): T =>
@@ -170,6 +185,7 @@ export function createApp({
 	const argsOf = (p: Principal): AccessArgs => ({
 		user: p.type === 'user' ? p.user : null,
 		key: p.type === 'key' ? { name: p.key.name, access: p.key.access } : null,
+		site: p.site,
 	});
 
 	/** The collection's read rule: true without one, and for preview tokens, which rules don't apply to. */
@@ -231,16 +247,21 @@ export function createApp({
 	/** Writing, for API keys; a user's role is checked per action with `userMay`. */
 	const keyCanWrite = (p: Principal, collection: Collection) =>
 		p.type === 'key' && p.key.access === 'write' && (p.key.collections?.includes(collection.slug) ?? true);
+	syncSites(db, config);
 	syncLocalizedFields(db, config);
 	syncUniqueIndexes(db, config);
-	const media = createMedia(db, { uploadsDir, maxSize: config.media?.maxSize });
+	const media = createMedia(db, {
+		uploadsDir,
+		maxSize: config.media?.maxSize,
+		siteOf: (c) => (c as unknown as Context<Env>).get('principal').site,
+	});
 	const versions = createVersions(db, config.versions?.max);
 	const webhooks = createWebhooks(db, { fetchFn: webhookFetch });
 	const preview = createPreview(db);
 
 	const getRow = db.prepare('SELECT * FROM entries WHERE collection = ? AND id = ?');
 	const insertRow = db.prepare(
-		'INSERT INTO entries (id, collection, data, created_at, updated_at, created_by, locale_changes) VALUES (?, ?, ?, ?, ?, ?, ?)',
+		'INSERT INTO entries (id, collection, data, created_at, updated_at, created_by, locale_changes, site) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
 	);
 	const updateRow = db.prepare(
 		'UPDATE entries SET data = ?, updated_at = ?, locale_changes = ? WHERE collection = ? AND id = ?',
@@ -263,12 +284,12 @@ export function createApp({
 		setPublished.run(row.data, new Date().toISOString(), collection, id);
 		// the next change goes through the workflow again
 		setStage.run(null, collection, id);
-		webhooks.emit('entry.publish', { collection, id, entry: findDoc(collection, id, 'published') });
+		webhooks.emit('entry.publish', { collection, id, ...siteField(row), entry: findDoc(collection, id, 'published') });
 	};
 
 	const unpublish = (collection: string, id: string) => {
 		setPublished.run(null, null, collection, id);
-		webhooks.emit('entry.unpublish', { collection, id, entry: null });
+		webhooks.emit('entry.unpublish', { collection, id, ...siteField(getRow.get(collection, id) as Row | undefined), entry: null });
 	};
 
 	/** Keeps a copy of the entry as it is now: its draft, or for a publish its published copy. */
@@ -339,14 +360,16 @@ export function createApp({
 	 * field. The path is written into the SQL, as in the unique index, so SQLite uses that index;
 	 * names are checked by defineConfig.
 	 */
-	const freeSlug = (collection: Collection, field: Field, source: unknown, id: string | null, locale?: string) => {
+	const freeSlug = (collection: Collection, field: Field, source: unknown, id: string | null, site: string | null, locale?: string) => {
 		const base = typeof source === 'string' ? slugify(source) : '';
 		let slug = base;
 		if (!slug || !isUnique(field)) return slug;
+		// in a collection that is per site, a slug is taken only in the same site
+		const own = perSite(collection);
 		const taken = db.prepare(
-			`SELECT 1 FROM entries WHERE collection = ? AND json_extract(data, '${jsonPath(field.name, locale)}') = ? AND id IS NOT ?`,
+			`SELECT 1 FROM entries WHERE collection = ? AND json_extract(data, '${jsonPath(field.name, locale)}') = ? AND id IS NOT ?${own ? ' AND site IS ?' : ''}`,
 		);
-		for (let n = 2; taken.get(collection.slug, slug, id); n++) slug = `${base}-${n}`;
+		for (let n = 2; (own ? taken.get(collection.slug, slug, id, site) : taken.get(collection.slug, slug, id)); n++) slug = `${base}-${n}`;
 		return slug;
 	};
 
@@ -355,7 +378,7 @@ export function createApp({
 	 * An empty string counts as empty, so a client can ask for a new slug by clearing it. A
 	 * localized slug is made per locale from the source field in that locale.
 	 */
-	const fillSlugs = (collection: Collection, doc: Record<string, unknown>, id: string | null) => {
+	const fillSlugs = (collection: Collection, doc: Record<string, unknown>, id: string | null, site: string | null) => {
 		for (const field of collection.fields) {
 			if (field.type !== 'slug') continue;
 			const from = slugSource(collection, field)!;
@@ -363,7 +386,7 @@ export function createApp({
 				const map: Record<string, unknown> = isObject(doc[field.name]) ? { ...(doc[field.name] as object) } : {};
 				for (const code of loc.locales) {
 					if (map[code] != null && map[code] !== '') continue;
-					const slug = freeSlug(collection, field, inLocale(doc, from, code), id, code);
+					const slug = freeSlug(collection, field, inLocale(doc, from, code), id, site, code);
 					if (slug) map[code] = slug;
 					else delete map[code];
 				}
@@ -371,7 +394,7 @@ export function createApp({
 				continue;
 			}
 			if (doc[field.name] != null && doc[field.name] !== '') continue;
-			doc[field.name] = freeSlug(collection, field, doc[from], id) || null;
+			doc[field.name] = freeSlug(collection, field, doc[from], id, site) || null;
 		}
 	};
 
@@ -445,7 +468,7 @@ export function createApp({
 			// the index name is quoted, so `title` isn't taken for the start of `title2`
 			for (const field of collection.fields) {
 				for (const locale of field.localized && loc ? loc.locales : [undefined]) {
-					if (message.includes(`'${uniqueIndexName(collection.slug, field.name, locale)}'`)) {
+					if (message.includes(`'${uniqueIndexName(collection.slug, field.name, locale, perSite(collection))}'`)) {
 						return { [locale ? `${field.name}.${locale}` : field.name]: ['Another entry already has this value'] };
 					}
 				}
@@ -455,7 +478,7 @@ export function createApp({
 	};
 
 	/** Adds an issue for every relation id, at any depth, that doesn't name an existing entry. */
-	const checkRelations = (collection: Collection, data: Record<string, unknown>): Issues => {
+	const checkRelations = (collection: Collection, data: Record<string, unknown>, site: string | null): Issues => {
 		const issues: Issues = {};
 		const check = (field: Field, value: unknown, path: string) => {
 			if (field.type === 'group') visit(field.fields, value as Record<string, unknown>, `${path}.`);
@@ -465,7 +488,8 @@ export function createApp({
 			if (field.type === 'upload') {
 				for (const id of field.many ? (value as string[]) : [value as string]) {
 					const file = media.find(id);
-					const problem = !file
+					// a file of another site isn't there for this one; shared files are
+					const problem = !file || (file.site !== null && file.site !== site)
 						? `No file with id "${id}"`
 						: !typeAllowed(file.mimeType, field.mimeTypes)
 							? `${file.filename} isn't one of: ${field.mimeTypes!.join(', ')}`
@@ -478,7 +502,11 @@ export function createApp({
 			if (field.type !== 'relation') return;
 			const ids = field.many ? (value as string[]) : [value as string];
 			for (const id of ids) {
-				if (!getRow.get(field.to, id)) (issues[path] ??= []).push(`No ${field.to} entry with id "${id}"`);
+				const row = getRow.get(field.to, id) as Row | undefined;
+				// an entry of another site doesn't exist for this one
+				if (!row || (perSite(bySlug.get(field.to)!) && row.site !== site)) {
+					(issues[path] ??= []).push(`No ${field.to} entry with id "${id}"`);
+				}
 			}
 		};
 		const visit = (fields: Field[], values: Record<string, unknown>, prefix: string) => {
@@ -502,8 +530,11 @@ export function createApp({
 	 */
 	const populate = async (collection: Collection, doc: Doc, principal: Principal, view: View, locale: Loc): Promise<Doc> => {
 		const related = async (to: string, id: string) => {
-			const found = findDoc(to, id, view);
 			const target = bySlug.get(to)!;
+			// an entry of another site isn't related to this one
+			const row = getRow.get(to, id) as Row | undefined;
+			if (row && perSite(target) && row.site !== principal.site) return null;
+			const found = findDoc(to, id, view);
 			return found ? flatten(target, await hideFields(principal, target, found), locale) : null;
 		};
 		const fillField = async (field: Field, value: unknown): Promise<unknown> => {
@@ -574,7 +605,10 @@ export function createApp({
 	// first, so it also sees logins, which come before the token is checked
 	app.use('/api/*', audit.middleware);
 
-	const auth = createAuth(db, { me: (user) => ({ permissions: roles.of(user.role) }) });
+	/** The sites a role works in, for the admin's switcher. */
+	const sitesOf = (role: string) =>
+		(sites?.sites ?? []).filter((s) => roles.mayUseSite(role, s.name)).map((s) => ({ name: s.name, label: s.label ?? null }));
+	const auth = createAuth(db, { me: (user) => ({ permissions: roles.of(user.role), sites: sitesOf(user.role) }) });
 	app.route('/api/auth', auth.routes);
 
 	const keys = createKeys(db, config.collections.map((c) => c.slug));
@@ -584,15 +618,31 @@ export function createApp({
 		'/api/*',
 		createMiddleware<Env>(async (c, next) => {
 			const token = bearer(c.req.header('authorization'));
-			let principal: Principal = { type: 'anonymous' };
+			// the site: ?site= first, then the host the API was reached through, then the first site
+			let site: string | null = null;
+			if (sites) {
+				const asked = c.req.query('site');
+				if (asked !== undefined) {
+					if (!sites.sites.some((s) => s.name === asked)) {
+						const names = sites.sites.map((s) => s.name).join(', ');
+						return c.json({ error: 'invalid', issues: { site: [`Must be one of: ${names}`] } }, 400);
+					}
+					site = asked;
+				} else {
+					const forwarded = config.trustProxy ? c.req.header('x-forwarded-host') : undefined;
+					const host = (forwarded ?? c.req.header('host') ?? '').split(',')[0].trim().toLowerCase().replace(/:\d+$/, '');
+					site = sites.sites.find((s) => s.domains?.includes(host))?.name ?? sites.defaultSite;
+				}
+			}
+			let principal: Principal = { type: 'anonymous', site };
 			if (token?.startsWith(keyPrefix)) {
 				const key = keys.keyForToken(token);
-				if (key) principal = { type: 'key', key };
+				if (key) principal = { type: 'key', key, site };
 			} else if (token?.startsWith(previewPrefix)) {
-				if (preview.verify(token)) principal = { type: 'preview' };
+				if (preview.verify(token)) principal = { type: 'preview', site };
 			} else if (token) {
 				const user = auth.userForToken(token);
-				if (user) principal = { type: 'user', user };
+				if (user) principal = { type: 'user', user, site };
 			}
 			if (token && principal.type === 'anonymous') return c.json({ error: 'unauthorized' }, 401);
 			c.set('principal', principal);
@@ -634,11 +684,23 @@ export function createApp({
 		const allowed =
 			c.req.method === 'GET' ||
 			(p.type === 'user' ? roles.of(p.user.role).media : p.type === 'key' && p.key.access === 'write' && !p.key.collections);
-		if (!allowed) return deny(p);
+		if (!allowed || (p.type === 'user' && !roles.mayUseSite(p.user.role, p.site))) return deny(p);
 		await next();
 	});
 	app.route('/api/media', media.routes);
 	app.route('/uploads', media.serve);
+
+	// the sites, for the admin's switcher and for sites that want to know their languages
+	app.get('/api/sites', (c) =>
+		c.json(
+			(sites?.sites ?? []).map((s) => ({
+				name: s.name,
+				label: s.label ?? null,
+				locales: s.locales ?? loc?.locales ?? [],
+				domains: s.domains ?? [],
+			})),
+		),
+	);
 
 	app.get('/api/collections', async (c) => {
 		const p = c.get('principal');
@@ -660,7 +722,8 @@ export function createApp({
 	app.get('/api/locales', (c) =>
 		c.json({
 			defaultLocale: loc?.defaultLocale ?? null,
-			locales: (loc?.locales ?? []).map((code) => ({ code, dir: textDirection(code) })),
+			// the languages of the site asked for
+			locales: siteLocales(c.get('principal').site).map((code) => ({ code, dir: textDirection(code) })),
 		}),
 	);
 
@@ -683,15 +746,21 @@ export function createApp({
 					: keyCanWrite(principal, collection);
 		// a read rule applies to everything in the collection
 		if (!base || !(await readRule(principal, collection))) return deny(principal);
+		// a role limited to some sites works only in them, in the collections that are per site
+		if (perSite(collection) && principal.type === 'user' && !roles.mayUseSite(principal.user.role, principal.site)) {
+			return deny(principal);
+		}
 		if (loc) {
 			const wanted = c.req.query('locale');
 			const fallback = c.req.query('fallback');
+			// the languages of the site
+			const allowed = siteLocales(principal.site);
 			const issues: Issues = {};
-			if (wanted !== undefined && wanted !== 'all' && !loc.locales.includes(wanted)) {
-				issues.locale = [`Must be one of: ${[...loc.locales, 'all'].join(', ')}`];
+			if (wanted !== undefined && wanted !== 'all' && !allowed.includes(wanted)) {
+				issues.locale = [`Must be one of: ${[...allowed, 'all'].join(', ')}`];
 			}
-			if (fallback !== undefined && fallback !== 'none' && !loc.locales.includes(fallback)) {
-				issues.fallback = [`Must be one of: ${[...loc.locales, 'none'].join(', ')}`];
+			if (fallback !== undefined && fallback !== 'none' && !allowed.includes(fallback)) {
+				issues.fallback = [`Must be one of: ${[...allowed, 'none'].join(', ')}`];
 			}
 			if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
 			c.set('locale', { code: wanted ?? loc.defaultLocale, fallback: fallback === 'none' ? null : (fallback ?? loc.defaultLocale) });
@@ -703,17 +772,28 @@ export function createApp({
 	api.use('/:collection', withCollection);
 	api.use('/:collection/*', withCollection);
 
+	// an entry of another site doesn't exist for this one, in any route that names it
+	const inThisSite = createMiddleware<Env>(async (c, next) => {
+		const collection = c.get('collection');
+		const row = perSite(collection) ? (getRow.get(collection.slug, c.req.param('id') ?? '') as Row | undefined) : undefined;
+		if (row && row.site !== c.get('principal').site) return c.json({ error: 'not_found' }, 404);
+		await next();
+	});
+	api.use('/:collection/:id', inThisSite);
+	api.use('/:collection/:id/*', inThisSite);
+
 	api.get('/:collection', async (c) => {
 		const collection = c.get('collection');
-		if (collection.single) return readOne(c, collection.slug);
+		if (collection.single) return readOne(c, singleIdOf(collection, c.get('principal').site));
 		const view = c.get('view');
 		const column = view === 'draft' ? 'data' : 'published';
 		const limit = Math.min(Math.max(Number(c.req.query('limit')) || 20, 1), maxLimit);
 		const page = Math.max(Number(c.req.query('page')) || 1, 1);
 		const q = c.req.query('q')?.trim();
 
-		const where = ['collection = ?'];
-		const whereParams: SQLInputValue[] = [collection.slug];
+		// the entries of this site; shared collections have none that are tied to one
+		const where = ['collection = ?', 'site IS ?'];
+		const whereParams: SQLInputValue[] = [collection.slug, perSite(collection) ? c.get('principal').site : null];
 		const locale = c.get('locale');
 		if (view === 'published') where.push('published IS NOT NULL');
 		// drafts only: published copies have no stage
@@ -834,12 +914,12 @@ export function createApp({
 		await dropLocked(c.get('principal'), collection, input, null);
 		toMaps(collection, input, null, c.get('locale'));
 		if (isObject(input)) {
-			fillSlugs(collection, input, null);
+			fillSlugs(collection, input, null, c.get('principal').site);
 			fillRowIds(collection.fields, input);
 		}
 		const result = validate(collection, input, { locales: loc });
 		if (!result.ok) return c.json({ error: 'invalid', issues: result.issues }, 400);
-		const issues = { ...checkRelations(collection, result.data), ...(await validateCustom(collection, result.data)) };
+		const issues = { ...checkRelations(collection, result.data, c.get('principal').site), ...(await validateCustom(collection, result.data)) };
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
 		const refused =
 			(await rule(c, 'create', { data: result.data })) ??
@@ -856,6 +936,7 @@ export function createApp({
 				now,
 				userIdOf(c.get('principal')),
 				changesOf(collection, null, result.data, null, now),
+				perSite(collection) ? c.get('principal').site : null,
 			),
 		);
 		if (clash) return c.json({ error: 'invalid', issues: clash }, 400);
@@ -886,12 +967,12 @@ export function createApp({
 		}
 		const result = validate(collection, input, { partial: true, locales: loc });
 		if (!result.ok) return c.json({ error: 'invalid', issues: result.issues }, 400);
-		const issues = checkRelations(collection, result.data);
+		const issues = checkRelations(collection, result.data, c.get('principal').site);
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
 
 		const id = existing.id;
 		const merged = { ...fieldsOf(existing), ...result.data };
-		fillSlugs(collection, merged, id);
+		fillSlugs(collection, merged, id, c.get('principal').site);
 		// the merged document must still have every required field
 		const full = validate(collection, merged, { locales: loc });
 		if (!full.ok) return c.json({ error: 'invalid', issues: full.issues }, 400);
@@ -965,7 +1046,7 @@ export function createApp({
 		const data = JSON.parse(row.data) as Record<string, unknown>;
 		const changes: Record<string, Record<string, string>> = row.locale_changes ? JSON.parse(row.locale_changes) : {};
 		const out: Record<string, { status: 'ok' | 'missing' | 'outdated'; fields: Record<string, 'ok' | 'missing' | 'outdated'> }> = {};
-		for (const code of loc.locales) {
+		for (const code of siteLocales(c.get('principal').site)) {
 			if (code === loc.defaultLocale) continue;
 			const states: Record<string, 'ok' | 'missing' | 'outdated'> = {};
 			for (const field of fields) {
@@ -995,7 +1076,10 @@ export function createApp({
 		if (!doc) return c.json({ error: 'not_found' }, 404);
 		// the page of the locale being edited
 		const locale = c.get('locale');
-		const page = collection.preview(locale ? flatten(collection, doc, locale.code === 'all' ? { ...locale, code: loc!.defaultLocale } : locale) : doc);
+		const page = collection.preview(
+			locale ? flatten(collection, doc, locale.code === 'all' ? { ...locale, code: loc!.defaultLocale } : locale) : doc,
+			{ site: c.get('principal').site },
+		);
 		let url: URL;
 		try {
 			url = new URL(String(page));
@@ -1074,7 +1158,7 @@ export function createApp({
 		}
 		const full = validate(collection, restored, { locales: loc });
 		if (!full.ok) return c.json({ error: 'invalid', issues: full.issues }, 400);
-		const issues = { ...checkRelations(collection, full.data), ...(await validateCustom(collection, full.data)) };
+		const issues = { ...checkRelations(collection, full.data, c.get('principal').site), ...(await validateCustom(collection, full.data)) };
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
 		const refused = await rule(c, 'update', { doc: current, data: full.data });
 		if (refused) return refused;
@@ -1112,14 +1196,15 @@ export function createApp({
 	api.patch('/:collection', (c) => {
 		const collection = c.get('collection');
 		if (!collection.single) return c.json({ error: 'not_found' }, 404);
-		const existing = findDoc(collection.slug, collection.slug, 'draft');
-		return existing ? update(c, existing) : create(c, collection.slug);
+		const id = singleIdOf(collection, c.get('principal').site);
+		const existing = findDoc(collection.slug, id, 'draft');
+		return existing ? update(c, existing) : create(c, id);
 	});
 	api.post('/:collection/publish', (c) =>
-		c.get('collection').single ? setLive(c, c.get('collection').slug, true) : c.json({ error: 'not_found' }, 404),
+		c.get('collection').single ? setLive(c, singleIdOf(c.get('collection'), c.get('principal').site), true) : c.json({ error: 'not_found' }, 404),
 	);
 	api.post('/:collection/unpublish', (c) =>
-		c.get('collection').single ? setLive(c, c.get('collection').slug, false) : c.json({ error: 'not_found' }, 404),
+		c.get('collection').single ? setLive(c, singleIdOf(c.get('collection'), c.get('principal').site), false) : c.json({ error: 'not_found' }, 404),
 	);
 
 	/** Moves an entry to another stage of its collection's workflow. */
@@ -1144,7 +1229,7 @@ export function createApp({
 		if (denied) return denied;
 		const from = stageOf(row);
 		setStage.run(target.name, collection.slug, id);
-		if (from !== target.name) webhooks.emit('entry.stage', { collection: collection.slug, id, stage: target.name, from });
+		if (from !== target.name) webhooks.emit('entry.stage', { collection: collection.slug, id, ...siteField(row), stage: target.name, from });
 		note(c, { action: 'entry.stage', collection: collection.slug, entryId: id, details: { from, to: target.name } });
 		return written(c, id);
 	};
@@ -1180,7 +1265,7 @@ export function createApp({
 	};
 
 	const single = (handler: (c: C, id: string) => Response | Promise<Response>) => (c: C) =>
-		c.get('collection').single ? handler(c, c.get('collection').slug) : c.json({ error: 'not_found' }, 404);
+		c.get('collection').single ? handler(c, singleIdOf(c.get('collection'), c.get('principal').site)) : c.json({ error: 'not_found' }, 404);
 	api.post('/:collection/preview', single(previewLink));
 	api.post('/:collection/:id/preview', notSingle, (c) => previewLink(c, c.req.param('id')));
 	api.get('/:collection/schedule', single(listSchedules));
@@ -1203,7 +1288,8 @@ export function createApp({
 	api.get('/:collection/access', (c) => {
 		const collection = c.get('collection');
 		// a singleton's one entry, or a new entry of a collection
-		return accessOf(c, collection.single && rowOf(c, collection.slug) ? collection.slug : null);
+		const id = singleIdOf(collection, c.get('principal').site);
+		return accessOf(c, collection.single && rowOf(c, id) ? id : null);
 	});
 	api.get('/:collection/:id/access', notSingle, (c) => accessOf(c, c.req.param('id')));
 	api.get('/:collection/:id', notSingle, (c) => readOne(c, c.req.param('id')));
@@ -1225,12 +1311,12 @@ export function createApp({
 			action: 'entry.delete',
 			collection: collection.slug,
 			entryId: c.req.param('id'),
-			details: { title: titleOf(collection, toDoc(row, 'draft')) },
+			details: { title: titleOf(collection, toDoc(row, 'draft')), ...siteField(row) },
 		});
 		versions.removeAll(collection.slug, c.req.param('id'));
 		scheduler.removeEntry(collection.slug, c.req.param('id'));
 		releases.removeEntry(collection.slug, c.req.param('id'));
-		webhooks.emit('entry.delete', { collection: collection.slug, id: c.req.param('id'), entry: null });
+		webhooks.emit('entry.delete', { collection: collection.slug, id: c.req.param('id'), ...siteField(row), entry: null });
 		return c.body(null, 204);
 	});
 

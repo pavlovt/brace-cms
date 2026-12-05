@@ -15,6 +15,11 @@ type ApiResult<T> =
 	| { ok: false; status: number; issues?: Issues; body: Record<string, unknown> };
 
 export const sessionCookie = 'brace_session';
+export const siteCookie = 'brace_site';
+
+/** Adds the site being edited to an API path. */
+export const withSite = (path: string, site: string | null) =>
+	site === null ? path : `${path}${path.includes('?') ? '&' : '?'}site=${encodeURIComponent(site)}`;
 
 /** Keeps the API's session token in an http-only cookie on the admin's origin. */
 export function setSessionCookie(cookies: Cookies, url: URL, token: string) {
@@ -57,10 +62,10 @@ export async function api<T>(
 	path: string,
 	init?: { method?: string; body?: unknown },
 ): Promise<ApiResult<T>> {
-	const token = getRequestEvent().locals.token;
+	const { token, site } = getRequestEvent().locals;
 	let res: Response;
 	try {
-		res = await fetch(apiUrl() + path, {
+		res = await fetch(apiUrl() + withSite(path, site), {
 			method: init?.method ?? 'GET',
 			headers: {
 				...clientHeaders(),

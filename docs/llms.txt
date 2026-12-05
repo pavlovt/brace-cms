@@ -58,6 +58,10 @@ export default defineConfig({
   on top-level fields, stored as `{ en: …, bg: … }`. Read with `?locale=bg&fallback=en` (no `locale`: the default
   locale as a plain value; `locale=all`: the maps; `fallback=none`). A write with `?locale=bg` changes only that
   locale; `locale=all` takes maps. `GET /api/locales`; `GET /api/:collection/:id/translations` (ok, missing, outdated).
+- Sites: `sites: [{ name, domains?, locales? }]` in the config (first is the default). Collections are per site unless
+  `shared: true`. The API picks the site from `?site=`, then the request's host, then the default; an entry of another
+  site is a 404. A per-site singleton's id is `<slug>:<site>`. Media is per site or shared. `GET /api/sites`. Roles can
+  list `sites`. Webhook payloads gain `site`.
 - Rich text is a Tiptap/ProseMirror JSON tree; render it with
   `import { renderRichText } from 'brace-cms'` (escaped, safe HTML) or `richTextToText`.
 - Media: upload fields hold ids; with depth=1 they become `{ url, alt, width, height, focalX, focalY, … }`.

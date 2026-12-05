@@ -26,6 +26,8 @@ Each call is a `POST` with a JSON body:
 { "event": "entry.publish", "collection": "posts", "id": "…", "entry": { "title": "…" }, "occurredAt": "2026-11-28T18:22:24.000Z" }
 ```
 
+With `sites` in the config, entry events also have `site`.
+
 `entry` is the published entry for `entry.publish`, and `null` otherwise. With localisation, a localized
 field holds every locale, `{ "en": "…", "bg": "…" }`. For `release.publish`
 the body has `release` and its `items` instead.

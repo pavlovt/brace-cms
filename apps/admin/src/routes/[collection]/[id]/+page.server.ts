@@ -48,7 +48,8 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	// the open releases, and the ones this entry is in, for roles that may use releases
 	const withReleases = doc !== null && (permissions?.releases ?? false);
 	const releases = withReleases ? (await apiOrError<OpenRelease[]>('/api/releases')).filter((r) => r.status === 'open') : [];
-	const entryId = collection.single ? collection.slug : params.id;
+	// a singleton per site has the site in its id, which the document knows
+	const entryId = doc?.id ?? params.id;
 	const inReleases = withReleases ? await apiOrError<(OpenRelease & { action: string })[]>(`/api/${collection.slug}/${encodeURIComponent(entryId)}/releases`) : [];
 	// what the role and the collection's rules allow here
 	const access = await apiOrError<EntryAccess>(
@@ -148,9 +149,11 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const collections = await apiOrError<Collection[]>('/api/collections');
 		const single = findCollection(collections, params.collection).single;
+		// a singleton per site has the site in its id, which the document knows
+		const id = single ? (await api<Doc>(`/api/${params.collection}?draft=1`)).data?.id : params.id;
 		const result = await api(`/api/releases/${encodeURIComponent(String(form.get('release') ?? ''))}/items`, {
 			method: 'POST',
-			body: { collection: params.collection, id: single ? params.collection : params.id, action: String(form.get('action') ?? 'publish') },
+			body: { collection: params.collection, id, action: String(form.get('action') ?? 'publish') },
 		});
 		return result.ok ? { addedToRelease: true } : fail(result.status, { values: null, issues: {} as Issues });
 	},

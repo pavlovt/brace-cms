@@ -19,6 +19,8 @@ export type AccessArgs = {
 	user: { id: string; email: string; role: string } | null;
 	/** The API key; null for users and anonymous requests. */
 	key: { name: string; access: 'read' | 'write' } | null;
+	/** The site the request is for, or null when the config has no `sites`. */
+	site: string | null;
 };
 
 /** An entry as access rules see it: its draft, with `id`, `status`, `createdBy` and the dates. */
@@ -266,7 +268,12 @@ export interface Collection {
 	 * `(doc) => 'https://example.com/blog/' + doc.slug`. Runs on the server only; the admin
 	 * gets `preview: true`.
 	 */
-	preview?: ((doc: Record<string, unknown>) => string | null | undefined) | true;
+	preview?: ((doc: Record<string, unknown>, context: { site: string | null }) => string | null | undefined) | true;
+	/**
+	 * With `config.sites`, entries belong to one site unless the collection is `shared`: then
+	 * there is one set of entries for all sites. A singleton that isn't shared is one entry per site.
+	 */
+	shared?: boolean;
 	/**
 	 * Who may use the collection. `read: 'public'` lets anyone read published entries; functions
 	 * narrow what roles and API keys allow. By default only users and API keys can read.
@@ -295,6 +302,8 @@ export interface Role {
 	collections: Record<string, Action[]>;
 	/** May upload files and change them in the media library. Default: false. */
 	media?: boolean;
+	/** The sites the role works in, for the collections that are per site. Default: all of them. */
+	sites?: string[];
 }
 
 /**
@@ -312,10 +321,29 @@ export type Permissions = {
 	releases: boolean;
 	/** Manage users, API keys, webhooks and backups. */
 	admin: boolean;
+	/** The sites the role works in, or null for all of them. */
+	sites: string[] | null;
 };
+
+/** One of several sites that share an install: its own entries, settings and, if it says so, languages. */
+export interface Site {
+	/** Used in `?site=` and stored on entries. Lowercase letters, digits and `-`. */
+	name: string;
+	label?: string;
+	/** Host names the API is reached through for this site, without a port, such as `shop-cms.example.com`. */
+	domains?: string[];
+	/** The languages of this site: some of `localization.locales`, including the default one. Default: all. */
+	locales?: string[];
+}
 
 export interface Config {
 	collections: Collection[];
+	/**
+	 * Several sites in one install, the first being the default. Entries are per site unless the
+	 * collection is `shared`. The API picks the site from `?site=`, then from the request's host
+	 * (see `Site.domains`), then the default.
+	 */
+	sites?: Site[];
 	/** Roles of your own, by name: lowercase letters, digits and `-`. */
 	roles?: Record<string, Role>;
 	media?: {
@@ -352,6 +380,15 @@ export function localeInfo(config: Pick<Config, 'localization'>): LocaleInfo | n
 	return { locales: localization.locales, defaultLocale: localization.defaultLocale ?? localization.locales[0] };
 }
 
+/** The sites of the config and the default one, or null when there are none. */
+export function siteInfo(config: Pick<Config, 'sites'>): { sites: Site[]; defaultSite: string } | null {
+	return config.sites?.length ? { sites: config.sites, defaultSite: config.sites[0].name } : null;
+}
+
+/** Whether a collection has its own entries in each site. False without `sites`, and for shared collections. */
+export const isPerSite = (config: Pick<Config, 'sites'>, collection: Pick<Collection, 'shared'>) =>
+	!!config.sites?.length && !collection.shared;
+
 const rtlLanguages = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'sd', 'ug', 'yi', 'dv', 'ckb']);
 
 /** The direction text in a locale runs in: `rtl` for Arabic, Hebrew, Persian and the like. */
@@ -364,7 +401,7 @@ const uniqueTypes = new Set<FieldType>(['text', 'number', 'date', 'select', 'rel
 const namePattern = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 const collectionRules = new Set(['read', 'create', 'update', 'delete', 'publish']);
 /** Paths the API (`/api/<slug>`) or the admin (`/<slug>`) use for something else. */
-const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit', 'locales']);
+const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit', 'locales', 'sites']);
 /** Keys the API adds to every document. */
 const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'publishedAt', 'status', 'createdBy', 'stage']);
 
@@ -388,9 +425,35 @@ export function defineConfig(config: Config): Config {
 			throw new Error(`localization.defaultLocale "${defaultLocale}" is not one of the locales`);
 		}
 	}
+	const siteNames = new Set<string>();
+	if (config.sites !== undefined) {
+		if (!Array.isArray(config.sites) || config.sites.length === 0) throw new Error('sites needs at least one site');
+		const domains = new Set<string>();
+		for (const site of config.sites) {
+			const where = `site "${site.name}"`;
+			if (!slugPattern.test(site.name)) throw new Error(`${where}: the name must match ${slugPattern}`);
+			if (siteNames.has(site.name)) throw new Error(`${where} is defined twice`);
+			siteNames.add(site.name);
+			for (const domain of site.domains ?? []) {
+				if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(domain)) {
+					throw new Error(`${where}: domain "${domain}" must be a lowercase host name without a port`);
+				}
+				if (domains.has(domain)) throw new Error(`${where}: domain "${domain}" belongs to more than one site`);
+				domains.add(domain);
+			}
+			if (site.locales !== undefined) {
+				if (!localization) throw new Error(`${where}: locales need localization in the config`);
+				const unknown = site.locales.find((code) => !localization.locales.includes(code));
+				if (unknown !== undefined) throw new Error(`${where}: locale "${unknown}" is not one of localization.locales`);
+				const base = localization.defaultLocale ?? localization.locales[0];
+				if (!site.locales.includes(base)) throw new Error(`${where}: locales must include the default locale "${base}"`);
+			}
+		}
+	}
 	const slugs = new Set<string>();
 	for (const collection of config.collections) {
 		const where = `collection "${collection.slug}"`;
+		if (collection.shared && !siteNames.size) throw new Error(`${where}: shared needs sites in the config`);
 		if (!slugPattern.test(collection.slug)) {
 			throw new Error(`${where}: the slug must match ${slugPattern}`);
 		}
@@ -426,6 +489,14 @@ export function defineConfig(config: Config): Config {
 	}
 	for (const collection of config.collections) {
 		eachFieldDeep(collection.fields, (field) => {
+			if (field.type === 'relation' && collection.shared) {
+				const target = config.collections.find((c) => c.slug === field.to);
+				if (target && !target.shared) {
+					throw new Error(
+						`collection "${collection.slug}": relation "${field.name}" points to "${field.to}", which is per site, from a shared collection`,
+					);
+				}
+			}
 			if (field.type === 'relation' && !slugs.has(field.to)) {
 				throw new Error(
 					`collection "${collection.slug}": relation "${field.name}" points to unknown collection "${field.to}"`,
@@ -460,6 +531,9 @@ export function defineConfig(config: Config): Config {
 		const where = `role "${name}"`;
 		if (!slugPattern.test(name)) throw new Error(`${where}: the name must match ${slugPattern}`);
 		if ((builtInRoles as readonly string[]).includes(name)) throw new Error(`${where} is built in`);
+		for (const site of role.sites ?? []) {
+			if (!siteNames.has(site)) throw new Error(`${where}: unknown site "${site}"`);
+		}
 		for (const [slug, list] of Object.entries(role.collections ?? {})) {
 			if (!slugs.has(slug)) throw new Error(`${where}: unknown collection "${slug}"`);
 			const bad = list.find((a) => !actions.includes(a));

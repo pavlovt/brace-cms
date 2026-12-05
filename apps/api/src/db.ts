@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { isUnique, localeInfo, type Config, type Field } from '@brace-cms/schema';
+import { isPerSite, isUnique, localeInfo, siteInfo, type Config, type Field } from '@brace-cms/schema';
 
 /**
  * Every collection shares one table: the fields live in the `data` JSON column,
@@ -23,9 +23,9 @@ export function openDb(path: string): DatabaseSync {
 			published_at TEXT,
 			created_by TEXT,
 			stage TEXT,
-			locale_changes TEXT
+			locale_changes TEXT,
+			site TEXT
 		);
-		CREATE INDEX IF NOT EXISTS entries_collection ON entries (collection, updated_at);
 		CREATE TABLE IF NOT EXISTS users (
 			id TEXT PRIMARY KEY,
 			email TEXT NOT NULL UNIQUE,
@@ -68,7 +68,8 @@ export function openDb(path: string): DatabaseSync {
 			alt TEXT,
 			focal_x REAL,
 			focal_y REAL,
-			created_at TEXT NOT NULL
+			created_at TEXT NOT NULL,
+			site TEXT
 		);
 		CREATE TABLE IF NOT EXISTS versions (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -156,11 +157,14 @@ export function openDb(path: string): DatabaseSync {
 		);
 	`);
 	migrate(db);
-	// after the migration, because a 0.1 database has no `published` column before it
-	// public lists read only published entries, newest first
-	db.exec(
-		'CREATE INDEX IF NOT EXISTS entries_published ON entries (collection, published_at, id) WHERE published IS NOT NULL',
-	);
+	// after the migration, because older databases lack some of these columns before it. Every list
+	// filters on the site (null without sites); public lists read only published entries, newest first.
+	db.exec(`
+		DROP INDEX IF EXISTS entries_collection;
+		DROP INDEX IF EXISTS entries_published;
+		CREATE INDEX IF NOT EXISTS entries_collection_site ON entries (collection, site, updated_at);
+		CREATE INDEX IF NOT EXISTS entries_published_by_site ON entries (collection, site, published_at, id) WHERE published IS NOT NULL;
+	`);
 	return db;
 }
 
@@ -189,6 +193,10 @@ function migrate(db: DatabaseSync) {
 	if (!entryColumns.some((c) => c.name === 'stage')) db.exec('ALTER TABLE entries ADD COLUMN stage TEXT');
 	// 0.4.6 and before had no localisation: when each localized value last changed, per field and locale
 	if (!entryColumns.some((c) => c.name === 'locale_changes')) db.exec('ALTER TABLE entries ADD COLUMN locale_changes TEXT');
+	// 0.4.6 and before had no sites: null is the entries of a shared collection, and of every collection without `sites`
+	if (!entryColumns.some((c) => c.name === 'site')) db.exec('ALTER TABLE entries ADD COLUMN site TEXT');
+	const mediaColumns = db.prepare(`SELECT name FROM pragma_table_info('media')`).all() as { name: string }[];
+	if (!mediaColumns.some((c) => c.name === 'site')) db.exec('ALTER TABLE media ADD COLUMN site TEXT');
 	const itemColumns = db.prepare(`SELECT name FROM pragma_table_info('release_items')`).all() as { name: string }[];
 	if (!itemColumns.some((c) => c.name === 'skipped')) {
 		db.exec('ALTER TABLE release_items ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0');
@@ -210,11 +218,19 @@ export interface Row {
 	stage: string | null;
 	/** JSON `{ field: { locale: isoTime } }`: when each localized value last changed; null without localisation. */
 	locale_changes: string | null;
+	/** The site of an entry of a per-site collection; null for shared collections and without `sites`. */
+	site: string | null;
 }
 
+/**
+ * The id of the entry of a singleton in a site. A singleton that is per site has one entry per
+ * site, so its id carries the site: `settings:shop`. Without sites, or when shared, it is the slug.
+ */
+export const singleId = (slug: string, site: string | null) => (site === null ? slug : `${slug}:${site}`);
+
 /** The name of the index that keeps a field unique, or its value in one locale. */
-export const uniqueIndexName = (collection: string, field: string, locale?: string) =>
-	`uniq_${collection}_${field}${locale ? `.${locale}` : ''}`;
+export const uniqueIndexName = (collection: string, field: string, locale?: string, perSite = false) =>
+	`uniq_${collection}_${field}${locale ? `.${locale}` : ''}${perSite ? '@site' : ''}`;
 
 /**
  * The JSON path of a field, or of its value in one locale. Written into SQL text, as the unique
@@ -343,13 +359,20 @@ export function syncLocalizedFields(db: DatabaseSync, config: Config) {
  * for each unique field, and none left over from fields that are no longer unique.
  */
 export function syncUniqueIndexes(db: DatabaseSync, config: Config) {
-	const wanted = new Map<string, { collection: string; field: string; locale?: string }>();
+	const wanted = new Map<string, { collection: string; field: string; locale?: string; perSite: boolean }>();
 	for (const collection of config.collections) {
+		// in a collection that is per site, a value is unique within each site
+		const perSite = isPerSite(config, collection);
 		for (const field of collection.fields) {
 			if (!isUnique(field)) continue;
 			// a localized field is unique within each locale
 			for (const locale of field.localized ? localeInfo(config)!.locales : [undefined]) {
-				wanted.set(uniqueIndexName(collection.slug, field.name, locale), { collection: collection.slug, field: field.name, locale });
+				wanted.set(uniqueIndexName(collection.slug, field.name, locale, perSite), {
+					collection: collection.slug,
+					field: field.name,
+					locale,
+					perSite,
+				});
 			}
 		}
 	}
@@ -359,18 +382,82 @@ export function syncUniqueIndexes(db: DatabaseSync, config: Config) {
 		),
 	);
 	for (const name of existing) if (!wanted.has(name)) db.exec(`DROP INDEX "${name}"`);
-	for (const [name, { collection, field, locale }] of wanted) {
+	for (const [name, { collection, field, locale, perSite }] of wanted) {
 		if (existing.has(name)) continue;
 		// slugs and field names are checked by defineConfig, so they are safe inside the SQL text
 		try {
 			db.exec(
-				`CREATE UNIQUE INDEX "${name}" ON entries (json_extract(data, '${jsonPath(field, locale)}')) WHERE collection = '${collection}'`,
+				`CREATE UNIQUE INDEX "${name}" ON entries (${perSite ? 'site, ' : ''}json_extract(data, '${jsonPath(field, locale)}')) WHERE collection = '${collection}'`,
 			);
 		} catch (e) {
 			if (!String((e as Error).message).includes('UNIQUE')) throw e;
 			throw new Error(
-				`collection "${collection}": field "${field}"${locale ? ` in "${locale}"` : ''} has the same value in more than one entry, so it can't be unique. Fix those entries first.`,
+				`collection "${collection}": field "${field}"${locale ? ` in "${locale}"` : ''} has the same value in more than one entry${perSite ? ' of a site' : ''}, so it can't be unique. Fix those entries first.`,
 			);
 		}
+	}
+}
+
+/**
+ * Makes the stored sites match the config. A collection that becomes per site has its entries
+ * (and a singleton its id, `settings` → `settings:<default site>`) moved to the default site; one
+ * that becomes shared goes back, if all its entries are in one site, else the server refuses to
+ * start. It also refuses when entries or files belong to a site that is no longer in the config.
+ * Runs before `syncUniqueIndexes`.
+ */
+export function syncSites(db: DatabaseSync, config: Config) {
+	const info = siteInfo(config);
+	const perSite = config.collections.filter((c) => isPerSite(config, c));
+	const saved = db.prepare(`SELECT value FROM settings WHERE key = 'sites'`).get() as { value: string } | undefined;
+	const before: { perSite: string[] } = saved ? JSON.parse(saved.value) : { perSite: [] };
+	const record = JSON.stringify({ perSite: perSite.map((c) => c.slug) });
+
+	db.exec('BEGIN');
+	try {
+		const renameId = (slug: string, from: string, to: string) => {
+			db.prepare('UPDATE entries SET id = ? WHERE collection = ? AND id = ?').run(to, slug, from);
+			for (const table of ['versions', 'schedules', 'release_items']) {
+				db.prepare(`UPDATE ${table} SET entry_id = ? WHERE collection = ? AND entry_id = ?`).run(to, slug, from);
+			}
+		};
+		for (const collection of perSite) {
+			if (before.perSite.includes(collection.slug)) continue;
+			// the entries so far belong to the first site
+			db.prepare('UPDATE entries SET site = ? WHERE collection = ? AND site IS NULL').run(info!.defaultSite, collection.slug);
+			if (collection.single) renameId(collection.slug, collection.slug, singleId(collection.slug, info!.defaultSite));
+		}
+		for (const collection of config.collections) {
+			if (!before.perSite.includes(collection.slug) || isPerSite(config, collection)) continue;
+			const used = (
+				db.prepare('SELECT DISTINCT site FROM entries WHERE collection = ? AND site IS NOT NULL').all(collection.slug) as { site: string }[]
+			).map((row) => row.site);
+			if (used.length > 1) {
+				throw new Error(
+					`collection "${collection.slug}" is no longer per site, but has entries in ${used.join(', ')}. Delete the entries of all but one site first, or keep it per site.`,
+				);
+			}
+			db.prepare('UPDATE entries SET site = NULL WHERE collection = ?').run(collection.slug);
+			if (collection.single && used.length) renameId(collection.slug, singleId(collection.slug, used[0]), collection.slug);
+		}
+		// without sites, files are all shared
+		if (!info) db.prepare('UPDATE media SET site = NULL WHERE site IS NOT NULL').run();
+		const names = new Set(info?.sites.map((s) => s.name));
+		for (const table of ['entries', 'media']) {
+			const rows = db.prepare(`SELECT site, count(*) AS n FROM ${table} WHERE site IS NOT NULL GROUP BY site`).all() as {
+				site: string;
+				n: number;
+			}[];
+			const gone = rows.find((row) => !names.has(row.site));
+			if (gone) {
+				throw new Error(
+					`site "${gone.site}" is not in the config, but ${gone.n} ${table === 'entries' ? 'entries' : 'files'} still belong to it. Add the site back, or delete those first.`,
+				);
+			}
+		}
+		db.prepare(`INSERT INTO settings (key, value) VALUES ('sites', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`).run(record);
+		db.exec('COMMIT');
+	} catch (e) {
+		db.exec('ROLLBACK');
+		throw e;
 	}
 }
