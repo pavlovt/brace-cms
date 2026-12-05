@@ -35,6 +35,9 @@ jobs:
           import { defineConfig } from 'brace-cms';
           export default defineConfig({ collections: [{ slug: 'pages', fields: [{ name: 'title', type: 'text', required: true }] }] });
           CONFIG
+          npx brace-cms types
+          grep -q 'export interface Pages' cms-types.ts
+          node -e "import('brace-cms/client').then((m) => { if (typeof m.createClient !== 'function') process.exit(1) })"
           npx brace-cms -p 4100 &
           for i in $(seq 1 30); do curl -sf localhost:4100/api/auth/status && break; sleep 1; done
           curl -sf localhost:4100/api/auth/status | grep -q '"setupRequired":true'

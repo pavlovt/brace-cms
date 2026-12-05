@@ -1,19 +1,21 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { getRequestListener } from '@hono/node-server';
 import { defineConfig, type Config } from '@brace-cms/schema';
-import { backup, backupDir, backupName, createApp, createAudit, defaultMaxSize, openDb, resetTwoFactor } from '@brace-cms/api';
+import { backup, backupDir, backupName, createApp, createAudit, defaultMaxSize, generateTypes, openDb, resetTwoFactor } from '@brace-cms/api';
 
 const help = `Usage: brace-cms [start] [options]
+       brace-cms types [--out <file>]
        brace-cms backup [file] [--db <file>]
        brace-cms reset-two-factor <email> [--db <file>]
 
 Commands:
   start          Serve the content API (/api) and the admin UI on one port (the default)
+  types          Write the TypeScript types of the content model, for brace-cms/client
   backup [file]  Copy the database to file, safely even while the server runs
                  (default: backups/brace-<time>.db next to the database)
   reset-two-factor <email>
@@ -23,6 +25,7 @@ Options:
   -c, --config <file>  Content model (default: cms.config.ts, .mts, .js or .mjs)
   -p, --port <port>    Port (default: $PORT or 4000)
       --db <file>      SQLite database (default: $CMS_DB or data/cms.db)
+  -o, --out <file>     Where the types command writes (default: cms-types.ts)
   -h, --help           Show this help
   -v, --version        Show the version`;
 
@@ -41,6 +44,7 @@ const { values, positionals } = (() => {
 				config: { type: 'string', short: 'c' },
 				port: { type: 'string', short: 'p' },
 				db: { type: 'string' },
+				out: { type: 'string', short: 'o' },
 				help: { type: 'boolean', short: 'h' },
 				version: { type: 'boolean', short: 'v' },
 			},
@@ -85,7 +89,7 @@ if (command === 'reset-two-factor' && positionals.length === 2) {
 	console.log(`Turned off two-factor login for ${email}. They can log in with their password and set it up again.`);
 	process.exit(0);
 }
-if (command !== 'start' || positionals.length > 1) fail(`unknown command "${positionals.join(' ')}"\n\n${help}`);
+if ((command !== 'start' && command !== 'types') || positionals.length > 1) fail(`unknown command "${positionals.join(' ')}"\n\n${help}`);
 
 const configPath = values.config
 	? resolve(values.config)
@@ -94,14 +98,25 @@ if (!configPath || !existsSync(configPath)) {
 	fail(`no content model found. Create cms.config.ts in ${process.cwd()} or pass --config.`);
 }
 
-const port = Number(values.port ?? process.env.PORT ?? 4000);
-if (!Number.isInteger(port) || port <= 0) fail(`invalid port "${values.port ?? process.env.PORT}"`);
-
 // Node 24 runs a .ts config directly by stripping its types
 const config: Config = await import(pathToFileURL(configPath).href).then(
 	(module) => defineConfig(module.default),
 	(e) => fail(`could not load ${configPath}: ${(e as Error).message}`),
 );
+
+if (command === 'types') {
+	const file = resolve(values.out ?? 'cms-types.ts');
+	try {
+		writeFileSync(file, generateTypes(config));
+	} catch (e) {
+		fail((e as Error).message);
+	}
+	console.log(`Wrote the types of ${configPath} to ${file}`);
+	process.exit(0);
+}
+
+const port = Number(values.port ?? process.env.PORT ?? 4000);
+if (!Number.isInteger(port) || port <= 0) fail(`invalid port "${values.port ?? process.env.PORT}"`);
 
 const api = getRequestListener(createApp({ config, db: openDb(dbPath) }).fetch);
 

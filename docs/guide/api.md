@@ -1,7 +1,7 @@
 # API reference
 
 Every endpoint of the REST API. All paths are under the server's address, such as
-`http://localhost:4000`.
+`http://localhost:4000`. From TypeScript, the [typed client](types.md) reads it with checked fields.
 
 ## Conventions
 

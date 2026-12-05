@@ -6,26 +6,9 @@ import { Readable } from 'node:stream';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import * as v from 'valibot';
+import type { Media } from '@brace-cms/schema/client';
 import { loadSharp, makeVariant, parseVariant, resizable } from './variants.ts';
 import { note } from './audit.ts';
-
-/** A stored file as the API returns it. `url` is relative to the server. */
-export type Media = {
-	id: string;
-	filename: string;
-	mimeType: string;
-	size: number;
-	width: number | null;
-	height: number | null;
-	alt: string | null;
-	/** Where the subject of an image is, from 0 to 1 across and down; null for the centre. */
-	focalX: number | null;
-	focalY: number | null;
-	url: string;
-	createdAt: string;
-	/** The site the file belongs to; null when it is shared by all sites, and without `sites`. */
-	site: string | null;
-};
 
 type MediaRow = {
 	id: string;

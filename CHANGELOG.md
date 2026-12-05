@@ -14,10 +14,15 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Generated types and a typed client, part of 0.6. `brace-cms types` writes `cms-types.ts` (or `--out`) with an
+  interface per collection, `Locale`, `Site` and a `Schema`. `createClient<Schema>()` from `brace-cms/client` reads
+  entries with `list` and `get`: `where` is checked by field type as the API checks it, results are typed by
+  `depth`, `select` and `draft`, a missing entry is `null` and other failures throw `CmsError`. It only uses
+  `fetch`, for browsers and servers, and only reads. (CLI, schema)
 - Declared permissions, part of 0.6. `modules` in the config groups hooks and endpoints with what they need
   (`content:read`, `content:write`, `content:publish`, `media:read`, `network` with `allowedHosts`), and their `ctx`
-  does only that. It is not a sandbox. `GET /api/modules` lists them for admins. (API, schema)
-- Admin: a Modules page under Settings with each module's permissions, hooks and endpoints. (admin)
+  does only that. It is not a sandbox. `GET /api/modules` lists them for admins. (API, schema) ([af0cb7f])
+- Admin: a Modules page under Settings with each module's permissions, hooks and endpoints. (admin) ([af0cb7f])
 - Hooks and custom endpoints, part of 0.6. A collection's `hooks` (`beforeChange`, `afterChange`, `afterDelete`) run
   for every change to its entries, scheduled publishing and releases included. A `before` hook can change the data or
   cancel with a reason (`422`); an `after` hook that fails undoes the change unless it says `onError: 'continue'`. Each
@@ -69,7 +74,7 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
-- `modules` is a reserved collection slug. (schema)
+- `modules` is a reserved collection slug. (schema) ([af0cb7f])
 - `depth` must be 0 to 3, so other values are a 400; `depth=2` and `3` used to be ignored. (API) ([da6fe0b])
 - `account` is a reserved collection slug. (schema) ([07669a5])
 
@@ -82,6 +87,7 @@ versions has a git tag or a GitHub release.
 
 ### Docs
 
+- A guide to the generated types and the typed client. (docs)
 - The API and access guides cover filtering, `select` and `depth`. (docs) ([da6fe0b])
 - The access, API and deployment guides cover two-factor login, the comparison has a row for it, and ROADMAP marks
   0.5 as done. (docs) ([07669a5])
@@ -109,6 +115,7 @@ versions has a git tag or a GitHub release.
 
 ### Infrastructure
 
+- CI runs `brace-cms types` and imports `brace-cms/client` from the packed package. (CLI)
 - The admin and the documentation site use BraceML 0.7.0 (`@braceml/svelte`). (admin, site) ([42ba019])
 
 ## 0.4.6 - 2026-11-30
@@ -608,3 +615,4 @@ The first version, published to npm.
 [da6fe0b]: https://github.com/pavlovt/brace-cms/commit/da6fe0b
 [0a442d3]: https://github.com/pavlovt/brace-cms/commit/0a442d3
 [a5928d9]: https://github.com/pavlovt/brace-cms/commit/a5928d9
+[af0cb7f]: https://github.com/pavlovt/brace-cms/commit/af0cb7f

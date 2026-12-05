@@ -101,6 +101,15 @@ export default defineConfig({
 - `modules: [{ name, label?, permissions?, allowedHosts?, collections?, hooks?, endpoints? }]`: ctx does only what
   permissions list (content:read, content:write, content:publish, media:read, network with allowedHosts). Not a sandbox.
 
+## Types and client
+
+- `npx brace-cms types [--out file]` writes `cms-types.ts`: an interface per collection (named after the slug), Locale,
+  Site and Schema.
+- `import { createClient, CmsError } from 'brace-cms/client'`; `createClient<Schema>({ url, token?, site?, locale?, fetch? })`.
+- `cms.posts.list({ where, sort, limit, page, q, depth, select, draft, locale, site })`, `cms.posts.get(id, opts)`,
+  singletons `cms.settings.get(opts)`; `cms['blog-posts']` for a slug with `-`. Read-only.
+- A missing entry is null; other refusals throw CmsError `{ status, error, issues }`.
+
 ## Webhooks
 
 - Events: entry.publish, entry.unpublish, entry.delete, entry.stage, release.publish, ping.

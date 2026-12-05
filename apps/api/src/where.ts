@@ -15,7 +15,7 @@ const maxValues = 100;
 
 const equality: Operator[] = ['eq', 'ne', 'in', 'nin', 'exists'];
 const ordered: Operator[] = ['eq', 'ne', 'in', 'nin', 'lt', 'lte', 'gt', 'gte', 'exists'];
-const kindOps: Record<FilterKind, Operator[]> = {
+export const kindOps: Record<FilterKind, Operator[]> = {
 	text: ['eq', 'ne', 'in', 'nin', 'contains', 'exists'],
 	select: equality,
 	number: ordered,
@@ -30,7 +30,7 @@ const kindOps: Record<FilterKind, Operator[]> = {
 /** The keys every entry has. */
 const systemKinds: Record<string, FilterKind> = { id: 'id', createdAt: 'datetime', updatedAt: 'datetime', publishedAt: 'datetime' };
 
-function kindOf(field: Field): FilterKind {
+export function kindOf(field: Field): FilterKind {
 	switch (field.type) {
 		case 'text':
 		case 'textarea':

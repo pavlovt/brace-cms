@@ -65,6 +65,7 @@ http://localhost:4000/api/posts.
 - [Access](https://pavlovt.github.io/brace-cms/docs/access/)
 - [Webhooks](https://pavlovt.github.io/brace-cms/docs/webhooks/)
 - [API reference](https://pavlovt.github.io/brace-cms/docs/api/)
+- [Types and a typed client](https://pavlovt.github.io/brace-cms/docs/types/)
 - [Deployment](https://pavlovt.github.io/brace-cms/docs/deployment/)
 
 The same guides are in the repository's [`docs/guide`](https://github.com/pavlovt/brace-cms/tree/main/docs/guide)

@@ -1,4 +1,8 @@
 {
   "extends": "../../tsconfig.base.json",
-  "include": ["src", "../../cms.config.ts"]
+  "include": ["src", "../../cms.config.ts"],
+  "compilerOptions": {
+    // the generated fixture imports the client as a site would
+    "paths": { "brace-cms/client": ["../../packages/schema/src/client.ts"] }
+  }
 }

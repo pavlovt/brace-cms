@@ -7,7 +7,7 @@ const files = import.meta.glob('../../../../docs/guide/*.md', { query: '?raw', i
 >;
 
 /** The guides in reading order. */
-const order = ['getting-started', 'content-model', 'publishing', 'media', 'access', 'webhooks', 'hooks', 'api', 'deployment'];
+const order = ['getting-started', 'content-model', 'publishing', 'media', 'access', 'webhooks', 'hooks', 'api', 'types', 'deployment'];
 
 export const repo = 'https://github.com/pavlovt/brace-cms';
 
