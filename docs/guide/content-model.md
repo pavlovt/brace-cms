@@ -93,6 +93,14 @@ The server then won't start until `npx brace-cms rename` has moved the stored va
 published copies and history. It shows how many there are and asks first (`--yes` doesn't). Back up
 before. Once moved, `renamedFrom` can be removed. Top-level fields only.
 
+## Tags
+
+`{ name: 'tags', type: 'tags' }` is a list of short strings, trimmed and without repeats, with
+`maxTags` and `maxLength` (100) if you like. The admin suggests values already used, which
+`GET /api/:collection/tags/:field?q=` lists for those who may read drafts. Filter with `contains`,
+`in`, `nin` and `exists`; full-text search finds them. When tags need pages of their own, use a
+`relation` to a tags collection.
+
 ## Embeds
 
 `{ name: 'video', type: 'embed' }` takes a YouTube, Vimeo, Bluesky or Mastodon link. On save the API

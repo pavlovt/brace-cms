@@ -166,6 +166,17 @@ export interface UploadField extends BaseField {
 }
 
 /**
+ * Free-form labels: a list of short strings, trimmed, without repeats. For tags that need pages of
+ * their own, use a `relation` to a tags collection.
+ */
+export interface TagsField extends BaseField {
+	type: 'tags';
+	maxTags?: number;
+	/** The longest tag. Default: 100 characters. */
+	maxLength?: number;
+}
+
+/**
  * A pasted YouTube, Vimeo, Bluesky or Mastodon link. Send the link; the API asks the provider and
  * stores an `Embed`: the link, provider, title, thumbnail and embed code.
  */
@@ -218,6 +229,7 @@ export interface BlocksField extends BaseField {
 }
 
 export type Field =
+	| TagsField
 	| EmbedField
 	| BlocksField
 	| RichTextField
@@ -1078,6 +1090,16 @@ function fieldSchema(field: Field, conditional = false): v.GenericSchema {
 			return field.required && !conditional
 				? v.pipe(doc, v.check((value: RichTextNode) => !isRichTextEmpty(value), required))
 				: doc;
+		}
+		case 'tags': {
+			const max = field.maxLength ?? 100;
+			const clean = (tags: string[]) => [...new Set(tags.map((tag) => tag.trim()).filter(Boolean))];
+			const list = v.pipe(
+				v.array(v.pipe(v.string('Must be text'), v.maxLength(max, `At most ${max} characters`)), 'Must be a list of tags'),
+				v.transform(clean),
+				v.maxLength(field.maxTags ?? 1000, `At most ${field.maxTags ?? 1000} tags`),
+			);
+			return field.required && !conditional ? v.pipe(list, v.minLength(1, required)) : list;
 		}
 		case 'embed':
 			// the API turns a link into this before validating

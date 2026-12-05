@@ -359,5 +359,6 @@
 	"login_outside": "Password login is off. Sign in through your provider; if you already have, your account has no role here.",
 	"embed_hint": "Paste a YouTube, Vimeo, Bluesky or Mastodon link",
 	"embed_prompt": "Link to embed",
-	"rt_embed": "Embed a link"
+	"rt_embed": "Embed a link",
+	"tags_hint": "Type a tag and press Enter"
 }

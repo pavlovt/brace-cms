@@ -1797,6 +1797,30 @@ export function createApp({
 	api.get('/:collection/translations', single(translations));
 	api.get('/:collection/:id/translations', notSingle, (c) => translations(c, c.req.param('id')));
 	api.get('/:collection/:id/references', notSingle, (c) => usedIn(c, c.req.param('id')));
+	/**
+	 * Up to 20 values a tags field already has in drafts, the most used first, to pick from.
+	 * Registered before the entry routes.
+	 */
+	api.get('/:collection/tags/:field', async (c) => {
+		const denied = writersOnly(c);
+		if (denied) return denied;
+		const collection = c.get('collection');
+		const p = c.get('principal');
+		const field = collection.fields.find((f) => f.name === c.req.param('field') && f.type === 'tags');
+		if (!field || (await fieldRights(p, collection, null))[field.name]?.read === false) return c.json({ error: 'not_found' }, 404);
+		const locale = c.get('locale');
+		const code = field.localized && loc ? (!locale || locale.code === 'all' ? loc.defaultLocale : locale.code) : undefined;
+		const own = perSite(collection);
+		const rows = db
+			.prepare(
+				`SELECT tag.value AS tag FROM entries, json_each(entries.data, '${jsonPath(field.name, code)}') AS tag
+				 WHERE entries.collection = ?${own ? ' AND entries.site IS ?' : ''} AND instr(lower(tag.value), lower(?)) > 0
+				 GROUP BY tag.value ORDER BY count(*) DESC, tag.value LIMIT 20`,
+			)
+			.all(...(own ? [collection.slug, p.site] : [collection.slug]), c.req.query('q') ?? '') as { tag: string }[];
+		return c.json(rows.map((row) => row.tag));
+	});
+
 	api.get('/:collection/events', (c) => {
 		const collection = c.get('collection');
 		return events(c, collection.single ? singleIdOf(collection, c.get('principal').site) : null);

@@ -50,6 +50,8 @@ export function cellText(field: Field, value: unknown, relationTitle?: string): 
 			return relationTitle ?? String(value);
 		case 'embed':
 			return cleanEmbed(value)?.title ?? '—';
+		case 'tags':
+			return Array.isArray(value) && value.length ? value.join(', ') : '—';
 		case 'datetime':
 			// the same text on the server and in the browser, whatever their time zones
 			return String(value).slice(0, 16).replace('T', ' ') + ' UTC';

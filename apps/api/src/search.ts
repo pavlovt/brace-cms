@@ -20,6 +20,8 @@ function textOf(field: Field, value: unknown): string[] {
 			return typeof value === 'string' ? [value] : [];
 		case 'richText':
 			return [richTextToText(value)];
+		case 'tags':
+			return Array.isArray(value) ? value.filter((tag): tag is string => typeof tag === 'string') : [];
 		case 'group':
 			return of(field.fields, value);
 		case 'array':
@@ -80,7 +82,7 @@ export function syncSearch(db: DatabaseSync, config: Config) {
 
 	const wanted = JSON.stringify(
 		{
-			version: 1,
+			version: 2,
 			tokenizer,
 			locales,
 			defaultLocale: info?.defaultLocale ?? null,

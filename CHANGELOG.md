@@ -14,9 +14,12 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Tags field, part of 0.6. A list of short strings that can be filtered and searched, with the values in use at
+  `GET /api/:collection/tags/:field`. (API, schema)
+- Admin: a tag input with suggestions. (admin)
 - Embed field and rich text embeds, part of 0.6. A YouTube, Vimeo, Bluesky or Mastodon link is looked up with oEmbed
-  on save; `renderRichText` writes the embed code only with `{ embeds: true }`. (API, schema)
-- Admin: the embed field with a preview, and a rich text toolbar button. (admin)
+  on save; `renderRichText` writes the embed code only with `{ embeds: true }`. (API, schema) ([7f532e7])
+- Admin: the embed field with a preview, and a rich text toolbar button. (admin) ([7f532e7])
 - Field renames, part of 0.6. `renamedFrom` on a field, and `brace-cms rename` moves the stored values after asking;
   the server won't start before. (CLI, API, schema) ([c04bab3])
 - Import, export and seeding, part of 0.6. `brace-cms export`, `import` (with `--dry-run`) and `seed` move content as
@@ -653,3 +656,4 @@ The first version, published to npm.
 [e84f4cc]: https://github.com/pavlovt/brace-cms/commit/e84f4cc
 [a180125]: https://github.com/pavlovt/brace-cms/commit/a180125
 [c04bab3]: https://github.com/pavlovt/brace-cms/commit/c04bab3
+[7f532e7]: https://github.com/pavlovt/brace-cms/commit/7f532e7

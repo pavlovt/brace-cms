@@ -50,6 +50,25 @@
 	let errors = $derived(issues[path] ?? []);
 	let invalid = $derived(errors.length > 0);
 
+	// tags: Enter or a comma adds what is typed, and so does leaving the box, so a save doesn't lose it
+	let tags = $derived(field.type === 'tags' && Array.isArray(value) ? (value as string[]) : []);
+	let newTag = $state('');
+	function addTag() {
+		const tag = newTag.trim();
+		newTag = '';
+		if (tag && !tags.includes(tag)) value = [...tags, tag];
+	}
+	function removeTag(tag: string) {
+		const left = tags.filter((t) => t !== tag);
+		value = left.length ? left : null;
+	}
+	function onTagKey(e: KeyboardEvent) {
+		if (e.key !== 'Enter' && e.key !== ',') return;
+		// Enter would otherwise save the form
+		e.preventDefault();
+		addTag();
+	}
+
 	// embed: what the API stored for the link, which stays while the link is unchanged
 	const storedEmbed = () => cleanEmbed(value);
 	let embedded = storedEmbed();
@@ -333,6 +352,36 @@
 							each options as option (option.value) {
 								SelectItem value={option.value} label={option.label} '{option.label}'
 							}
+						}
+					}
+				} else if field.type === 'tags' {
+					if tags.length {
+						ul class="flex flex-wrap gap-1.5" {
+							each tags as tag (tag) {
+								li class="flex items-center gap-1 rounded-md border bg-muted py-0.5 ps-2 pe-1 text-sm" {
+									span dir=auto '{tag}'
+									button type=button class="rounded p-0.5 text-muted-foreground hover:text-foreground" aria-label="{m.remove()}: {tag}" onclick={() => removeTag(tag)} {
+										XIcon class="size-3"
+									}
+								}
+							}
+						}
+					}
+					Input(
+						id={inputId}
+						bind:value={newTag}
+						list="{inputId}-used"
+						dir=auto
+						placeholder={m.tags_hint()}
+						onkeydown={onTagKey}
+						onblur={addTag}
+						class="sm:max-w-md"
+						aria-invalid={invalid || undefined}
+						aria-describedby={invalid ? errorId : undefined}
+					)
+					datalist id="{inputId}-used" {
+						each relationOptions[`tags:${field.name}`] ?? [] as option (option.value) {
+							option value={option.value}
 						}
 					}
 				} else if field.type === 'embed' {

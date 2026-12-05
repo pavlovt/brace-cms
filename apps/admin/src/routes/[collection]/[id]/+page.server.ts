@@ -38,6 +38,12 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		const list = target ? await apiOrError<ListResult>(`/api/${target.slug}?limit=100&draft=1`) : { docs: [] };
 		relationOptions[slug] = list.docs.map((d) => ({ value: d.id, label: entryTitle(target!, d, m.untitled()) }));
 	}
+	// the values tags fields already have, to pick from; without the right to see them, none
+	for (const field of collection.fields) {
+		if (field.type !== 'tags') continue;
+		const used = (await api<string[]>(`/api/${collection.slug}/tags/${field.name}`)).data ?? [];
+		relationOptions[`tags:${field.name}`] = used.map((tag) => ({ value: tag, label: tag }));
+	}
 	// what is set to happen to the entry later
 	const entry = collection.single ? `/api/${collection.slug}` : `/api/${collection.slug}/${encodeURIComponent(params.id)}`;
 	// how complete the other locales are; without the right to see it, nothing is shown

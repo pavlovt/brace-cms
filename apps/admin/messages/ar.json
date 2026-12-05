@@ -359,5 +359,6 @@
 	"login_outside": "تسجيل الدخول بكلمة المرور متوقف. سجّل الدخول عبر مزوّدك، وإن كنت قد فعلت فليس لحسابك دور هنا.",
 	"embed_hint": "الصق رابطًا من YouTube أو Vimeo أو Bluesky أو Mastodon",
 	"embed_prompt": "رابط للتضمين",
-	"rt_embed": "تضمين رابط"
+	"rt_embed": "تضمين رابط",
+	"tags_hint": "اكتب وسمًا واضغط Enter"
 }

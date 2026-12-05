@@ -45,6 +45,8 @@ export function kindOf(field: Field): FilterKind {
 		case 'datetime':
 		case 'boolean':
 			return field.type;
+		case 'tags':
+			return 'ids';
 		case 'relation':
 		case 'upload':
 			return field.many ? 'ids' : 'id';

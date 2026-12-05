@@ -47,6 +47,8 @@ const valueSchema = (field: Field, shape: Shape, included: Set<string>): JsonSch
 			return { type: 'string', format: 'date-time' };
 		case 'color':
 			return { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' };
+		case 'tags':
+			return array(string);
 		case 'embed':
 			// a request sends the link
 			return shape === 'write'
