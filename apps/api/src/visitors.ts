@@ -74,8 +74,35 @@ export function createVisitors(
 		return row ? toVisitor(row) : undefined;
 	};
 
-	/** Removes a visitor and everything kept about them. */
+	/** The submissions that are a visitor's: sent while signed in, or with their email in a field. */
+	const submissionsOf = (id: string, email: string) => {
+		const rows = db
+			.prepare('SELECT id, form, data, created_at FROM submissions WHERE visitor_id = ? OR instr(lower(data), ?) > 0')
+			.all(id, email.toLowerCase()) as { id: string; form: string; data: string; created_at: string }[];
+		return rows.filter((r) => {
+			const data = JSON.parse(r.data) as Record<string, unknown>;
+			return Object.values(data).some((value) => typeof value === 'string' && value.toLowerCase() === email.toLowerCase()) || db.prepare('SELECT 1 FROM submissions WHERE id = ? AND visitor_id = ?').get(r.id, id);
+		});
+	};
+
+	/** Everything kept about a visitor, to give to them: no password hash, no tokens. */
+	const exportOf = (id: string) => {
+		const row = byId.get(id) as Row | undefined;
+		if (!row) return null;
+		const count = (sql: string) => (db.prepare(sql).get(id) as { n: number }).n;
+		return {
+			account: { id: row.id, email: row.email, verified: row.email_verified_at !== null, createdAt: row.created_at, disabled: row.disabled_at !== null },
+			profile: JSON.parse(row.profile),
+			identities: db.prepare("SELECT provider, email, created_at AS createdAt FROM identities WHERE owner = 'visitor' AND owner_id = ?").all(id),
+			submissions: submissionsOf(id, row.email).map((s) => ({ id: s.id, form: s.form, createdAt: s.created_at, data: JSON.parse(s.data) })),
+			sessions: count('SELECT count(*) AS n FROM visitor_sessions WHERE visitor_id = ?'),
+		};
+	};
+
+	/** Removes a visitor and everything kept about them, their submissions included. */
 	const forget = (id: string) => {
+		const row = byId.get(id) as Row | undefined;
+		if (row) for (const s of submissionsOf(id, row.email)) db.prepare('DELETE FROM submissions WHERE id = ?').run(s.id);
 		db.prepare('DELETE FROM visitor_sessions WHERE visitor_id = ?').run(id);
 		db.prepare("DELETE FROM auth_tokens WHERE subject = 'visitor' AND subject_id = ?").run(id);
 		db.prepare("DELETE FROM identities WHERE owner = 'visitor' AND owner_id = ?").run(id);
@@ -261,7 +288,40 @@ export function createVisitors(
 		return c.json({ token: startSession(row.id), visitor: { ...toVisitor(row), verified: true } });
 	});
 
+	// A visitor's own data: to take with them, or to have removed. Deleting asks for the password again, or, for
+	// someone who has none, a session started in the last 10 minutes.
+	routes.get('/me/export', (c) => {
+		const visitor = visitorOf(c);
+		if (!visitor) return c.json({ error: 'unauthorized' }, 401);
+		note(c, { action: 'privacy.export', actor: visitor.email, collection: 'visitors', entryId: visitor.id, always: true });
+		return c.json(exportOf(visitor.id));
+	});
+	routes.delete('/me', async (c) => {
+		const visitor = visitorOf(c);
+		if (!visitor) return c.json({ error: 'unauthorized' }, 401);
+		const row = byId.get(visitor.id) as Row;
+		if (row.password_hash) {
+			const wait = failures.hit(`email:${visitor.email}`);
+			if (wait) return tooMany(c, wait);
+			if (!(await verifyPassword(String((await asked(c)).password ?? ''), row.password_hash))) return c.json({ error: 'invalid_credentials' }, 401);
+		} else {
+			const started = db.prepare('SELECT expires_at FROM visitor_sessions WHERE token_hash = ?').get(hashToken(tokenOf(c))) as { expires_at: string } | undefined;
+			const age = started ? Date.now() - (Date.parse(started.expires_at) - sessionDays * 86_400_000) : Infinity;
+			if (age > 10 * 60_000) return c.json({ error: 'sign_in_again' }, 403);
+		}
+		note(c, { action: 'privacy.delete', actor: visitor.email, collection: 'visitors', entryId: visitor.id });
+		forget(visitor.id);
+		return c.body(null, 204);
+	});
+
 	// for admins
+	routes.get('/:id/export', (c) => {
+		if (!isAdmin(c)) return c.json({ error: 'forbidden' }, 403);
+		const data = exportOf(c.req.param('id'));
+		if (!data) return c.json({ error: 'not_found' }, 404);
+		note(c, { action: 'privacy.export', collection: 'visitors', entryId: data.account.id, always: true });
+		return c.json(data);
+	});
 	routes.get('/', (c) => {
 		if (!isAdmin(c)) return c.json({ error: 'forbidden' }, 403);
 		const search = (c.req.query('search') ?? '').toLowerCase();
@@ -288,7 +348,7 @@ export function createVisitors(
 		const row = byId.get(c.req.param('id')) as Row | undefined;
 		if (!row) return c.json({ error: 'not_found' }, 404);
 		forget(row.id);
-		note(c, { action: 'visitor.deleted', collection: 'visitors', entryId: row.id });
+		note(c, { action: 'privacy.delete', collection: 'visitors', entryId: row.id });
 		return c.body(null, 204);
 	});
 

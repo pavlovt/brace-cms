@@ -78,7 +78,24 @@ Keep the token where it can't be read by other scripts on your site: an `httpOnl
 which calls this API with it. A token in `localStorage` can be stolen by any script that runs on the page. Visitor
 tokens are never put in a URL by brace-cms.
 
+## Personal data: export and deletion
+
+For a privacy request (GDPR and the like):
+
+- `GET /api/visitors/me/export` gives a signed-in visitor everything kept about them as JSON: the account, profile,
+  linked providers, and their [form submissions](forms.md), both those sent while signed in and those that have their
+  email address in a field. No password hash or token is in it.
+- `DELETE /api/visitors/me` deletes the account, its sessions, links and provider ids, and those submissions. It takes
+  `{ "password": … }` again, or, for someone who has none (they signed in through a provider), a session started
+  in the last 10 minutes (`403 sign_in_again` otherwise).
+- Admins do the same from the Visitors page (or `GET /api/visitors/<id>/export` and `DELETE /api/visitors/<id>`), for a
+  request that comes by email.
+
+Each request is in the [audit log](access.md#audit-log) as `privacy.export` or `privacy.delete`, without the data.
+Visitors don't write entries, so there is nothing to keep with the author removed; if your own hooks store a visitor's
+data elsewhere, they have to remove it. Orders of the shop plugin will be part of the export.
+
 ## In the admin
 
 Admins see **Visitors** under Settings (when `visitors` is set): search by email, disable (which ends their sessions
-at once) and delete.
+at once) and delete. The export is at `/api/visitors/<id>/export`.

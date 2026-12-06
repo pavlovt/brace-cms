@@ -416,6 +416,10 @@ function migrate(db: DatabaseSync) {
 	if (!entryColumns.some((c) => c.name === 'sort_order')) db.exec('ALTER TABLE entries ADD COLUMN sort_order INTEGER');
 	const mediaColumns = db.prepare(`SELECT name FROM pragma_table_info('media')`).all() as { name: string }[];
 	if (!mediaColumns.some((c) => c.name === 'site')) db.exec('ALTER TABLE media ADD COLUMN site TEXT');
+	// 1.0 and before had no visitor accounts: the visitor who sent a submission, for their data export
+	const submissionColumns = db.prepare(`SELECT name FROM pragma_table_info('submissions')`).all() as { name: string }[];
+	if (!submissionColumns.some((c) => c.name === 'visitor_id')) db.exec('ALTER TABLE submissions ADD COLUMN visitor_id TEXT');
+	db.exec('CREATE INDEX IF NOT EXISTS submissions_visitor ON submissions (visitor_id)');
 	// 0.9 and before had no folders or tags for files
 	if (!mediaColumns.some((c) => c.name === 'folder')) db.exec('ALTER TABLE media ADD COLUMN folder TEXT');
 	if (!mediaColumns.some((c) => c.name === 'tags')) db.exec('ALTER TABLE media ADD COLUMN tags TEXT CHECK (tags IS NULL OR json_valid(tags))');

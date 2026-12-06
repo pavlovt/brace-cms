@@ -14,6 +14,7 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Personal data export and deletion for visitors, for the visitor and for admins, in the audit log. (API)
 - Visitors can sign in through the configured providers: `visitors.providers`. (schema, API)
 - Visitor accounts for the people who visit a site: `visitors` in the config, `/api/visitors`, `visitor` in access rules, and a Visitors page in the admin. (schema, API, admin)
 - Sign in with a passkey: `auth.passkeys`, added on the Account page; needs `@simplewebauthn/server`. (schema, API, admin)

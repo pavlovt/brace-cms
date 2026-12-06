@@ -123,7 +123,9 @@ export function createAudit(
 	const middleware = createMiddleware(async (c, next) => {
 		await next();
 		const method = c.req.method;
-		if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return;
+		// reads aren't logged, but an action that must be (a visitor's data export) asks to be
+		const asked = c.get('audit' as never) as AuditNote | undefined;
+		if ((method === 'GET' || method === 'HEAD' || method === 'OPTIONS') && !(asked?.always && c.res.status < 400)) return;
 		// every MCP message is a POST, and the changes one makes are requests of their own
 		if (c.req.path === '/api/mcp') return;
 		// asks what a change would do, and changes nothing

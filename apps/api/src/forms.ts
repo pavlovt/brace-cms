@@ -222,8 +222,10 @@ export function createForms(
 		const id = store ? randomUUID() : null;
 		const createdAt = new Date().toISOString();
 		if (id) {
-			db.prepare('INSERT INTO submissions (id, form, site, data, created_at) VALUES (?, ?, ?, ?, ?)').run(
-				id, form.slug, site, JSON.stringify(data), createdAt,
+			// a signed-in visitor's submission is theirs, for their data export
+			const principal = c.get('principal' as never) as { type: string; visitor?: { id: string } };
+			db.prepare('INSERT INTO submissions (id, form, site, data, created_at, visitor_id) VALUES (?, ?, ?, ?, ?, ?)').run(
+				id, form.slug, site, JSON.stringify(data), createdAt, principal.type === 'visitor' ? principal.visitor!.id : null,
 			);
 		}
 		for (const hook of hooksOf(form, 'afterSubmit')) {
