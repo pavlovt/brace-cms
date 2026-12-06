@@ -1,10 +1,10 @@
 # Changelog
 
-All notable changes to the brace-cms repository: the `brace-cms` npm package and CLI, the API
+All notable changes to the brace-cms repository: the `@brace-cms/cms` npm package and CLI, the API
 (`apps/api`), the BraceML admin (`apps/admin`), the schema (`packages/schema`), the docs and the release
 setup. Dates are release dates.
 
-Only `brace-cms` is published. Its short release notes, written by Changesets, are in
+Only `@brace-cms/cms` is published. Its short release notes, written by Changesets, are in
 [packages/brace-cms/CHANGELOG.md](packages/brace-cms/CHANGELOG.md). The roadmap is in [ROADMAP.md](ROADMAP.md).
 
 Only 0.1.0 is on npm so far. 0.1.1 to 0.4.0 are versioned in git but not published yet, and none of the
@@ -166,7 +166,7 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
-- The npm package is now `@brace-cms/cms`, in the `@brace-cms` organization: import from `@brace-cms/cms`, `@brace-cms/cms/client` and `@brace-cms/cms/server`. The `brace-cms` command keeps its name. (CLI, docs)
+- The npm package is now `@brace-cms/cms`, in the `@brace-cms` organization: import from `@brace-cms/cms`, `@brace-cms/cms/client` and `@brace-cms/cms/server`. The `brace-cms` command keeps its name. (CLI, docs) ([544967a])
 - `brace-cms import` checks the whole file before it takes the write lock, so the lock is held only while writing. (CLI) ([2e3b692])
 - The admin calls the API in process when `brace-cms` serves both, not over HTTP on the same port. (CLI, admin) ([e5f406c])
 - Finding what points to an entry reads a table of references kept on save, not every entry's JSON: 5 ms instead of 39 ms at 100,000 entries. (API) ([c70fe6a])
@@ -755,6 +755,7 @@ The first version, published to npm.
 [f392bfd]: https://github.com/pavlovt/brace-cms/commit/f392bfd
 [ff7086c]: https://github.com/pavlovt/brace-cms/commit/ff7086c
 [1f606b2]: https://github.com/pavlovt/brace-cms/commit/1f606b2
+[544967a]: https://github.com/pavlovt/brace-cms/commit/544967a
 [fc517de]: https://github.com/pavlovt/brace-cms/commit/fc517de
 [c2bc2f5]: https://github.com/pavlovt/brace-cms/commit/c2bc2f5
 [6811a40]: https://github.com/pavlovt/brace-cms/commit/6811a40

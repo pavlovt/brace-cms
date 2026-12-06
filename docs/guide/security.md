@@ -37,7 +37,8 @@ or mail servers were tried for real. Report a problem you find with a way to rep
 **Passkeys**
 - The relying party and the allowed origins come from the config only. A challenge works once, for 5 minutes, for the
   purpose it was made for. A counter that doesn't go up is refused. A passkey needs the person's PIN or finger, so it
-  counts for two factors.
+  counts for two factors. A visitor's passkeys are kept apart from the admin's (their own table and `rpId`), and they
+  are deleted when the visitor resets the password, is deleted, or loses an unverified account to the real owner.
 
 **Links in email**
 - They are built from `url` (admin) or `visitors.links` (your site), and open a page that asks for a button press before
@@ -45,7 +46,7 @@ or mail servers were tried for real. Report a problem you find with a way to rep
 
 **Cookies and cross-site requests**
 - The admin's cookies are `httpOnly` and `SameSite=Lax`, and `Secure` on https. The API reads a bearer token, not a cookie,
-  so other sites can't ride on a login. Visitor tokens are only sent by your own server.
+  so other sites can't ride on a login. Visitor tokens are kept by your own pages and server; a page on another origin can call the API only if it is in `cors.origins`.
 
 **Logs**
 - The audit log keeps who and what, never a password, token or code. Failed logins are logged.

@@ -93,7 +93,8 @@ the `origins`) and calls the API with the visitor's token, the way the admin doe
   with one of that visitor's passkeys instead of a code.
 
 Sign-in options and attempts are limited per address, a challenge works once, and a passkey whose counter doesn't go
-up is refused. Passkeys are deleted with the visitor.
+up is refused. Passkeys are deleted with the visitor, and when they reset their password, so a passkey added from a
+stolen session doesn't survive. They are in the visitor's data export, and a passkey sign-in is in the audit log.
 
 ## Signing in through a provider
 

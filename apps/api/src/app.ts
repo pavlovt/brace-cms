@@ -1316,7 +1316,7 @@ ${row.id}`, row);
 			addressOf: audit.addressOf,
 		}).routes,
 	);
-	// the passkeys of visitors come before the visitors' own routes, whose `/:id` would take their paths
+	// the passkeys of visitors, before the principal middleware like the admin's
 	app.route(
 		'/api/visitors',
 		createPasskeys(db, {
@@ -1325,7 +1325,7 @@ ${row.id}`, row);
 			webauthn,
 			personById: visitors.personById,
 			sessionUser: visitors.forToken,
-			startSession: (c, person) => c.json(visitors.directSession(person.id)),
+			startSession: visitors.signInDirect,
 			ticketUser: visitors.ticketVisitor,
 			finishTicket: visitors.finishTicket,
 			addressOf: audit.addressOf,

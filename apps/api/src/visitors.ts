@@ -56,6 +56,7 @@ export function createVisitors(
 		if (row.email_verified_at) return;
 		db.prepare("UPDATE visitors SET password_hash = '' WHERE id = ?").run(row.id);
 		db.prepare('DELETE FROM visitor_sessions WHERE visitor_id = ?').run(row.id);
+		db.prepare('DELETE FROM visitor_passkeys WHERE visitor_id = ?').run(row.id);
 	};
 	const setPassword = db.prepare('UPDATE visitors SET password_hash = ? WHERE id = ?');
 	const setProfile = db.prepare('UPDATE visitors SET profile = ? WHERE id = ?');
@@ -104,6 +105,7 @@ export function createVisitors(
 			identities: db.prepare("SELECT provider, email, created_at AS createdAt FROM identities WHERE owner = 'visitor' AND owner_id = ?").all(id),
 			submissions: submissionsOf(id, row.email).map((s) => ({ id: s.id, form: s.form, createdAt: s.created_at, data: JSON.parse(s.data) })),
 			sessions: count('SELECT count(*) AS n FROM visitor_sessions WHERE visitor_id = ?'),
+			passkeys: db.prepare('SELECT name, created_at AS createdAt, last_used_at AS lastUsedAt FROM visitor_passkeys WHERE visitor_id = ? ORDER BY created_at').all(id),
 		};
 	};
 
@@ -114,6 +116,7 @@ export function createVisitors(
 		db.prepare('DELETE FROM visitor_sessions WHERE visitor_id = ?').run(id);
 		db.prepare("DELETE FROM auth_tokens WHERE subject = 'visitor' AND subject_id = ?").run(id);
 		db.prepare("DELETE FROM identities WHERE owner = 'visitor' AND owner_id = ?").run(id);
+		db.prepare('DELETE FROM visitor_passkeys WHERE visitor_id = ?').run(id);
 		db.prepare('DELETE FROM visitors WHERE id = ?').run(id);
 	};
 
@@ -164,6 +167,12 @@ export function createVisitors(
 		const row = byId.get(id) as Row;
 		return { token: startSession(row.id), visitor: toVisitor(row) };
 	};
+	/** Signs a visitor in with no code step, as a passkey does, and records it. */
+	const signInDirect = (c: Context, person: { id: string; email: string }, via: string) => {
+		failures.clear(`email:${person.email}`);
+		note(c, { action: 'visitor.login', actor: person.email, collection: 'visitors', entryId: person.id, details: { via } });
+		return c.json(directSession(person.id));
+	};
 	/** The visitor a ticket of the code step is for, when it can still be used and two-factor login is on. */
 	const ticketVisitor = (ticket: unknown) => {
 		const found = tickets.get(hashToken(typeof ticket === 'string' ? ticket : ''));
@@ -201,7 +210,7 @@ export function createVisitors(
 	};
 	const tokenOf = (c: Context) => bearer(c.req.header('authorization')) ?? '';
 
-	if (!settings) return { routes, forToken, enabled: false, forget, signInWith, sessionFor, personById, directSession, ticketVisitor, finishTicket };
+	if (!settings) return { routes, forToken, enabled: false, forget, signInWith, sessionFor, personById, directSession, signInDirect, ticketVisitor, finishTicket };
 
 	/** Checks the profile fields; the issues are keyed by field. */
 	const checkProfile = (input: unknown, partial: boolean) => {
@@ -360,6 +369,8 @@ export function createVisitors(
 		// reaching the email proves it
 		verify.run(new Date().toISOString(), row.id);
 		deleteSessionsOf.run(row.id);
+		// a passkey added by whoever held a session must not outlive the reset
+		db.prepare('DELETE FROM visitor_passkeys WHERE visitor_id = ?').run(row.id);
 		tokens.revoke('visitor', row.id);
 		note(c, { action: 'visitor.password_reset', actor: row.email, collection: 'visitors', entryId: row.id });
 		return c.json({ ok: true });
@@ -506,5 +517,5 @@ export function createVisitors(
 		return c.body(null, 204);
 	});
 
-	return { routes, forToken, enabled: true, forget, signInWith, sessionFor, personById, directSession, ticketVisitor, finishTicket };
+	return { routes, forToken, enabled: true, forget, signInWith, sessionFor, personById, directSession, signInDirect, ticketVisitor, finishTicket };
 }

@@ -1,6 +1,6 @@
 // Passkeys (WebAuthn). The binary formats and signatures are checked by `@simplewebauthn/server`, an optional peer
-// dependency loaded when `auth.passkeys` is set; what is here is the bookkeeping: challenges, stored credentials,
-// and which user a passkey signs in.
+// dependency loaded when `auth.passkeys` or `visitors.passkeys` is set; what is here is the bookkeeping: challenges, stored credentials,
+// and which user or visitor a passkey signs in.
 import type { DatabaseSync } from 'node:sqlite';
 import { Hono, type Context } from 'hono';
 import { note } from './audit.ts';
@@ -152,7 +152,7 @@ export function createPasskeys(
 	const insert = db.prepare(`INSERT INTO ${table} (credential_id, ${column}, public_key, counter, transports, name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`);
 	const used = db.prepare(`UPDATE ${table} SET counter = ?, last_used_at = ? WHERE credential_id = ?`);
 	const remove = db.prepare(`DELETE FROM ${table} WHERE credential_id = ? AND ${column} = ?`);
-		const perAddress = createLimiter({ max: 30, windowMs: 600_000 });
+	const perAddress = createLimiter({ max: 30, windowMs: 600_000 });
 
 	const signedIn = (c: Context) => {
 		const token = bearer(c.req.header('authorization'));

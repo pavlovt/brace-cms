@@ -57,7 +57,7 @@ async function setup() {
 		const { challenge } = (await (await post('/api/visitors/passkeys/options', {}, as)).json()) as { challenge: string };
 		return post('/api/visitors/passkeys', { response: answer(challenge, { id, ok: true }), name: 'Phone' }, as);
 	};
-	return { app, db, post, as, login, register, fake };
+	return { app, db, post, as, login, register, fake, sent };
 }
 
 describe('passkeys for visitors', () => {
@@ -107,6 +107,49 @@ describe('passkeys for visitors', () => {
 		expect((await post('/api/visitors/login/code', { ticket: step.ticket, code })).status).toBe(401);
 		db.prepare('DELETE FROM visitors').run();
 		expect(db.prepare('SELECT count(*) AS n FROM visitor_passkeys').get()).toEqual({ n: 0 });
+	});
+});
+
+describe('passkeys of visitors and the rest of their account', () => {
+	const signInWithPasskey = async (post: (p: string, b?: unknown) => Response | Promise<Response>, counter = 1) => {
+		const { challenge } = (await (await post('/api/visitors/passkey/options')).json()) as { challenge: string };
+		return post('/api/visitors/passkey/login', { response: answer(challenge, { id: 'cred-1', ok: true, counter }) });
+	};
+
+	it('ends them when the password is reset, so a passkey added from a stolen session does not stay', async () => {
+		const { post, db, register, sent } = await setup();
+		await register();
+		await post('/api/visitors/password-reset', { email: 'v@example.test' });
+		await new Promise((resolve) => setImmediate(resolve));
+		const token = decodeURIComponent(sent[sent.length - 1].match(/t=([\w%-]+)/)![1]);
+		expect((await post('/api/visitors/password-reset/confirm', { token, password: 'new-password-1' })).status).toBe(200);
+		expect(db.prepare('SELECT count(*) AS n FROM visitor_passkeys').get()).toEqual({ n: 0 });
+		expect((await signInWithPasskey(post)).status).toBe(401);
+	});
+
+	it('records a sign-in with one in the audit log', async () => {
+		const { post, db, register } = await setup();
+		await register();
+		expect((await signInWithPasskey(post)).status).toBe(200);
+		const row = db.prepare("SELECT details FROM audit_log WHERE action = 'visitor.login' ORDER BY id DESC").get() as { details: string } | undefined;
+		expect(JSON.parse(row!.details)).toMatchObject({ via: 'passkey' });
+	});
+
+	it('puts them in the data export, without the key', async () => {
+		const { app, as, register } = await setup();
+		await register();
+		const data = (await (await app.request('/api/visitors/me/export', { headers: as })).json()) as { passkeys: Record<string, unknown>[] };
+		expect(data.passkeys).toMatchObject([{ name: 'Phone' }]);
+		expect(JSON.stringify(data)).not.toMatch(/public_key|cred-1/);
+	});
+
+	it('refuses the passkey of a disabled visitor, and one whose counter does not go up', async () => {
+		const { post, db, register } = await setup();
+		await register();
+		expect((await signInWithPasskey(post, 5)).status).toBe(200);
+		expect((await signInWithPasskey(post, 5)).status).toBe(401);
+		db.prepare('UPDATE visitors SET disabled_at = ?').run(new Date().toISOString());
+		expect((await signInWithPasskey(post, 6)).status).toBe(401);
 	});
 });
 
