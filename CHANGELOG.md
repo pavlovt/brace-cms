@@ -162,6 +162,7 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
+- A slow-request warning names the slowest statement the request ran. (API)
 - `visitors` is a reserved collection slug. (schema) ([9cca08d])
 - Clearing out old trash, audit rows, versions and automation runs, and bulk actions, give other requests a turn. (API) ([08af9fd])
 - Versions made by publishing are no longer dropped by `versions.max`, and don't count toward it. (API) ([308e52d])

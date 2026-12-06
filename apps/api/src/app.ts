@@ -49,7 +49,7 @@ import { createPasskeys, type WebAuthn } from './passkeys.ts';
 import { createTokens } from './tokens.ts';
 import { createVisitors, visitorPrefix, type Visitor } from './visitors.ts';
 import { createForms } from './forms.ts';
-import { jsonPath, singleId, syncLocalizedFields, syncFieldIndexes, syncSites, syncUniqueIndexes, uniqueIndexName, type Row } from './db.ts';
+import { jsonPath, singleId, syncLocalizedFields, syncFieldIndexes, syncSites, syncUniqueIndexes, uniqueIndexName, requestWork, type Row, type Work } from './db.ts';
 import { Cancel, createContext, runHook } from './hooks.ts';
 import { searchMatch, syncSearch } from './search.ts';
 import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
@@ -1104,9 +1104,13 @@ export function createApp({
 	// a request that takes long is worth a look, as it holds up the others
 	app.use('*', async (c, next) => {
 		const started = performance.now();
-		await next();
+		const work: Work = { parent: requestWork.getStore() };
+		await requestWork.run(work, next);
 		const took = performance.now() - started;
-		if (took > slowRequestMs) console.warn(`brace-cms: ${c.req.method} ${new URL(c.req.url).pathname} took ${Math.round(took)} ms`);
+		if (took > slowRequestMs) {
+			const worst = work.slowest ? `; slowest statement ${Math.round(work.slowest.ms)} ms: ${work.slowest.sql}` : '';
+			console.warn(`brace-cms: ${c.req.method} ${new URL(c.req.url).pathname} took ${Math.round(took)} ms${worst}`);
+		}
 	});
 
 	/** 401 when no token was sent, 403 when the token doesn't allow it. */

@@ -122,7 +122,7 @@ server waits instead of failing at once.
 
 ## Slow requests
 
-The server logs a warning for a request that takes more than 100 ms (its method and path) and for a database
+The server logs a warning for a request that takes more than 100 ms (its method and path, and the slowest statement it ran) and for a database
 statement that takes more than 50 ms (with its SQL). Both are hints: a slow statement usually wants an
 [`index: true`](content-model.md) on the field it filters or sorts by. Clearing out old trash, audit rows,
 versions and automation runs is done 500 rows at a time, so it never holds up requests.

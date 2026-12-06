@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -17,6 +18,10 @@ export function inBatches(db: DatabaseSync, step: () => number): void {
 
 const slowStatementMs = 50;
 
+/** The slowest statement of a request so far; `parent` is the request that called this one in process. */
+export type Work = { slowest?: { sql: string; ms: number }; parent?: Work };
+export const requestWork = new AsyncLocalStorage<Work>();
+
 /** Warns about a statement that takes long, with its SQL, as a hint for the index or the query that is missing. */
 function warnWhenSlow(db: DatabaseSync) {
 	const prepare = db.prepare.bind(db);
@@ -30,7 +35,9 @@ function warnWhenSlow(db: DatabaseSync) {
 					return original(...args);
 				} finally {
 					const took = performance.now() - started;
-					if (took > slowStatementMs) console.warn(`brace-cms: a statement took ${Math.round(took)} ms: ${sql.replace(/\s+/g, ' ').trim().slice(0, 300)}`);
+					const text = sql.replace(/\s+/g, ' ').trim().slice(0, 300);
+					for (let w = requestWork.getStore(); w; w = w.parent) if (!w.slowest || took > w.slowest.ms) w.slowest = { sql: text, ms: took };
+					if (took > slowStatementMs) console.warn(`brace-cms: a statement took ${Math.round(took)} ms: ${text}`);
 				}
 			}) as never;
 		}
