@@ -162,6 +162,7 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
+- Finding what points to an entry reads a table of references kept on save, not every entry's JSON: 5 ms instead of 39 ms at 100,000 entries. (API)
 - `depth` looks related entries up in one query per collection and level, not one per id. (API)
 - A slow-request warning names the slowest statement the request ran. (API)
 - `visitors` is a reserved collection slug. (schema) ([9cca08d])

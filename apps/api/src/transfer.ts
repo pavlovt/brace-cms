@@ -20,6 +20,7 @@ import { safeFilename } from './media.ts';
 import { inCycle, syncOrder } from './order.ts';
 import { checkRenames } from './renames.ts';
 import { syncSearch } from './search.ts';
+import { syncReferences } from './references.ts';
 import { createVersions } from './versions.ts';
 
 export type ExportedEntry = {
@@ -119,6 +120,7 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 	syncUniqueIndexes(db, config);
 	syncOrder(db, config);
 	syncSearch(db, config);
+	syncReferences(db, config);
 
 	const locales = localeInfo(config);
 	const sites = siteInfo(config);

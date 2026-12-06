@@ -33,7 +33,7 @@ const config = defineConfig({
 const allowed: Record<string, string> = {
 	'FROM automations': 'a handful of rows, read on every write to find the automations that match',
 	'entries_search MATCH': 'the matches of a search are sorted, and only the matches',
-	'instr(data, ?)': 'reverse relations read every entry of the collection, until the references table',
+	'FROM entry_refs': 'the entries that point to one entry are sorted, and only those',
 };
 
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];

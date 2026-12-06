@@ -15,18 +15,18 @@ sorts without an index (apart from a short list of known cases in `bench.ts`), s
 
 | Request (median / p95, ms) | 1,000 posts | 10,000 posts | 100,000 posts |
 |---|---|---|---|
-| list, first page | 0.4 / 0.7 | 0.5 / 0.6 | 2.5 / 3.0 |
-| list, sorted by an indexed field | 0.3 / 0.4 | 0.5 / 0.6 | 2.4 / 2.8 |
-| where on an indexed field | 0.4 / 0.5 | 0.7 / 1.2 | 6.1 / 8.0 |
-| page 50 | 0.3 / 0.8 | 0.5 / 0.6 | 2.4 / 2.9 |
-| cursor from the middle | 0.3 / 0.4 | 1.6 / 1.7 | 7.2 / 8.1 |
-| list, no total | 0.2 / 0.2 | 0.2 / 0.9 | 0.2 / 0.3 |
-| search | 0.6 / 0.7 | 1.3 / 2.0 | 7.0 / 7.3 |
-| list with depth=2 | 0.5 / 0.5 | 0.7 / 0.8 | 2.7 / 3.3 |
-| where an author is used (on delete) | 0.5 / 0.6 | 3.8 / 4.1 | 39 / 47 |
-| read one | 0.1 / 0.4 | 0.0 / 0.2 | 0.0 / 0.1 |
-| create | 0.4 / 0.7 | 0.4 / 0.4 | 0.3 / 0.7 |
-| patch | 0.4 / 0.4 | 0.4 / 0.9 | 0.4 / 0.8 |
+| list, first page | 0.4 / 0.7 | 0.5 / 0.7 | 2.6 / 3.0 |
+| list, sorted by an indexed field | 0.3 / 0.4 | 0.5 / 0.5 | 2.5 / 2.9 |
+| where on an indexed field | 0.4 / 0.7 | 0.7 / 0.9 | 6.2 / 7.2 |
+| page 50 | 0.3 / 0.8 | 0.5 / 0.5 | 3.4 / 5.8 |
+| cursor from the middle | 0.3 / 0.5 | 0.8 / 0.9 | 7.5 / 8.0 |
+| list, no total | 0.2 / 0.3 | 0.2 / 1.1 | 0.2 / 0.3 |
+| search | 0.6 / 0.8 | 1.3 / 1.5 | 7.0 / 7.3 |
+| list with depth=2 | 0.5 / 0.9 | 0.7 / 1.0 | 2.7 / 3.2 |
+| where an author is used | 0.2 / 0.3 | 0.8 / 1.5 | 4.9 / 5.6 |
+| read one | 0.1 / 0.1 | 0.0 / 0.1 | 0.0 / 0.1 |
+| create | 1.1 / 2.2 | 0.4 / 1.0 | 0.3 / 0.7 |
+| patch | 0.8 / 1.0 | 0.4 / 0.5 | 0.4 / 0.7 |
 
 What the numbers show:
 
@@ -34,8 +34,8 @@ What the numbers show:
 - Deep pages by number cost more the deeper they go; walk a long list with [`after`](api.md#paging).
 - Search reads more rows than a list does, but stays in the milliseconds at this size.
 - Writes cost the same at any size.
-- Finding what points to an entry (done when you delete it, and for "used in") reads every entry of the
-  collections that can point to it, so it grows with them: 39 ms at 100,000.
+- Finding what points to an entry (done when you delete it, and for "used in") reads a table of references that is
+  kept up to date on save, so it costs what the matches cost: the 5 ms above is for an author with a thousand posts.
 
 ## When something is slow
 

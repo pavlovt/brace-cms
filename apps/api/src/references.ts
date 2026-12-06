@@ -64,6 +64,71 @@ export function relationsIn(fields: Field[], doc: Record<string, unknown>): [str
 
 export type Reference = { collection: string; row: Row; fields: string[] };
 
+/**
+ * Keeps `entry_refs` up to date: one row for each entry that points to another, in its draft or its published
+ * copy, so that asking what points to an entry reads a few rows instead of every entry's JSON. It is rebuilt when
+ * the fields change, and kept by triggers afterwards. Like the search index, the triggers call a function of this
+ * process, so they are TEMP: what another connection writes isn't tracked until the next rebuild.
+ */
+export function syncReferences(db: DatabaseSync, config: Config) {
+	const bySlug = new Map(config.collections.map((c) => [c.slug, c]));
+	db.exec(`
+		CREATE TABLE IF NOT EXISTS entry_refs (
+			to_collection TEXT NOT NULL,
+			to_id TEXT NOT NULL,
+			from_id TEXT NOT NULL,
+			PRIMARY KEY (to_collection, to_id, from_id)
+		) WITHOUT ROWID;
+		CREATE INDEX IF NOT EXISTS entry_refs_from ON entry_refs (from_id);
+	`);
+	db.function('brace_refs', (slug, data, published) => {
+		const collection = bySlug.get(String(slug));
+		if (!collection) return '[]';
+		const seen = new Set<string>();
+		for (const copy of [data, published]) {
+			if (typeof copy !== 'string') continue;
+			for (const [to, id] of relationsIn(collection.fields, JSON.parse(copy))) seen.add(JSON.stringify([to, id]));
+		}
+		return `[${[...seen].join(',')}]`;
+	});
+
+	const wanted = JSON.stringify(
+		{ version: 1, collections: config.collections.map((c) => [c.slug, c.fields]) },
+		(_, value) => (typeof value === 'function' ? 'function' : value),
+	);
+	const insertFor = (row: 'new' | 'e') =>
+		`INSERT OR IGNORE INTO main.entry_refs (to_collection, to_id, from_id)
+		 SELECT json_extract(r.value, '$[0]'), json_extract(r.value, '$[1]'), ${row}.id
+		 FROM json_each(brace_refs(${row}.collection, ${row}.data, ${row}.published)) r`;
+	const saved = db.prepare(`SELECT value FROM settings WHERE key = 'references_index'`).get() as { value: string } | undefined;
+	if (saved?.value !== wanted) {
+		db.exec('BEGIN');
+		try {
+			db.exec('DELETE FROM entry_refs');
+			db.exec(insertFor('e').replace('FROM json_each', 'FROM main.entries e, json_each'));
+			db.prepare(`INSERT INTO settings (key, value) VALUES ('references_index', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`).run(wanted);
+			db.exec('COMMIT');
+		} catch (e) {
+			db.exec('ROLLBACK');
+			throw e;
+		}
+	}
+
+	db.exec(`
+		DROP TRIGGER IF EXISTS temp.entry_refs_insert;
+		DROP TRIGGER IF EXISTS temp.entry_refs_update;
+		DROP TRIGGER IF EXISTS temp.entry_refs_delete;
+		CREATE TEMP TRIGGER entry_refs_insert AFTER INSERT ON main.entries BEGIN ${insertFor('new')}; END;
+		CREATE TEMP TRIGGER entry_refs_update AFTER UPDATE OF id, collection, data, published ON main.entries BEGIN
+			DELETE FROM main.entry_refs WHERE from_id = old.id;
+			${insertFor('new')};
+		END;
+		CREATE TEMP TRIGGER entry_refs_delete AFTER DELETE ON main.entries BEGIN
+			DELETE FROM main.entry_refs WHERE from_id = old.id;
+		END;
+	`);
+}
+
 /** The entries that point to an entry, in their draft or their published copy. Versions don't count. */
 export function createReferences(db: DatabaseSync, config: Config) {
 	// the collections that can point to each collection
@@ -75,16 +140,15 @@ export function createReferences(db: DatabaseSync, config: Config) {
 		});
 		for (const target of targets) sources.set(target, [...(sources.get(target) ?? []), collection]);
 	}
-	// instr only narrows the rows down; pathsTo says whether the id is in a relation field
+	// entry_refs says which entries may point here; pathsTo says where, and in which copy
 	const holding = db.prepare(
-		`SELECT * FROM entries WHERE collection = ? AND (instr(data, ?) > 0 OR instr(coalesce(published, ''), ?) > 0)
-		 ORDER BY updated_at DESC, id`,
+		`SELECT e.* FROM entry_refs r JOIN entries e ON e.id = r.from_id
+		 WHERE r.to_collection = ? AND r.to_id = ? AND e.collection = ? ORDER BY e.updated_at DESC, e.id`,
 	);
 	return {
 		to(collection: string, id: string): Reference[] {
-			const needle = JSON.stringify(id);
 			return (sources.get(collection) ?? []).flatMap((source) =>
-				(holding.all(source.slug, needle, needle) as unknown as Row[]).flatMap((row) => {
+				(holding.all(collection, id, source.slug) as unknown as Row[]).flatMap((row) => {
 					// an entry that points to itself doesn't hold itself in place
 					if (source.slug === collection && row.id === id) return [];
 					const copies = [row.data, row.published].filter((copy): copy is string => copy !== null);

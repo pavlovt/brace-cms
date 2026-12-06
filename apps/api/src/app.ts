@@ -59,7 +59,7 @@ import { createEmbeds } from './embeds.ts';
 import { generateOpenApi } from './openapi.ts';
 import { createOutside } from './outside.ts';
 import { createRealtime, type ChangeEvent } from './realtime.ts';
-import { createReferences, relationsIn } from './references.ts';
+import { createReferences, relationsIn, syncReferences } from './references.ts';
 import { handleMcp } from './mcp.ts';
 import { createRedirects } from './redirects.ts';
 import { textsOf, translate, TranslationFailed, type Text } from './translate.ts';
@@ -350,6 +350,7 @@ export function createApp({
 	syncOrder(db, config);
 	// after the migrations above, which rewrite entries; a change they make also changes what is indexed
 	syncSearch(db, config);
+	syncReferences(db, config);
 	const media = createMedia(db, {
 		uploadsDir,
 		maxSize: config.media?.maxSize,
