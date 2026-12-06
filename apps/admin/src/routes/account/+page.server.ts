@@ -11,7 +11,10 @@ export type TwoFactorInfo = {
 	setup: { secret: string; uri: string; qr: string | null } | null;
 };
 
-export const load: PageServerLoad = async () => ({ twoFactor: await apiOrError<TwoFactorInfo>('/api/auth/two-factor') });
+export const load: PageServerLoad = async () => {
+	const status = await api<{ passkeys?: boolean }>('/api/auth/status');
+	return { twoFactor: await apiOrError<TwoFactorInfo>('/api/auth/two-factor'), passkeys: status.ok && !!status.data.passkeys };
+};
 
 /** Calls one of the two-factor routes with the code from the form. */
 async function send(request: Request, path: string) {

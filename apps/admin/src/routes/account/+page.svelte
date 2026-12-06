@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
 	import CopyIcon from '@lucide/svelte/icons/copy';
+	import Passkeys from '#lib/components/Passkeys.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -103,6 +104,10 @@
 					}
 				}
 			}
+		}
+
+		if data.passkeys {
+			Passkeys
 		}
 
 		if data.twoFactorSetup {

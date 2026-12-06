@@ -535,5 +535,12 @@
 	"link_sign_in_intro": "Натиснете бутона, за да влезете.",
 	"login_with": "Продължете с {provider}",
 	"oauth_failed": "Влизането през доставчика не успя. Опитайте пак.",
-	"oauth_no_account": "Тук няма акаунт за този имейл. Помолете администратор да ви покани."
+	"oauth_no_account": "Тук няма акаунт за този имейл. Помолете администратор да ви покани.",
+	"passkey_sign_in": "Вход с passkey",
+	"passkey_failed": "Passkey не проработи.",
+	"passkeys_title": "Passkeys",
+	"passkeys_intro": "Влизайте с отпечатък, лице или ПИН на устройството вместо с парола. Passkey замества паролата и кода.",
+	"passkey_name": "Име, например Лаптоп",
+	"passkey_add": "Добавяне на passkey",
+	"passkey_remove": "Премахване"
 }

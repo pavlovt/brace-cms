@@ -45,6 +45,7 @@ import { createBackups } from './backup.ts';
 import { createBuilder } from './builder.ts';
 import { createMailer, type SendEmail } from './email.ts';
 import { createOAuth, type OAuthClient } from './oauth.ts';
+import { createPasskeys, type WebAuthn } from './passkeys.ts';
 import { createTokens } from './tokens.ts';
 import { createForms } from './forms.ts';
 import { jsonPath, singleId, syncLocalizedFields, syncFieldIndexes, syncSites, syncUniqueIndexes, uniqueIndexName, type Row } from './db.ts';
@@ -164,6 +165,7 @@ export function createApp({
 	schemaFile,
 	sendEmail,
 	oauthClient,
+	webauthn,
 	captchaFetch,
 	translateFetch,
 	storageFetch,
@@ -182,6 +184,8 @@ export function createApp({
 	sendEmail?: SendEmail;
 	/** What talks to sign-in providers; `oauth4webapi` unless a test passes its own. */
 	oauthClient?: OAuthClient;
+	/** What talks WebAuthn; `@simplewebauthn/server` unless a test passes its own. */
+	webauthn?: WebAuthn;
 	/** How captcha providers are asked; for tests. */
 	captchaFetch?: typeof fetch;
 	/** How DeepL is called; for tests. */
@@ -1210,6 +1214,7 @@ export function createApp({
 	});
 	const auth = (authRef = createAuth(db, {
 		providers: oauth.list(),
+		passkeys: !!config.auth?.passkeys,
 		me: (user) => ({
 			permissions: roles.of(user.role),
 			sites: sitesOf(user.role),
@@ -1232,6 +1237,16 @@ export function createApp({
 	}));
 	app.route('/api/auth', auth.routes);
 	app.route('/api/auth', oauth.routes);
+	app.route(
+		'/api/auth',
+		createPasskeys(db, {
+			config,
+			webauthn,
+			sessionUser: (token) => authRef.userForToken(token),
+			startSession: (c, user, via) => authRef.signIn(c, user, via, true),
+			addressOf: audit.addressOf,
+		}).routes,
+	);
 
 	const keys = createKeys(db, config.collections.map((c) => c.slug));
 

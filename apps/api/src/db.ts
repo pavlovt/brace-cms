@@ -116,6 +116,17 @@ export function openDb(path: string, { synchronous = 'normal' }: { synchronous?:
 			PRIMARY KEY (provider, subject, owner)
 		);
 		CREATE INDEX IF NOT EXISTS identities_owner ON identities (owner, owner_id);
+		CREATE TABLE IF NOT EXISTS passkeys (
+			credential_id TEXT PRIMARY KEY,
+			user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+			public_key BLOB NOT NULL,
+			counter INTEGER NOT NULL,
+			transports TEXT,
+			name TEXT NOT NULL,
+			created_at TEXT NOT NULL,
+			last_used_at TEXT
+		);
+		CREATE INDEX IF NOT EXISTS passkeys_user ON passkeys (user_id);
 		CREATE TABLE IF NOT EXISTS sessions (
 			token_hash TEXT PRIMARY KEY,
 			user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,

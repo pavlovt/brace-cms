@@ -668,6 +668,12 @@ export interface Config {
 		providers?: Record<string, AuthProvider>;
 		/** The role of a new user who signs in through a provider. Without it only existing users can. */
 		defaultRole?: string;
+		/**
+		 * Passkeys: sign in with a fingerprint, a face or a PIN instead of a password. `rpId` is the domain the admin
+		 * is on (`cms.example.com`, or a parent domain), and `origins` the addresses it is reached at. Needs
+		 * `@simplewebauthn/server` installed.
+		 */
+		passkeys?: { rpId: string; rpName?: string; origins: string[] };
 	};
 	/**
 	 * The public address of the admin, such as `https://cms.example.com`, without a path. Links sent by email
@@ -1042,6 +1048,20 @@ export function defineConfig(config: Config): Config {
 			need(['issuer', 'clientId', 'clientSecret']);
 			if (!/^https:\/\//.test(p.issuer)) throw new Error(`${where}.issuer must be an https address`);
 		} else throw new Error(`${where}.type must be google, microsoft, github, apple or oidc`);
+	}
+	const passkeys = config.auth?.passkeys;
+	if (passkeys) {
+		if (!/^[a-z0-9.-]+$/i.test(passkeys.rpId ?? '')) throw new Error('auth.passkeys.rpId must be a domain such as cms.example.com');
+		if (!Array.isArray(passkeys.origins) || !passkeys.origins.length) throw new Error('auth.passkeys.origins must list the addresses the admin is reached at');
+		for (const origin of passkeys.origins) {
+			let u: URL | undefined;
+			try {
+				u = new URL(origin);
+			} catch {
+				// reported below
+			}
+			if (!u || u.origin !== origin || !/^https?:$/.test(u.protocol)) throw new Error(`auth.passkeys.origins: "${origin}" must be an origin such as https://cms.example.com`);
+		}
 	}
 	const defaultRole = config.auth?.defaultRole;
 	if (defaultRole !== undefined && ![...builtInRoles, ...Object.keys(config.roles ?? {})].includes(defaultRole)) {

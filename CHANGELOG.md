@@ -14,6 +14,7 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Sign in with a passkey: `auth.passkeys`, added on the Account page; needs `@simplewebauthn/server`. (schema, API, admin)
 - Sign in with Google, Microsoft, GitHub, Apple or an OIDC provider: `auth.providers` and `auth.defaultRole`; needs `oauth4webapi`. (schema, API, admin)
 - Password reset and sign-in links by email, with `url` and `auth.magicLinks` in the config. (schema, API, admin)
 - Slow requests and slow database statements are logged as warnings. (API)

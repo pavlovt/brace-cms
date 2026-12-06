@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import CredentialsForm from '#lib/components/CredentialsForm.svelte';
+	import PasskeyLogin from '#lib/components/PasskeyLogin.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -55,6 +56,9 @@
 			)
 			if data.problem {
 				p role=alert class="text-sm text-destructive" '{data.problem}'
+			}
+			if data.passkeys {
+				PasskeyLogin
 			}
 			if data.providers.length {
 				div class="grid gap-2" {

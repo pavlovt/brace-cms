@@ -535,5 +535,12 @@
 	"link_sign_in_intro": "Press the button to sign in.",
 	"login_with": "Continue with {provider}",
 	"oauth_failed": "Signing in through the provider didn’t work. Try again.",
-	"oauth_no_account": "There is no account for that email here. Ask an admin to invite you."
+	"oauth_no_account": "There is no account for that email here. Ask an admin to invite you.",
+	"passkey_sign_in": "Sign in with a passkey",
+	"passkey_failed": "The passkey didn’t work.",
+	"passkeys_title": "Passkeys",
+	"passkeys_intro": "Sign in with your fingerprint, face or device PIN instead of a password. A passkey replaces the password and the code.",
+	"passkey_name": "Name, such as Laptop",
+	"passkey_add": "Add a passkey",
+	"passkey_remove": "Remove"
 }

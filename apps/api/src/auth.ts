@@ -102,7 +102,10 @@ export function createAuth(
 		links,
 		addressOf,
 		providers,
+		passkeys,
 	}: {
+		/** Whether users can sign in with a passkey, for the login page. */
+		passkeys?: boolean;
 		/** The providers people can sign in through, for the login page. */
 		providers?: { name: string; label: string }[];
 		/** Emailed links: the tokens, the admin's address, and a way to send. Without it there are none. */
@@ -231,6 +234,7 @@ export function createAuth(
 		c.json({
 			setupRequired: passwordLogin && setupRequired(),
 			...(providers?.length ? { providers } : {}),
+			...(passkeys ? { passkeys: true } : {}),
 			...(links && passwordLogin ? { passwordReset: true, ...(links.magic ? { magicLinks: true } : {}) } : {}),
 			...(outside ? { outside: true, passwordLogin } : {}),
 			...(theme ? { theme } : {}),
@@ -490,9 +494,9 @@ export function createAuth(
 	/** An admin requires two-factor login and this user hasn't turned it on. */
 	const mustSetUpTwoFactor = (userId: string) => required() && !enabled(userId);
 
-	/** Finishes a sign-in that someone else vouched for, as a provider does: the code step when it is on, else a session. */
-	const signIn = (c: Context, user: User, via: string) => {
-		if (enabled(user.id)) {
+	/** Finishes a sign-in that someone else vouched for, as a provider does: the code step when it is on, else a session. A passkey that checked the person already is two factors, so it skips the code. */
+	const signIn = (c: Context, user: User, via: string, skipCode = false) => {
+		if (enabled(user.id) && !skipCode) {
 			note(c, { action: 'auth.login_password', actor: user.email, collection: 'users', entryId: user.id, details: { via } });
 			return c.json({ twoFactor: true, ticket: newTicket(user) });
 		}

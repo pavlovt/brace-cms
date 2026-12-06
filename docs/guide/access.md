@@ -156,6 +156,26 @@ Who signs in is matched to a user:
 their own account while signed in, and unlink it, with `POST /api/auth/oauth/<name>/start` (`{ "link": true }`) and
 `DELETE /api/auth/identities/<name>`; `GET /api/auth/identities` lists them. Only SSO through OIDC is built in; SAML isn't.
 
+## Passkeys
+
+```ts
+defineConfig({
+	auth: { passkeys: { rpId: 'cms.example.com', origins: ['https://cms.example.com'] } },
+	collections: [ … ],
+})
+```
+
+Install `@simplewebauthn/server` next to brace-cms (`npm install @simplewebauthn/server`), which checks the
+binary formats and signatures. `rpId` is the domain the admin is on (a parent domain also works), and `origins`
+the addresses it is reached at; a passkey made for one domain doesn't work on another, which is what keeps it from
+being phished. Passkeys need https, except on `localhost`.
+
+Users add passkeys on their Account page, and the login page then offers "Sign in with a passkey", with no email to type.
+A passkey asks for the person's fingerprint, face or device PIN, so it counts as two factors: signing in with one
+doesn't ask for the code of [two-factor login](#two-factor-login). The password still works unless
+`auth.passwordLogin` is `false`. Sign-in options and attempts are limited per address, and a passkey whose counter
+doesn't go up (a sign it was copied) is refused. Passkeys can't yet be used as a second step after a password.
+
 ## API keys
 
 Create keys in the admin, under **API keys**. A key is shown once, when it is created; only a
