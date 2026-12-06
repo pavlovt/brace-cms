@@ -36,6 +36,7 @@ import {
 	type Permissions,
 	type WorkflowStage,
 	type AutomationEvent,
+	themeCss,
 } from '@brace-cms/schema';
 import { createAudit, note, type Actor } from './audit.ts';
 import { createAutomations, type Chain, type Trigger } from './automations.ts';
@@ -1124,12 +1125,15 @@ export function createApp({
 		(sites?.sites ?? []).filter((s) => roles.mayUseSite(role, s.name)).map((s) => ({ name: s.name, label: s.label ?? null }));
 	const roleNames = new Set<string>([...builtInRoles, ...Object.keys(config.roles ?? {})]);
 	const outside = createOutside(db, config, (role) => roleNames.has(role));
+	const theme = themeCss(config.admin);
 	const auth = createAuth(db, {
 		me: (user) => ({
 			permissions: roles.of(user.role),
 			sites: sitesOf(user.role),
 			...(schemaFile && roles.of(user.role).admin ? { builder: true } : {}),
+			...(theme ? { theme } : {}),
 		}),
+		theme,
 		outside,
 		passwordLogin: config.auth?.passwordLogin,
 	});

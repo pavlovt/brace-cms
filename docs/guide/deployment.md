@@ -57,6 +57,18 @@ Forms that send email need `email: { from, smtp }` in the config; read the passw
 environment rather than writing it in the file. Check it with `brace-cms send-test-email <address>`.
 See [forms](forms.md#email).
 
+## The admin's colours
+
+```ts
+admin: {
+	brandColor: '#1a7f37', // main buttons and the focus ring
+	cssVariables: { light: { '--radius': '0' }, dark: { '--background': '#0b1020' } },
+},
+```
+
+The text on the brand colour is black or white, whichever reads better. `cssVariables` replaces any
+of the admin's CSS variables. Light and dark are switched in the admin as before.
+
 ## Backups
 
 ```sh

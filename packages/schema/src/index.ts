@@ -664,6 +664,8 @@ export interface Config {
 	};
 	/** Deleted entries stay in the trash this long before they are removed for good. Default: 30 days. */
 	trash?: { days?: number };
+	/** How the admin looks. */
+	admin?: AdminTheme;
 	audit?: {
 		/** How many days to keep rows of the audit log. Default: 365. */
 		days?: number;
@@ -698,6 +700,46 @@ export function localeInfo(config: Pick<Config, 'localization'>): LocaleInfo | n
 /** The sites of the config and the default one, or null when there are none. */
 export function siteInfo(config: Pick<Config, 'sites'>): { sites: Site[]; defaultSite: string } | null {
 	return config.sites?.length ? { sites: config.sites, defaultSite: config.sites[0].name } : null;
+}
+
+export interface AdminTheme {
+	/** `#rrggbb`: the colour of the main buttons and the focus ring. */
+	brandColor?: string;
+	/** The admin's CSS variables to replace, such as `{ '--radius': '0' }`, in light and in dark. */
+	cssVariables?: { light?: Record<string, string>; dark?: Record<string, string> };
+}
+
+/** Black or white, whichever reads better on a `#rrggbb` colour. */
+export function textOn(color: string): '#000000' | '#ffffff' {
+	const [r, g, b] = [1, 3, 5].map((at) => {
+		const c = parseInt(color.slice(at, at + 2), 16) / 255;
+		return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+	});
+	const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+	return (light + 0.05) / 0.05 > 1.05 / (light + 0.05) ? '#000000' : '#ffffff';
+}
+
+/** The CSS of a theme, or an empty text. The selectors outrank the admin's own, wherever the style ends up. */
+export function themeCss(theme: AdminTheme = {}): string {
+	const brand: Record<string, string> = theme.brandColor
+		? { '--primary': theme.brandColor, '--primary-foreground': textOn(theme.brandColor), '--ring': theme.brandColor }
+		: {};
+	const block = (selector: string, own: Record<string, string> = {}) => {
+		const lines = Object.entries({ ...brand, ...own }).map(([name, value]) => `${name}:${value};`);
+		return lines.length ? `${selector}{${lines.join('')}}` : '';
+	};
+	return block('html:root', theme.cssVariables?.light) + block('html.dark:root', theme.cssVariables?.dark);
+}
+
+/** The theme goes into a style element, so nothing in it may end a rule or the element. */
+function checkTheme({ brandColor, cssVariables }: AdminTheme) {
+	if (brandColor !== undefined && !/^#[0-9a-f]{6}$/i.test(brandColor)) throw new Error('admin.brandColor must be a colour such as #1a7f37');
+	for (const variables of [cssVariables?.light, cssVariables?.dark]) {
+		for (const [name, value] of Object.entries(variables ?? {})) {
+			if (!/^--[a-z0-9-]+$/.test(name)) throw new Error(`admin.cssVariables: "${name}" is not the name of a CSS variable`);
+			if (typeof value !== 'string' || /[;{}<>]/.test(value)) throw new Error(`admin.cssVariables: the value of ${name} can't have ; { } < or >`);
+		}
+	}
 }
 
 /** Whether a collection has its own entries in each site. False without `sites`, and for shared collections. */
@@ -1008,6 +1050,7 @@ export function defineConfig(config: Config): Config {
 	}
 	checkEndpoints(listEndpoints(config).map((e) => e.endpoint), slugs);
 	checkForms(config);
+	if (config.admin) checkTheme(config.admin);
 	const automationNames = new Set<string>();
 	for (const automation of config.automations ?? []) {
 		const where = `automation "${automation.name}"`;

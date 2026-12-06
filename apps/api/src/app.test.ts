@@ -2683,3 +2683,19 @@ describe('CORS', () => {
 		expect((await from('https://other.example')).headers.get('access-control-allow-origin')).toBeNull();
 	});
 });
+
+describe('admin theme', () => {
+	it('is told to the login page and to whoever signs in', async () => {
+		const app = createApp({ config: defineConfig({ collections: [], admin: { brandColor: '#1a237e' } }), db: openDb(':memory:') });
+		const status = (await (await app.request('/api/auth/status')).json()) as { theme: string };
+		expect(status.theme).toContain('--primary:#1a237e');
+		const setup = await app.request('/api/auth/setup', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ email: 'a@example.com', password: 'correct horse' }),
+		});
+		const { token } = (await setup.json()) as { token: string };
+		const me = (await (await app.request('/api/auth/me', { headers: { authorization: `Bearer ${token}` } })).json()) as { theme: string };
+		expect(me.theme).toBe(status.theme);
+	});
+});

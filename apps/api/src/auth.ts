@@ -96,7 +96,10 @@ export function createAuth(
 		me,
 		outside,
 		passwordLogin = true,
+		theme,
 	}: {
+		/** The CSS of the config's admin theme, which the login pages need too. */
+		theme?: string;
 		me: (user: User) => Record<string, unknown>;
 		/** `auth.resolveUser` of the config, when it has one. */
 		outside?: (request: Request) => Promise<Outside>;
@@ -214,7 +217,11 @@ export function createAuth(
 	const routes = new Hono();
 
 	routes.get('/status', (c) =>
-		c.json({ setupRequired: passwordLogin && setupRequired(), ...(outside ? { outside: true, passwordLogin } : {}) }),
+		c.json({
+			setupRequired: passwordLogin && setupRequired(),
+			...(outside ? { outside: true, passwordLogin } : {}),
+			...(theme ? { theme } : {}),
+		}),
 	);
 
 	if (!passwordLogin) {

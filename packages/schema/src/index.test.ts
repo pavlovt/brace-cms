@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { conditionMet, defineConfig, fieldLabel, fillRowIds, isEmpty, isPerSite, localeInfo, localize, publishStage, renderRichText, richTextToText, siteInfo, slugify, textDirection, validate, validateCustom, type Collection, type Field, type Workflow, listHooks, seoFields, fromSchema, checkAutomation, type Config } from './index.ts';
+import { conditionMet, defineConfig, fieldLabel, fillRowIds, isEmpty, isPerSite, localeInfo, localize, publishStage, renderRichText, richTextToText, siteInfo, slugify, textDirection, validate, validateCustom, type Collection, type Field, type Workflow, listHooks, seoFields, fromSchema, checkAutomation, themeCss, textOn, type Config } from './index.ts';
 
 const posts: Collection = {
 	slug: 'posts',
@@ -919,5 +919,23 @@ describe('automations', () => {
 		expect(issues({ do: [{ webhook: { url: 'https://{{entry.title}}.example.com/' } }] })).toMatch(/automationTargets.hosts/);
 		expect(issues({ on: { event: 'form.submitted', form: 'contact' } })).toMatch(/needs an entry/);
 		expect(issues({ do: [{ stage: 'nope' }] })).toMatch(/stage of the collection/);
+	});
+});
+
+describe('admin theme', () => {
+	it('picks readable text and writes the variables of both modes', () => {
+		expect([textOn('#ffffff'), textOn('#ffd400'), textOn('#1a237e')]).toEqual(['#000000', '#000000', '#ffffff']);
+		expect(themeCss()).toBe('');
+		expect(themeCss({ brandColor: '#1a237e', cssVariables: { dark: { '--ring': 'red' } } })).toBe(
+			'html:root{--primary:#1a237e;--primary-foreground:#ffffff;--ring:#1a237e;}html.dark:root{--primary:#1a237e;--primary-foreground:#ffffff;--ring:red;}',
+		);
+	});
+
+	it('refuses what could end the style', () => {
+		const check = (admin: object) => () => defineConfig({ collections: [], admin });
+		expect(check({ brandColor: 'red' })).toThrow(/brandColor/);
+		expect(check({ cssVariables: { light: { color: 'red' } } })).toThrow(/CSS variable/);
+		expect(check({ cssVariables: { light: { '--x': 'a}</style>' } } })).toThrow(/can't have/);
+		expect(check({ brandColor: '#abcdef', cssVariables: { light: { '--radius': '0' } } })).not.toThrow();
 	});
 });

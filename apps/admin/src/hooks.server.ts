@@ -32,11 +32,14 @@ const handleAuth: Handle = async ({ event, resolve }) => {
   event.locals.site = null;
   event.locals.apiError = null;
   event.locals.builder = false;
+  // the config's colours, as CSS
+  let theme = "";
   const path = deLocalizeUrl(event.url).pathname;
 
   try {
     // without a session, an outside login may still know who this is
-    const status = event.locals.token ? null : await api<{ setupRequired: boolean; outside?: boolean }>("/api/auth/status");
+    const status = event.locals.token ? null : await api<{ setupRequired: boolean; outside?: boolean; theme?: string }>("/api/auth/status");
+    if (status?.ok) theme = status.data.theme ?? "";
     if (event.locals.token || (status?.ok && status.data.outside)) {
       const me = await api<{
         user: App.Locals["user"];
@@ -45,10 +48,12 @@ const handleAuth: Handle = async ({ event, resolve }) => {
         twoFactor: { enabled: boolean; required: boolean };
         outside?: boolean;
         builder?: boolean;
+        theme?: string;
       }>("/api/auth/me");
       if (me.ok) {
         event.locals.user = me.data.user;
         event.locals.builder = me.data.builder ?? false;
+        theme = me.data.theme ?? theme;
         event.locals.outside = me.data.outside ?? false;
         event.locals.twoFactorSetup = me.data.twoFactor.required && !me.data.twoFactor.enabled;
         event.locals.permissions = me.data.permissions;
@@ -72,7 +77,10 @@ const handleAuth: Handle = async ({ event, resolve }) => {
     if (!isHttpError(e)) throw e;
     event.locals.apiError = e.body.message;
   }
-  return resolve(event);
+  // the API checked the config, so nothing in it can end the style element
+  return resolve(event, {
+    transformPageChunk: ({ html }) => html.replace("%brace.theme%", () => (theme ? `<style>${theme}</style>` : "")),
+  });
 };
 
 export const handle: Handle = sequence(handleParaglide, handleAuth);

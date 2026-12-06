@@ -14,6 +14,7 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- A brand colour and CSS variables for the admin: `admin` in the config, part of 1.0. (schema, API, admin)
 - Automations, 0.9: `automations` and `automationTargets` in the config, `/api/automations`, a trigger, conditions and
   actions run as a named role, with a test run and a run log. (API, schema)
 - Admin: an Automations page, and buttons for manual automations on an entry. (admin)
