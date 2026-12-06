@@ -4,9 +4,9 @@ import { localizeHref } from '#lib/paraglide/runtime.js';
 import { api, loginCookie, setLoginCookie, setSessionCookie } from '#lib/server/api.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, cookies }) => {
+export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	if (locals.user) redirect(303, localizeHref('/'));
-	const status = await api<{ setupRequired: boolean; passwordLogin?: boolean; passwordReset?: boolean; magicLinks?: boolean }>('/api/auth/status');
+	const status = await api<{ setupRequired: boolean; passwordLogin?: boolean; passwordReset?: boolean; magicLinks?: boolean; providers?: { name: string; label: string }[] }>('/api/auth/status');
 	if (status.ok && status.data.setupRequired) redirect(303, localizeHref('/setup'));
 	const passwordLogin = !status.ok || status.data.passwordLogin !== false;
 	return {
@@ -14,6 +14,9 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 		passwordLogin,
 		passwordReset: status.ok && !!status.data.passwordReset,
 		magicLinks: status.ok && !!status.data.magicLinks,
+		providers: status.ok ? (status.data.providers ?? []) : [],
+		// what went wrong when a provider sent the browser back
+		problem: url.searchParams.get('error') === 'no_account' ? m.oauth_no_account() : url.searchParams.get('error') === 'oauth' ? m.oauth_failed() : null,
 	};
 };
 

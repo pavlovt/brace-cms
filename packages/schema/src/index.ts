@@ -628,6 +628,24 @@ export interface Site {
 	locales?: string[];
 }
 
+/**
+ * A provider people can sign in through. The key in `auth.providers` is its name in URLs, such as `google`.
+ * `redirect URL` to register with it: `<url>/login/oauth/<name>/callback`; for Apple `<url>/api/auth/oauth/<name>/callback`.
+ */
+export type AuthProvider =
+	| { type: 'google' | 'github'; clientId: string; clientSecret: string }
+	| {
+			type: 'microsoft';
+			clientId: string;
+			clientSecret: string;
+			/** The tenant id or domain. `common`, `organizations` and `consumers` don't work: they have no one issuer. */
+			tenant: string;
+			/** Takes the email Microsoft gives as proven, which it isn't for most accounts. Only for a tenant you control. */
+			trustEmail?: boolean;
+	  }
+	| { type: 'apple'; clientId: string; teamId: string; keyId: string; privateKey: string }
+	| { type: 'oidc'; issuer: string; clientId: string; clientSecret: string; label?: string };
+
 export interface Config {
 	/** The Mastodon servers whose posts can be embedded. */
 	embeds?: { mastodon?: string[] };
@@ -642,6 +660,14 @@ export interface Config {
 		passwordLogin?: boolean;
 		/** Lets users sign in with a link sent by email, instead of the password. Needs `email` and `url`. */
 		magicLinks?: boolean;
+		/**
+		 * Sign in with Google, Microsoft, GitHub, Apple or any OIDC provider, by the name each has here. Needs
+		 * `url`, and `oauth4webapi` installed. Someone is matched to a user by the provider's id, or by an email
+		 * the provider says is verified.
+		 */
+		providers?: Record<string, AuthProvider>;
+		/** The role of a new user who signs in through a provider. Without it only existing users can. */
+		defaultRole?: string;
 	};
 	/**
 	 * The public address of the admin, such as `https://cms.example.com`, without a path. Links sent by email
@@ -999,6 +1025,28 @@ export function defineConfig(config: Config): Config {
 		}
 	}
 	if (config.auth?.magicLinks && !(config.email && config.url)) throw new Error('auth.magicLinks needs email and url, to send the links');
+	const providers = Object.entries(config.auth?.providers ?? {});
+	if (providers.length && !config.url) throw new Error('auth.providers needs url: the providers send people back to it');
+	for (const [name, p] of providers) {
+		const where = `auth.providers.${name}`;
+		if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error(`${where}: the name must be lowercase letters, digits and -`);
+		const need = (keys: string[]) => {
+			for (const key of keys) if (typeof (p as Record<string, unknown>)[key] !== 'string' || !(p as Record<string, string>)[key]) throw new Error(`${where}.${key} is required`);
+		};
+		if (p.type === 'google' || p.type === 'github') need(['clientId', 'clientSecret']);
+		else if (p.type === 'microsoft') {
+			need(['clientId', 'clientSecret', 'tenant']);
+			if (['common', 'organizations', 'consumers'].includes(p.tenant)) throw new Error(`${where}.tenant must be a tenant id or domain, not "${p.tenant}"`);
+		} else if (p.type === 'apple') need(['clientId', 'teamId', 'keyId', 'privateKey']);
+		else if (p.type === 'oidc') {
+			need(['issuer', 'clientId', 'clientSecret']);
+			if (!/^https:\/\//.test(p.issuer)) throw new Error(`${where}.issuer must be an https address`);
+		} else throw new Error(`${where}.type must be google, microsoft, github, apple or oidc`);
+	}
+	const defaultRole = config.auth?.defaultRole;
+	if (defaultRole !== undefined && ![...builtInRoles, ...Object.keys(config.roles ?? {})].includes(defaultRole)) {
+		throw new Error(`auth.defaultRole: "${defaultRole}" is not a role`);
+	}
 	const max = config.versions?.max;
 	if (max !== undefined && (!Number.isInteger(max) || max < 1)) throw new Error('versions.max must be a whole number of 1 or more');
 	const keepDays = config.versions?.days;

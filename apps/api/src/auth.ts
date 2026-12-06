@@ -101,7 +101,10 @@ export function createAuth(
 		theme,
 		links,
 		addressOf,
+		providers,
 	}: {
+		/** The providers people can sign in through, for the login page. */
+		providers?: { name: string; label: string }[];
 		/** Emailed links: the tokens, the admin's address, and a way to send. Without it there are none. */
 		links?: { tokens: ReturnType<typeof createTokens>; url: string; magic: boolean; send: (to: string, subject: string, text: string) => void };
 		/** The client's address, for limits. */
@@ -227,6 +230,7 @@ export function createAuth(
 	routes.get('/status', (c) =>
 		c.json({
 			setupRequired: passwordLogin && setupRequired(),
+			...(providers?.length ? { providers } : {}),
 			...(links && passwordLogin ? { passwordReset: true, ...(links.magic ? { magicLinks: true } : {}) } : {}),
 			...(outside ? { outside: true, passwordLogin } : {}),
 			...(theme ? { theme } : {}),
@@ -486,7 +490,17 @@ export function createAuth(
 	/** An admin requires two-factor login and this user hasn't turned it on. */
 	const mustSetUpTwoFactor = (userId: string) => required() && !enabled(userId);
 
-	return { routes, userForToken, mustSetUpTwoFactor };
+	/** Finishes a sign-in that someone else vouched for, as a provider does: the code step when it is on, else a session. */
+	const signIn = (c: Context, user: User, via: string) => {
+		if (enabled(user.id)) {
+			note(c, { action: 'auth.login_password', actor: user.email, collection: 'users', entryId: user.id, details: { via } });
+			return c.json({ twoFactor: true, ticket: newTicket(user) });
+		}
+		note(c, { action: 'auth.login', actor: user.email, collection: 'users', entryId: user.id, details: { via } });
+		return c.json({ token: startSession(user.id), user });
+	};
+
+	return { routes, userForToken, mustSetUpTwoFactor, signIn };
 }
 
 export function bearer(header: string | undefined): string | undefined {

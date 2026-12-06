@@ -58,10 +58,14 @@
   },
   "peerDependencies": {
     "esbuild": "^0.28.2",
+    "oauth4webapi": "^3.0.0",
     "postject": "^1.0.0-alpha.6"
   },
   "peerDependenciesMeta": {
     "esbuild": {
+      "optional": true
+    },
+    "oauth4webapi": {
       "optional": true
     },
     "postject": {

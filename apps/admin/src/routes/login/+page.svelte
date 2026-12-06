@@ -53,6 +53,16 @@
 				autocomplete=current-password
 				form={form}
 			)
+			if data.problem {
+				p role=alert class="text-sm text-destructive" '{data.problem}'
+			}
+			if data.providers.length {
+				div class="grid gap-2" {
+					each data.providers as provider (provider.name) {
+						Button href="/login/oauth/{provider.name}" variant=outline data-sveltekit-reload '{m.login_with({ provider: provider.label })}'
+					}
+				}
+			}
 			if data.passwordReset {
 				Card > CardContent class="grid gap-3 pt-6" {
 					form method=POST class="grid gap-3" use:enhance={() => async ({ update }) => update({ reset: false })} {

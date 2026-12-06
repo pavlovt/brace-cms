@@ -117,6 +117,45 @@ defineConfig({
 - The link opens a page of the admin that asks you to press a button, so a mail scanner that opens links
   doesn't use it up.
 
+## Sign in with Google, Microsoft, GitHub, Apple or your own provider
+
+```ts
+defineConfig({
+	url: 'https://cms.example.com',
+	auth: {
+		defaultRole: 'editor', // a new user's role; leave out to let only existing users sign in
+		providers: {
+			google: { type: 'google', clientId: '…', clientSecret: '…' },
+			microsoft: { type: 'microsoft', clientId: '…', clientSecret: '…', tenant: 'your-tenant-id' },
+			github: { type: 'github', clientId: '…', clientSecret: '…' },
+			apple: { type: 'apple', clientId: '…', teamId: '…', keyId: '…', privateKey: '-----BEGIN PRIVATE KEY-----…' },
+			okta: { type: 'oidc', issuer: 'https://example.okta.com', clientId: '…', clientSecret: '…', label: 'Company login' },
+		},
+	},
+	collections: [ … ],
+})
+```
+
+Install `oauth4webapi` next to brace-cms (`npm install oauth4webapi`): it does the OAuth and OIDC checks (PKCE,
+state, nonce, the ID token's signature), and is loaded only when a provider is configured.
+
+At each provider, register the redirect address `<url>/login/oauth/<name>/callback`, such as
+`https://cms.example.com/login/oauth/google/callback`. For Apple it is `<url>/api/auth/oauth/apple/callback`, as Apple
+posts its answer, and it needs https.
+
+Who signs in is matched to a user:
+
+1. By the provider's own id for the person, once they have signed in before.
+2. By email, **only if the provider says the email is verified**. Google, GitHub and OIDC providers that send
+   `email_verified` do. Microsoft's email isn't proof, since it is whatever the account says (the "nOAuth" attack), so
+   it is trusted only with `trustEmail: true`, for a tenant you control. Without it, sign in first and link
+   Microsoft to your account.
+3. Otherwise a new user with `defaultRole`, who has no password. Without `defaultRole` the person is refused.
+
+[Two-factor login](#two-factor-login) still applies to a user who has turned it on. A user can link a provider to
+their own account while signed in, and unlink it, with `POST /api/auth/oauth/<name>/start` (`{ "link": true }`) and
+`DELETE /api/auth/identities/<name>`; `GET /api/auth/identities` lists them. Only SSO through OIDC is built in; SAML isn't.
+
 ## API keys
 
 Create keys in the admin, under **API keys**. A key is shown once, when it is created; only a

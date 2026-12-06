@@ -20,7 +20,7 @@ const handleParaglide: Handle = ({ event, resolve }) =>
 
 /** Pages that work without a session. */
 const publicPaths = new Set(["/login", "/login/link", "/reset", "/setup"]);
-const isPublic = (path: string) => publicPaths.has(path) || path.startsWith("/invite/");
+const isPublic = (path: string) => publicPaths.has(path) || path.startsWith("/invite/") || path.startsWith("/login/oauth/");
 
 const handleAuth: Handle = async ({ event, resolve }) => {
   event.locals.token = event.cookies.get(sessionCookie) ?? null;

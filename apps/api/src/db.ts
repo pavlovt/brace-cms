@@ -96,6 +96,26 @@ export function openDb(path: string, { synchronous = 'normal' }: { synchronous?:
 			created_at TEXT NOT NULL
 		);
 		CREATE INDEX IF NOT EXISTS auth_tokens_subject ON auth_tokens (subject, subject_id);
+		CREATE TABLE IF NOT EXISTS auth_flows (
+			state_hash TEXT PRIMARY KEY,
+			provider TEXT NOT NULL,
+			audience TEXT NOT NULL,
+			code_verifier TEXT NOT NULL,
+			nonce TEXT NOT NULL,
+			binding_hash TEXT NOT NULL,
+			owner_id TEXT,
+			expires_at TEXT NOT NULL
+		);
+		CREATE TABLE IF NOT EXISTS identities (
+			provider TEXT NOT NULL,
+			subject TEXT NOT NULL,
+			owner TEXT NOT NULL CHECK (owner IN ('user', 'visitor')),
+			owner_id TEXT NOT NULL,
+			email TEXT,
+			created_at TEXT NOT NULL,
+			PRIMARY KEY (provider, subject, owner)
+		);
+		CREATE INDEX IF NOT EXISTS identities_owner ON identities (owner, owner_id);
 		CREATE TABLE IF NOT EXISTS sessions (
 			token_hash TEXT PRIMARY KEY,
 			user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,

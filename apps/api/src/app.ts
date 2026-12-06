@@ -44,6 +44,7 @@ import { bearer, createAuth, type User } from './auth.ts';
 import { createBackups } from './backup.ts';
 import { createBuilder } from './builder.ts';
 import { createMailer, type SendEmail } from './email.ts';
+import { createOAuth, type OAuthClient } from './oauth.ts';
 import { createTokens } from './tokens.ts';
 import { createForms } from './forms.ts';
 import { jsonPath, singleId, syncLocalizedFields, syncFieldIndexes, syncSites, syncUniqueIndexes, uniqueIndexName, type Row } from './db.ts';
@@ -162,6 +163,7 @@ export function createApp({
 	embedFetch,
 	schemaFile,
 	sendEmail,
+	oauthClient,
 	captchaFetch,
 	translateFetch,
 	storageFetch,
@@ -178,6 +180,8 @@ export function createApp({
 	schemaFile?: string;
 	/** How email is sent; for tests. */
 	sendEmail?: SendEmail;
+	/** What talks to sign-in providers; `oauth4webapi` unless a test passes its own. */
+	oauthClient?: OAuthClient;
 	/** How captcha providers are asked; for tests. */
 	captchaFetch?: typeof fetch;
 	/** How DeepL is called; for tests. */
@@ -1196,7 +1200,16 @@ export function createApp({
 	const roleNames = new Set<string>([...builtInRoles, ...Object.keys(config.roles ?? {})]);
 	const outside = createOutside(db, config, (role) => roleNames.has(role));
 	const theme = themeCss(config.admin);
-	const auth = createAuth(db, {
+	// the providers are known before the auth, which lists them, and the auth before the oauth, which signs in through it
+	let authRef: ReturnType<typeof createAuth>;
+	const oauth = createOAuth(db, {
+		config,
+		client: oauthClient,
+		sessionUser: (token) => authRef.userForToken(token),
+		signIn: (c, user, via) => authRef.signIn(c, user, via),
+	});
+	const auth = (authRef = createAuth(db, {
+		providers: oauth.list(),
 		me: (user) => ({
 			permissions: roles.of(user.role),
 			sites: sitesOf(user.role),
@@ -1216,8 +1229,9 @@ export function createApp({
 						send: (to, subject, text) => mail({ to: [to], subject, text }, 'sign-in'),
 					}
 				: undefined,
-	});
+	}));
 	app.route('/api/auth', auth.routes);
+	app.route('/api/auth', oauth.routes);
 
 	const keys = createKeys(db, config.collections.map((c) => c.slug));
 
