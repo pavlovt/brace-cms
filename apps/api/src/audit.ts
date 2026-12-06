@@ -116,7 +116,9 @@ export function createAudit(
 			// no socket, as in tests
 		}
 		const forwarded = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
-		return forwarded && (trustProxy || (remote !== null && loopback.has(remote))) ? forwarded : remote;
+		// a call from the admin in the same process has no socket, and sends the browser's address itself
+		const fromAdmin = (c.env as { braceAdmin?: boolean } | undefined)?.braceAdmin === true;
+		return forwarded && (trustProxy || fromAdmin || (remote !== null && loopback.has(remote))) ? forwarded : remote;
 	}
 
 	/** Writes what the handler noted, once the change has been made; requests that change something without a note get a plain row. */

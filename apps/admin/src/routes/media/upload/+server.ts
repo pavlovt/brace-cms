@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { apiUrl, authHeaders, withSite } from '#lib/server/api.js';
+import { apiUrl, authHeaders, withSite, apiFetch } from '#lib/server/api.js';
 import type { RequestHandler } from './$types';
 
 /** Passes an upload on to the API with the session token, without reading it into memory. */
@@ -13,7 +13,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	}
 	let res: Response;
 	try {
-		res = await fetch(withSite(`${apiUrl()}/api/media`, locals.site), {
+		res = await apiFetch(withSite(`${apiUrl()}/api/media`, locals.site), {
 			method: 'POST',
 			headers: {
 				...authHeaders(),

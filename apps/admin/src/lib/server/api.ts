@@ -74,12 +74,20 @@ export function authHeaders(): Record<string, string> {
 }
 
 /**
+ * `fetch` for a call to the API: when `brace-cms` serves both, the API's handler is called in process, with no
+ * HTTP in between; otherwise it is a plain `fetch` to `apiUrl()`.
+ */
+export const apiFetch = (url: string, init?: RequestInit): Promise<Response> => {
+	const handle = (globalThis as Record<symbol, unknown>)[Symbol.for('brace-cms.api')] as ((req: Request) => Response | Promise<Response>) | undefined;
+	return handle ? Promise.resolve(handle(new Request(url, init))) : fetch(url, init);
+};
+
+/**
  * Calls the content API with the session token of the current request.
  * A network failure becomes a 503 error page.
  *
- * Uses the global fetch, not SvelteKit's event.fetch: when the API shares the admin's
- * origin (the brace-cms command serves both), event.fetch would route the call to the
- * admin itself instead of over HTTP.
+ * Uses `apiFetch`, not SvelteKit's event.fetch: when the API shares the admin's origin
+ * (the brace-cms command serves both), event.fetch would route the call to the admin itself.
  */
 export async function api<T>(
 	path: string,
@@ -88,7 +96,7 @@ export async function api<T>(
 	const { site } = getRequestEvent().locals;
 	let res: Response;
 	try {
-		res = await fetch(apiUrl() + withSite(path, site), {
+		res = await apiFetch(apiUrl() + withSite(path, site), {
 			method: init?.method ?? 'GET',
 			headers: {
 				...authHeaders(),

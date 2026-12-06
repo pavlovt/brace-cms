@@ -1,11 +1,11 @@
 import { error } from '@sveltejs/kit';
-import { apiUrl, authHeaders } from '#lib/server/api.js';
+import { apiUrl, authHeaders, apiFetch } from '#lib/server/api.js';
 import type { RequestHandler } from './$types';
 
 /** Downloads a backup: the browser has the session cookie, the API wants the token. */
 export const GET: RequestHandler = async ({ params, locals }) => {
 	if (!locals.user) error(401);
-	const res = await fetch(`${apiUrl()}/api/backups/${encodeURIComponent(params.name)}`, {
+	const res = await apiFetch(`${apiUrl()}/api/backups/${encodeURIComponent(params.name)}`, {
 		headers: authHeaders(),
 	});
 	if (!res.ok) error(res.status);

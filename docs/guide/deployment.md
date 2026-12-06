@@ -235,5 +235,5 @@ With Express, add `app.use(cms.handler)` after your own routes. With Hono, `app.
 mounts the API; the admin is only a Node handler.
 
 - The paths are `/api`, `/uploads` and, for the admin, the root. None can be moved under a prefix.
-- `apiUrl` is where the admin reaches the server it runs in. `admin: false` leaves the admin out.
+- The admin calls the API's handler in the same process, with no HTTP between them. `apiUrl` is only the address its links are built from. `admin: false` leaves the admin out.
 - One admin can run in a process.

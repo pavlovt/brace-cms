@@ -139,11 +139,11 @@ export type Principal = (
  */
 type Loc = { code: string; fallback: string | null } | null;
 
-/** Set on requests made from inside the process; a request over HTTP can't carry it. */
+/** Set on requests made from inside the process (`braceCall`, `braceAdmin`); a request over HTTP can't carry it. */
 type InProcess = { name: string; depth: number; automation?: Chain; user?: User };
 
 type Env = {
-	Bindings: { braceCall?: InProcess };
+	Bindings: { braceCall?: InProcess; braceAdmin?: boolean };
 	Variables: {
 		collection: Collection;
 		principal: Principal;
