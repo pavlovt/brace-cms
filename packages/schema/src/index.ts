@@ -688,6 +688,8 @@ export interface Config {
 		fields?: Field[];
 		/** Pages of your site that the emailed links open, each containing `{token}`. */
 		links: { verify: string; reset: string; magic?: string };
+		/** The `auth.providers` visitors may also sign in through, by name. */
+		providers?: string[];
 	};
 	/**
 	 * The public address of the admin, such as `https://cms.example.com`, without a path. Links sent by email
@@ -1078,6 +1080,10 @@ export function defineConfig(config: Config): Config {
 		}
 		if (!links?.verify || !links?.reset) throw new Error('visitors.links needs verify and reset');
 		if (fields?.length) checkFields('visitors', fields, true, false);
+		for (const name of config.visitors.providers ?? []) {
+			if (!config.auth?.providers?.[name]) throw new Error(`visitors.providers: "${name}" is not in auth.providers`);
+			if (!config.url) throw new Error('visitors.providers needs url: the providers send people back to it');
+		}
 	}
 	const passkeys = config.auth?.passkeys;
 	if (passkeys) {

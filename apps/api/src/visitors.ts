@@ -82,6 +82,33 @@ export function createVisitors(
 		db.prepare('DELETE FROM visitors WHERE id = ?').run(id);
 	};
 
+	/**
+	 * The visitor a provider's sign-in is: the one with that provider's id, else the one with the email when the
+	 * provider vouches for it, else a new one when sign-up is open. Null when none. Such a visitor has no password
+	 * until they reset it, and their profile is empty.
+	 */
+	const signInWith = (provider: string, who: { subject: string; email: string | null }, vouched: boolean): string | null => {
+		const known = db.prepare("SELECT owner_id FROM identities WHERE provider = ? AND subject = ? AND owner = 'visitor'").get(provider, who.subject) as { owner_id: string } | undefined;
+		let row = known ? (byId.get(known.owner_id) as Row | undefined) : undefined;
+		if (!row && who.email && vouched) row = byEmail.get(who.email) as Row | undefined;
+		if (!row) {
+			if (settings?.signup === false || !who.email || !vouched) return null;
+			const id = randomUUID();
+			insert.run(id, who.email, '', '{}', new Date().toISOString());
+			row = byId.get(id) as Row;
+		}
+		if (row.disabled_at) return null;
+		// the provider vouched for the email, so it is confirmed
+		if (vouched) verify.run(new Date().toISOString(), row.id);
+		db.prepare("INSERT OR REPLACE INTO identities (provider, subject, owner, owner_id, email, created_at) VALUES (?, ?, 'visitor', ?, ?, ?)").run(provider, who.subject, row.id, who.email, new Date().toISOString());
+		return row.id;
+	};
+	/** A new session for a visitor, as a login gives. */
+	const sessionFor = (id: string) => {
+		const row = byId.get(id) as Row | undefined;
+		return row && !row.disabled_at ? { token: startSession(row.id), visitor: toVisitor(row) } : null;
+	};
+
 	const dummyHash = hashPassword(randomUUID());
 	const failures = createLimiter({ max: 5, windowMs: 15 * 60_000 });
 	const perAddress = createLimiter({ max: 20, windowMs: 3_600_000 });
@@ -98,7 +125,7 @@ export function createVisitors(
 	};
 	const tokenOf = (c: Context) => bearer(c.req.header('authorization')) ?? '';
 
-	if (!settings) return { routes, forToken, enabled: false, forget };
+	if (!settings) return { routes, forToken, enabled: false, forget, signInWith, sessionFor };
 
 	/** Checks the profile fields; the issues are keyed by field. */
 	const checkProfile = (input: unknown, partial: boolean) => {
@@ -265,5 +292,5 @@ export function createVisitors(
 		return c.body(null, 204);
 	});
 
-	return { routes, forToken, enabled: true, forget };
+	return { routes, forToken, enabled: true, forget, signInWith, sessionFor };
 }

@@ -14,6 +14,7 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Visitors can sign in through the configured providers: `visitors.providers`. (schema, API)
 - Visitor accounts for the people who visit a site: `visitors` in the config, `/api/visitors`, `visitor` in access rules, and a Visitors page in the admin. (schema, API, admin)
 - Sign in with a passkey: `auth.passkeys`, added on the Account page; needs `@simplewebauthn/server`. (schema, API, admin)
 - Sign in with Google, Microsoft, GitHub, Apple or an OIDC provider: `auth.providers` and `auth.defaultRole`; needs `oauth4webapi`. (schema, API, admin)

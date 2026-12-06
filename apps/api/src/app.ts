@@ -1229,6 +1229,8 @@ export function createApp({
 		client: oauthClient,
 		sessionUser: (token) => authRef.userForToken(token),
 		signIn: (c, user, via) => authRef.signIn(c, user, via),
+		tokens,
+		visitors,
 	});
 	const auth = (authRef = createAuth(db, {
 		providers: oauth.list(),
@@ -1337,6 +1339,7 @@ export function createApp({
 	const publishers = usersWith((perms) => perms.releases);
 	app.use('/api/keys/*', adminsOnly);
 	app.route('/api/keys', keys.routes);
+	app.route('/api/visitors', oauth.visitorRoutes);
 	app.route('/api/visitors', visitors.routes);
 	app.use('/api/users/*', adminsOnly);
 	app.route('/api/users', createUsers(db, {

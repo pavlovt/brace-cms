@@ -53,6 +53,25 @@ button that sends the token to the API, so a mail scanner that opens links doesn
 
 Passwords are stored as scrypt hashes, as the admin's are. Two-factor login and passkeys are for users of the admin only.
 
+## Signing in through a provider
+
+Visitors can sign in with the providers you set up in [`auth.providers`](access.md#sign-in-with-google-microsoft-github-apple-or-your-own-provider),
+if you name them in `visitors.providers`: `providers: ['google']`. The redirect address to register at the provider
+is `<url>/api/visitors/oauth/<name>/callback`.
+
+1. Your server calls `POST /api/visitors/oauth/<name>/start` with `{ "return": "https://example.com/signed-in" }`, a page of
+   your site (only the sites in `visitors.links` are allowed). It gets `{ url, binding }`. It keeps `binding` for this
+   browser, in a cookie, and sends the browser to `url`.
+2. The provider sends the browser to the API, which sends it on to your page with `?code=…` (or `?error=no_account`
+   or `?error=oauth_failed`). The code works once, for 2 minutes. No session is ever put in a URL.
+3. Your server calls `POST /api/visitors/oauth/exchange` with `{ code, binding }` and gets `{ token, visitor }`, as from a
+   login. The binding ties the code to the browser that began, so a link someone else started can't sign a visitor in as them.
+
+A visitor is the one with that provider's id, or else the one with the email when the provider says it is verified
+(so the email is confirmed), or else a new visitor when `signup` isn't `false`. A new one has no password until they
+reset it, and an empty profile: have your site ask for `fields` after the first sign-in. Microsoft's email counts only
+with `trustEmail`, as for [the admin](access.md#sign-in-with-google-microsoft-github-apple-or-your-own-provider).
+
 ## Keeping the token
 
 Keep the token where it can't be read by other scripts on your site: an `httpOnly` cookie set by your own server,

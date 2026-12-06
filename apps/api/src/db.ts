@@ -88,10 +88,11 @@ export function openDb(path: string, { synchronous = 'normal' }: { synchronous?:
 		);
 		CREATE TABLE IF NOT EXISTS auth_tokens (
 			token_hash TEXT PRIMARY KEY,
-			kind TEXT NOT NULL CHECK (kind IN ('reset', 'magic', 'verify')),
+			kind TEXT NOT NULL CHECK (kind IN ('reset', 'magic', 'verify', 'exchange')),
 			subject TEXT NOT NULL CHECK (subject IN ('user', 'visitor')),
 			subject_id TEXT NOT NULL,
 			email TEXT NOT NULL,
+			extra TEXT,
 			expires_at TEXT NOT NULL,
 			created_at TEXT NOT NULL
 		);
@@ -104,6 +105,7 @@ export function openDb(path: string, { synchronous = 'normal' }: { synchronous?:
 			nonce TEXT NOT NULL,
 			binding_hash TEXT NOT NULL,
 			owner_id TEXT,
+			return_to TEXT,
 			expires_at TEXT NOT NULL
 		);
 		CREATE TABLE IF NOT EXISTS identities (
