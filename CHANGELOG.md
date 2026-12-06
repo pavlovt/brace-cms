@@ -14,6 +14,8 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Deployment examples in `examples/docker`: a Dockerfile, Fly.io and Litestream files, with a guide for Docker, Fly.io,
+  Railway and Litestream, and a CI job that builds and starts the image. (Infrastructure, docs)
 - Media on object storage: `media.storage` for an S3-compatible bucket (S3, R2, B2, MinIO), signed with Signature
   Version 4 and served through brace-cms. The WordPress import writes there too. (API, schema, CLI)
 - Machine translation of missing localized text with DeepL: `translation.deepl` in the config,

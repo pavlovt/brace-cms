@@ -62,3 +62,31 @@ jobs:
           for i in $(seq 1 30); do curl -sf localhost:4200/api/auth/status && break; sleep 1; done
           curl -sf localhost:4200/api/auth/status | grep -q '"setupRequired":true'
           curl -s -o /dev/null -w '%{redirect_url}' localhost:4200/pages | grep -q /setup
+
+  # the Docker example in examples/docker, built from the package as it would be published
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Build and run the example image
+        run: |
+          cd packages/brace-cms && pnpm pack --pack-destination "$RUNNER_TEMP"
+          cp -r "$GITHUB_WORKSPACE/examples/docker" "$RUNNER_TEMP/image"
+          cd "$RUNNER_TEMP/image"
+          cp "$RUNNER_TEMP"/brace-cms-*.tgz brace-cms.tgz
+          sed -i 's#"latest"#"file:brace-cms.tgz"#' package.json
+          docker build -t cms-example .
+          docker build -t cms-litestream -f Dockerfile.litestream .
+          docker run -d --name cms -p 8080:8080 -v cms-data:/data cms-example
+          for i in $(seq 1 30); do curl -sf localhost:8080/api/auth/status && break; sleep 1; done
+          curl -sf localhost:8080/api/auth/status | grep -q '"setupRequired":true'
+          docker exec cms ls /data | grep -q cms.db

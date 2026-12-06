@@ -24,6 +24,51 @@ npx brace-cms --port 8080 --db /var/lib/cms/cms.db
 The admin and the API share one port: the API under `/api`, files under `/uploads`, the admin
 everywhere else.
 
+## Docker
+
+[`examples/docker`](https://github.com/pavlovt/brace-cms/tree/main/examples/docker) holds a Dockerfile to copy
+into your project, next to `package.json` and `cms.config.ts`. It is a template, not a published image: it
+installs your project's `brace-cms` and starts it on port 8080, with the database, uploads and backups in
+`/data`.
+
+```sh
+docker build -t my-cms .
+docker run -d -p 8080:8080 -v cms-data:/data my-cms
+```
+
+The volume is what keeps your content: without it a new container starts empty. Run one container
+per database, never two on the same volume. The image runs as the unprivileged `node` user.
+
+### Fly.io
+
+Copy `fly.toml` next to the Dockerfile, change `app`, then:
+
+```sh
+fly launch --no-deploy --copy-config
+fly volumes create cms_data --size 1
+fly deploy
+```
+
+It keeps one machine running with the volume at `/data`. Open the admin yourself first: the first account
+is made by whoever gets there first.
+
+### Railway
+
+Deploy the folder with the Dockerfile, add a volume mounted at `/data`, and set `ORIGIN` to the public
+address. Railway sets `PORT` itself, which brace-cms reads.
+
+### Litestream
+
+On a host whose disk is lost on every deploy, [Litestream](https://litestream.io) can copy the database to a
+bucket as it changes and restore it at start. Use `Dockerfile.litestream` and `litestream.yml` from the example,
+and set `LITESTREAM_REPLICA_URL` (`s3://bucket/path`) and the bucket's keys in `LITESTREAM_ACCESS_KEY_ID` and
+`LITESTREAM_SECRET_ACCESS_KEY`. Keep the files in a [bucket](media.md#object-storage) too, or on a volume, since
+Litestream copies only the database. Restoring writes the replica's last copy, so changes in the last second or
+so can be lost.
+
+The example files have not been run against Fly.io, Railway or a real replica; the plain Dockerfile is built
+and started by the project's CI.
+
 ## Behind a proxy
 
 Put brace-cms behind a proxy that handles TLS, such as Caddy or nginx, and pass
