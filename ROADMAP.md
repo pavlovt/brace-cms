@@ -175,7 +175,10 @@ its functions to; it never edits TypeScript. It runs under `brace-cms dev`.
 | Spam protection | Contact Mail (Turnstile) | A honeypot field and a rate limit per address by default; Cloudflare Turnstile or hCaptcha optional. |
 | Keeping less data | | A per-form retention period after which submissions are deleted, and a "send only, store nothing" option. |
 
-## 0.9: Automations
+## 0.9: Automations (done)
+
+See the [guide](docs/guide/automations.md). In the admin an automation is edited as JSON, with checks,
+a test run and a run log. Only webhook calls are retried.
 
 **Goal:** an admin can make brace-cms react to changes, such as "email the reviewers when an entry
 goes into review" or "post to Slack when a post is published", without writing a hook or deploying.
@@ -189,10 +192,11 @@ calling each other. Anything more is a 0.6 hook.
 ```json
 {
   "name": "Notify reviewers",
+  "as": "editor",
   "on": { "event": "stage.changed", "collection": "posts" },
   "if": { "stage": { "eq": "in_review" } },
   "do": [
-    { "email": { "to": "role:reviewer", "subject": "Review: {{entry.title}}" } },
+    { "email": { "to": "role:reviewer", "subject": "Review: {{entry.title}}", "text": "{{entry.title}}" } },
     { "webhook": { "url": "https://hooks.slack.com/...", "body": { "text": "{{entry.title}} needs review" } } }
   ]
 }

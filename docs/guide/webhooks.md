@@ -49,6 +49,9 @@ const expected = 'sha256=' + createHmac('sha256', secret).update(rawBody).digest
 const ok = signature.length === expected.length && timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
 ```
 
+[Automations](automations.md) can call other addresses too. Those calls are listed and retried the same way,
+and are not signed.
+
 ## Retries
 
 A call that doesn't get a `2xx` answer within 10 seconds is tried again after 1 minute, 5

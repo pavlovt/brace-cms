@@ -14,13 +14,16 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Automations, 0.9: `automations` and `automationTargets` in the config, `/api/automations`, a trigger, conditions and
+  actions run as a named role, with a test run and a run log. (API, schema)
+- Admin: an Automations page, and buttons for manual automations on an entry. (admin)
 - Forms and submissions, 0.8: `forms` in the config, `POST /api/forms/:slug`, and reading, filtering, CSV export
-  and deleting under it. Retention per form, `store: false`, and `beforeSubmit`/`afterSubmit` hooks. (API, schema)
-- Email for forms: `email` in the config, a built-in SMTP client, notifications and a fixed auto-reply. (API, schema)
-- Spam protection for forms: a honeypot, a rate limit per address, Turnstile or hCaptcha. (API)
-- The `form.submit` webhook event. (API)
-- Admin: Forms pages with a filter, CSV export and deleting. (admin)
-- `brace-cms send-test-email <address>`. (CLI)
+  and deleting under it. Retention per form, `store: false`, and `beforeSubmit`/`afterSubmit` hooks. (API, schema) ([f392bfd])
+- Email for forms: `email` in the config, a built-in SMTP client, notifications and a fixed auto-reply. (API, schema) ([f392bfd])
+- Spam protection for forms: a honeypot, a rate limit per address, Turnstile or hCaptcha. (API) ([f392bfd])
+- The `form.submit` webhook event. (API) ([f392bfd])
+- Admin: Forms pages with a filter, CSV export and deleting. (admin) ([f392bfd])
+- `brace-cms send-test-email <address>`. (CLI) ([f392bfd])
 - Content-type builder, 0.7. `fromSchema()` adds the collections of `cms.schema.json` to the config, and
   `brace-cms dev` restarts on changes and lets admins change that file: `/api/builder`. (schema, API, CLI) ([9d3478a])
 - Admin: a Content model page to build collections and fields, under `brace-cms dev`. (admin) ([9d3478a])
@@ -130,10 +133,11 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
+- `automations` is a reserved collection slug, and webhook deliveries can have an address of their own. (schema, API)
 - Deleting an entry now moves it to the trash instead of removing it and its history at once. (API, admin) ([25826db])
 - `redirects`, `trash`, `views` and `mcp` are reserved collection slugs. (schema)
 - `builder` is a reserved collection slug. (schema) ([9d3478a])
-- `forms` is a reserved collection slug, and roles have a `forms` permission: admins and editors have it. (schema)
+- `forms` is a reserved collection slug, and roles have a `forms` permission: admins and editors have it. (schema) ([f392bfd])
 - `DELETE` on an entry that others point to answers `409` `referenced` unless `?force=1`. (API) ([594a4e6])
 - `modules` is a reserved collection slug. (schema) ([af0cb7f])
 - `depth` must be 0 to 3, so other values are a 400; `depth=2` and `3` used to be ignored. (API) ([da6fe0b])
@@ -148,9 +152,10 @@ versions has a git tag or a GitHub release.
 
 ### Docs
 
-- A guide to forms, and the roadmap marks 0.8 as done.
-- A guide to the content-type builder, and the roadmap marks 0.7 as done.
-- The roadmap marks 0.6 as done.
+- A guide to automations, and the roadmap marks 0.9 as done.
+- A guide to forms, and the roadmap marks 0.8 as done. ([f392bfd])
+- A guide to the content-type builder, and the roadmap marks 0.7 as done. ([9d3478a])
+- The roadmap marks 0.6 as done. ([249d8bb])
 - A guide to the generated types and the typed client. (docs) ([a628a91])
 - The API and access guides cover filtering, `select` and `depth`. (docs) ([da6fe0b])
 - The access, API and deployment guides cover two-factor login, the comparison has a row for it, and ROADMAP marks
@@ -700,3 +705,4 @@ The first version, published to npm.
 [9aafd29]: https://github.com/pavlovt/brace-cms/commit/9aafd29
 [249d8bb]: https://github.com/pavlovt/brace-cms/commit/249d8bb
 [9d3478a]: https://github.com/pavlovt/brace-cms/commit/9d3478a
+[f392bfd]: https://github.com/pavlovt/brace-cms/commit/f392bfd

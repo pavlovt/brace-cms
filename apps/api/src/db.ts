@@ -184,6 +184,30 @@ export function openDb(path: string): DatabaseSync {
 			next_attempt_at TEXT,
 			created_at TEXT NOT NULL
 		);
+		CREATE TABLE IF NOT EXISTS automations (
+			id TEXT PRIMARY KEY,
+			definition TEXT NOT NULL CHECK (json_valid(definition)),
+			created_by TEXT,
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		);
+		CREATE TABLE IF NOT EXISTS automation_runs (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			automation_id TEXT NOT NULL,
+			source TEXT NOT NULL CHECK (source IN ('config', 'db')),
+			trigger TEXT NOT NULL CHECK (json_valid(trigger)),
+			status TEXT NOT NULL CHECK (status IN ('pending', 'success', 'failed', 'skipped')),
+			step INTEGER NOT NULL,
+			log TEXT NOT NULL CHECK (json_valid(log)),
+			created_at TEXT NOT NULL,
+			finished_at TEXT
+		);
+		CREATE INDEX IF NOT EXISTS automation_runs_status ON automation_runs (status, id);
+		CREATE INDEX IF NOT EXISTS automation_runs_of ON automation_runs (automation_id, id);
+		CREATE TABLE IF NOT EXISTS automation_schedules (
+			automation_id TEXT PRIMARY KEY,
+			slot TEXT NOT NULL
+		);
 		CREATE INDEX IF NOT EXISTS webhook_deliveries_due ON webhook_deliveries (status, next_attempt_at);
 		CREATE TABLE IF NOT EXISTS audit_log (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -268,6 +292,9 @@ function migrate(db: DatabaseSync) {
 	if (!itemColumns.some((c) => c.name === 'skipped')) {
 		db.exec('ALTER TABLE release_items ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0');
 	}
+	// 0.8 and before had no automations, whose deliveries go to an address of their own
+	const deliveryColumns = db.prepare(`SELECT name FROM pragma_table_info('webhook_deliveries')`).all() as { name: string }[];
+	if (!deliveryColumns.some((c) => c.name === 'url')) db.exec('ALTER TABLE webhook_deliveries ADD COLUMN url TEXT');
 }
 
 export interface Row {

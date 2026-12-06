@@ -57,7 +57,7 @@ site (EmDash), or GraphQL today (most of the others).
 | Scheduled publishing | ✓ | ✓ | ~ | ✓ | ? | — | ~ (flows) | ✓ | ✓ |
 | Releases (publish a group together) | ✓ | — | ✓ | ~ | ? | — | — | ✓ | ? |
 | Review workflow | ✓ | — | ~ | ~ | ? | — | ~ (flows) | ~ | ~ (contributors need approval) |
-| Automations set up in the admin | 0.9 | — (hooks in code) | — | ~ (through apps and webhooks) | ? | — (hooks in code) | ✓ (flows) | — (functions in code) | ? |
+| Automations set up in the admin | ✓ | — (hooks in code) | — | ~ (through apps and webhooks) | ? | — (hooks in code) | ✓ (flows) | — (functions in code) | ? |
 | Comments and tasks | 1.0 | — | — | ✓ | — | — | ~ | ✓ | — |
 | Real-time co-editing | — | — | — | ~ | — | — | — | ✓ | ? |
 

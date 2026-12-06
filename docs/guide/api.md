@@ -269,6 +269,10 @@ See [forms](forms.md).
 | `GET /api/forms/:slug/submissions` | With `where`, `sort`, `page`, `limit`, or `format=csv`. |
 | `GET` or `DELETE /api/forms/:slug/submissions/:id` | One submission. |
 
+## Automations
+
+See [automations](automations.md#api).
+
 ## Custom endpoints
 
 The config can add routes of its own under `/api`; see [hooks and endpoints](hooks.md#custom-endpoints).

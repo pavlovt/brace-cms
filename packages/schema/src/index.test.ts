@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { conditionMet, defineConfig, fieldLabel, fillRowIds, isEmpty, isPerSite, localeInfo, localize, publishStage, renderRichText, richTextToText, siteInfo, slugify, textDirection, validate, validateCustom, type Collection, type Field, type Workflow, listHooks, seoFields, fromSchema } from './index.ts';
+import { conditionMet, defineConfig, fieldLabel, fillRowIds, isEmpty, isPerSite, localeInfo, localize, publishStage, renderRichText, richTextToText, siteInfo, slugify, textDirection, validate, validateCustom, type Collection, type Field, type Workflow, listHooks, seoFields, fromSchema, checkAutomation, type Config } from './index.ts';
 
 const posts: Collection = {
 	slug: 'posts',
@@ -865,5 +865,59 @@ describe('forms', () => {
 		expect(() => define({ hooks: { beforeChange: [] } })).toThrow(/unknown hook/);
 		expect(() => define({}, { email: { from: 'x', smtp: { host: 'h' } } })).toThrow(/email.from/);
 		expect(() => defineConfig({ collections: [], forms: [{ slug: 'a', fields }, { slug: 'a', fields }] })).toThrow(/twice/);
+	});
+});
+
+describe('automations', () => {
+	const config: Config = {
+		email: { from: 'site@example.com', smtp: { host: 'localhost' } },
+		automationTargets: { hosts: ['*.example.com'], emails: ['boss@example.com', '*@example.org'] },
+		forms: [{ slug: 'contact', fields: [{ name: 'email', type: 'email' }] }],
+		collections: [
+			{
+				slug: 'posts',
+				workflow: { stages: [{ name: 'draft' }, { name: 'review' }] },
+				fields: [{ name: 'title', type: 'text' }, { name: 'price', type: 'number' }],
+			},
+		],
+	};
+	const base = { name: 'n', as: 'editor', on: { event: 'stage.changed', collection: 'posts' }, do: [{ publish: true }] };
+	const issues = (change: object) => checkAutomation({ ...base, ...change }, config).join('; ');
+
+	it('accepts what can run', () => {
+		expect(
+			issues({
+				if: { stage: { eq: 'review' }, price: { gt: 1 } },
+				changed: ['price'],
+				roles: ['author'],
+				do: [
+					{ email: { to: ['role:admin', 'boss@example.com', 'a@example.org'], subject: 's', text: 't' } },
+					{ webhook: { url: 'https://hooks.example.com/x' } },
+					{ set: { title: 'x' } },
+					{ stage: 'review' },
+					{ create: { collection: 'posts', data: { title: 'x' } } },
+				],
+			}),
+		).toBe('');
+		expect(() => defineConfig({ ...config, automations: [base as never] })).not.toThrow();
+		expect(() => defineConfig({ ...config, automations: [base as never, base as never] })).toThrow(/twice/);
+	});
+
+	it('says what cannot', () => {
+		expect(issues({ as: 'nobody' })).toMatch(/must name a role/);
+		expect(issues({ on: { event: 'nope' } })).toMatch(/on.event/);
+		expect(issues({ on: { event: 'entry.updated', collection: 'x' } })).toMatch(/on.collection/);
+		expect(issues({ on: { event: 'schedule', every: 'hour', at: '10:00' } })).toMatch(/on.at/);
+		expect(issues({ if: { nope: { eq: 1 } } })).toMatch(/no field "nope"/);
+		expect(issues({ if: { price: { eq: '1' } } })).toMatch(/wrong type/);
+		expect(issues({ if: { title: { gt: 'a' } } })).toMatch(/use eq/);
+		expect(issues({ on: { event: 'entry.created', collection: 'posts' }, changed: ['title'] })).toMatch(/changed works/);
+		expect(issues({ do: [] })).toMatch(/at least one/);
+		expect(issues({ do: [{ publish: true, unpublish: true }] })).toMatch(/one action/);
+		expect(issues({ do: [{ email: { to: 'x@evil.com', subject: 's', text: 't' } }] })).toMatch(/automationTargets.emails/);
+		expect(issues({ do: [{ webhook: { url: 'https://evil.com/' } }] })).toMatch(/automationTargets.hosts/);
+		expect(issues({ do: [{ webhook: { url: 'https://{{entry.title}}.example.com/' } }] })).toMatch(/automationTargets.hosts/);
+		expect(issues({ on: { event: 'form.submitted', form: 'contact' } })).toMatch(/needs an entry/);
+		expect(issues({ do: [{ stage: 'nope' }] })).toMatch(/stage of the collection/);
 	});
 });

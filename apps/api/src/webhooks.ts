@@ -30,6 +30,8 @@ type DeliveryRow = {
 	attempts: number;
 	next_attempt_at: string | null;
 	created_at: string;
+	/** Where an automation's delivery goes; null for a webhook's, which has its own address. */
+	url: string | null;
 };
 type AttemptRow = { at: string; status_code: number | null; error: string | null; duration_ms: number };
 
@@ -72,7 +74,7 @@ export function createWebhooks(db: DatabaseSync, { fetchFn = fetch }: { fetchFn?
 	const listRows = db.prepare('SELECT * FROM webhooks ORDER BY created_at');
 	const getRow = db.prepare('SELECT * FROM webhooks WHERE id = ?');
 	const insertDelivery = db.prepare(
-		"INSERT INTO webhook_deliveries (webhook_id, event, payload, status, attempts, next_attempt_at, created_at) VALUES (?, ?, ?, 'pending', 0, ?, ?)",
+		"INSERT INTO webhook_deliveries (webhook_id, event, payload, status, attempts, next_attempt_at, created_at, url) VALUES (?, ?, ?, 'pending', 0, ?, ?, ?)",
 	);
 	const dueRows = db.prepare(
 		"SELECT * FROM webhook_deliveries WHERE status = 'pending' AND next_attempt_at <= ? ORDER BY id LIMIT 20",
@@ -86,20 +88,22 @@ export function createWebhooks(db: DatabaseSync, { fetchFn = fetch }: { fetchFn?
 	const sending = new Set<number>();
 
 	async function attempt(delivery: DeliveryRow) {
-		const hook = getRow.get(delivery.webhook_id) as WebhookRow | undefined;
-		if (!hook) return;
+		// an automation's delivery has its own address and no secret to sign with
+		const hook = delivery.url ? undefined : (getRow.get(delivery.webhook_id) as WebhookRow | undefined);
+		const url = delivery.url ?? hook?.url;
+		if (!url) return;
 		const started = Date.now();
 		let statusCode: number | null = null;
 		let error: string | null = null;
 		try {
-			const res = await fetchFn(hook.url, {
+			const res = await fetchFn(url, {
 				method: 'POST',
 				headers: {
 					'content-type': 'application/json',
 					'user-agent': 'brace-cms',
 					'x-brace-event': delivery.event,
 					'x-brace-delivery': String(delivery.id),
-					'x-brace-signature': sign(hook.secret, delivery.payload),
+					...(hook ? { 'x-brace-signature': sign(hook.secret, delivery.payload) } : {}),
 				},
 				body: delivery.payload,
 				signal: AbortSignal.timeout(timeoutMs),
@@ -140,9 +144,19 @@ export function createWebhooks(db: DatabaseSync, { fetchFn = fetch }: { fetchFn?
 		for (const row of listRows.all() as unknown as WebhookRow[]) {
 			const hook = toWebhook(row);
 			const wanted = onlyWebhook ? hook.id === onlyWebhook : hook.enabled && hook.events.includes(event);
-			if (wanted) insertDelivery.run(hook.id, event, payload, now, now);
+			if (wanted) insertDelivery.run(hook.id, event, payload, now, now, null);
 		}
 		void sendDue();
+	}
+
+	/** Queues a call to an address of its own, as automations make them, and returns the delivery's number. */
+	function enqueue(url: string, body: unknown, owner: string) {
+		const now = new Date().toISOString();
+		const { lastInsertRowid } = insertDelivery.run(owner, 'automation', JSON.stringify(body), now, now, url);
+		setImmediate(() => {
+			if (db.isOpen) void sendDue();
+		});
+		return Number(lastInsertRowid);
 	}
 
 	// deliveries waiting for a retry, or left over from before a restart
@@ -239,11 +253,11 @@ export function createWebhooks(db: DatabaseSync, { fetchFn = fetch }: { fetchFn?
 			| undefined;
 		if (!old) return c.json({ error: 'not_found' }, 404);
 		const now = new Date().toISOString();
-		insertDelivery.run(old.webhook_id, old.event, old.payload, now, now);
+		insertDelivery.run(old.webhook_id, old.event, old.payload, now, now, old.url);
 		note(c, { action: 'webhook.resend', collection: 'webhooks', entryId: old.webhook_id, details: { event: old.event } });
 		void sendDue();
 		return c.json({ ok: true }, 202);
 	});
 
-	return { routes, emit, sendDue };
+	return { routes, emit, enqueue, sendDue };
 }

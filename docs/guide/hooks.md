@@ -51,6 +51,8 @@ Deleting has no `before` hook. Localized fields are maps of locales, such as
 
 Forms have hooks of their own, `beforeSubmit` and `afterSubmit`; see [forms](forms.md#hooks).
 
+For simple reactions such as an email or a call to another service, [automations](automations.md) need no code.
+
 ## Order, time limits and errors
 
 A hook is a function, or an object with these:

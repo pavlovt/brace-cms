@@ -66,6 +66,8 @@ role upload and change files. Releases and `GET /api/schedules` need `publish` o
 collection, since a release can hold any entry. A role that is removed from the config can do
 nothing until its users get another one.
 
+[Automations](automations.md) make their changes as a role named in each.
+
 ## Two-factor login
 
 A user can add a second step to their password: a 6-digit code from an authenticator app (TOTP,

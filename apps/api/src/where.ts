@@ -1,59 +1,15 @@
 import type { SQLInputValue } from 'node:sqlite';
-import type { Collection, Field, Issues } from '@brace-cms/schema';
+import { kindOf, kindOps, type Collection, type Field, type FilterKind, type Issues, type Operator } from '@brace-cms/schema';
 
-/** The operators of `?where[field][op]=value`. */
-export const operators = ['eq', 'ne', 'in', 'nin', 'lt', 'lte', 'gt', 'gte', 'contains', 'exists'] as const;
-export type Operator = (typeof operators)[number];
-
-/** How a field's value is compared. `id` is one reference, `ids` several, `other` can't be compared. */
-export type FilterKind = 'text' | 'select' | 'number' | 'date' | 'datetime' | 'boolean' | 'id' | 'ids' | 'other';
+export { kindOf, kindOps, type FilterKind, type Operator };
 
 /** One checked condition. */
 export type Filter = { field: string; kind: FilterKind; op: Operator; value: string | number | boolean | (string | number)[] };
 
 const maxValues = 100;
 
-const equality: Operator[] = ['eq', 'ne', 'in', 'nin', 'exists'];
-const ordered: Operator[] = ['eq', 'ne', 'in', 'nin', 'lt', 'lte', 'gt', 'gte', 'exists'];
-export const kindOps: Record<FilterKind, Operator[]> = {
-	text: ['eq', 'ne', 'in', 'nin', 'contains', 'exists'],
-	select: equality,
-	number: ordered,
-	date: ordered,
-	datetime: ordered,
-	boolean: ['eq', 'ne', 'exists'],
-	id: equality,
-	ids: ['contains', 'in', 'nin', 'exists'],
-	other: ['exists'],
-};
-
 /** The keys every entry has. */
 const systemKinds: Record<string, FilterKind> = { id: 'id', createdAt: 'datetime', updatedAt: 'datetime', publishedAt: 'datetime' };
-
-export function kindOf(field: Field): FilterKind {
-	switch (field.type) {
-		case 'text':
-		case 'textarea':
-		case 'slug':
-		case 'email':
-		case 'url':
-		case 'color':
-			return 'text';
-		case 'select':
-		case 'number':
-		case 'date':
-		case 'datetime':
-		case 'boolean':
-			return field.type;
-		case 'tags':
-			return 'ids';
-		case 'relation':
-		case 'upload':
-			return field.many ? 'ids' : 'id';
-		default:
-			return 'other';
-	}
-}
 
 /** A query value as it is stored, or the message saying what it must be. */
 function convert(kind: FilterKind, field: Field | undefined, raw: string): { value: string | number | boolean } | { message: string } {

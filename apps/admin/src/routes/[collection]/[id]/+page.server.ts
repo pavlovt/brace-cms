@@ -77,7 +77,9 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	};
 	// the entries that point here; without the right to see them, the section is left out
 	const references = doc && !collection.single ? ((await api<References>(`${entry}/references`)).data ?? null) : null;
-	return { collection, doc, relationOptions, schedules, releases, inReleases, allowed, fields: access.fields, workflow, translations, references };
+	// the automations to start by hand; without the right to update, none
+	const automations = doc && allowed.save ? ((await api<{ id: string; name: string }[]>(`/api/automations/manual?collection=${collection.slug}`)).data ?? []) : [];
+	return { automations, collection, doc, relationOptions, schedules, releases, inReleases, allowed, fields: access.fields, workflow, translations, references };
 };
 
 export type References = {
@@ -191,6 +193,17 @@ export const actions: Actions = {
 		const schedule = encodeURIComponent(String((await request.formData()).get('schedule') ?? ''));
 		const result = await api(`${await entryPath(params)}/schedule/${schedule}`, { method: 'DELETE' });
 		return result.ok ? { unscheduled: true } : fail(result.status, { values: null, issues: {} as Issues });
+	},
+	automation: async ({ params, request }) => {
+		const automation = String((await request.formData()).get('automation') ?? '');
+		const collections = await apiOrError<Collection[]>('/api/collections');
+		// a singleton per site has the site in its id, which the document knows
+		const id = findCollection(collections, params.collection).single ? (await api<Doc>(`/api/${params.collection}?draft=1`)).data?.id : params.id;
+		const result = await api(`/api/automations/${encodeURIComponent(automation)}/run`, { method: 'POST', body: { id } });
+		if (result.ok) return { started: true };
+		const failing = Array.isArray(result.body.failing) ? result.body.failing.join(', ') : '';
+		const message = result.body.error === 'conditions' ? m.automation_conditions({ conditions: failing }) : m.automation_not_started();
+		return fail(result.status, { values: null, issues: {} as Issues, message });
 	},
 	unpublish: async ({ params }) => {
 		const collections = await apiOrError<Collection[]>('/api/collections');

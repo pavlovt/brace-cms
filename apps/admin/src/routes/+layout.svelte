@@ -14,6 +14,7 @@
 	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
 	import UsersIcon from '@lucide/svelte/icons/users';
 	import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
+	import ZapIcon from '@lucide/svelte/icons/zap';
 	import WebhookIcon from '@lucide/svelte/icons/webhook';
 	import PuzzleIcon from '@lucide/svelte/icons/puzzle';
 	import BlocksIcon from '@lucide/svelte/icons/blocks';
@@ -207,6 +208,14 @@
 										a href={localizeHref(resolve('/webhooks'))} {...props} {
 											WebhookIcon
 											span '{m.nav_webhooks()}'
+										}
+									}
+								}
+								SidebarMenuItem > SidebarMenuButton isActive={isActive(resolve('/automations'))} {
+									snippet child({ props }) {
+										a href={localizeHref(resolve('/automations'))} {...props} {
+											ZapIcon
+											span '{m.nav_automations()}'
 										}
 									}
 								}

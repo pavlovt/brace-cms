@@ -2,6 +2,9 @@ import * as v from 'valibot';
 import { cleanEmbed } from './embed.ts';
 import { cleanRichText, isRichTextEmpty, type RichTextNode } from './richtext.ts';
 
+import { checkAutomation, type Automation, type AutomationTargets } from './automations.ts';
+
+export * from './automations.ts';
 export * from './embed.ts';
 export * from './richtext.ts';
 
@@ -255,6 +258,52 @@ export type Field =
 	| DatetimeField;
 
 export type FieldType = Field['type'];
+
+/** The operators of `?where[field][op]=value`. */
+export const operators = ['eq', 'ne', 'in', 'nin', 'lt', 'lte', 'gt', 'gte', 'contains', 'exists'] as const;
+export type Operator = (typeof operators)[number];
+
+/** How a field's value is compared. `id` is one reference, `ids` several, `other` can't be compared. */
+export type FilterKind = 'text' | 'select' | 'number' | 'date' | 'datetime' | 'boolean' | 'id' | 'ids' | 'other';
+
+const equality: Operator[] = ['eq', 'ne', 'in', 'nin', 'exists'];
+const ordered: Operator[] = ['eq', 'ne', 'in', 'nin', 'lt', 'lte', 'gt', 'gte', 'exists'];
+export const kindOps: Record<FilterKind, Operator[]> = {
+	text: ['eq', 'ne', 'in', 'nin', 'contains', 'exists'],
+	select: equality,
+	number: ordered,
+	date: ordered,
+	datetime: ordered,
+	boolean: ['eq', 'ne', 'exists'],
+	id: equality,
+	ids: ['contains', 'in', 'nin', 'exists'],
+	other: ['exists'],
+};
+
+export function kindOf(field: Field): FilterKind {
+	switch (field.type) {
+		case 'text':
+		case 'textarea':
+		case 'slug':
+		case 'email':
+		case 'url':
+		case 'color':
+			return 'text';
+		case 'select':
+		case 'number':
+		case 'date':
+		case 'datetime':
+		case 'boolean':
+			return field.type;
+		case 'tags':
+			return 'ids';
+		case 'relation':
+		case 'upload':
+			return field.many ? 'ids' : 'id';
+		default:
+			return 'other';
+	}
+}
 
 /** One step an entry goes through before it can be published. */
 export interface WorkflowStage {
@@ -591,8 +640,12 @@ export interface Config {
 	collections: Collection[];
 	/** Forms that visitors of your site send; see `Form`. */
 	forms?: Form[];
-	/** Needed by forms that send email. */
+	/** Needed by forms and automations that send email. */
 	email?: EmailConfig;
+	/** Things to do when something happens; more can be made in the admin. */
+	automations?: Automation[];
+	/** Where automations may send; nowhere but to the users of a role without it. */
+	automationTargets?: AutomationTargets;
 	/**
 	 * Several sites in one install, the first being the default. Entries are per site unless the
 	 * collection is `shared`. The API picks the site from `?site=`, then from the request's host
@@ -663,7 +716,7 @@ const uniqueTypes = new Set<FieldType>(['text', 'number', 'date', 'select', 'rel
 const namePattern = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 const collectionRules = new Set(['read', 'create', 'update', 'delete', 'publish']);
 /** Paths the API (`/api/<slug>`) or the admin (`/<slug>`) use for something else. */
-const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit', 'locales', 'sites', 'account', 'modules', 'redirects', 'trash', 'views', 'mcp', 'builder', 'forms']);
+const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit', 'locales', 'sites', 'account', 'modules', 'redirects', 'trash', 'views', 'mcp', 'builder', 'forms', 'automations']);
 /** Keys the API adds to every document. */
 const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'publishedAt', 'status', 'createdBy', 'stage']);
 
@@ -955,6 +1008,14 @@ export function defineConfig(config: Config): Config {
 	}
 	checkEndpoints(listEndpoints(config).map((e) => e.endpoint), slugs);
 	checkForms(config);
+	const automationNames = new Set<string>();
+	for (const automation of config.automations ?? []) {
+		const where = `automation "${automation.name}"`;
+		if (automationNames.has(slugify(automation.name))) throw new Error(`${where} is defined twice`);
+		automationNames.add(slugify(automation.name));
+		const [issue] = checkAutomation(automation, config);
+		if (issue) throw new Error(`${where}: ${issue}`);
+	}
 	for (const collection of config.collections) {
 		eachFieldDeep(collection.fields, (field) => {
 			if (field.type === 'relation' && collection.shared) {

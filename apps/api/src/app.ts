@@ -35,8 +35,10 @@ import {
 	type Issues,
 	type Permissions,
 	type WorkflowStage,
+	type AutomationEvent,
 } from '@brace-cms/schema';
 import { createAudit, note, type Actor } from './audit.ts';
+import { createAutomations, type Chain, type Trigger } from './automations.ts';
 import { bearer, createAuth, type User } from './auth.ts';
 import { createBackups } from './backup.ts';
 import { createBuilder } from './builder.ts';
@@ -114,6 +116,8 @@ export type Principal = (
 	/** A hook or endpoint, calling the API from inside the process. */
 	| { type: 'system'; name: string; depth: number }
 ) & {
+	/** Set while an automation's change is made, also by the hooks it sets off. */
+	automation?: Chain;
 	/** The site the request is for; null when the config has no `sites`. */
 	site: string | null;
 };
@@ -125,7 +129,7 @@ export type Principal = (
 type Loc = { code: string; fallback: string | null } | null;
 
 /** Set on requests made from inside the process; a request over HTTP can't carry it. */
-type InProcess = { name: string; depth: number };
+type InProcess = { name: string; depth: number; automation?: Chain; user?: User };
 
 type Env = {
 	Bindings: { braceCall?: InProcess };
@@ -428,7 +432,10 @@ export function createApp({
 			const outcome = await change(changes, { principal, author: `Release: ${name}` }, transaction);
 			return outcome.ok ? undefined : outcome;
 		},
-		onPublished: (release, items) => webhooks.emit('release.publish', { release, items }),
+		onPublished: (release, items) => {
+			webhooks.emit('release.publish', { release, items });
+			automations.trigger({ event: 'release.published', release: { id: release.id, name: release.name }, site: null, user: null });
+		},
 		onScheduleChange: () => scheduler.arm(),
 		author: (c) => authorOf((c as unknown as C).get('principal')),
 	});
@@ -724,7 +731,7 @@ export function createApp({
 	const contextFor = (name: string, module: string | null, principal: Principal | null, site: string | null, signal: AbortSignal) => {
 		const depth = (principal?.type === 'system' ? principal.depth : 0) + 1;
 		return createContext({
-			call: async (path, init) => app.request(path, init, { braceCall: { name, depth } }),
+			call: async (path, init) => app.request(path, init, { braceCall: { name, depth, automation: principal?.automation } }),
 			config,
 			name,
 			site,
@@ -916,7 +923,42 @@ export function createApp({
 			}
 		};
 
-		/** Versions, webhooks and what else follows a change that stays. */
+		/** What this change tells the automations. */
+		const tell = (i: number) => {
+			const ch = changes[i];
+			const was = befores[i];
+			const row = afters[i];
+			const p = who.principal;
+			const doc = (from: Row, view: View) => ({ ...toDoc(from, view), stage: stageOf(from) ?? undefined });
+			const send = (event: AutomationEvent, from: Row, view: View, more: Partial<Trigger> = {}) =>
+				automations.trigger(
+					{
+						event,
+						collection: ch.collection.slug,
+						id: ch.id,
+						entry: doc(from, view),
+						site: from.site ?? p?.site ?? null,
+						user: p?.type === 'user' ? { email: p.user.email, role: p.user.role } : null,
+						stage: stageOf(from) ?? undefined,
+						...more,
+					},
+					p?.automation,
+				);
+			const differing = (a: string | null | undefined, b: string | null) =>
+				changedFields(ch.collection, JSON.parse(a ?? '{}'), JSON.parse(b ?? '{}'));
+			if (!row) return send('entry.deleted', was!, 'draft');
+			if (ch.operation === 'create') send('entry.created', row, 'draft');
+			if ((ch.operation === 'update' || ch.operation === 'restore') && !ch.autosave) {
+				send('entry.updated', row, 'draft', { changed: differing(was?.data, row.data) });
+			}
+			if (publishes(ch)) send('entry.published', row, 'published', { changed: differing(was?.published, row.published) });
+			if (ch.operation === 'unpublish') send('entry.unpublished', row, 'draft');
+			if (ch.operation === 'stage' && stageOf(was!) !== ch.stage) {
+				send('stage.changed', row, 'draft', { from: stageOf(was!) ?? undefined, changed: differing(was!.data, row.data) });
+			}
+		};
+
+		/** Versions, webhooks, automations and what else follows a change that stays. */
 		const finish = () => {
 			redirects.record(paths, moving);
 			for (const [i, ch] of changes.entries()) {
@@ -924,6 +966,7 @@ export function createApp({
 				const was = befores[i];
 				const row = afters[i];
 				const event = { collection: slug, id: ch.id, ...siteField(row ?? was) };
+				tell(i);
 				realtime.emit({
 					collection: slug,
 					id: ch.id,
@@ -998,7 +1041,7 @@ export function createApp({
 	// who made a change, for the audit log
 	const actorOf = (p: Principal | undefined): Actor =>
 		p?.type === 'user'
-			? { type: 'user', name: p.user.email, id: p.user.id }
+			? { type: p.automation ? 'system' : 'user', name: p.user.email, id: p.user.id }
 			: p?.type === 'key'
 				? { type: 'key', name: `API key: ${p.key.name}`, id: p.key.id }
 				: p?.type === 'system'
@@ -1008,6 +1051,57 @@ export function createApp({
 		days: config.audit?.days,
 		trustProxy: config.trustProxy,
 		actorOf: (c) => actorOf(c.get('principal')),
+	});
+	const mail = createMailer(config.email, {
+		send: sendEmail,
+		onFailure: (message, error, about) => {
+			// a form's slug, or "automation: <name>"
+			const automation = about.startsWith('automation: ') ? about.slice('automation: '.length) : null;
+			console.error(`brace-cms: an email of ${automation ? about : `form ${about}`} was not sent:`, error);
+			if (!db.isOpen) return;
+			// who it was for and what it said stay out of the log
+			audit.write(
+				{ type: 'system', name: 'brace-cms', id: null },
+				{
+					action: 'email.failed',
+					collection: automation ? 'automations' : 'forms',
+					details: { ...(automation ? { automation } : { form: about }), recipients: message.to.length },
+				},
+			);
+		},
+	});
+	const automations = createAutomations(db, {
+		config,
+		mail,
+		enqueueWebhook: webhooks.enqueue,
+		call: async (path, init, { user, depth, chain }) =>
+			app.request(path, init, { braceCall: { name: user.email, depth: 0, user, automation: { depth, chain } } }),
+		entry: (slug, id) => {
+			const collection = bySlug.get(slug);
+			if (!collection) return undefined;
+			// a single entry needs no id: it is that of the first site, unless one is given
+			const own = !id && collection.single ? singleIdOf(collection, sites?.defaultSite ?? null) : id;
+			const row = getRow.get(slug, own) as Row | undefined;
+			return row ? { doc: { ...toDoc(row, 'draft'), stage: stageOf(row) ?? undefined }, site: row.site } : undefined;
+		},
+		mayRun: async (context, slug, id) => {
+			const c = context as unknown as C;
+			const p = c.get('principal');
+			const collection = bySlug.get(slug);
+			if (p.type !== 'user' || !collection) return false;
+			if (perSite(collection) && !roles.mayUseSite(p.user.role, p.site)) return false;
+			if (id === null) return userMay(p.user, slug, 'update') || userMay(p.user, slug, 'update', { created_by: p.user.id } as Row);
+			const row = getRow.get(slug, id) as Row | undefined;
+			if (!row || (perSite(collection) && row.site !== p.site) || !userMay(p.user, slug, 'update', row)) return false;
+			c.set('collection', collection);
+			return !(await rule(c, 'update', { doc: toDoc(row, 'draft') as unknown as AccessDoc }));
+		},
+		roleMay: (role, slug, action) => allows(roles.of(role), `automation:`, slug, action),
+		audit: (name, status, what, id) =>
+			audit.write(
+				{ type: 'system', name: `Automation: ${name}`, id: null },
+				{ action: 'automation.run', collection: what.collection ?? 'automations', entryId: what.id ?? null, details: { automation: id, status } },
+			),
 	});
 	// before anything else, as a browser's preflight request carries no token. Credentials stay off,
 	// so a cookie never goes across origins.
@@ -1067,7 +1161,11 @@ export function createApp({
 			let principal: Principal = { type: 'anonymous', site };
 			// not set by the server that handles HTTP requests, whose env holds Node's request
 			const inProcess = c.env?.braceCall;
-			if (inProcess) principal = { type: 'system', ...inProcess, site };
+			if (inProcess) {
+				const { user, name, depth, automation } = inProcess;
+				// an automation is a user with a role, so it meets the checks a user does
+				principal = user ? { type: 'user', user, automation, site } : { type: 'system', name, depth, automation, site };
+			}
 			else if (token?.startsWith(keyPrefix)) {
 				const key = keys.keyForToken(token);
 				if (key) principal = { type: 'key', key, site };
@@ -1150,22 +1248,14 @@ export function createApp({
 		app.use('/api/builder/*', adminsOnly);
 		app.route('/api/builder', createBuilder({ config, db, schemaFile }).routes);
 	}
-	const mail = createMailer(config.email, {
-		send: sendEmail,
-		onFailure: (message, error, form) => {
-			console.error(`brace-cms: an email of form ${form} was not sent:`, error);
-			if (!db.isOpen) return;
-			// who it was for and what it said stay out of the log
-			audit.write(
-				{ type: 'system', name: 'brace-cms', id: null },
-				{ action: 'email.failed', collection: 'forms', details: { form, recipients: message.to.length } },
-			);
-		},
-	});
 	const forms = createForms(db, {
 		config,
 		mail,
-		emit: (data) => webhooks.emit('form.submit', data),
+		emit: (data) => {
+			webhooks.emit('form.submit', data);
+			const { form, submission } = data as unknown as { form: string; submission: NonNullable<Trigger['submission']> };
+			automations.trigger({ event: 'form.submitted', form, submission, site: null, user: null });
+		},
 		addressOf: audit.addressOf,
 		contextFor: (name, site, signal) => contextFor(name, null, null, site, signal),
 		captchaFetch,
@@ -1180,6 +1270,15 @@ export function createApp({
 	});
 	app.use('/api/forms/*', formReaders);
 	app.route('/api/forms', forms.routes);
+	// anyone who may change an entry may start a manual automation on it; the rest is for admins
+	const automationUsers = createMiddleware<Env>(async (c, next) => {
+		const manual = (c.req.method === 'GET' && c.req.path.endsWith('/automations/manual')) || (c.req.method === 'POST' && c.req.path.endsWith('/run'));
+		const p = c.get('principal');
+		if (p.type !== 'user' || p.automation || (!manual && !roles.of(p.user.role).admin)) return deny(p);
+		await next();
+	});
+	app.use('/api/automations/*', automationUsers);
+	app.route('/api/automations', automations.routes);
 	app.use('/api/backups/*', adminsOnly);
 	app.route('/api/backups', createBackups(db).routes);
 
@@ -2204,6 +2303,8 @@ export function createApp({
 		});
 	}
 	app.route('/api', api);
+	// last, as the actions are requests to the routes above
+	automations.start();
 	app.notFound((c) => c.json({ error: 'not_found' }, 404));
 	return app;
 }

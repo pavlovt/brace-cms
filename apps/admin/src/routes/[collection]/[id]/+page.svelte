@@ -304,6 +304,20 @@
 			}
 		}
 
+		if data.automations.length {
+			section class="mt-8 max-w-3xl rounded-md border p-4" aria-labelledby="automations-heading" {
+				h2 id="automations-heading" class="text-sm font-medium" '{m.nav_automations()}'
+				div class="mt-2 flex flex-wrap gap-2" {
+					each data.automations as item (item.id) {
+						form method=POST action="?/automation" use:enhance={() => async ({ result, update }) => { if (result.type === 'success') toast.success(m.automation_started()); else if (result.type === 'failure') toast.error(String(result.data?.message ?? m.automation_not_started())); await update({ reset: false }); }} {
+							input type=hidden name=automation value={item.id}
+							Button type=submit variant=outline size=sm '{item.name}'
+						}
+					}
+				}
+			}
+		}
+
 		section class="mt-8 max-w-3xl rounded-md border p-4" aria-labelledby="schedule-heading" {
 			h2 id="schedule-heading" class="text-sm font-medium" '{m.schedule_title()}'
 			if data.schedules.length {
