@@ -14,7 +14,7 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
-- Passkeys for visitors: `visitors.passkeys` (the domain of your site), `/api/visitors/passkeys` and `/passkey/…`, also as the code step of two-factor login. (schema, API)
+- Passkeys for visitors: `visitors.passkeys` (the domain of your site), `/api/visitors/passkeys` and `/passkey/…`, also as the code step of two-factor login. (schema, API) ([1f606b2])
 - Two-factor login for visitors: `/api/visitors/two-factor`, and a code step after the password, a sign-in link or a provider. Admins can turn it off for a visitor. (API, admin) ([fc517de])
 - A passkey can answer the code step of two-factor login. (API, admin) ([c2bc2f5])
 - Link and unlink sign-in providers on the Account page. (admin) ([6811a40])
@@ -753,6 +753,7 @@ The first version, published to npm.
 [9d3478a]: https://github.com/pavlovt/brace-cms/commit/9d3478a
 [f392bfd]: https://github.com/pavlovt/brace-cms/commit/f392bfd
 [ff7086c]: https://github.com/pavlovt/brace-cms/commit/ff7086c
+[1f606b2]: https://github.com/pavlovt/brace-cms/commit/1f606b2
 [fc517de]: https://github.com/pavlovt/brace-cms/commit/fc517de
 [c2bc2f5]: https://github.com/pavlovt/brace-cms/commit/c2bc2f5
 [6811a40]: https://github.com/pavlovt/brace-cms/commit/6811a40
