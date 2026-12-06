@@ -20,6 +20,7 @@ so read them as a guide, not a promise:
 | list, no total | 0.2 / 0.2 | 0.2 / 0.9 | 0.2 / 0.3 |
 | search | 0.6 / 0.7 | 1.3 / 2.0 | 7.0 / 7.3 |
 | list with depth=2 | 0.5 / 0.5 | 0.7 / 0.8 | 2.7 / 3.3 |
+| where an author is used (on delete) | 0.5 / 0.6 | 3.8 / 4.1 | 39 / 47 |
 | read one | 0.1 / 0.4 | 0.0 / 0.2 | 0.0 / 0.1 |
 | create | 0.4 / 0.7 | 0.4 / 0.4 | 0.3 / 0.7 |
 | patch | 0.4 / 0.4 | 0.4 / 0.9 | 0.4 / 0.8 |
@@ -30,6 +31,8 @@ What the numbers show:
 - Deep pages by number cost more the deeper they go; walk a long list with [`after`](api.md#paging).
 - Search reads more rows than a list does, but stays in the milliseconds at this size.
 - Writes cost the same at any size.
+- Finding what points to an entry (done when you delete it, and for "used in") reads every entry of the
+  collections that can point to it, so it grows with them: 39 ms at 100,000.
 
 ## When something is slow
 

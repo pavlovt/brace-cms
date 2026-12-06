@@ -74,6 +74,7 @@ async function bench(size: number) {
 		['list, no total', () => app.request('/api/posts?limit=20&total=0')],
 		['search', () => app.request('/api/posts?search=database backup&limit=20')],
 		['list with depth=2', () => app.request('/api/posts?limit=20&depth=2')],
+		['where an author is used', () => app.request('/api/authors/a5/references', { headers: as })],
 		['read one', () => app.request(`/api/posts/p${mid}`)],
 		['create', () => app.request('/api/posts', { method: 'POST', headers: as, body: JSON.stringify({ title: `New ${created++}` }) })],
 		['patch', () => app.request(`/api/posts/p${mid}`, { method: 'PATCH', headers: as, body: JSON.stringify({ rank: mid }) })],
