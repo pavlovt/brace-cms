@@ -17,6 +17,8 @@ export type CmsOptions = {
 	admin?: boolean;
 	/** Where the admin reaches this server, such as http://127.0.0.1:3000. Default: $CMS_API_URL, or port $PORT or 4000. */
 	apiUrl?: string;
+	/** The cms.schema.json that admins may change in the admin, as `brace-cms dev` does. Never in production. */
+	schemaFile?: string;
 };
 
 export type Cms = {
@@ -27,11 +29,11 @@ export type Cms = {
 	close: () => void;
 };
 
-export async function createCms({ config, db: file, uploadsDir, admin = true, apiUrl }: CmsOptions): Promise<Cms> {
+export async function createCms({ config, db: file, uploadsDir, admin = true, apiUrl, schemaFile }: CmsOptions): Promise<Cms> {
 	const checked = defineConfig(config);
 	const path = file ?? process.env.CMS_DB ?? 'data/cms.db';
 	const db = openDb(path === ':memory:' ? path : resolve(path));
-	const app = createApp({ config: checked, db, uploadsDir });
+	const app = createApp({ config: checked, db, uploadsDir, schemaFile });
 	const api = getRequestListener(app.fetch);
 
 	let pages: ((req: IncomingMessage, res: ServerResponse) => void) | undefined;

@@ -66,6 +66,7 @@ export default defineConfig({
 - Outside logins: `auth: { resolveUser: ({ request }) => ({ email, role }) | null, passwordLogin? }`.
 - CLI: `brace-cms export [file]`, `import <file> [--dry-run]`, `seed [cms.seed.json]` ({ entries: [{ collection, id?, data, published? }] }).
 - Rename a top-level field: add `renamedFrom: '<old>'`, then run `brace-cms rename`.
+- Content-type builder: `fromSchema(schema, code?)` adds `cms.schema.json` (`{ collections: [...] }`, data only) to `defineConfig`; `code` is `{ [slug]: { hooks?, access?, preview?, path?, fields?: { [name]: { validate?, access? } } } }`. `brace-cms dev` lets admins edit the file in the admin; never in production.
 - `type: 'embed'`: send a YouTube/Vimeo/Bluesky/Mastodon link; stored `{ url, provider, title, html, thumbnail? }`. `renderRichText(doc, { embeds: true })` writes embed code.
 - `type: 'tags'`: string list; `where[tags][contains]=x`; used values at `GET /api/<slug>/tags/<field>?q=`.
 - `seoFields()`: a group with title, description, image, canonical, noindex.

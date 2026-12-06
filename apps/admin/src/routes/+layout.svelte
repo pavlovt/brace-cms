@@ -16,6 +16,7 @@
 	import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
 	import WebhookIcon from '@lucide/svelte/icons/webhook';
 	import PuzzleIcon from '@lucide/svelte/icons/puzzle';
+	import BlocksIcon from '@lucide/svelte/icons/blocks';
 	import LogOutIcon from '@lucide/svelte/icons/log-out';
 	import UserRoundIcon from '@lucide/svelte/icons/user-round';
 	import { collectionLabel } from '@brace-cms/schema';
@@ -195,6 +196,16 @@
 										a href={localizeHref(resolve('/webhooks'))} {...props} {
 											WebhookIcon
 											span '{m.nav_webhooks()}'
+										}
+									}
+								}
+								if data.builder {
+									SidebarMenuItem > SidebarMenuButton isActive={isActive(resolve('/builder'))} {
+										snippet child({ props }) {
+											a href={localizeHref(resolve('/builder'))} {...props} {
+												BlocksIcon
+												span '{m.nav_builder()}'
+											}
 										}
 									}
 								}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { conditionMet, defineConfig, fieldLabel, fillRowIds, isEmpty, isPerSite, localeInfo, localize, publishStage, renderRichText, richTextToText, siteInfo, slugify, textDirection, validate, validateCustom, type Collection, type Field, type Workflow, listHooks, seoFields } from './index.ts';
+import { conditionMet, defineConfig, fieldLabel, fillRowIds, isEmpty, isPerSite, localeInfo, localize, publishStage, renderRichText, richTextToText, siteInfo, slugify, textDirection, validate, validateCustom, type Collection, type Field, type Workflow, listHooks, seoFields, fromSchema } from './index.ts';
 
 const posts: Collection = {
 	slug: 'posts',
@@ -793,5 +793,38 @@ describe('seoFields', () => {
 		expect(pages.fields.map((f) => f.name)).toEqual(['seo', 'social']);
 		expect(validate(pages, { seo: { title: 'T', canonical: 'https://example.com/', noindex: true } }).ok).toBe(true);
 		expect(validate(pages, { seo: { canonical: 'nope' } }).ok).toBe(false);
+	});
+});
+
+describe('fromSchema', () => {
+	const file = {
+		collections: [
+			{ slug: 'pages', useAsTitle: 'title', tree: true, access: { read: 'public' }, fields: [{ name: 'title', type: 'text' }, { name: 'slug', type: 'slug' }] },
+		],
+	};
+
+	it('adds the code to the collections and leaves the file as it was', () => {
+		const validate = () => undefined;
+		const hooks = { afterDelete: [] };
+		const create = () => false;
+		const [pages] = defineConfig({
+			collections: fromSchema(file, { pages: { hooks, access: { create }, fields: { title: { validate } } } }),
+		}).collections;
+		expect(pages.hooks).toBe(hooks);
+		expect(pages.access).toEqual({ read: 'public', create });
+		expect(pages.fields[0].validate).toBe(validate);
+		expect(pages.fields.map((f) => f.name)).toEqual(['title', 'slug', 'parent']);
+		expect(file.collections[0].fields.map((f) => f.name)).toEqual(['title', 'slug']);
+	});
+
+	it('refuses code for what is not there, and code in the file', () => {
+		expect(() => fromSchema(file, { posts: {} })).toThrow(/no collection "posts"/);
+		expect(() => fromSchema(file, { pages: { fields: { body: {} } } })).toThrow(/no field "body"/);
+		const withCode = (extra: object) => ({ collections: [{ slug: 'a', fields: [], ...extra }] });
+		expect(() => fromSchema(withCode({ hooks: {} }))).toThrow(/"hooks" is code/);
+		expect(() => fromSchema(withCode({ access: { create: true } }))).toThrow(/only `access.read/);
+		const nested = { name: 'seo', type: 'group', fields: [{ name: 'title', type: 'text', validate: 'x' }] };
+		expect(() => fromSchema(withCode({ fields: [nested] }))).toThrow(/"validate" is code/);
+		expect(() => fromSchema({} as never)).toThrow(/must be a list/);
 	});
 });

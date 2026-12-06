@@ -14,7 +14,10 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
-- Import from WordPress, part of 0.6: `brace-cms import <export.xml> --from wordpress --map map.json`. (CLI)
+- Content-type builder, 0.7. `fromSchema()` adds the collections of `cms.schema.json` to the config, and
+  `brace-cms dev` restarts on changes and lets admins change that file: `/api/builder`. (schema, API, CLI)
+- Admin: a Content model page to build collections and fields, under `brace-cms dev`. (admin)
+- Import from WordPress, part of 0.6: `brace-cms import <export.xml> --from wordpress --map map.json`. (CLI) ([249d8bb])
 - MCP server, part of 0.6: `/api/mcp` lets AI assistants read, search, create, update and publish content with an
   API key. (API) ([9aafd29])
 - Bulk actions and saved views, part of 0.6: `POST /api/:collection/bulk` and `/api/views`. (API) ([6dd9712])
@@ -122,6 +125,7 @@ versions has a git tag or a GitHub release.
 
 - Deleting an entry now moves it to the trash instead of removing it and its history at once. (API, admin) ([25826db])
 - `redirects`, `trash`, `views` and `mcp` are reserved collection slugs. (schema)
+- `builder` is a reserved collection slug. (schema)
 - `DELETE` on an entry that others point to answers `409` `referenced` unless `?force=1`. (API) ([594a4e6])
 - `modules` is a reserved collection slug. (schema) ([af0cb7f])
 - `depth` must be 0 to 3, so other values are a 400; `depth=2` and `3` used to be ignored. (API) ([da6fe0b])
@@ -136,6 +140,7 @@ versions has a git tag or a GitHub release.
 
 ### Docs
 
+- A guide to the content-type builder, and the roadmap marks 0.7 as done.
 - The roadmap marks 0.6 as done.
 - A guide to the generated types and the typed client. (docs) ([a628a91])
 - The API and access guides cover filtering, `select` and `depth`. (docs) ([da6fe0b])
@@ -684,3 +689,4 @@ The first version, published to npm.
 [25826db]: https://github.com/pavlovt/brace-cms/commit/25826db
 [6dd9712]: https://github.com/pavlovt/brace-cms/commit/6dd9712
 [9aafd29]: https://github.com/pavlovt/brace-cms/commit/9aafd29
+[249d8bb]: https://github.com/pavlovt/brace-cms/commit/249d8bb

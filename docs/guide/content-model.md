@@ -7,6 +7,9 @@ doesn't exist.
 Entries are stored as JSON, so adding a collection or a field needs no migration: restart, and
 it's there.
 
+You can also build collections in the admin on your own computer, saved as JSON that the config
+imports; see [the content-type builder](builder.md).
+
 ## Collections
 
 ```ts
@@ -21,7 +24,7 @@ export default defineConfig({
 
 | Option | Does |
 |---|---|
-| `slug` | The name in API paths: `/api/<slug>`. Lowercase letters, digits and `-`. `collections`, `auth`, `keys`, `login`, `setup`, `backups`, `media`, `uploads`, `webhooks`, `schedules` and `releases` are taken. |
+| `slug` | The name in API paths: `/api/<slug>`. Lowercase letters, digits and `-`. `collections`, `auth`, `keys`, `login`, `setup`, `backups`, `media`, `uploads`, `webhooks`, `schedules`, `releases`, `redirects`, `trash`, `views`, `mcp` and `builder` are among those taken. |
 | `labels` | `{ singular, plural }` for the admin. |
 | `useAsTitle` | The field shown as the entry's title in lists and pickers. |
 | `access` | `{ read: 'public' }` lets anyone read the collection's published entries without a key. Writing always needs one. See [access](access.md). |

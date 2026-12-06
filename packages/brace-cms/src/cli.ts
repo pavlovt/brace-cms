@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync, readFileSync, watch, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -10,6 +11,7 @@ import { applyRenames, backup, backupDir, backupName, createAudit, exportData, g
 import { createCms } from './server.ts';
 
 const help = `Usage: brace-cms [start] [options]
+       brace-cms dev [options]
        brace-cms types [--out <file>]
        brace-cms backup [file] [--db <file>]
        brace-cms export [file] [--db <file>]
@@ -21,6 +23,8 @@ const help = `Usage: brace-cms [start] [options]
 
 Commands:
   start          Serve the content API (/api) and the admin UI on one port (the default)
+  dev            Like start, on this computer only: restarts when cms.config.ts or cms.schema.json
+                 changes, and lets admins change cms.schema.json in the admin
   types          Write the TypeScript types of the content model, for brace-cms/client
   backup [file]  Copy the database to file, safely even while the server runs
                  (default: backups/brace-<time>.db next to the database)
@@ -110,7 +114,7 @@ if (command === 'reset-two-factor' && positionals.length === 2) {
 	process.exit(0);
 }
 /** The commands that need the content model, and how many arguments each takes at most. */
-const withConfig: Record<string, number> = { start: 0, types: 0, export: 1, import: 1, seed: 1, rename: 0 };
+const withConfig: Record<string, number> = { start: 0, dev: 0, types: 0, export: 1, import: 1, seed: 1, rename: 0 };
 if (!(command in withConfig) || positionals.length > withConfig[command] + 1 || (command === 'import' && !positionals[1])) fail(`unknown command "${positionals.join(' ')}"\n\n${help}`);
 
 const configPath = values.config
@@ -118,6 +122,52 @@ const configPath = values.config
 	: configNames.map((name) => resolve(name)).find((path) => existsSync(path));
 if (!configPath || !existsSync(configPath)) {
 	fail(`no content model found. Create cms.config.ts in ${process.cwd()} or pass --config.`);
+}
+
+/** Set by `dev` for the server it starts. It makes the content model writable from the admin. */
+const development = command === 'start' && process.env.BRACE_CMS_DEV === '1';
+if ((command === 'dev' || development) && process.env.NODE_ENV === 'production') {
+	fail('dev is for your own computer: it lets the admin change the content model. Use start in production.');
+}
+const schemaFile = join(dirname(configPath), 'cms.schema.json');
+const port = Number(values.port ?? process.env.PORT ?? 4000);
+if ((command === 'start' || command === 'dev') && (!Number.isInteger(port) || port <= 0)) fail(`invalid port "${values.port ?? process.env.PORT}"`);
+
+// dev doesn't load the config itself: it runs start in a process of its own, again after each change
+if (command === 'dev') {
+	const args = [...process.execArgv, process.argv[1], 'start', '--config', configPath, '--db', dbPath, '--port', String(port)];
+	let child: ChildProcess;
+	let restarting = false;
+	const run = () => {
+		restarting = false;
+		child = spawn(process.execPath, args, { stdio: 'inherit', env: { ...process.env, BRACE_CMS_DEV: '1' } });
+		child.on('exit', () => {
+			if (restarting) run();
+			else console.log('brace-cms: stopped; waiting for a change to the content model');
+		});
+	};
+	let timer: NodeJS.Timeout | undefined;
+	const watched = new Set([basename(configPath), basename(schemaFile)]);
+	watch(dirname(configPath), (_, name) => {
+		if (!name || !watched.has(name)) return;
+		clearTimeout(timer);
+		// editors write a file in several steps
+		timer = setTimeout(() => {
+			console.log(`brace-cms: ${name} changed, restarting`);
+			if (child.exitCode !== null || child.signalCode !== null) return run();
+			restarting = true;
+			child.kill();
+		}, 300);
+	});
+	for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+		process.on(signal, () => {
+			child.kill();
+			process.exit(0);
+		});
+	}
+	run();
+	// the watcher and the server keep this process alive
+	await new Promise(() => {});
 }
 
 // Node 24 runs a .ts config directly by stripping its types
@@ -224,15 +274,19 @@ if (command === 'import' || command === 'seed') {
 	process.exit(0);
 }
 
-const port = Number(values.port ?? process.env.PORT ?? 4000);
-if (!Number.isInteger(port) || port <= 0) fail(`invalid port "${values.port ?? process.env.PORT}"`);
-
-const cms = await createCms({ config, db: dbPath, apiUrl: process.env.CMS_API_URL ?? `http://127.0.0.1:${port}` });
+const cms = await createCms({
+	config,
+	db: dbPath,
+	apiUrl: process.env.CMS_API_URL ?? `http://127.0.0.1:${port}`,
+	schemaFile: development ? schemaFile : undefined,
+});
 
 createServer(cms.handler)
 	.on('error', (e) => fail(e.message))
-	.listen(port, () => {
+	// in development the content model can be changed, so only this computer may reach it
+	.listen({ port, host: development ? '127.0.0.1' : undefined }, () => {
 		console.log(`brace-cms on http://localhost:${port}`);
 		console.log(`  content model: ${configPath}`);
 		console.log(`  database:      ${dbPath}`);
+		if (development) console.log('  development mode: admins can change cms.schema.json in the admin');
 	});

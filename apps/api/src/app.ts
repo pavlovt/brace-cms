@@ -39,6 +39,7 @@ import {
 import { createAudit, note, type Actor } from './audit.ts';
 import { bearer, createAuth, type User } from './auth.ts';
 import { createBackups } from './backup.ts';
+import { createBuilder } from './builder.ts';
 import { jsonPath, singleId, syncLocalizedFields, syncSites, syncUniqueIndexes, uniqueIndexName, type Row } from './db.ts';
 import { Cancel, createContext, runHook } from './hooks.ts';
 import { searchMatch, syncSearch } from './search.ts';
@@ -147,6 +148,7 @@ export function createApp({
 	uploadsDir,
 	webhookFetch,
 	embedFetch,
+	schemaFile,
 }: {
 	config: Config;
 	db: DatabaseSync;
@@ -156,6 +158,8 @@ export function createApp({
 	webhookFetch?: typeof fetch;
 	/** How embed providers are asked; for tests. */
 	embedFetch?: typeof fetch;
+	/** The cms.schema.json the builder may write; `brace-cms dev` sets it. */
+	schemaFile?: string;
 }) {
 	const bySlug = new Map(config.collections.map((c) => [c.slug, c]));
 	const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -1019,7 +1023,11 @@ export function createApp({
 	const roleNames = new Set<string>([...builtInRoles, ...Object.keys(config.roles ?? {})]);
 	const outside = createOutside(db, config, (role) => roleNames.has(role));
 	const auth = createAuth(db, {
-		me: (user) => ({ permissions: roles.of(user.role), sites: sitesOf(user.role) }),
+		me: (user) => ({
+			permissions: roles.of(user.role),
+			sites: sitesOf(user.role),
+			...(schemaFile && roles.of(user.role).admin ? { builder: true } : {}),
+		}),
 		outside,
 		passwordLogin: config.auth?.passwordLogin,
 	});
@@ -1130,6 +1138,10 @@ export function createApp({
 		// the config's own code is listed only when it has some
 		return c.json(listed.filter((m) => m.name !== null || m.hooks.length || m.endpoints.length));
 	});
+	if (schemaFile) {
+		app.use('/api/builder/*', adminsOnly);
+		app.route('/api/builder', createBuilder({ config, db, schemaFile }).routes);
+	}
 	app.use('/api/backups/*', adminsOnly);
 	app.route('/api/backups', createBackups(db).routes);
 

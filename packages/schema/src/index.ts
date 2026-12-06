@@ -592,7 +592,7 @@ const uniqueTypes = new Set<FieldType>(['text', 'number', 'date', 'select', 'rel
 const namePattern = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 const collectionRules = new Set(['read', 'create', 'update', 'delete', 'publish']);
 /** Paths the API (`/api/<slug>`) or the admin (`/<slug>`) use for something else. */
-const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit', 'locales', 'sites', 'account', 'modules', 'redirects', 'trash', 'views', 'mcp']);
+const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit', 'locales', 'sites', 'account', 'modules', 'redirects', 'trash', 'views', 'mcp', 'builder']);
 /** Keys the API adds to every document. */
 const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'publishedAt', 'status', 'createdBy', 'stage']);
 
@@ -959,6 +959,60 @@ function checkFields(where: string, fields: Field[], top: boolean, localization:
 			throw new Error(`${where}: the condition of field "${field.name}" names "${on}", which is localized`);
 		}
 	}
+}
+
+/** What `cms.schema.json` holds: collections as plain data. The admin's builder writes it. */
+export type SchemaFile = { collections: object[] };
+
+/** The code that a collection of `cms.schema.json` can't hold, given to `fromSchema`. */
+export type CollectionCode = Pick<Collection, 'access' | 'hooks' | 'preview' | 'path'> & {
+	/** By the name of a top-level field. */
+	fields?: Record<string, Pick<Field, 'validate' | 'access'>>;
+};
+
+/**
+ * The collections of `cms.schema.json` with your code added, to put in `defineConfig`:
+ * `collections: [...fromSchema(schema, { posts: { hooks } }), users]`.
+ */
+export function fromSchema(schema: SchemaFile, code: Record<string, CollectionCode> = {}): Collection[] {
+	const fail = (message: string): never => {
+		throw new Error(`cms.schema.json: ${message}`);
+	};
+	if (!Array.isArray(schema?.collections)) fail('`collections` must be a list');
+	// a copy, since defineConfig adds fields to what it is given
+	const collections = structuredClone(schema.collections) as Collection[];
+	const noCode = (where: string, value: object, keys: string[]) => {
+		const found = keys.find((key) => key in value);
+		if (found) fail(`${where}: "${found}" is code; move it to cms.config.ts`);
+	};
+	const checkData = (where: string, fields: Field[]) => {
+		if (!Array.isArray(fields)) fail(`${where}: \`fields\` must be a list`);
+		for (const field of fields) {
+			const at = `${where}, field "${field.name}"`;
+			noCode(at, field, ['validate', 'access']);
+			if (field.type === 'group' || field.type === 'array') checkData(at, field.fields);
+			if (field.type === 'blocks') for (const block of field.blocks ?? []) checkData(`${at}, block "${block.slug}"`, block.fields);
+		}
+	};
+	for (const collection of collections) {
+		const where = `collection "${collection.slug}"`;
+		noCode(where, collection, ['hooks', 'preview', 'path']);
+		const { read, ...rules } = collection.access ?? {};
+		if (Object.keys(rules).length || (read !== undefined && read !== 'public')) {
+			fail(`${where}: only \`access.read: "public"\` is data; move other rules to cms.config.ts`);
+		}
+		checkData(where, collection.fields);
+	}
+	for (const [slug, { fields = {}, access, ...rest }] of Object.entries(code)) {
+		const collection = collections.find((c) => c.slug === slug) ?? fail(`there is no collection "${slug}" to add code to`);
+		Object.assign(collection, rest);
+		if (access) collection.access = { ...collection.access, ...access };
+		for (const [name, extra] of Object.entries(fields)) {
+			const field = collection.fields.find((f) => f.name === name) ?? fail(`collection "${slug}" has no field "${name}" to add code to`);
+			Object.assign(field, extra);
+		}
+	}
+	return collections;
 }
 
 /**

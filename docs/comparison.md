@@ -34,7 +34,7 @@ site (EmDash), or GraphQL today (most of the others).
 | | brace-cms | Payload | Strapi | Contentful | SveltyCMS | PocketBase | Directus | Sanity | EmDash |
 |---|---|---|---|---|---|---|---|---|---|
 | Schema as code | ✓ | ✓ | ~ (generated files) | ~ (migrations) | ✓ | ~ (migrations) | ~ (snapshots) | ✓ | ~ (seed files) |
-| Visual schema builder | 0.7 | — | ✓ | ✓ | ✓ | ✓ | ✓ | — | ✓ |
+| Visual schema builder | ✓ (development only) | — | ✓ | ✓ | ✓ | ✓ | ✓ | — | ✓ |
 | References between entries | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Rich text as structured data | ✓ | ✓ (Lexical) | ✓ (blocks editor) | ✓ | ✓ | — (HTML) | ~ | ✓ (Portable Text) | ✓ (Portable Text) |
 | Blocks / page builder | ✓ | ✓ | ✓ (dynamic zones) | ~ | ✓ | — | ~ | ✓ | ✓ |

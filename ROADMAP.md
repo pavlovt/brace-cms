@@ -155,16 +155,14 @@ served meanwhile. The admin's draft lists and single reads stay under 10 ms.
 | MCP server | EmDash, Directus | `/api/mcp` (Streamable HTTP), so AI assistants can read and edit content. Its tools (list, read, search, create, update, publish) are generated from the config and the OpenAPI document. It signs in with an API key, so the key's scopes and the access rules apply: a read-only key gets only the read tools. Writes make drafts; publishing needs a key allowed to publish. |
 | Import from WordPress | | `brace-cms import --from wordpress export.xml` reads a WordPress export (WXR): posts, pages, categories, tags and authors, with images downloaded into the media library and HTML turned into rich text. A mapping file names the collections and fields; a dry run reports what would be created and what can't be converted. Other CMSs go through the JSON importer above. |
 
-## 0.7: Visual content-type builder
+## 0.7: Visual content-type builder (done)
 
 | Feature | Taken from | Notes |
 |---|---|---|
 | Build collections and fields in the admin | Strapi Content-Type Builder, SveltyCMS | Writes the same config that you'd write by hand. Development mode only, as in Strapi. |
 
-**Decision needed first:** how the builder writes back to `cms.config.ts`. One option is to keep the
-model in `cms.schema.json`, which the TypeScript config imports and can extend with functions. The
-other is to edit the TypeScript file with a code transformer. JSON is safer; editing the
-TypeScript keeps one file.
+The builder writes `cms.schema.json`, which the TypeScript config imports with `fromSchema` and adds
+its functions to; it never edits TypeScript. It runs under `brace-cms dev`.
 
 ## 0.8: Forms
 

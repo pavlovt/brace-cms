@@ -19,6 +19,8 @@ declare global {
 			site: string | null;
 			/** Set when the API couldn't be reached while checking the session. */
 			apiError: string | null;
+			/** The admin may change the content model: only under `brace-cms dev`. */
+			builder: boolean;
 		}
 		// interface PageData {}
 		// interface PageState {}
