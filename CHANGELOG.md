@@ -177,6 +177,7 @@ versions has a git tag or a GitHub release.
 
 ### Docs
 
+- A guide to performance, with `pnpm bench` for timing the common requests at 1,000 to 100,000 entries. (API)
 - A guide to automations, and the roadmap marks 0.9 as done.
 - A guide to forms, and the roadmap marks 0.8 as done. ([f392bfd])
 - A guide to the content-type builder, and the roadmap marks 0.7 as done. ([9d3478a])

@@ -8,6 +8,7 @@
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "check": "pnpm -r check",
+    "bench": "pnpm --filter @brace-cms/api bench",
     "changeset": "changeset",
     "screenshots": "node scripts/screenshots.mjs"
   },
