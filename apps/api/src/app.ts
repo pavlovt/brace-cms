@@ -59,7 +59,7 @@ import { createEmbeds } from './embeds.ts';
 import { generateOpenApi } from './openapi.ts';
 import { createOutside } from './outside.ts';
 import { createRealtime, type ChangeEvent } from './realtime.ts';
-import { createReferences } from './references.ts';
+import { createReferences, relationsIn } from './references.ts';
 import { handleMcp } from './mcp.ts';
 import { createRedirects } from './redirects.ts';
 import { textsOf, translate, TranslationFailed, type Text } from './translate.ts';
@@ -661,6 +661,44 @@ export function createApp({
 		return issues;
 	};
 
+	const rowsByIds = db.prepare('SELECT * FROM entries WHERE collection = ? AND id IN (SELECT value FROM json_each(?))');
+	/** The rows a `depth` request will look up, by `collection
+id`; null for an id with no entry. */
+	type Fetched = Map<string, Row | null>;
+
+	/**
+	 * Looks up the entries that relations point to, one query per collection for each level of `depth`
+	 * instead of one per id. Nothing is checked here: access, sites and the view are still decided by
+	 * `populate`, so a row the caller can't see is only held in the map and never returned.
+	 */
+	const prefetch = (collection: Collection, docs: Doc[], view: View, depth: number, select: Set<string> | null): Fetched => {
+		const fetched: Fetched = new Map();
+		let level = [{ fields: select ? collection.fields.filter((f) => select.has(f.name)) : collection.fields, docs: docs as Record<string, unknown>[] }];
+		for (let d = 0; d < depth && level.length; d++) {
+			const wanted = new Map<string, Set<string>>();
+			for (const { fields, docs } of level) {
+				for (const doc of docs) {
+					for (const [to, id] of relationsIn(fields, doc)) {
+						if (!fetched.has(`${to}
+${id}`) && bySlug.has(to)) wanted.set(to, (wanted.get(to) ?? new Set()).add(id));
+					}
+				}
+			}
+			level = [];
+			for (const [to, ids] of wanted) {
+				for (const id of ids) fetched.set(`${to}
+${id}`, null);
+				for (const row of rowsByIds.all(to, JSON.stringify([...ids])) as unknown as Row[]) {
+					fetched.set(`${to}
+${row.id}`, row);
+					const copy = view === 'draft' ? row.data : row.published;
+					if (copy !== null) level.push({ fields: bySlug.get(to)!.fields, docs: [JSON.parse(copy)] });
+				}
+			}
+		}
+		return fetched;
+	};
+
 	/**
 	 * Replaces relation ids with the entries they point to, `depth` levels deep, in the same view.
 	 * Ids that point into a collection the caller can't read stay ids, and the entries filled in
@@ -674,17 +712,19 @@ export function createApp({
 		locale: Loc,
 		depth: number,
 		select: Set<string> | null = null,
+		fetched: Fetched = prefetch(collection, [doc], view, depth, select),
 	): Promise<Doc> => {
 		const related = async (to: string, id: string) => {
 			const target = bySlug.get(to)!;
+			const key = `${to}\n${id}`;
+			const row = fetched.has(key) ? fetched.get(key) : (getRow.get(to, id) as Row | undefined);
 			// an entry of another site isn't related to this one
-			const row = getRow.get(to, id) as Row | undefined;
 			if (row && perSite(target) && row.site !== principal.site) return null;
-			const found = findDoc(to, id, view);
-			if (!found) return null;
+			if (!row || (view === 'published' && row.published === null)) return null;
+			const found = toDoc(row, view);
 			// hidden fields go first, so what they point to is never looked up
 			const visible = await hideFields(principal, target, found);
-			return flatten(target, depth > 1 ? await populate(target, visible, principal, view, locale, depth - 1) : visible, locale);
+			return flatten(target, depth > 1 ? await populate(target, visible, principal, view, locale, depth - 1, null, fetched) : visible, locale);
 		};
 		const fillField = async (field: Field, value: unknown): Promise<unknown> => {
 			if (field.type === 'group') return fill(field.fields, value as Record<string, unknown>);
@@ -717,13 +757,13 @@ export function createApp({
 	};
 
 	/** An entry as the caller may see it: relations filled in with `depth`, hidden fields left out. */
-	const present = async (c: C, doc: Doc) => {
+	const present = async (c: C, doc: Doc, fetched?: Fetched) => {
 		const p = c.get('principal');
 		const collection = c.get('collection');
 		const locale = c.get('locale');
 		const depth = c.get('depth');
 		const select = c.get('select');
-		const filled = depth > 0 ? await populate(collection, doc, p, c.get('view'), locale, depth, select) : doc;
+		const filled = depth > 0 ? await populate(collection, doc, p, c.get('view'), locale, depth, select, fetched) : doc;
 		const visible = await hideFields(p, collection, filled);
 		const out = flatten(collection, visible, locale);
 		addPath(c, visible, out);
@@ -1872,7 +1912,10 @@ export function createApp({
 		const last = shown.at(-1);
 		const next = more && last && !ranked ? Buffer.from(JSON.stringify([last.cursor_key, last.id])).toString('base64url') : null;
 
-		const docs = await Promise.all(shown.map((row) => present(c, toDoc(row, view))));
+		const listed = shown.map((row) => toDoc(row, view));
+		const depth = c.get('depth');
+		const fetched = depth > 0 ? prefetch(collection, listed, view, depth, c.get('select')) : undefined;
+		const docs = await Promise.all(listed.map((doc) => present(c, doc, fetched)));
 		return reading(c, { docs, total, page, limit, next });
 	});
 

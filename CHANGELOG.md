@@ -162,6 +162,7 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
+- `depth` looks related entries up in one query per collection and level, not one per id. (API)
 - A slow-request warning names the slowest statement the request ran. (API)
 - `visitors` is a reserved collection slug. (schema) ([9cca08d])
 - Clearing out old trash, audit rows, versions and automation runs, and bulk actions, give other requests a turn. (API) ([08af9fd])

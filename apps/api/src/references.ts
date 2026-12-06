@@ -35,6 +35,33 @@ export function pathsTo(fields: Field[], doc: Record<string, unknown>, to: strin
 	return found;
 }
 
+/** Every `[collection, id]` a stored document points to, in relation fields at any depth and in any locale. */
+export function relationsIn(fields: Field[], doc: Record<string, unknown>): [string, string][] {
+	const found: [string, string][] = [];
+	const walk = (field: Field, value: unknown) => {
+		if (field.type === 'relation') {
+			for (const id of Array.isArray(value) ? value : [value]) if (typeof id === 'string') found.push([field.to, id]);
+		} else if (field.type === 'group') {
+			if (isObject(value)) visit(field.fields, value);
+		} else if ((field.type === 'array' || field.type === 'blocks') && Array.isArray(value)) {
+			for (const row of value) {
+				if (!isObject(row)) continue;
+				const inside = rowFields(field, row);
+				if (inside) visit(inside, row);
+			}
+		}
+	};
+	const visit = (list: Field[], values: Record<string, unknown>) => {
+		for (const field of list) {
+			const value = values[field.name];
+			if (!field.localized) walk(field, value);
+			else if (isObject(value)) for (const one of Object.values(value)) walk(field, one);
+		}
+	};
+	visit(fields, doc);
+	return found;
+}
+
 export type Reference = { collection: string; row: Row; fields: string[] };
 
 /** The entries that point to an entry, in their draft or their published copy. Versions don't count. */
