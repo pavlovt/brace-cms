@@ -259,7 +259,7 @@ ask for more triggers and actions, it grows into the above.
   that `brace-cms build` loads only when it runs, with a message saying what to install. They run
   only on the machine that builds; `npx brace-cms` keeps its three dependencies.
 
-## After 1.0: Performance
+## After 1.0: Performance (done)
 
 **Goal:** a site with 100,000 entries in a collection reads, lists, filters and saves in under
 10 ms on a small server, and no request holds up the others for long.
@@ -275,8 +275,8 @@ measuring it so it stays that way.
 | Indexes from the config | `index: true` on a field makes an expression index on its JSON value, the way `unique: true` does now, so `where` filters (0.6) and sorting on that field don't scan the collection. Multi-site's `site` and the trash's deleted time become real columns with indexes, since nearly every query filters on them. |
 | Paging by cursor | `?after=<cursor>` pages by the last entry seen, so page 5,000 costs the same as page 1. `page` and `limit` stay. The total count becomes optional (`?total=0`), since counting reads every match. |
 | Fewer lookups for relations | `depth` up to 3 (0.6) fetches each level's related entries in one query (`WHERE id IN (...)`), not one query per id. Reverse relations read a table of references kept up to date on save, not every entry's JSON. |
-| Cheaper writes | `PRAGMA synchronous = NORMAL`, the setting SQLite recommends with WAL: a crash of the process loses nothing, but a power cut can lose the last commits. Documented, and switchable back. Bulk actions and imports write in batches of transactions. |
-| Nothing blocks for long | Long jobs (bulk actions, imports, emptying the trash, pruning versions and the audit log) run in small batches that let other requests through. A slow-request log warns about any request over 100 ms, with its query. |
+| Cheaper writes | `PRAGMA synchronous = NORMAL`, the setting SQLite recommends with WAL: a crash of the process loses nothing, but a power cut can lose the last commits. Documented, and switchable back. A bulk action writes one entry per transaction, with a turn for other requests between; an import checks the whole file before it takes the write lock, and stays all or nothing. |
+| Nothing blocks for long | Long jobs (bulk actions, emptying the trash, pruning versions and the audit log) run in small batches that let other requests through. A slow-request log warns about any request over 100 ms, with its slowest statement. |
 | HTTP caching | Published reads send an `ETag` and answer `If-None-Match` with 304. Public collections can set a `Cache-Control` max age in the config, so a CDN in front can serve them. |
 | The admin calls the API in process | When the `brace-cms` command serves both, the admin's server code calls the API's handler directly instead of over HTTP on the same port. |
 | Version history that doesn't grow forever | An optional limit on versions kept per entry, or on their age; published versions are kept. |

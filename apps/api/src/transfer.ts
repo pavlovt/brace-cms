@@ -202,8 +202,8 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 		}
 	};
 
-	/** A copy ready to store, or undefined when it doesn't fit the content model. */
-	const checked = (where: string, collection: Collection, raw: Record<string, unknown>, site: string | null) => {
+	/** A copy that fits the content model, or undefined. It reads nothing from the database. */
+	const prepared = (where: string, collection: Collection, raw: Record<string, unknown>) => {
 		const doc = structuredClone(raw);
 		for (const field of collection.fields) {
 			if (field.type !== 'slug') continue;
@@ -226,9 +226,18 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 			for (const [path, messages] of Object.entries(valid.issues)) problem(where, `${path}: ${messages.join(', ')}`);
 			return undefined;
 		}
-		checkReferences(where, collection.fields, valid.data, site);
 		return valid.data;
 	};
+
+	// Checked before the write lock is taken, so that a large file doesn't hold up the server while it is read.
+	// What points where is checked inside the transaction, which is where it can be compared with what is stored.
+	const copies = new Map<unknown, { data: Record<string, unknown> | undefined; published: Record<string, unknown> | null | undefined }>();
+	for (const { where, collection, entry } of wanted) {
+		const data = prepared(where, collection, entry.data!);
+		const live = entry.published as unknown;
+		const published = live === true ? data : isObject(live) ? prepared(`${where} published`, collection, live) : null;
+		copies.set(entry, { data, published });
+	}
 
 	const insert = db.prepare(
 		'INSERT INTO entries (id, collection, data, created_at, updated_at, published, published_at, stage, site) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -253,10 +262,10 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 				problem(where, `the id belongs to an entry of ${existing.collection}`);
 				continue;
 			}
-			const data = checked(where, collection, entry.data!, entry.site);
-			const live = entry.published as unknown;
-			const published = live === true ? data : isObject(live) ? checked(`${where} published`, collection, live, entry.site) : null;
+			const { data, published } = copies.get(entry)!;
 			if (!data || published === undefined) continue;
+			checkReferences(where, collection.fields, data, entry.site);
+			if (isObject(entry.published)) checkReferences(`${where} published`, collection.fields, published!, entry.site);
 			const stage = collection.workflow?.stages.some((s) => s.name === entry.stage) ? entry.stage! : null;
 			const updatedAt = entry.updatedAt ?? now;
 			const publishedAt = published ? (entry.publishedAt ?? now) : null;

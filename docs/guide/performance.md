@@ -37,6 +37,12 @@ What the numbers show:
 - Finding what points to an entry (done when you delete it, and for "used in") reads a table of references that is
   kept up to date on save, so it costs what the matches cost: the 5 ms above is for an author with a thousand posts.
 
+## Large imports
+
+`brace-cms import` checks the whole file before it takes the database's write lock, and writes everything in one
+transaction, so a file with a problem changes nothing. The writes still hold the lock, and the server waits for it
+for up to five seconds: import a very large file when the server is quiet.
+
 ## When something is slow
 
 - Put `index: true` on the fields you filter or sort by. See [content model](content-model.md).

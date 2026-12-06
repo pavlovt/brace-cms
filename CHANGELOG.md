@@ -162,6 +162,7 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
+- `brace-cms import` checks the whole file before it takes the write lock, so the lock is held only while writing. (CLI)
 - The admin calls the API in process when `brace-cms` serves both, not over HTTP on the same port. (CLI, admin)
 - Finding what points to an entry reads a table of references kept on save, not every entry's JSON: 5 ms instead of 39 ms at 100,000 entries. (API)
 - `depth` looks related entries up in one query per collection and level, not one per id. (API)
