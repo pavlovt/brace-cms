@@ -14,9 +14,9 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
-- Two-factor login for visitors: `/api/visitors/two-factor`, and a code step after the password, a sign-in link or a provider. Admins can turn it off for a visitor. (API, admin)
-- A passkey can answer the code step of two-factor login. (API, admin)
-- Link and unlink sign-in providers on the Account page. (admin)
+- Two-factor login for visitors: `/api/visitors/two-factor`, and a code step after the password, a sign-in link or a provider. Admins can turn it off for a visitor. (API, admin) ([fc517de])
+- A passkey can answer the code step of two-factor login. (API, admin) ([c2bc2f5])
+- Link and unlink sign-in providers on the Account page. (admin) ([6811a40])
 - Personal data export and deletion for visitors, for the visitor and for admins, in the audit log. (API) ([fd5b474])
 - Visitors can sign in through the configured providers: `visitors.providers`. (schema, API) ([923c060])
 - Visitor accounts for the people who visit a site: `visitors` in the config, `/api/visitors`, `visitor` in access rules, and a Visitors page in the admin. (schema, API, admin) ([9cca08d])
@@ -165,11 +165,11 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
-- `brace-cms import` checks the whole file before it takes the write lock, so the lock is held only while writing. (CLI)
-- The admin calls the API in process when `brace-cms` serves both, not over HTTP on the same port. (CLI, admin)
-- Finding what points to an entry reads a table of references kept on save, not every entry's JSON: 5 ms instead of 39 ms at 100,000 entries. (API)
-- `depth` looks related entries up in one query per collection and level, not one per id. (API)
-- A slow-request warning names the slowest statement the request ran. (API)
+- `brace-cms import` checks the whole file before it takes the write lock, so the lock is held only while writing. (CLI) ([2e3b692])
+- The admin calls the API in process when `brace-cms` serves both, not over HTTP on the same port. (CLI, admin) ([e5f406c])
+- Finding what points to an entry reads a table of references kept on save, not every entry's JSON: 5 ms instead of 39 ms at 100,000 entries. (API) ([c70fe6a])
+- `depth` looks related entries up in one query per collection and level, not one per id. (API) ([12edd4f])
+- A slow-request warning names the slowest statement the request ran. (API) ([d1dc993])
 - `visitors` is a reserved collection slug. (schema) ([9cca08d])
 - Clearing out old trash, audit rows, versions and automation runs, and bulk actions, give other requests a turn. (API) ([08af9fd])
 - Versions made by publishing are no longer dropped by `versions.max`, and don't count toward it. (API) ([308e52d])
@@ -228,7 +228,7 @@ versions has a git tag or a GitHub release.
 
 ### Infrastructure
 
-- `pnpm bench` checks the query plan of every statement and fails on a full scan or an unindexed sort. (API)
+- `pnpm bench` checks the query plan of every statement and fails on a full scan or an unindexed sort. (API) ([4d2d66e])
 - CI also starts the packed package through `brace-cms/server`. (CLI) ([5cb4a39])
 - CI runs `brace-cms types` and imports `brace-cms/client` from the packed package. (CLI) ([a628a91])
 - The admin and the documentation site use BraceML 0.7.0 (`@braceml/svelte`). (admin, site) ([42ba019])
@@ -752,6 +752,15 @@ The first version, published to npm.
 [9d3478a]: https://github.com/pavlovt/brace-cms/commit/9d3478a
 [f392bfd]: https://github.com/pavlovt/brace-cms/commit/f392bfd
 [ff7086c]: https://github.com/pavlovt/brace-cms/commit/ff7086c
+[fc517de]: https://github.com/pavlovt/brace-cms/commit/fc517de
+[c2bc2f5]: https://github.com/pavlovt/brace-cms/commit/c2bc2f5
+[6811a40]: https://github.com/pavlovt/brace-cms/commit/6811a40
+[2e3b692]: https://github.com/pavlovt/brace-cms/commit/2e3b692
+[e5f406c]: https://github.com/pavlovt/brace-cms/commit/e5f406c
+[c70fe6a]: https://github.com/pavlovt/brace-cms/commit/c70fe6a
+[12edd4f]: https://github.com/pavlovt/brace-cms/commit/12edd4f
+[d1dc993]: https://github.com/pavlovt/brace-cms/commit/d1dc993
+[4d2d66e]: https://github.com/pavlovt/brace-cms/commit/4d2d66e
 [fd5b474]: https://github.com/pavlovt/brace-cms/commit/fd5b474
 [f3bec8b]: https://github.com/pavlovt/brace-cms/commit/f3bec8b
 [f08abf8]: https://github.com/pavlovt/brace-cms/commit/f08abf8
