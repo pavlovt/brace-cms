@@ -4,7 +4,7 @@ import type { Row } from './db.ts';
 
 export type TrashRow = Row & { deleted_at: string; deleted_by: string | null };
 
-const columns = 'id, collection, data, created_at, updated_at, published, published_at, created_by, stage, locale_changes, site, sort_order';
+const columns = 'id, collection, data, created_at, updated_at, published, published_at, created_by, stage, locale_changes, locale_review, site, sort_order';
 
 export function createTrash(db: DatabaseSync, { days = 30 } = {}) {
 	const copy = db.prepare(`INSERT OR REPLACE INTO trash (${columns}, deleted_at, deleted_by) SELECT ${columns}, ?, ? FROM entries WHERE collection = ? AND id = ?`);
@@ -12,7 +12,7 @@ export function createTrash(db: DatabaseSync, { days = 30 } = {}) {
 	const forget = db.prepare('DELETE FROM trash WHERE collection = ? AND id = ?');
 	// as a draft: going live again is a publish, which hooks, webhooks and the workflow see
 	const back = db.prepare(
-		`INSERT INTO entries (${columns}) SELECT id, collection, data, created_at, updated_at, NULL, NULL, created_by, NULL, locale_changes, site, sort_order
+		`INSERT INTO entries (${columns}) SELECT id, collection, data, created_at, updated_at, NULL, NULL, created_by, NULL, locale_changes, locale_review, site, sort_order
 		 FROM trash WHERE collection = ? AND id = ?`,
 	);
 	let purgedAt = 0;

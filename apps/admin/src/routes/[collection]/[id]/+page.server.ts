@@ -68,6 +68,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		// a new entry has no rules to ask yet; the role decides, and the API checks the rest on save
 		publish: doc ? access.publish : can(permissions, user?.id, collection.slug, 'publish'),
 		releases: withReleases,
+		translate: !!access.translate,
 	};
 	// a workflow lets an entry be published only at its publish stage
 	const needs = collection.workflow ? publishStage(collection.workflow) : null;
@@ -109,6 +110,7 @@ export type EntryAccess = {
 	update: boolean;
 	delete: boolean;
 	publish: boolean;
+	translate?: boolean;
 	fields: Record<string, { read: boolean; update: boolean }>;
 	/** The workflow stages the entry may move to. */
 	stages?: string[];
@@ -132,11 +134,10 @@ async function entryPath(params: { collection: string; id: string }) {
 }
 
 /** Saves the form; with `publish`, also makes the saved version the published one. */
-async function save(params: { collection: string; id: string }, request: Request, publish: boolean) {
+async function save(params: { collection: string; id: string }, form: FormData, publish: boolean) {
 	// actions get no parent(), so read the config again
 	const collections = await apiOrError<Collection[]>('/api/collections');
 	const collection = findCollection(collections, params.collection);
-	const form = await request.formData();
 	const values = formToDoc(collection, form);
 	// what the editor started from: the save is refused if the entry changed since
 	const version = String(form.get('_version') ?? '');
@@ -201,8 +202,25 @@ export const actions: Actions = {
 		const result = await api(`${await commentsPath(params)}/${comment}`, { method: 'DELETE' });
 		return result.ok ? { changed: true } : fail(result.status, { values: null, issues: {} as Issues });
 	},
-	save: ({ params, request }) => save(params, request, false),
-	publish: ({ params, request }) => save(params, request, true),
+	save: async ({ params, request }) => save(params, await request.formData(), false),
+	publish: async ({ params, request }) => save(params, await request.formData(), true),
+	translate: async ({ params, request }) => {
+		const form = await request.formData();
+		// what is on screen first, so the translation is of it and nothing typed is lost
+		const saved = await save(params, form, false);
+		if ('status' in saved) return saved;
+		const collections = await apiOrError<Collection[]>('/api/collections');
+		const single = findCollection(collections, params.collection).single;
+		const entry = single ? `/api/${params.collection}` : `/api/${params.collection}/${encodeURIComponent(params.id)}`;
+		const config = await apiOrError<{ defaultLocale: string }>('/api/locales');
+		const result = await api<{ translated: string[] }>(`${entry}/translate`, {
+			method: 'POST',
+			body: { from: config.defaultLocale, to: String(form.get('to') ?? '') },
+		});
+		if (result.ok) return { translated: result.data.translated.length };
+		const message = typeof result.body.message === 'string' ? result.body.message : (serverMessage(result.body) ?? m.translate_failed());
+		return fail(result.status, { values: null, issues: { '': [message] } as Issues, message });
+	},
 	restore: async ({ params, request }) => {
 		const version = String((await request.formData()).get('version') ?? '');
 		const collections = await apiOrError<Collection[]>('/api/collections');

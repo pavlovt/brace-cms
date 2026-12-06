@@ -275,7 +275,7 @@
 					await update({ reset: false });
 					if (result.type === 'success') {
 						const data = result.data ?? {};
-						toast.success(data.unpublished ? m.unpublished() : data.published ? m.status_published() : m.saved());
+						toast.success('translated' in data ? m.translated() : data.unpublished ? m.unpublished() : data.published ? m.status_published() : m.saved());
 					} else if (result.type === 'failure') toast.error(String(result.data?.message ?? m.fix_errors()));
 				};
 			}}
@@ -298,7 +298,7 @@
 
 			fieldset disabled={!data.allowed.save || lockedBy !== null} class="contents" {
 				key values {
-					EntryFields collection={collection} initial={values} issues={issues} relationOptions={data.relationOptions} fields={data.fields} locales={hasLocalized ? data.contentLocales.locales : []} defaultLocale={data.contentLocales.defaultLocale} translations={data.translations} bind:locale={locale} onpause={data.doc && data.allowed.save ? queueAutosave : undefined} onchange={onChange}
+					EntryFields collection={collection} initial={values} issues={issues} relationOptions={data.relationOptions} fields={data.fields} locales={hasLocalized ? data.contentLocales.locales : []} defaultLocale={data.contentLocales.defaultLocale} translations={data.translations} translatable={!!data.doc && data.allowed.save && data.allowed.translate && lockedBy === null} bind:locale={locale} onpause={data.doc && data.allowed.save ? queueAutosave : undefined} onchange={onChange}
 				}
 			}
 

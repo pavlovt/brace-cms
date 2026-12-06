@@ -144,11 +144,17 @@ default locale's value is missing.
 and `defaultLocale: null` when the config has no `localization`.
 
 `GET /api/:collection/:id/translations` (`/api/:single/translations` for a singleton) is for people who can
-edit: for each locale but the default, `{ status, fields }` with `ok`, `missing` or `outdated`, per localized field.
+edit: for each locale but the default, `{ status, fields }` with `ok`, `missing`, `outdated` or `review` (filled by
+machine translation and not changed since), per localized field.
 
 ```json
 { "bg": { "status": "outdated", "fields": { "title": "outdated", "slug": "ok" } } }
 ```
+
+With [`translation`](content-model.md#machine-translation) in the config,
+`POST /api/:collection/:id/translate` (`/api/:single/translate`) with `{ "from": "en", "to": "bg" }` fills the empty
+localized text of `to`, for whoever may update the entry. It answers `{ "translated": ["title"] }`, or `502`
+`translation_failed` with a `message` when DeepL refuses.
 
 Preview links (`POST …/preview?locale=bg`) call your `preview` function with the entry in that locale.
 

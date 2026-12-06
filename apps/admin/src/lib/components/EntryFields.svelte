@@ -6,7 +6,7 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 
 	type Option = { value: string; label: string };
-	type Status = 'ok' | 'missing' | 'outdated';
+	type Status = 'ok' | 'missing' | 'outdated' | 'review';
 
 	/**
 	 * The fields of an entry, edited as one object and submitted as JSON in the `doc` form
@@ -23,6 +23,7 @@
 		locales = [],
 		defaultLocale = null,
 		translations = {},
+		translatable = false,
 		locale = $bindable(''),
 	}: {
 		collection: Collection;
@@ -41,6 +42,8 @@
 		defaultLocale?: string | null;
 		/** How complete each other locale is, as the API reports it. */
 		translations?: Record<string, { status: Status; fields: Record<string, Status> }>;
+		/** Whether the empty values of a locale may be machine translated. */
+		translatable?: boolean;
 		/** The locale being edited; the localized fields show this locale's value. */
 		locale?: string;
 	} = $props();
@@ -90,7 +93,7 @@
 		}
 	};
 	const statusText = (status: Status | undefined) =>
-		status === 'missing' ? m.locale_missing() : status === 'outdated' ? m.locale_outdated() : m.locale_ok();
+		status === 'missing' ? m.locale_missing() : status === 'outdated' ? m.locale_outdated() : status === 'review' ? m.locale_review() : m.locale_ok();
 	/** Whether a localized field has an issue in this locale. */
 	const hasIssues = (code: string) =>
 		collection.fields.some((f) =>
@@ -142,7 +145,7 @@
 						span class="text-xs opacity-70" '{m.locale_default()}'
 					} else if translations[l.code] {
 						span(
-							class="size-2 rounded-full data-[status=missing]:bg-destructive data-[status=outdated]:bg-amber-500 data-[status=ok]:bg-emerald-500"
+							class="size-2 rounded-full data-[status=missing]:bg-destructive data-[status=outdated]:bg-amber-500 data-[status=review]:bg-sky-500 data-[status=ok]:bg-emerald-500"
 							data-status={translations[l.code].status}
 							aria-hidden=true
 						)
@@ -154,6 +157,12 @@
 				}
 			}
 		}
+	}
+
+	if translatable && translations[locale]?.status === 'missing' {
+		div > button(type=submit formaction="?/translate" name=to value={locale} class="rounded-md border px-3 py-1.5 text-sm hover:bg-muted") '{m.translate_from({ language: language(defaultLocale ?? "") })}'
+	} else if translations[locale]?.status === 'review' {
+		p role=note class="text-sm text-muted-foreground" '{m.translate_review()}'
 	}
 
 	key locale {

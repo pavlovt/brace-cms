@@ -58,6 +58,7 @@ import { createRealtime, type ChangeEvent } from './realtime.ts';
 import { createReferences } from './references.ts';
 import { handleMcp } from './mcp.ts';
 import { createRedirects } from './redirects.ts';
+import { textsOf, translate, TranslationFailed, type Text } from './translate.ts';
 import { createTrash, type TrashRow } from './trash.ts';
 import { createLocks } from './locks.ts';
 import { commentChange, createComments, newComment } from './comments.ts';
@@ -160,6 +161,7 @@ export function createApp({
 	schemaFile,
 	sendEmail,
 	captchaFetch,
+	translateFetch,
 }: {
 	config: Config;
 	db: DatabaseSync;
@@ -175,6 +177,8 @@ export function createApp({
 	sendEmail?: SendEmail;
 	/** How captcha providers are asked; for tests. */
 	captchaFetch?: typeof fetch;
+	/** How DeepL is called; for tests. */
+	translateFetch?: typeof fetch;
 }) {
 	const bySlug = new Map(config.collections.map((c) => [c.slug, c]));
 	const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -354,6 +358,7 @@ export function createApp({
 		'UPDATE entries SET data = ?, updated_at = ?, locale_changes = ? WHERE collection = ? AND id = ?',
 	);
 	const deleteRow = db.prepare('DELETE FROM entries WHERE collection = ? AND id = ?');
+	const setReview = db.prepare('UPDATE entries SET locale_review = ? WHERE collection = ? AND id = ?');
 	const undoUpdate = db.prepare(
 		'UPDATE entries SET data = ?, updated_at = ?, published = ?, published_at = ?, stage = ?, locale_changes = ? WHERE collection = ? AND id = ?',
 	);
@@ -537,6 +542,32 @@ export function createApp({
 		return JSON.stringify(changes);
 	};
 
+	/**
+	 * The machine-translated values that no person has looked at: those of the record whose value
+	 * stayed, and the ones `machine` names that this write filled in.
+	 */
+	const reviewOf = (
+		collection: Collection,
+		before: Record<string, unknown>,
+		after: Record<string, unknown>,
+		record: string | null,
+		machine?: Machine,
+	) => {
+		const review: Record<string, string[]> = record ? JSON.parse(record) : {};
+		for (const field of collection.fields) {
+			if (!field.localized || !loc) continue;
+			const codes = new Set(review[field.name]);
+			for (const code of loc.locales) {
+				if (JSON.stringify(inLocale(before, field.name, code) ?? null) === JSON.stringify(inLocale(after, field.name, code) ?? null)) continue;
+				if (machine?.fields.includes(field.name) && machine.locale === code) codes.add(code);
+				else codes.delete(code);
+			}
+			if (codes.size) review[field.name] = [...codes];
+			else delete review[field.name];
+		}
+		return Object.keys(review).length ? JSON.stringify(review) : null;
+	};
+
 	/** The names of the fields that differ between two documents; `title.bg` for a locale of a localized one. */
 	const changedFields = (collection: Collection, before: Record<string, unknown>, after: Record<string, unknown>) =>
 		collection.fields.flatMap((f) => {
@@ -707,7 +738,10 @@ export function createApp({
 		stage?: string;
 		/** The site of a new entry. */
 		site?: string | null;
+		/** What of `data` a machine translated. */
+		machine?: Machine;
 	};
+	type Machine = { locale: string; fields: string[] };
 	/** `ifMatch`: the request's If-Match, which every entry it changes must still meet. */
 	type Who = { principal: Principal | null; author: string | null; ifMatch?: string };
 	type Refusal = { ok: false; saved: boolean; status: 400 | 404 | 409 | 412 | 422 | 500; body: Record<string, unknown> };
@@ -889,6 +923,7 @@ export function createApp({
 					} else if (ch.writesDraft) {
 						const locales = changesOf(ch.collection, JSON.parse(prev!.data), ch.data, prev!.locale_changes, now);
 						updateRow.run(JSON.stringify(ch.data), now, locales, slug, ch.id);
+						setReview.run(reviewOf(ch.collection, JSON.parse(prev!.data), ch.data, prev!.locale_review, ch.machine), slug, ch.id);
 					}
 					if (publishes(ch)) {
 						// the very text of the draft, so its status reads as published
@@ -927,7 +962,11 @@ export function createApp({
 						else if (!now) {
 							trash.forget(slug, was.id);
 							reinsertRow.run(was.id, slug, was.data, was.created_at, was.updated_at, was.published, was.published_at, was.created_by, was.stage, was.locale_changes, was.site, was.sort_order);
-						} else undoUpdate.run(was.data, was.updated_at, was.published, was.published_at, was.stage, was.locale_changes, slug, ch.id);
+							setReview.run(was.locale_review, slug, was.id);
+						} else {
+							undoUpdate.run(was.data, was.updated_at, was.published, was.published_at, was.stage, was.locale_changes, slug, ch.id);
+							setReview.run(was.locale_review, slug, ch.id);
+						}
 					}
 					transaction.onUndo?.();
 				});
@@ -1833,7 +1872,8 @@ export function createApp({
 		return outcome.ok ? written(c, id, 201) : c.json(outcome.body, outcome.status);
 	};
 
-	const update = async (c: C, existing: Doc) => {
+	/** `given`: values the server made itself, in place of the request's body. */
+	const update = async (c: C, existing: Doc, given?: { input: Record<string, unknown>; machine: Machine }) => {
 		const collection = c.get('collection');
 		const row = rowOf(c, existing.id);
 		const autosave = c.req.query('autosave') === '1';
@@ -1841,9 +1881,9 @@ export function createApp({
 			may(c, 'update', row) ??
 			(c.req.query('publish') === '1' && !autosave ? (may(c, 'publish', row) ?? stageBlocks(c, row!)) : undefined);
 		if (denied) return denied;
-		const input = await c.req.json();
+		const input = given ? given.input : await c.req.json();
 		await dropLocked(c.get('principal'), collection, input, existing);
-		toMaps(collection, input, existing, c.get('locale'));
+		toMaps(collection, input, existing, given ? { code: 'all', fallback: null } : c.get('locale'));
 		// an empty slug means "make one", which only the merged document can do
 		if (isObject(input)) {
 			for (const field of collection.fields) if (field.type === 'slug' && input[field.name] === '') input[field.name] = null;
@@ -1871,7 +1911,7 @@ export function createApp({
 		if (refused) return refused;
 
 		// an autosave never publishes
-		const outcome = await change([{ collection, id, operation: 'update', data: full.data, publish: publishing, autosave }], whoOf(c));
+		const outcome = await change([{ collection, id, operation: 'update', data: full.data, publish: publishing, autosave, machine: given?.machine }], whoOf(c));
 		if (!outcome.ok && !outcome.saved) return c.json(outcome.body, outcome.status);
 		// the names of the fields that changed, hooks' changes included; their values are in the history
 		const stored = rowOf(c, id);
@@ -1989,7 +2029,8 @@ export function createApp({
 
 	/**
 	 * How complete each other locale of an entry is, per localized field: `missing` when the default
-	 * locale has a value and it doesn't, `outdated` when the default locale changed after it did.
+	 * locale has a value and it doesn't, `outdated` when the default locale changed after it did,
+	 * `review` when a machine translated it and no person has changed it since.
 	 */
 	const translations = async (c: C, id: string) => {
 		const denied = writersOnly(c);
@@ -2002,10 +2043,12 @@ export function createApp({
 		if (!loc || !fields.length) return c.json({});
 		const data = JSON.parse(row.data) as Record<string, unknown>;
 		const changes: Record<string, Record<string, string>> = row.locale_changes ? JSON.parse(row.locale_changes) : {};
-		const out: Record<string, { status: 'ok' | 'missing' | 'outdated'; fields: Record<string, 'ok' | 'missing' | 'outdated'> }> = {};
+		const review: Record<string, string[]> = row.locale_review ? JSON.parse(row.locale_review) : {};
+		type State = 'ok' | 'missing' | 'outdated' | 'review';
+		const out: Record<string, { status: State; fields: Record<string, State> }> = {};
 		for (const code of siteLocales(c.get('principal').site)) {
 			if (code === loc.defaultLocale) continue;
-			const states: Record<string, 'ok' | 'missing' | 'outdated'> = {};
+			const states: Record<string, State> = {};
 			for (const field of fields) {
 				const base = changes[field.name]?.[loc.defaultLocale];
 				const mine = changes[field.name]?.[code];
@@ -2015,12 +2058,67 @@ export function createApp({
 						? 'missing'
 						: base && mine && base > mine
 							? 'outdated'
-							: 'ok';
+							: review[field.name]?.includes(code)
+								? 'review'
+								: 'ok';
 			}
 			const all = Object.values(states);
-			out[code] = { status: all.includes('missing') ? 'missing' : all.includes('outdated') ? 'outdated' : 'ok', fields: states };
+			out[code] = { status: (['missing', 'outdated', 'review'] as const).find((s) => all.includes(s)) ?? 'ok', fields: states };
 		}
 		return c.json(out);
+	};
+
+	/**
+	 * Fills the localized fields that are empty in `to` with a translation of their text in `from`,
+	 * and saves them as an update by the caller.
+	 */
+	const translateEntry = async (c: C, id: string) => {
+		const collection = c.get('collection');
+		const p = c.get('principal');
+		const row = rowOf(c, id);
+		if (!config.translation || !loc || !row) return c.json({ error: 'not_found' }, 404);
+		// asked before DeepL is, so nobody uses up the quota on an entry they can't change
+		const doc = toDoc(row, 'draft');
+		const denied = may(c, 'update', row) ?? (await rule(c, 'update', { doc, data: fieldsOf(doc) }));
+		if (denied) return denied;
+		const codes = siteLocales(p.site);
+		const body: unknown = await c.req.json();
+		const { from, to } = (isObject(body) ? body : {}) as { from?: unknown; to?: unknown };
+		const issues: Issues = {};
+		if (typeof from !== 'string' || !codes.includes(from)) issues.from = ['Must be one of the site’s locales'];
+		if (typeof to !== 'string' || !codes.includes(to) || to === from) issues.to = ['Must be another of the site’s locales'];
+		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
+
+		const rights = await fieldRights(p, collection, doc);
+		const input: Record<string, Record<string, unknown>> = {};
+		const texts: Text[] = [];
+		const data = JSON.parse(row.data) as Record<string, unknown>;
+		for (const field of collection.fields) {
+			if (!field.localized || rights[field.name]?.update === false) continue;
+			const source = inLocale(data, field.name, from as string);
+			if (isEmpty(source) || !isEmpty(inLocale(data, field.name, to as string))) continue;
+			const holder = { [to as string]: structuredClone(source) };
+			const found = textsOf(field, holder, to as string);
+			if (!found.length) continue;
+			input[field.name] = holder;
+			texts.push(...found);
+		}
+		if (!texts.length) return c.json({ translated: [] });
+		try {
+			const done = await translate(config.translation, texts.map((t) => t.text), from as string, to as string, translateFetch);
+			done.forEach((text, i) => texts[i].set(text));
+		} catch (e) {
+			if (!(e instanceof TranslationFailed)) throw e;
+			return c.json({ error: 'translation_failed', message: e.message }, 502);
+		}
+		// read again: a person may have written a value while DeepL was working, and theirs stays
+		const existing = findDoc(collection.slug, id, 'draft');
+		if (!existing) return c.json({ error: 'not_found' }, 404);
+		const fields = Object.keys(input).filter((name) => isEmpty(inLocale(existing, name, to as string)));
+		if (!fields.length) return c.json({ translated: [] });
+		const values = Object.fromEntries(fields.map((name) => [name, input[name]]));
+		const saved = await update(c, existing, { input: values, machine: { locale: to as string, fields } });
+		return saved.ok ? c.json({ translated: fields }) : saved;
 	};
 
 	/** A link to the entry's page on the site, with a token that lets the site read drafts for an hour. */
@@ -2230,6 +2328,8 @@ export function createApp({
 			create: doc ? false : await can('create', { data: {} }),
 			update,
 			delete: doc && !collection.single ? await can('delete', { doc }) : false,
+			// whether this entry can be machine translated
+			translate: update && !!config.translation && collection.fields.some((f) => f.localized),
 			publish: doc ? await can('publish', { doc }) : false,
 			fields: Object.fromEntries(collection.fields.map((f) => [f.name, rights[f.name] ?? { read: true, update: true }])),
 			// the stages the caller may move the entry to
@@ -2242,6 +2342,8 @@ export function createApp({
 
 	const single = (handler: (c: C, id: string) => Response | Promise<Response>) => (c: C) =>
 		c.get('collection').single ? handler(c, singleIdOf(c.get('collection'), c.get('principal').site)) : c.json({ error: 'not_found' }, 404);
+	api.post('/:collection/translate', single(translateEntry));
+	api.post('/:collection/:id/translate', notSingle, (c) => translateEntry(c, c.req.param('id')));
 	api.post('/:collection/preview', single(previewLink));
 	api.post('/:collection/:id/preview', notSingle, (c) => previewLink(c, c.req.param('id')));
 	api.get('/:collection/schedule', single(listSchedules));

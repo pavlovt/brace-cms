@@ -654,6 +654,8 @@ export interface Config {
 	sites?: Site[];
 	/** Roles of your own, by name: lowercase letters, digits and `-`. */
 	roles?: Record<string, Role>;
+	/** Machine translation of localized content. */
+	translation?: TranslationConfig;
 	media?: {
 		/** The largest upload in bytes. Default: 20 MB. */
 		maxSize?: number;
@@ -729,6 +731,16 @@ export function themeCss(theme: AdminTheme = {}): string {
 		return lines.length ? `${selector}{${lines.join('')}}` : '';
 	};
 	return block('html:root', theme.cssVariables?.light) + block('html.dark:root', theme.cssVariables?.dark);
+}
+
+/** See `translation` in the config. */
+export interface TranslationConfig {
+	deepl: {
+		/** A DeepL API key. One ending in `:fx` is a free one, and is sent to the free API. */
+		key: string;
+		/** DeepL's target code for a locale, where the uppercased locale isn't it: `{ en: 'EN-GB' }`. */
+		locales?: Record<string, string>;
+	};
 }
 
 /** The theme goes into a style element, so nothing in it may end a rule or the element. */
@@ -1051,6 +1063,7 @@ export function defineConfig(config: Config): Config {
 	checkEndpoints(listEndpoints(config).map((e) => e.endpoint), slugs);
 	checkForms(config);
 	if (config.admin) checkTheme(config.admin);
+	if (config.translation && !config.translation.deepl?.key) throw new Error('translation.deepl.key is missing; read it from an environment variable');
 	const automationNames = new Set<string>();
 	for (const automation of config.automations ?? []) {
 		const where = `automation "${automation.name}"`;

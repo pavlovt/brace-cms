@@ -14,6 +14,8 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Machine translation of missing localized text with DeepL: `translation.deepl` in the config,
+  `POST /api/:collection/:id/translate`, a button in the admin, and a `review` state. (API, admin, schema)
 - Folders and tags for files in the media library, with filters. (API, admin)
 - Edit locking in the admin, and `ETag` with `If-Match` so a stale write is refused with `412`. (API, admin)
 - Comments and tasks on entries, with the open tasks on the dashboard: `/api/:collection/:id/comments`. (API, admin)

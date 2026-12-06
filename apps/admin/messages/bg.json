@@ -517,5 +517,10 @@
 	"media_no_folder": "Без папка",
 	"media_tags": "Етикети",
 	"media_all_tags": "Всички етикети",
-	"media_tags_hint": "Разделете ги със запетаи."
+	"media_tags_hint": "Разделете ги със запетаи.",
+	"translate_from": "Преведи от {language}",
+	"translated": "Преведено",
+	"translate_review": "Машинен превод. Проверете текста; промяна на стойност премахва отметката.",
+	"translate_failed": "Преводът не успя",
+	"locale_review": "За преглед"
 }

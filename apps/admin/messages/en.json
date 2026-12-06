@@ -517,5 +517,10 @@
 	"media_no_folder": "No folder",
 	"media_tags": "Tags",
 	"media_all_tags": "All tags",
-	"media_tags_hint": "Separate them with commas."
+	"media_tags_hint": "Separate them with commas.",
+	"translate_from": "Translate from {language}",
+	"translated": "Translated",
+	"translate_review": "Translated by machine. Check the text; changing a value removes the mark.",
+	"translate_failed": "The translation failed",
+	"locale_review": "To review"
 }

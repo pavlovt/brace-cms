@@ -371,6 +371,33 @@ fields of right-to-left languages such as Arabic right to left, whatever the lan
 
 Reading and writing one locale at a time is described in the [API reference](api.md#languages).
 
+### Machine translation
+
+With a DeepL key in the config, a locale's empty values can be filled with a translation:
+
+```ts
+translation: {
+	deepl: {
+		key: process.env.DEEPL_KEY!,
+		locales: { en: 'EN-GB' }, // only where the uppercased locale isn't DeepL's code; `en` is EN-US
+	},
+},
+```
+
+On an entry's tab for a language with missing values, the admin offers **Translate from** the default
+language. It saves what is on screen as a draft, then translates the text of localized `text`, `textarea`
+and `richText` fields, also inside localized groups, arrays and blocks. Values the language already has
+are never replaced. Everything else in a translated group or row (numbers, relations, files) is copied.
+
+The result is saved as an ordinary update, with a version, hooks and access rules, and is marked **to
+review** until a person changes it. Nothing is published.
+
+- A key ending in `:fx` is a free one and is sent to DeepL's free API.
+- The text leaves your server for DeepL's. Fields you don't localize are never sent.
+- Rich text is translated piece by piece, so a sentence split by a link or bold may read less well.
+  Code is left as written.
+- A translation longer than a field's `maxLength` is refused with the usual validation error.
+
 ## Sites
 
 Several sites can share one install, each with its own entries, settings and, if you want, languages.

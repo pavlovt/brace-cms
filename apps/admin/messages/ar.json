@@ -517,5 +517,10 @@
 	"media_no_folder": "بلا مجلد",
 	"media_tags": "الوسوم",
 	"media_all_tags": "كل الوسوم",
-	"media_tags_hint": "افصل بينها بفواصل."
+	"media_tags_hint": "افصل بينها بفواصل.",
+	"translate_from": "ترجمة من {language}",
+	"translated": "تمت الترجمة",
+	"translate_review": "ترجمة آلية. راجع النص؛ تغيير القيمة يزيل العلامة.",
+	"translate_failed": "فشلت الترجمة",
+	"locale_review": "بحاجة إلى مراجعة"
 }

@@ -59,19 +59,21 @@ export function applyRenames(db: DatabaseSync, config: Config): Rename[] {
 	try {
 		for (const rename of renames) {
 			for (const table of ['entries', 'trash']) {
-				const rows = db.prepare(`SELECT id, data, published, locale_changes FROM ${table} WHERE collection = ?`).all(rename.collection) as {
+				const rows = db.prepare(`SELECT id, data, published, locale_changes, locale_review FROM ${table} WHERE collection = ?`).all(rename.collection) as {
 					id: string;
 					data: string;
 					published: string | null;
 					locale_changes: string | null;
+					locale_review: string | null;
 				}[];
-				const update = db.prepare(`UPDATE ${table} SET data = ?, published = ?, locale_changes = ? WHERE id = ?`);
+				const update = db.prepare(`UPDATE ${table} SET data = ?, published = ?, locale_changes = ?, locale_review = ? WHERE id = ?`);
 				for (const row of rows) {
 					const data = moved(row.data, rename);
 					const published = moved(row.published, rename);
 					const changes = moved(row.locale_changes, rename);
-					if (data === undefined && published === undefined && changes === undefined) continue;
-					update.run(data ?? row.data, published ?? row.published, changes ?? row.locale_changes, row.id);
+					const review = moved(row.locale_review, rename);
+					if ([data, published, changes, review].every((value) => value === undefined)) continue;
+					update.run(data ?? row.data, published ?? row.published, changes ?? row.locale_changes, review ?? row.locale_review, row.id);
 				}
 			}
 			const versions = db.prepare('SELECT id, data FROM versions WHERE collection = ?').all(rename.collection) as { id: number; data: string }[];
