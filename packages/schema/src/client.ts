@@ -21,6 +21,9 @@ export type Media = {
 	createdAt: string;
 	/** The site the file belongs to; null when it is shared by all sites, and without `sites`. */
 	site: string | null;
+	/** A label such as `blog/2026`, which doesn't change the file's URL; null for none. */
+	folder: string | null;
+	tags: string[];
 };
 
 export type Depth = 0 | 1 | 2 | 3;

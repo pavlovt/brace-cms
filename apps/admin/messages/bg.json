@@ -511,5 +511,11 @@
 	"comment_failed": "Коментарът не можа да се запази.",
 	"entry_stale": "Записът е променен, откакто го отворихте. Копирайте нужното и презаредете страницата.",
 	"entry_locked": "{user} редактира този запис.",
-	"entry_take_over": "Поеми"
+	"entry_take_over": "Поеми",
+	"media_folder": "Папка",
+	"media_all_folders": "Всички папки",
+	"media_no_folder": "Без папка",
+	"media_tags": "Етикети",
+	"media_all_tags": "Всички етикети",
+	"media_tags_hint": "Разделете ги със запетаи."
 }

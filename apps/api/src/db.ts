@@ -74,7 +74,9 @@ export function openDb(path: string): DatabaseSync {
 			focal_x REAL,
 			focal_y REAL,
 			created_at TEXT NOT NULL,
-			site TEXT
+			site TEXT,
+			folder TEXT,
+			tags TEXT CHECK (tags IS NULL OR json_valid(tags))
 		);
 		CREATE TABLE IF NOT EXISTS versions (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -312,6 +314,9 @@ function migrate(db: DatabaseSync) {
 	if (!entryColumns.some((c) => c.name === 'sort_order')) db.exec('ALTER TABLE entries ADD COLUMN sort_order INTEGER');
 	const mediaColumns = db.prepare(`SELECT name FROM pragma_table_info('media')`).all() as { name: string }[];
 	if (!mediaColumns.some((c) => c.name === 'site')) db.exec('ALTER TABLE media ADD COLUMN site TEXT');
+	// 0.9 and before had no folders or tags for files
+	if (!mediaColumns.some((c) => c.name === 'folder')) db.exec('ALTER TABLE media ADD COLUMN folder TEXT');
+	if (!mediaColumns.some((c) => c.name === 'tags')) db.exec('ALTER TABLE media ADD COLUMN tags TEXT CHECK (tags IS NULL OR json_valid(tags))');
 	const itemColumns = db.prepare(`SELECT name FROM pragma_table_info('release_items')`).all() as { name: string }[];
 	if (!itemColumns.some((c) => c.name === 'skipped')) {
 		db.exec('ALTER TABLE release_items ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0');

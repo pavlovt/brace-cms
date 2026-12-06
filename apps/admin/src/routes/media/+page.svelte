@@ -57,12 +57,27 @@
 
 	if data.permissions?.media {
 		div class="mt-4 max-w-2xl" {
-			UploadDrop onuploaded={() => invalidateAll()}
+			UploadDrop folder={data.folder === "*" ? "" : data.folder.replace(/\/$/, "")} onuploaded={() => invalidateAll()}
 		}
 	}
 
-	form method=GET class="mt-6 flex max-w-md gap-2" role=search {
-		Input type=search name=q value={data.q} placeholder={m.search_files()} aria-label={m.search()}
+	form method=GET class="mt-6 flex max-w-2xl flex-wrap gap-2" role=search {
+		Input type=search name=q value={data.q} placeholder={m.search_files()} aria-label={m.search()} class="w-auto grow"
+		select name=folder aria-label={m.media_folder()} class="h-9 rounded-md border bg-background px-2 text-sm" {
+			option value="*" selected={data.folder === "*"} '{m.media_all_folders()}'
+			option value="" selected={data.folder === ""} '{m.media_no_folder()}'
+			each data.folders as item (item.name) {
+				option value="{item.name}/" selected={data.folder === `${item.name}/`} '{item.name} ({item.count})'
+			}
+		}
+		if data.tags.length {
+			select name=tag aria-label={m.media_tags()} class="h-9 rounded-md border bg-background px-2 text-sm" {
+				option value="" '{m.media_all_tags()}'
+				each data.tags as item (item.name) {
+					option value={item.name} selected={data.tag === item.name} '{item.name} ({item.count})'
+				}
+			}
+		}
 		Button type=submit variant=outline '{m.search()}'
 	}
 
@@ -156,6 +171,22 @@
 									Input id="{id}-alt" name=alt value={selected.alt ?? ''} maxlength={500} aria-describedby="{id}-alt-hint"
 								}
 								p id="{id}-alt-hint" class="text-xs text-muted-foreground" '{m.alt_hint()}'
+							}
+						}
+						key selected.id {
+							div class="grid gap-2" {
+								Label for="{id}-folder" '{m.media_folder()}'
+								Input id="{id}-folder" name=folder value={selected.folder ?? ''} list="{id}-folders" maxlength={200} placeholder="blog/2026"
+								datalist id="{id}-folders" {
+									each data.folders as item (item.name) {
+										option value={item.name}
+									}
+								}
+							}
+							div class="grid gap-2" {
+								Label for="{id}-tags" '{m.media_tags()}'
+								Input id="{id}-tags" name=tags value={selected.tags.join(', ')} aria-describedby="{id}-tags-hint"
+								p id="{id}-tags-hint" class="text-xs text-muted-foreground" '{m.media_tags_hint()}'
 							}
 						}
 						if data.sites.length > 1 {

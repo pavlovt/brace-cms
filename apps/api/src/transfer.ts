@@ -49,15 +49,28 @@ type MediaRow = {
 	focal_y: number | null;
 	created_at: string;
 	site: string | null;
+	/** Missing from exports made before there were folders and tags. */
+	folder?: string | null;
+	/** A JSON list, as it is stored. */
+	tags?: string | null;
 };
 
 export type ExportFile = { format: 'brace-cms'; version: 1; exportedAt: string; entries: ExportedEntry[]; media: MediaRow[] };
 
 export type ImportResult = { created: number; updated: number; problems: string[] };
 
-const mediaColumns = ['id', 'filename', 'mime_type', 'size', 'width', 'height', 'alt', 'focal_x', 'focal_y', 'created_at', 'site'] as const;
+const mediaColumns = ['id', 'filename', 'mime_type', 'size', 'width', 'height', 'alt', 'focal_x', 'focal_y', 'created_at', 'site', 'folder', 'tags'] as const;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isTagList = (text: unknown) => {
+	try {
+		const list: unknown = JSON.parse(String(text));
+		return Array.isArray(list) && list.every((tag) => typeof tag === 'string');
+	} catch {
+		return false;
+	}
+};
 
 /** Only the fields of the content model: a removed field's old values stay behind. */
 const known = (collection: Collection, doc: Record<string, unknown>) =>
@@ -121,6 +134,9 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 		if (!safe || safeFilename(row.filename) !== row.filename) problem(`media ${i}`, 'needs an id of letters, digits and "-", and a safe filename');
 		else if (typeof row.mime_type !== 'string' || typeof row.size !== 'number') problem(`media ${i}`, 'needs a mime_type and a size');
 		else if (row.site != null && !sites?.sites.some((s) => s.name === row.site)) problem(`media ${i}`, `unknown site "${row.site}"`);
+		else if ((row.folder != null && typeof row.folder !== 'string') || (row.tags != null && !isTagList(row.tags))) {
+			problem(`media ${i}`, 'has a folder or tags that can’t be read');
+		}
 	}
 
 	/** The entries to write, with their collection and site settled. */

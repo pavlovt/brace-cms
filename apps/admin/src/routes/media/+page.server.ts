@@ -10,7 +10,17 @@ export const load: PageServerLoad = async ({ url }) => {
 	const page = Number(url.searchParams.get('page')) || 1;
 	const query = new URLSearchParams({ limit: String(limit), page: String(page) });
 	if (q) query.set('q', q);
-	return { list: await apiOrError<MediaList>(`/api/media?${query}`), q };
+	// '*' stands for any folder, as '' already means the files in none
+	const folder = url.searchParams.get('folder') ?? '*';
+	const tag = url.searchParams.get('tag') ?? '';
+	if (folder !== '*') query.set('folder', folder);
+	if (tag) query.set('tag', tag);
+	const [list, folders, tags] = await Promise.all([
+		apiOrError<MediaList>(`/api/media?${query}`),
+		apiOrError<{ name: string; count: number }[]>('/api/media/folders'),
+		apiOrError<{ name: string; count: number }[]>('/api/media/tags'),
+	]);
+	return { list, q, folder, tag, folders, tags };
 };
 
 /** A number from 0 to 1 sent by the focal point picker, or null for the centre. */
@@ -29,6 +39,8 @@ export const actions: Actions = {
 				alt: String(form.get('alt') ?? ''),
 				focalX: fraction(form.get('focalX')),
 				focalY: fraction(form.get('focalY')),
+				folder: String(form.get('folder') ?? ''),
+				tags: String(form.get('tags') ?? '').split(','),
 				// the checkbox only appears for files that are still the site's own
 				...(form.get('shared') === 'on' ? { shared: true } : {}),
 			},

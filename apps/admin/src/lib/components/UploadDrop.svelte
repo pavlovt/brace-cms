@@ -8,7 +8,10 @@
 	let {
 		accept,
 		onuploaded,
+		folder = '',
 	}: {
+		/** The folder new files go into. */
+		folder?: string;
 		/** For the file input, like `image/*`. */
 		accept?: string;
 		onuploaded?: (item: MediaItem) => void;
@@ -24,7 +27,7 @@
 
 	function start(files: FileList | null) {
 		for (const file of files ?? []) {
-			const result = uploadFile(file, shared).then((item) => {
+			const result = uploadFile(file, shared, folder).then((item) => {
 				onuploaded?.(item);
 				return item;
 			});

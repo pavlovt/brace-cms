@@ -511,5 +511,11 @@
 	"comment_failed": "تعذر حفظ التعليق.",
 	"entry_stale": "تغير هذا المُدخل منذ فتحته. انسخ ما تحتاجه ثم أعد تحميل الصفحة.",
 	"entry_locked": "{user} يحرر هذا المُدخل.",
-	"entry_take_over": "تولَّ التحرير"
+	"entry_take_over": "تولَّ التحرير",
+	"media_folder": "المجلد",
+	"media_all_folders": "كل المجلدات",
+	"media_no_folder": "بلا مجلد",
+	"media_tags": "الوسوم",
+	"media_all_tags": "كل الوسوم",
+	"media_tags_hint": "افصل بينها بفواصل."
 }

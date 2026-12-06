@@ -511,5 +511,11 @@
 	"comment_failed": "The comment could not be saved.",
 	"entry_stale": "This entry changed since you opened it. Copy what you need, then reload the page.",
 	"entry_locked": "{user} is editing this entry.",
-	"entry_take_over": "Take over"
+	"entry_take_over": "Take over",
+	"media_folder": "Folder",
+	"media_all_folders": "All folders",
+	"media_no_folder": "No folder",
+	"media_tags": "Tags",
+	"media_all_tags": "All tags",
+	"media_tags_hint": "Separate them with commas."
 }

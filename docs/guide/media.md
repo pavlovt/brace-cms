@@ -75,3 +75,13 @@ Without sharp, the original is sent, and brace-cms says once that sharp is missi
 are always sent as they are.
 
 The endpoints are in the [API reference](api.md#media).
+
+## Folders and tags
+
+A file can be in one folder, such as `blog/2026`, and have up to 20 tags. Both are labels: moving a
+file never changes its URL. Set them in the media library, or with `PATCH /api/media/:id`
+(`folder`, `tags`); an upload takes a `folder` field.
+
+`GET /api/media` takes `folder=blog` (that folder alone), `folder=blog/` (with its subfolders),
+`folder=` (files in none) and `tag=`; `q` also matches folders and tags. `GET /api/media/folders` and
+`GET /api/media/tags` list those in use. A folder exists while files are in it.

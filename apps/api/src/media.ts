@@ -22,6 +22,8 @@ type MediaRow = {
 	focal_y: number | null;
 	created_at: string;
 	site: string | null;
+	folder: string | null;
+	tags: string | null;
 };
 
 export const defaultMaxSize = 20 * 1024 * 1024;
@@ -39,6 +41,8 @@ const toMedia = (row: MediaRow): Media => ({
 	url: `/uploads/${row.id}/${encodeURIComponent(row.filename)}`,
 	createdAt: row.created_at,
 	site: row.site,
+	folder: row.folder,
+	tags: row.tags ? (JSON.parse(row.tags) as string[]) : [],
 });
 
 /** Types a browser may show in place. Everything else is sent as a download. */
@@ -105,7 +109,21 @@ export function imageInfo(bytes: Buffer): { mimeType: string; width: number | nu
 export const typeAllowed = (mimeType: string, patterns: string[] | undefined) =>
 	!patterns || patterns.some((p) => (p.endsWith('/*') ? mimeType.startsWith(p.slice(0, -1)) : mimeType === p));
 
+/** One path of names, as `blog/2026`; slashes at the ends are dropped, and an empty text means no folder. */
+const folder = v.pipe(
+	v.string('Must be text'),
+	v.transform((text) => text.split('/').map((part) => part.trim()).filter(Boolean).join('/')),
+	v.regex(/^[\p{L}\p{N} _/-]{0,200}$/u, 'Letters, digits, spaces, "_", "-" and "/" between folders'),
+);
+const tags = v.pipe(
+	v.array(v.pipe(v.string('Must be text'), v.trim(), v.maxLength(50, 'At most 50 characters')), 'Must be a list'),
+	v.transform((list) => [...new Set(list.filter(Boolean))]),
+	v.maxLength(20, 'At most 20 tags'),
+);
+
 const changes = v.strictObject({
+	folder: v.optional(v.nullable(folder)),
+	tags: v.optional(tags),
 	alt: v.optional(v.nullable(v.pipe(v.string('Must be text'), v.trim(), v.maxLength(500, 'At most 500 characters')))),
 	focalX: v.optional(v.nullable(v.pipe(v.number('Must be a number'), v.minValue(0), v.maxValue(1)))),
 	focalY: v.optional(v.nullable(v.pipe(v.number('Must be a number'), v.minValue(0), v.maxValue(1)))),
@@ -124,7 +142,7 @@ export function createMedia(
 	const dir = uploadsDir ?? (db.location() ? join(dirname(db.location()!), 'uploads') : undefined);
 	const getRow = db.prepare('SELECT * FROM media WHERE id = ?');
 	const insertRow = db.prepare(
-		'INSERT INTO media (id, filename, mime_type, size, width, height, alt, created_at, site) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+		'INSERT INTO media (id, filename, mime_type, size, width, height, alt, created_at, site, folder) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
 	);
 	const deleteRow = db.prepare('DELETE FROM media WHERE id = ?');
 
@@ -154,9 +172,24 @@ export function createMedia(
 		const params: SQLInputValue[] = [siteOf(c)];
 		const q = c.req.query('q')?.trim();
 		if (q) {
-			where.push(`(filename LIKE ? ESCAPE '\\' OR alt LIKE ? ESCAPE '\\')`);
+			where.push(`(filename LIKE ? ESCAPE '\\' OR alt LIKE ? ESCAPE '\\' OR folder LIKE ? ESCAPE '\\' OR tags LIKE ? ESCAPE '\\')`);
 			const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
-			params.push(like, like);
+			params.push(like, like, like, like);
+		}
+		// `folder=blog` is that folder alone, `folder=blog/` with what is under it, `folder=` the files in none
+		const inFolder = c.req.query('folder');
+		if (inFolder === '') where.push('folder IS NULL');
+		else if (inFolder?.endsWith('/')) {
+			where.push('(folder = ? OR substr(folder, 1, ?) = ?)');
+			params.push(inFolder.slice(0, -1), inFolder.length, inFolder);
+		} else if (inFolder !== undefined) {
+			where.push('folder = ?');
+			params.push(inFolder);
+		}
+		const tag = c.req.query('tag');
+		if (tag) {
+			where.push('EXISTS (SELECT 1 FROM json_each(media.tags) WHERE value = ?)');
+			params.push(tag);
 		}
 		const ids = c.req.query('ids')?.split(',').filter(Boolean).slice(0, 100);
 		if (ids?.length) {
@@ -176,6 +209,25 @@ export function createMedia(
 			.all(...params, limit, (page - 1) * limit) as unknown as MediaRow[];
 		return c.json({ docs: rows.map(toMedia), total, page, limit });
 	});
+
+	/** The folders and the tags in use, with how many of the site's files have each. */
+	routes.get('/folders', (c) =>
+		c.json(
+			db
+				.prepare('SELECT folder AS name, count(*) AS count FROM media WHERE folder IS NOT NULL AND (site IS NULL OR site = ?) GROUP BY folder ORDER BY folder')
+				.all(siteOf(c)),
+		),
+	);
+	routes.get('/tags', (c) =>
+		c.json(
+			db
+				.prepare(
+					`SELECT tag.value AS name, count(*) AS count FROM media, json_each(media.tags) AS tag
+					 WHERE site IS NULL OR site = ? GROUP BY tag.value ORDER BY tag.value`,
+				)
+				.all(siteOf(c)),
+		),
+	);
 
 	routes.get('/:id', (c) => {
 		const media = visible(c, c.req.param('id'));
@@ -204,6 +256,9 @@ export function createMedia(
 			}
 			const alt = typeof body.alt === 'string' && body.alt.trim() ? body.alt.trim().slice(0, 500) : null;
 
+			const into = v.safeParse(folder, typeof body.folder === 'string' ? body.folder : '');
+			if (!into.success) return c.json({ error: 'invalid', issues: { folder: [into.issues[0].message] } }, 400);
+
 			const id = randomUUID();
 			const filename = safeFilename(file.name);
 			mkdirSync(join(dir!, id), { recursive: true });
@@ -219,6 +274,7 @@ export function createMedia(
 				new Date().toISOString(),
 				// a file belongs to the site it is uploaded in, unless it is shared
 				body.shared === '1' || body.shared === 'true' ? null : siteOf(c),
+				into.output || null,
 			);
 			note(c, { action: 'media.upload', collection: 'media', entryId: id, details: { filename } });
 			return c.json(find(id), 201);
@@ -236,11 +292,13 @@ export function createMedia(
 		}
 		const { shared, ...rest } = parsed.output;
 		const next = { ...media, ...rest };
-		db.prepare('UPDATE media SET alt = ?, focal_x = ?, focal_y = ?, site = ? WHERE id = ?').run(
+		db.prepare('UPDATE media SET alt = ?, focal_x = ?, focal_y = ?, site = ?, folder = ?, tags = ? WHERE id = ?').run(
 			next.alt || null,
 			next.focalX ?? null,
 			next.focalY ?? null,
 			shared === true ? null : media.site,
+			next.folder || null,
+			next.tags.length ? JSON.stringify(next.tags) : null,
 			media.id,
 		);
 		note(c, { action: 'media.update', collection: 'media', entryId: media.id, details: { filename: media.filename, fields: Object.keys(parsed.output) } });

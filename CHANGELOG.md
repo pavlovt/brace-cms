@@ -14,6 +14,7 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Folders and tags for files in the media library, with filters. (API, admin)
 - Edit locking in the admin, and `ETag` with `If-Match` so a stale write is refused with `412`. (API, admin)
 - Comments and tasks on entries, with the open tasks on the dashboard: `/api/:collection/:id/comments`. (API, admin)
 - A dashboard with recent changes, entries waiting for review and what is scheduled: `GET /api/dashboard`.
