@@ -557,5 +557,11 @@
 	"visitors_disable": "تعطيل",
 	"visitors_delete": "حذف",
 	"visitors_delete_sure": "هل تحذف {email} وكل ما حُفظ عنه؟ لا يمكن التراجع.",
-	"visitors_none": "لا زوّار."
+	"visitors_none": "لا زوّار.",
+	"providers_title": "مزودو تسجيل الدخول المرتبطون",
+	"providers_intro": "اربط مزودًا لتسجيل الدخول به. تتم مطابقة الحسابات بالبريد الإلكتروني الموثّق.",
+	"provider_link": "ربط",
+	"provider_unlink": "إلغاء الربط",
+	"provider_last": "هذه هي طريقتك الوحيدة لتسجيل الدخول. عيّن كلمة مرور أو اربط مزودًا آخر أولًا.",
+	"provider_link_failed": "تعذّر ربط المزوّد."
 }

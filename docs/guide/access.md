@@ -153,7 +153,7 @@ Who signs in is matched to a user:
 3. Otherwise a new user with `defaultRole`, who has no password. Without `defaultRole` the person is refused.
 
 [Two-factor login](#two-factor-login) still applies to a user who has turned it on. A user can link a provider to
-their own account while signed in, and unlink it, with `POST /api/auth/oauth/<name>/start` (`{ "link": true }`) and
+their own account while signed in, and unlink it, on the Account page of the admin, or with `POST /api/auth/oauth/<name>/start` (`{ "link": true }`) and
 `DELETE /api/auth/identities/<name>`; `GET /api/auth/identities` lists them. Only SSO through OIDC is built in; SAML isn't.
 
 ## Passkeys

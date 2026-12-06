@@ -13,6 +13,7 @@ versions has a git tag or a GitHub release.
 ## Unreleased
 
 ### Added
+- Link and unlink sign-in providers on the Account page. (admin)
 
 - Personal data export and deletion for visitors, for the visitor and for admins, in the audit log. (API) ([fd5b474])
 - Visitors can sign in through the configured providers: `visitors.providers`. (schema, API) ([923c060])

@@ -557,5 +557,11 @@
 	"visitors_disable": "Disable",
 	"visitors_delete": "Delete",
 	"visitors_delete_sure": "Delete {email} and everything kept about them? This can’t be undone.",
-	"visitors_none": "No visitors."
+	"visitors_none": "No visitors.",
+	"providers_title": "Linked sign-in providers",
+	"providers_intro": "Link a provider to sign in with it. Accounts are matched by verified email.",
+	"provider_link": "Link",
+	"provider_unlink": "Unlink",
+	"provider_last": "This is your only way to sign in. Set a password or link another provider first.",
+	"provider_link_failed": "The provider could not be linked."
 }

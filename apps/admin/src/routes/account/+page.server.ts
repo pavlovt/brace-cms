@@ -1,4 +1,4 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { m } from '#lib/paraglide/messages.js';
 import { api, apiOrError } from '#lib/server/api.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -11,9 +11,17 @@ export type TwoFactorInfo = {
 	setup: { secret: string; uri: string; qr: string | null } | null;
 };
 
+export type Identity = { provider: string; email: string | null; created_at: string };
+
 export const load: PageServerLoad = async () => {
-	const status = await api<{ passkeys?: boolean }>('/api/auth/status');
-	return { twoFactor: await apiOrError<TwoFactorInfo>('/api/auth/two-factor'), passkeys: status.ok && !!status.data.passkeys };
+	const status = await api<{ passkeys?: boolean; providers?: { name: string; label: string }[] }>('/api/auth/status');
+	const providers = status.ok ? (status.data.providers ?? []) : [];
+	return {
+		twoFactor: await apiOrError<TwoFactorInfo>('/api/auth/two-factor'),
+		passkeys: status.ok && !!status.data.passkeys,
+		providers,
+		identities: providers.length ? await apiOrError<Identity[]>('/api/auth/identities') : [],
+	};
 };
 
 /** Calls one of the two-factor routes with the code from the form. */
@@ -31,6 +39,22 @@ async function send(request: Request, path: string) {
 }
 
 export const actions: Actions = {
+	/** Starts a sign-in with a provider that ends in linking it to this account, not in a new session. */
+	link: async ({ request, cookies, url }) => {
+		const provider = String((await request.formData()).get('provider') ?? '');
+		const started = await api<{ url: string; binding: string }>(`/api/auth/oauth/${encodeURIComponent(provider)}/start`, {
+			method: 'POST',
+			body: { link: true },
+		});
+		if (!started.ok) return fail(started.status, { message: m.provider_link_failed() });
+		cookies.set('brace_oauth', started.data.binding, { path: '/', httpOnly: true, sameSite: 'lax', secure: url.protocol === 'https:', maxAge: 600 });
+		redirect(303, started.data.url);
+	},
+	unlink: async ({ request }) => {
+		const provider = String((await request.formData()).get('provider') ?? '');
+		const result = await api(`/api/auth/identities/${encodeURIComponent(provider)}`, { method: 'DELETE' });
+		if (!result.ok) return fail(result.status, { message: result.status === 409 ? m.provider_last() : m.something_wrong() });
+	},
 	setup: async () => {
 		const result = await api('/api/auth/two-factor/setup', { method: 'POST' });
 		if (!result.ok) return fail(result.status, { message: m.something_wrong() });

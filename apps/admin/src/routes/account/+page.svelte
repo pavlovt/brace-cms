@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
 	import CopyIcon from '@lucide/svelte/icons/copy';
@@ -18,6 +19,8 @@
 	let twoFactor = $derived(data.twoFactor);
 	let backupCodes = $derived(form && 'backupCodes' in form ? form.backupCodes : null);
 	let message = $derived(form && 'message' in form ? form.message : null);
+
+	const linked = (name: string) => data.identities.find((i) => i.provider === name);
 
 	let dateFormat = $derived(new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium' }));
 
@@ -108,6 +111,29 @@
 
 		if data.passkeys {
 			Passkeys
+		}
+
+		if data.providers.length {
+			Card class="mt-6" {
+				CardHeader > CardTitle > h2 class="text-base" '{m.providers_title()}'
+				CardContent class="grid gap-3" {
+					p class="text-sm text-muted-foreground" '{m.providers_intro()}'
+					if page.url.searchParams.get('error') === 'link' {
+						p class="text-sm text-destructive" role=alert '{m.provider_link_failed()}'
+					}
+					each data.providers as provider (provider.name) {
+						form method=POST class="flex items-center justify-between gap-3" use:enhance {
+							input type=hidden name=provider value="{provider.name}"
+							span class="text-sm" '{provider.label}{linked(provider.name)?.email ? ` · ${linked(provider.name)?.email}` : ''}'
+							if linked(provider.name) {
+								Button type=submit formaction="?/unlink" variant=outline size=sm '{m.provider_unlink()}'
+							} else {
+								Button type=submit formaction="?/link" variant=outline size=sm '{m.provider_link()}'
+							}
+						}
+					}
+				}
+			}
 		}
 
 		if data.twoFactorSetup {
