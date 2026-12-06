@@ -273,9 +273,23 @@ See [forms](forms.md).
 
 See [automations](automations.md#api).
 
+## Comments
+
+For signed-in users who may read the entry's drafts; API keys can't.
+
+| Request | Does |
+|---|---|
+| `GET /api/:collection/:id/comments` | `{ comments, people }`; `people` are those a task can be given to. |
+| `POST` on the same | `{ body, task?, assignee? }`, at most 5000 characters of plain text. |
+| `PATCH /api/:collection/:id/comments/:comment` | `body` by its author; `assignee` by the author or who may change the entry; `done` by those and the assignee. |
+| `DELETE` on the same | By its author or an admin. |
+
+Comments stay while an entry is in the trash and go when it is removed for good. They are not part of
+`brace-cms export`.
+
 ## Dashboard
 
-`GET /api/dashboard`, for signed-in users: `{ recent, review, scheduled }`, up to 10 of each, from the
+`GET /api/dashboard`, for signed-in users: `{ recent, review, scheduled, tasks }` (`tasks`: your open tasks), up to 10 of each, from the
 collections the role reads in this site. `review` holds unpublished work past the first stage of its
 workflow.
 

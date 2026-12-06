@@ -135,3 +135,8 @@ the admin if you set one. The API sends no CORS headers, so read drafts from you
 not from the browser.
 
 The endpoints for all of this are in the [API reference](api.md#publishing).
+
+## Comments and tasks
+
+Each entry's page has comments, and a comment can be a task for someone who may read the entry. Your
+open tasks are on the dashboard. Nobody is notified by email. See the [API](api.md#comments).

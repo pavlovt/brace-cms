@@ -497,5 +497,16 @@
 	"automation_ok": "Succeeded",
 	"dashboard_review": "Waiting for review",
 	"dashboard_recent": "Recently changed",
-	"dashboard_scheduled": "Scheduled"
+	"dashboard_scheduled": "Scheduled",
+	"dashboard_tasks": "My tasks",
+	"comments_title": "Comments",
+	"comment_write": "Write a comment",
+	"comment_add": "Add",
+	"comment_as_task": "As a task",
+	"comment_assignee": "For",
+	"comment_task": "Task",
+	"comment_task_for": "Task for {user}",
+	"comment_done": "Done",
+	"comment_reopen": "Reopen",
+	"comment_failed": "The comment could not be saved."
 }

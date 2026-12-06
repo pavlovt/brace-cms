@@ -14,6 +14,7 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Comments and tasks on entries, with the open tasks on the dashboard: `/api/:collection/:id/comments`. (API, admin)
 - A dashboard with recent changes, entries waiting for review and what is scheduled: `GET /api/dashboard`.
   `dashboard` is a reserved collection slug. (API, admin)
 - A brand colour and CSS variables for the admin: `admin` in the config, part of 1.0. (schema, API, admin)

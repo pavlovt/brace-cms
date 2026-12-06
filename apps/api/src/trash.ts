@@ -22,6 +22,7 @@ export function createTrash(db: DatabaseSync, { days = 30 } = {}) {
 		forget.run(collection, id);
 		db.prepare('DELETE FROM versions WHERE collection = ? AND entry_id = ?').run(collection, id);
 		db.prepare('DELETE FROM redirects WHERE collection = ? AND entry_id = ?').run(collection, id);
+		db.prepare('DELETE FROM comments WHERE collection = ? AND entry_id = ?').run(collection, id);
 	};
 
 	return {

@@ -184,6 +184,22 @@ export function openDb(path: string): DatabaseSync {
 			next_attempt_at TEXT,
 			created_at TEXT NOT NULL
 		);
+		CREATE TABLE IF NOT EXISTS comments (
+			id TEXT PRIMARY KEY,
+			collection TEXT NOT NULL,
+			entry_id TEXT NOT NULL,
+			author_id TEXT NOT NULL,
+			author_email TEXT NOT NULL,
+			body TEXT NOT NULL,
+			task INTEGER NOT NULL,
+			assignee_id TEXT,
+			done_at TEXT,
+			done_by TEXT,
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS comments_entry ON comments (collection, entry_id);
+		CREATE INDEX IF NOT EXISTS comments_tasks ON comments (assignee_id, done_at);
 		CREATE TABLE IF NOT EXISTS automations (
 			id TEXT PRIMARY KEY,
 			definition TEXT NOT NULL CHECK (json_valid(definition)),

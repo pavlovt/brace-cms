@@ -79,8 +79,23 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	const references = doc && !collection.single ? ((await api<References>(`${entry}/references`)).data ?? null) : null;
 	// the automations to start by hand; without the right to update, none
 	const automations = doc && allowed.save ? ((await api<{ id: string; name: string }[]>(`/api/automations/manual?collection=${collection.slug}`)).data ?? []) : [];
-	return { automations, collection, doc, relationOptions, schedules, releases, inReleases, allowed, fields: access.fields, workflow, translations, references };
+	const discussion = doc
+		? ((await api<Discussion>(`/api/${collection.slug}/${encodeURIComponent(entryId)}/comments`)).data ?? null)
+		: null;
+	return { discussion, automations, collection, doc, relationOptions, schedules, releases, inReleases, allowed, fields: access.fields, workflow, translations, references };
 };
+
+export type Comment = {
+	id: string;
+	author: { id: string; email: string };
+	body: string;
+	task: boolean;
+	assignee: { id: string; email: string | null } | null;
+	doneAt: string | null;
+	doneBy: string | null;
+	createdAt: string;
+};
+export type Discussion = { comments: Comment[]; people: { id: string; email: string }[] };
 
 export type References = {
 	docs: { collection: string; id: string; title: string; status: 'draft' | 'published' | 'changed'; fields: string[] }[];
@@ -148,7 +163,37 @@ async function save(params: { collection: string; id: string }, request: Request
 	return { saved: true, published: publish };
 }
 
+/** The API path of the comments on the entry an action is for. */
+async function commentsPath(params: { collection: string; id: string }) {
+	const collections = await apiOrError<Collection[]>('/api/collections');
+	// a singleton per site has the site in its id, which the document knows
+	const id = findCollection(collections, params.collection).single ? (await api<Doc>(`/api/${params.collection}?draft=1`)).data?.id : params.id;
+	return `/api/${params.collection}/${encodeURIComponent(String(id))}/comments`;
+}
+
 export const actions: Actions = {
+	comment: async ({ params, request }) => {
+		const form = await request.formData();
+		const task = form.get('task') !== null;
+		const result = await api(await commentsPath(params), {
+			method: 'POST',
+			body: { body: String(form.get('body') ?? ''), task, assignee: task ? String(form.get('assignee') ?? '') || null : null },
+		});
+		return result.ok ? { commented: true } : fail(result.status, { values: null, issues: {} as Issues, message: result.issues?.body?.[0] });
+	},
+	commentDone: async ({ params, request }) => {
+		const form = await request.formData();
+		const result = await api(`${await commentsPath(params)}/${encodeURIComponent(String(form.get('comment') ?? ''))}`, {
+			method: 'PATCH',
+			body: { done: form.get('done') === 'true' },
+		});
+		return result.ok ? { changed: true } : fail(result.status, { values: null, issues: {} as Issues });
+	},
+	commentDelete: async ({ params, request }) => {
+		const comment = encodeURIComponent(String((await request.formData()).get('comment') ?? ''));
+		const result = await api(`${await commentsPath(params)}/${comment}`, { method: 'DELETE' });
+		return result.ok ? { changed: true } : fail(result.status, { values: null, issues: {} as Issues });
+	},
 	save: ({ params, request }) => save(params, request, false),
 	publish: ({ params, request }) => save(params, request, true),
 	restore: async ({ params, request }) => {

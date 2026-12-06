@@ -497,5 +497,16 @@
 	"automation_ok": "Успешно",
 	"dashboard_review": "Чакат преглед",
 	"dashboard_recent": "Наскоро променени",
-	"dashboard_scheduled": "Насрочени"
+	"dashboard_scheduled": "Насрочени",
+	"dashboard_tasks": "Моите задачи",
+	"comments_title": "Коментари",
+	"comment_write": "Напишете коментар",
+	"comment_add": "Добави",
+	"comment_as_task": "Като задача",
+	"comment_assignee": "За",
+	"comment_task": "Задача",
+	"comment_task_for": "Задача за {user}",
+	"comment_done": "Готово",
+	"comment_reopen": "Отвори отново",
+	"comment_failed": "Коментарът не можа да се запази."
 }

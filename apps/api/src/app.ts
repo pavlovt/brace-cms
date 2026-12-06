@@ -59,6 +59,7 @@ import { createReferences } from './references.ts';
 import { handleMcp } from './mcp.ts';
 import { createRedirects } from './redirects.ts';
 import { createTrash, type TrashRow } from './trash.ts';
+import { commentChange, createComments, newComment } from './comments.ts';
 import { createViews } from './views.ts';
 import { checkRenames } from './renames.ts';
 import { inCycle, move, placeLast, syncOrder, treePath } from './order.ts';
@@ -337,6 +338,7 @@ export function createApp({
 	const references = createReferences(db, config);
 	const redirects = createRedirects(db, config);
 	const views = createViews(db);
+	const comments = createComments(db);
 	const trash = createTrash(db, config.trash);
 	trash.purge();
 	const resolveEmbeds = createEmbeds({ mastodon: config.embeds?.mastodon ?? ['mastodon.social'], fetchFn: embedFetch });
@@ -1344,7 +1346,14 @@ export function createApp({
 			}
 		}
 		scheduled.sort((a, b) => (a as { at: string }).at.localeCompare((b as { at: string }).at));
-		return c.json({ recent: await newest(readable), review, scheduled: scheduled.slice(0, 10) });
+		const tasks: object[] = [];
+		for (const task of comments.openTasksOf(user.id)) {
+			const collection = readable.find((x) => x.slug === task.collection);
+			const row = collection && (getRow.get(task.collection, task.entry_id) as Row | undefined);
+			if (!row || (row.site !== null && row.site !== site) || !userMay(user, row.collection, 'read', row)) continue;
+			tasks.push({ ...(await titled(row)), task: task.body, from: task.author_email, at: task.created_at });
+		}
+		return c.json({ recent: await newest(readable), review, scheduled: scheduled.slice(0, 10), tasks: tasks.slice(0, 10) });
 	});
 
 	// the sites, for the admin's switcher and for sites that want to know their languages
@@ -2304,6 +2313,67 @@ export function createApp({
 		const id = singleIdOf(collection, c.get('principal').site);
 		return accessOf(c, collection.single && rowOf(c, id) ? id : null);
 	});
+	/** The signed-in user and the entry, for its comments: for users who may read its drafts. */
+	const commenting = (c: C) => {
+		const p = c.get('principal');
+		const row = rowOf(c, c.req.param('id')!);
+		if (!row) return { refused: c.json({ error: 'not_found' }, 404) };
+		if (p.type !== 'user' || !userMay(p.user, row.collection, 'read', row)) return { refused: deny(p) };
+		return { user: p.user, row };
+	};
+	/** Who a task on the entry can be given to: those who may read it. */
+	const peopleFor = (c: C, row: Row) =>
+		(db.prepare('SELECT id, email, role FROM users ORDER BY email').all() as User[])
+			.filter((u) => userMay(u, row.collection, 'read', row) && (!perSite(c.get('collection')) || roles.mayUseSite(u.role, c.get('principal').site)))
+			.map(({ id, email }) => ({ id, email }));
+	const invalidAssignee = (c: C) => c.json({ error: 'invalid', issues: { assignee: ['Must be a user who may read the entry'] } }, 400);
+
+	api.get('/:collection/:id/comments', (c) => {
+		const found = commenting(c);
+		if (found.refused) return found.refused;
+		return c.json({ comments: comments.list(found.row.collection, found.row.id), people: peopleFor(c, found.row) });
+	});
+	api.post('/:collection/:id/comments', async (c) => {
+		const found = commenting(c);
+		if (found.refused) return found.refused;
+		const parsed = v.safeParse(newComment, await c.req.json());
+		if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
+		const { assignee } = parsed.output;
+		if (assignee && !peopleFor(c, found.row).some((u) => u.id === assignee)) return invalidAssignee(c);
+		const comment = comments.add(found.row.collection, found.row.id, found.user, parsed.output);
+		note(c, { action: 'comment.create', collection: found.row.collection, entryId: found.row.id, details: { task: comment.task } });
+		return c.json(comment, 201);
+	});
+	api.patch('/:collection/:id/comments/:comment', async (c) => {
+		const found = commenting(c);
+		if (found.refused) return found.refused;
+		const existing = comments.find(found.row.collection, found.row.id, c.req.param('comment'));
+		if (!existing) return c.json({ error: 'not_found' }, 404);
+		const parsed = v.safeParse(commentChange, await c.req.json());
+		if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
+		const { body, assignee, done } = parsed.output;
+		const own = existing.author_id === found.user.id;
+		const editor = own || userMay(found.user, found.row.collection, 'update', found.row);
+		// the words are their author's; a task is also for whoever has it or may change the entry
+		if ((body !== undefined && !own) || (assignee !== undefined && !editor) || (done !== undefined && !editor && existing.assignee_id !== found.user.id)) {
+			return deny(c.get('principal'));
+		}
+		if (assignee && !peopleFor(c, found.row).some((u) => u.id === assignee)) return invalidAssignee(c);
+		const comment = comments.change(existing, parsed.output, found.user.email);
+		note(c, { action: 'comment.update', collection: found.row.collection, entryId: found.row.id, details: { fields: Object.keys(parsed.output) } });
+		return c.json(comment);
+	});
+	api.delete('/:collection/:id/comments/:comment', (c) => {
+		const found = commenting(c);
+		if (found.refused) return found.refused;
+		const existing = comments.find(found.row.collection, found.row.id, c.req.param('comment'));
+		if (!existing) return c.json({ error: 'not_found' }, 404);
+		if (existing.author_id !== found.user.id && !roles.of(found.user.role).admin) return deny(c.get('principal'));
+		comments.remove(existing.id);
+		note(c, { action: 'comment.delete', collection: found.row.collection, entryId: found.row.id });
+		return c.body(null, 204);
+	});
+
 	api.get('/:collection/:id/access', notSingle, (c) => accessOf(c, c.req.param('id')));
 	api.get('/:collection/:id', notSingle, (c) => readOne(c, c.req.param('id')));
 	api.post('/:collection', notSingle, (c) => create(c, randomUUID()));

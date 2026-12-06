@@ -48,6 +48,19 @@
 				}
 			}
 		}
+		if data.dashboard.tasks.length {
+			section class="rounded-xl border p-4" aria-labelledby="tasks-heading" {
+				h2 id="tasks-heading" class="text-sm font-medium" '{m.dashboard_tasks()}'
+				ul class="mt-2 grid gap-2 text-sm" {
+					each data.dashboard.tasks as item, n (n) {
+						li {
+							a href={entryHref(item.collection, item.id)} class="font-medium hover:underline" '{item.task}'
+							p class="text-xs text-muted-foreground" '{[item.title === item.id ? m.untitled() : item.title, item.from, dateFormat.format(new Date(item.at))].join(" · ")}'
+						}
+					}
+				}
+			}
+		}
 		if data.dashboard.scheduled.length {
 			section class="rounded-xl border p-4" aria-labelledby="scheduled-heading" {
 				h2 id="scheduled-heading" class="text-sm font-medium" '{m.dashboard_scheduled()}'

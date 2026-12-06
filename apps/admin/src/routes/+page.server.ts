@@ -7,6 +7,7 @@ type Entry = { collection: string; id: string; title: string; status: 'draft' | 
 export type Dashboard = {
 	recent: (Entry & { stage: string | null; updatedAt: string; author: string | null })[];
 	review: (Entry & { stage: string | null; updatedAt: string; author: string | null })[];
+	tasks: (Entry & { task: string; from: string; at: string })[];
 	scheduled: (Partial<Entry> & { release?: string; title: string; action: 'publish' | 'unpublish'; at: string })[];
 };
 

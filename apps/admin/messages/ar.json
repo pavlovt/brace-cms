@@ -497,5 +497,16 @@
 	"automation_ok": "نجح",
 	"dashboard_review": "بانتظار المراجعة",
 	"dashboard_recent": "تغييرات حديثة",
-	"dashboard_scheduled": "المجدولة"
+	"dashboard_scheduled": "المجدولة",
+	"dashboard_tasks": "مهامي",
+	"comments_title": "التعليقات",
+	"comment_write": "اكتب تعليقًا",
+	"comment_add": "إضافة",
+	"comment_as_task": "كمهمة",
+	"comment_assignee": "إلى",
+	"comment_task": "مهمة",
+	"comment_task_for": "مهمة إلى {user}",
+	"comment_done": "تم",
+	"comment_reopen": "إعادة فتح",
+	"comment_failed": "تعذر حفظ التعليق."
 }

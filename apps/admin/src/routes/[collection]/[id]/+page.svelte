@@ -11,6 +11,7 @@
 	import EntryFields from '#lib/components/EntryFields.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
+	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import HistoryPanel from '#lib/components/HistoryPanel.svelte';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
@@ -35,6 +36,7 @@
 				: m.new_entry({ name: collectionLabel(collection, false) }),
 	);
 	let saving = $state(false);
+	let asTask = $state(false);
 	let showHistory = $state(false);
 
 	// the language being edited: localized fields show its value, and the preview is its page
@@ -300,6 +302,60 @@
 					p class="mt-2 text-sm text-muted-foreground" '{m.used_in_none()}'
 				} else if data.references.total > data.references.docs.length {
 					p class="mt-2 text-sm text-muted-foreground" '{m.used_in_more({ count: data.references.total - data.references.docs.length })}'
+				}
+			}
+		}
+
+		if data.discussion {
+			section class="mt-8 max-w-3xl rounded-md border p-4" aria-labelledby="comments-heading" {
+				h2 id="comments-heading" class="text-sm font-medium" '{m.comments_title()}'
+				if data.discussion.comments.length {
+					ul class="mt-2 grid gap-3 text-sm" {
+						each data.discussion.comments as comment (comment.id) {
+							li class="rounded border p-2" {
+								p class="text-xs text-muted-foreground" '{comment.author.email} · {dateTimeFormat.format(new Date(comment.createdAt))}'
+								p class="mt-1 whitespace-pre-wrap data-[done=true]:line-through" data-done={comment.doneAt !== null} '{comment.body}'
+								div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground" {
+									if comment.task {
+										span '{comment.assignee ? m.comment_task_for({ user: comment.assignee.email ?? "?" }) : m.comment_task()}'
+										form method=POST action="?/commentDone" use:enhance={() => async ({ result, update }) => { if (result.type === 'failure') toast.error(m.comment_failed()); await update({ reset: false }); }} {
+											input type=hidden name=comment value={comment.id}
+											input type=hidden name=done value={String(comment.doneAt === null)}
+											Button type=submit variant=outline size=sm '{comment.doneAt === null ? m.comment_done() : m.comment_reopen()}'
+										}
+									}
+									if comment.author.id === data.user?.id || data.permissions?.admin {
+										form method=POST action="?/commentDelete" class="ms-auto" use:enhance={() => async ({ update }) => { await update({ reset: false }); }} {
+											input type=hidden name=comment value={comment.id}
+											Button type=submit variant=ghost size=sm class="text-destructive" '{m.delete()}'
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+				form method=POST action="?/comment" class="mt-3 grid gap-2" use:enhance={() => async ({ result, update }) => { if (result.type === 'failure') toast.error(String(result.data?.message ?? m.comment_failed())); await update(); }} {
+					Label for="comment-body" class="sr-only" '{m.comment_write()}'
+					Textarea id="comment-body" name=body rows={2} placeholder={m.comment_write()} maxlength={5000}
+					div class="flex flex-wrap items-center gap-3 text-sm" {
+						label class="flex items-center gap-2" {
+							input type=checkbox name=task bind:checked={asTask}
+							'{m.comment_as_task()}'
+						}
+						if asTask {
+							label class="flex items-center gap-2" {
+								'{m.comment_assignee()}'
+								select name=assignee class="h-9 rounded-md border bg-background px-2" {
+									option value="" '—'
+									each data.discussion.people as person (person.id) {
+										option value={person.id} '{person.email}'
+									}
+								}
+							}
+						}
+						Button type=submit variant=outline size=sm class="ms-auto" '{m.comment_add()}'
+					}
 				}
 			}
 		}
