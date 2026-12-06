@@ -27,6 +27,9 @@ Needs Node 24 or later. MIT licensed.
 
 ## Start
 
+The quickest way is `npm create @brace-cms@latest my-site`, which asks a few questions and writes a project with
+example content. To add brace-cms to a project you already have:
+
 ```sh
 npm install @brace-cms/cms
 ```

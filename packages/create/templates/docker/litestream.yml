@@ -1,0 +1,4 @@
+dbs:
+  - path: /data/cms.db
+    replicas:
+      - url: ${LITESTREAM_REPLICA_URL}

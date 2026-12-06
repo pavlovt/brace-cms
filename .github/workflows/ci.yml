@@ -135,3 +135,38 @@ jobs:
           check 4101
           (cd "$RUNNER_TEMP/alone2" && ./cms-app --port 4102 &)
           check 4102
+
+  # `npm create @brace-cms`: scaffold the whole site, install the packed package, seed it and read it back
+  create:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Create, seed and run a project
+        run: |
+          cd packages/brace-cms && pnpm pack --pack-destination "$RUNNER_TEMP"
+          cd ../create && pnpm pack --pack-destination "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP"
+          mkdir tool && cd tool
+          echo '{"private":true}' > package.json
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/brace-cms-create-*.tgz
+          npx create-brace-cms "$RUNNER_TEMP/site" --yes --no-install --no-git --features builder,docker
+          cd "$RUNNER_TEMP/site"
+          test -f Dockerfile
+          # the packed package isn't on npm yet
+          sed -i "s#\"@brace-cms/cms\": \"[^\"]*\"#\"@brace-cms/cms\": \"file:$(ls "$RUNNER_TEMP"/brace-cms-cms-*.tgz)\"#" package.json
+          npm install --no-audit --no-fund
+          npm run seed
+          npm run types
+          npx brace-cms -p 4300 &
+          for i in $(seq 1 30); do curl -sf localhost:4300/api/auth/status && break; sleep 1; done
+          curl -sf 'localhost:4300/api/posts?limit=1' | grep -q '"docs":\[{'
+          curl -sf 'localhost:4300/api/pages?limit=1' | grep -q '"docs":\[{'

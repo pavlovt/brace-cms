@@ -6,6 +6,20 @@ brace-cms is a headless CMS in one Node process: you describe your content in a 
 and it serves a REST API and an admin for it, with the data in a single SQLite file. It needs
 Node 24 or later.
 
+## Start a project
+
+```sh
+npm create @brace-cms@latest my-site
+```
+
+It asks which template you want (`blank`, `blog` or `site`), whether to add example content, and which extras
+(sign-in with passkeys, Docker files, files in a bucket and so on), then writes the project, installs it and
+loads the example content. Run `npm run dev` in the new folder and open http://localhost:4000. Every question
+has a flag, and `--yes` takes the defaults, for scripts and CI: `npm create @brace-cms@latest my-site -- --template blog --yes`.
+`npm create @brace-cms@latest -- --help` lists them.
+
+The rest of this guide builds the same thing by hand, which is also how you add brace-cms to a project you already have.
+
 ## Install
 
 ```sh

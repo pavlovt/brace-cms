@@ -1,0 +1,6044 @@
+{
+	"entries": [
+		{
+			"collection": "authors",
+			"id": "ana",
+			"data": {
+				"name": "Ana Petrova",
+				"email": "ana@example.com",
+				"bio": "Editor in chief. Writes about publishing and process."
+			},
+			"published": true
+		},
+		{
+			"collection": "authors",
+			"id": "ivan",
+			"data": {
+				"name": "Ivan Georgiev",
+				"email": "ivan@example.com",
+				"bio": "Engineer. Writes about APIs, databases and performance."
+			},
+			"published": true
+		},
+		{
+			"collection": "authors",
+			"id": "maria",
+			"data": {
+				"name": "Maria Dimitrova",
+				"email": "maria@example.com",
+				"bio": "Designer. Writes about interfaces and accessibility."
+			},
+			"published": true
+		},
+		{
+			"collection": "authors",
+			"id": "peter",
+			"data": {
+				"name": "Peter Kolev",
+				"email": "peter@example.com",
+				"bio": "Product manager. Writes about roadmaps and customers."
+			},
+			"published": true
+		},
+		{
+			"collection": "pages",
+			"data": {
+				"title": "About us",
+				"summary": "Who we are and why we build a small CMS.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "About us"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Who we are and why we build a small CMS."
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "This is example content for page 1 of 20. Edit or delete it in the admin."
+								}
+							]
+						},
+						{
+							"type": "bulletList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Drafts are saved as you type"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Publish to make a page visible in the API"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Slugs are made from the title"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"seo": {
+					"title": "About us",
+					"description": "Who we are and why we build a small CMS."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "pages",
+			"data": {
+				"title": "Our team",
+				"summary": "The people behind the product.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "Our team"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "The people behind the product."
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "This is example content for page 2 of 20. Edit or delete it in the admin."
+								}
+							]
+						},
+						{
+							"type": "bulletList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Drafts are saved as you type"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Publish to make a page visible in the API"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Slugs are made from the title"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"seo": {
+					"title": "Our team",
+					"description": "The people behind the product."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "pages",
+			"data": {
+				"title": "Contact",
+				"summary": "How to reach us.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "Contact"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "How to reach us."
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "This is example content for page 3 of 20. Edit or delete it in the admin."
+								}
+							]
+						},
+						{
+							"type": "bulletList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Drafts are saved as you type"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Publish to make a page visible in the API"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Slugs are made from the title"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"seo": {
+					"title": "Contact",
+					"description": "How to reach us."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "pages",
+			"data": {
+				"title": "Pricing",
+				"summary": "Plans for every size of team.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "Pricing"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Plans for every size of team."
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "This is example content for page 4 of 20. Edit or delete it in the admin."
+								}
+							]
+						},
+						{
+							"type": "bulletList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Drafts are saved as you type"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Publish to make a page visible in the API"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Slugs are made from the title"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"seo": {
+					"title": "Pricing",
+					"description": "Plans for every size of team."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "pages",
+			"data": {
+				"title": "FAQ",
+				"summary": "Answers to the questions we hear most.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "FAQ"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Answers to the questions we hear most."
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "This is example content for page 5 of 20. Edit or delete it in the admin."
+								}
+							]
+						},
+						{
+							"type": "bulletList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Drafts are saved as you type"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Publish to make a page visible in the API"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Slugs are made from the title"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"seo": {
+					"title": "FAQ",
+					"description": "Answers to the questions we hear most."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "pages",
+			"data": {
+				"title": "Privacy policy",
+				"summary": "What we collect and why.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "Privacy policy"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "What we collect and why."
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "This is example content for page 6 of 20. Edit or delete it in the admin."
+								}
+							]
+						},
+						{
+							"type": "bulletList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Drafts are saved as you type"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Publish to make a page visible in the API"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Slugs are made from the title"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"seo": {
+					"title": "Privacy policy",
+					"description": "What we collect and why."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "pages",
+			"data": {
+				"title": "Terms of service",
+				"summary": "The rules for using the service.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "Terms of service"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "The rules for using the service."
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "This is example content for page 7 of 20. Edit or delete it in the admin."
+								}
+							]
+						},
+						{
+							"type": "bulletList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Drafts are saved as you type"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Publish to make a page visible in the API"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Slugs are made from the title"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"seo": {
+					"title": "Terms of service",
+					"description": "The rules for using the service."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "pages",
+			"data": {
+				"title": "Careers",
+				"summary": "Open roles and how we work.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "Careers"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Open roles and how we work."
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "This is example content for page 8 of 20. Edit or delete it in the admin."
+								}
+							]
+						},
+						{
+							"type": "bulletList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Drafts are saved as you type"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Publish to make a page visible in the API"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Slugs are made from the title"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"seo": {
+					"title": "Careers",
+					"description": "Open roles and how we work."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "pages",
+			"data": {
+				"title": "Press",
+				"summary": "Logos, facts and press contacts.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "Press"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Logos, facts and press contacts."
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "This is example content for page 9 of 20. Edit or delete it in the admin."
+								}
+							]
+						},
+						{
+							"type": "bulletList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Drafts are saved as you type"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Publish to make a page visible in the API"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Slugs are made from the title"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"seo": {
+					"title": "Press",
+					"description": "Logos, facts and press contacts."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "pages",
+			"data": {
+				"title": "Support",
+				"summary": "Where to get help.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "Support"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Where to get help."
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "This is example content for page 10 of 20. Edit or delete it in the admin."
+								}
+							]
+						},
+						{
+							"type": "bulletList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Drafts are saved as you type"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Publish to make a page visible in the API"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Slugs are made from the title"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"seo": {
+					"title": "Support",
+					"description": "Where to get help."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "pages",
+			"data": {
+				"title": "Documentation",
+				"summary": "Guides and references.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "Documentation"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Guides and references."
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "This is example content for page 11 of 20. Edit or delete it in the admin."
+								}
+							]
+						},
+						{
+							"type": "bulletList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Drafts are saved as you type"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Publish to make a page visible in the API"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Slugs are made from the title"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"seo": {
+					"title": "Documentation",
+					"description": "Guides and references."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "pages",
+			"data": {
+				"title": "Changelog",
+				"summary": "What changed in each release.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "Changelog"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "What changed in each release."
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "This is example content for page 12 of 20. Edit or delete it in the admin."
+								}
+							]
+						},
+						{
+							"type": "bulletList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Drafts are saved as you type"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Publish to make a page visible in the API"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Slugs are made from the title"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"seo": {
+					"title": "Changelog",
+					"description": "What changed in each release."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "pages",
+			"data": {
+				"title": "Security",
+				"summary": "How we keep your data safe.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "Security"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "How we keep your data safe."
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "This is example content for page 13 of 20. Edit or delete it in the admin."
+								}
+							]
+						},
+						{
+							"type": "bulletList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Drafts are saved as you type"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Publish to make a page visible in the API"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Slugs are made from the title"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"seo": {
+					"title": "Security",
+					"description": "How we keep your data safe."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "pages",
+			"data": {
+				"title": "Partners",
+				"summary": "Agencies and integrations.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "Partners"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Agencies and integrations."
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "This is example content for page 14 of 20. Edit or delete it in the admin."
+								}
+							]
+						},
+						{
+							"type": "bulletList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Drafts are saved as you type"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Publish to make a page visible in the API"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Slugs are made from the title"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"seo": {
+					"title": "Partners",
+					"description": "Agencies and integrations."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "pages",
+			"data": {
+				"title": "Accessibility",
+				"summary": "Our commitment to an accessible web.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "Accessibility"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Our commitment to an accessible web."
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "This is example content for page 15 of 20. Edit or delete it in the admin."
+								}
+							]
+						},
+						{
+							"type": "bulletList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Drafts are saved as you type"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Publish to make a page visible in the API"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Slugs are made from the title"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"seo": {
+					"title": "Accessibility",
+					"description": "Our commitment to an accessible web."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "pages",
+			"data": {
+				"title": "Cookie policy",
+				"summary": "The cookies we use.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "Cookie policy"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "The cookies we use."
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "This is example content for page 16 of 20. Edit or delete it in the admin."
+								}
+							]
+						},
+						{
+							"type": "bulletList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Drafts are saved as you type"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Publish to make a page visible in the API"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Slugs are made from the title"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"seo": {
+					"title": "Cookie policy",
+					"description": "The cookies we use."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "pages",
+			"data": {
+				"title": "Status",
+				"summary": "Uptime and incident history.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "Status"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Uptime and incident history."
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "This is example content for page 17 of 20. Edit or delete it in the admin."
+								}
+							]
+						},
+						{
+							"type": "bulletList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Drafts are saved as you type"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Publish to make a page visible in the API"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Slugs are made from the title"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"seo": {
+					"title": "Status",
+					"description": "Uptime and incident history."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "pages",
+			"data": {
+				"title": "Roadmap",
+				"summary": "What we are working on next.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "Roadmap"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "What we are working on next."
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "This is example content for page 18 of 20. Edit or delete it in the admin."
+								}
+							]
+						},
+						{
+							"type": "bulletList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Drafts are saved as you type"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Publish to make a page visible in the API"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Slugs are made from the title"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"seo": {
+					"title": "Roadmap",
+					"description": "What we are working on next."
+				}
+			},
+			"published": false
+		},
+		{
+			"collection": "pages",
+			"data": {
+				"title": "Brand guidelines",
+				"summary": "Using our name, colours and logo.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "Brand guidelines"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Using our name, colours and logo."
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "This is example content for page 19 of 20. Edit or delete it in the admin."
+								}
+							]
+						},
+						{
+							"type": "bulletList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Drafts are saved as you type"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Publish to make a page visible in the API"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Slugs are made from the title"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"seo": {
+					"title": "Brand guidelines",
+					"description": "Using our name, colours and logo."
+				}
+			},
+			"published": false
+		},
+		{
+			"collection": "pages",
+			"data": {
+				"title": "Sitemap",
+				"summary": "Every page on one list.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "Sitemap"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Every page on one list."
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "This is example content for page 20 of 20. Edit or delete it in the admin."
+								}
+							]
+						},
+						{
+							"type": "bulletList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Drafts are saved as you type"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Publish to make a page visible in the API"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Slugs are made from the title"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"seo": {
+					"title": "Sitemap",
+					"description": "Every page on one list."
+				}
+			},
+			"published": false
+		},
+		{
+			"collection": "landing-pages",
+			"data": {
+				"title": "Spring sale",
+				"content": [
+					{
+						"blockType": "hero",
+						"heading": "Save 30% until the end of April",
+						"subheading": "Example landing page 1 of 10"
+					},
+					{
+						"blockType": "text",
+						"body": {
+							"type": "doc",
+							"content": [
+								{
+									"type": "paragraph",
+									"content": [
+										{
+											"type": "text",
+											"text": "Short copy that explains the offer, written to be replaced."
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"blockType": "cta",
+						"label": "Claim the offer",
+						"url": "https://example.com/spring-sale"
+					}
+				],
+				"seo": {
+					"title": "Spring sale",
+					"description": "Save 30% until the end of April"
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "landing-pages",
+			"data": {
+				"title": "Product launch",
+				"content": [
+					{
+						"blockType": "hero",
+						"heading": "Meet version 2",
+						"subheading": "Example landing page 2 of 10"
+					},
+					{
+						"blockType": "text",
+						"body": {
+							"type": "doc",
+							"content": [
+								{
+									"type": "paragraph",
+									"content": [
+										{
+											"type": "text",
+											"text": "Short copy that explains the offer, written to be replaced."
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"blockType": "cta",
+						"label": "See what is new",
+						"url": "https://example.com/product-launch"
+					}
+				],
+				"seo": {
+					"title": "Product launch",
+					"description": "Meet version 2"
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "landing-pages",
+			"data": {
+				"title": "Webinar: content modelling",
+				"content": [
+					{
+						"blockType": "hero",
+						"heading": "Live, with questions",
+						"subheading": "Example landing page 3 of 10"
+					},
+					{
+						"blockType": "text",
+						"body": {
+							"type": "doc",
+							"content": [
+								{
+									"type": "paragraph",
+									"content": [
+										{
+											"type": "text",
+											"text": "Short copy that explains the offer, written to be replaced."
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"blockType": "cta",
+						"label": "Save your seat",
+						"url": "https://example.com/webinar-content-modelling"
+					}
+				],
+				"seo": {
+					"title": "Webinar: content modelling",
+					"description": "Live, with questions"
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "landing-pages",
+			"data": {
+				"title": "Free ebook",
+				"content": [
+					{
+						"blockType": "hero",
+						"heading": "The headless CMS handbook",
+						"subheading": "Example landing page 4 of 10"
+					},
+					{
+						"blockType": "text",
+						"body": {
+							"type": "doc",
+							"content": [
+								{
+									"type": "paragraph",
+									"content": [
+										{
+											"type": "text",
+											"text": "Short copy that explains the offer, written to be replaced."
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"blockType": "cta",
+						"label": "Download it",
+						"url": "https://example.com/free-ebook"
+					}
+				],
+				"seo": {
+					"title": "Free ebook",
+					"description": "The headless CMS handbook"
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "landing-pages",
+			"data": {
+				"title": "Newsletter",
+				"content": [
+					{
+						"blockType": "hero",
+						"heading": "One useful email a month",
+						"subheading": "Example landing page 5 of 10"
+					},
+					{
+						"blockType": "text",
+						"body": {
+							"type": "doc",
+							"content": [
+								{
+									"type": "paragraph",
+									"content": [
+										{
+											"type": "text",
+											"text": "Short copy that explains the offer, written to be replaced."
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"blockType": "cta",
+						"label": "Subscribe",
+						"url": "https://example.com/newsletter"
+					}
+				],
+				"seo": {
+					"title": "Newsletter",
+					"description": "One useful email a month"
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "landing-pages",
+			"data": {
+				"title": "Free trial",
+				"content": [
+					{
+						"blockType": "hero",
+						"heading": "Fourteen days, no card",
+						"subheading": "Example landing page 6 of 10"
+					},
+					{
+						"blockType": "text",
+						"body": {
+							"type": "doc",
+							"content": [
+								{
+									"type": "paragraph",
+									"content": [
+										{
+											"type": "text",
+											"text": "Short copy that explains the offer, written to be replaced."
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"blockType": "cta",
+						"label": "Start the trial",
+						"url": "https://example.com/free-trial"
+					}
+				],
+				"seo": {
+					"title": "Free trial",
+					"description": "Fourteen days, no card"
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "landing-pages",
+			"data": {
+				"title": "Partner programme",
+				"content": [
+					{
+						"blockType": "hero",
+						"heading": "Grow with us",
+						"subheading": "Example landing page 7 of 10"
+					},
+					{
+						"blockType": "text",
+						"body": {
+							"type": "doc",
+							"content": [
+								{
+									"type": "paragraph",
+									"content": [
+										{
+											"type": "text",
+											"text": "Short copy that explains the offer, written to be replaced."
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"blockType": "cta",
+						"label": "Apply today",
+						"url": "https://example.com/partner-programme"
+					}
+				],
+				"seo": {
+					"title": "Partner programme",
+					"description": "Grow with us"
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "landing-pages",
+			"data": {
+				"title": "Black Friday",
+				"content": [
+					{
+						"blockType": "hero",
+						"heading": "Our biggest discount of the year",
+						"subheading": "Example landing page 8 of 10"
+					},
+					{
+						"blockType": "text",
+						"body": {
+							"type": "doc",
+							"content": [
+								{
+									"type": "paragraph",
+									"content": [
+										{
+											"type": "text",
+											"text": "Short copy that explains the offer, written to be replaced."
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"blockType": "cta",
+						"label": "Shop the deal",
+						"url": "https://example.com/black-friday"
+					}
+				],
+				"seo": {
+					"title": "Black Friday",
+					"description": "Our biggest discount of the year"
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "landing-pages",
+			"data": {
+				"title": "Book a demo",
+				"content": [
+					{
+						"blockType": "hero",
+						"heading": "See it on your own content",
+						"subheading": "Example landing page 9 of 10"
+					},
+					{
+						"blockType": "text",
+						"body": {
+							"type": "doc",
+							"content": [
+								{
+									"type": "paragraph",
+									"content": [
+										{
+											"type": "text",
+											"text": "Short copy that explains the offer, written to be replaced."
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"blockType": "cta",
+						"label": "Pick a time",
+						"url": "https://example.com/book-a-demo"
+					}
+				],
+				"seo": {
+					"title": "Book a demo",
+					"description": "See it on your own content"
+				}
+			},
+			"published": false
+		},
+		{
+			"collection": "landing-pages",
+			"data": {
+				"title": "Community meetup",
+				"content": [
+					{
+						"blockType": "hero",
+						"heading": "Meet other builders in person",
+						"subheading": "Example landing page 10 of 10"
+					},
+					{
+						"blockType": "text",
+						"body": {
+							"type": "doc",
+							"content": [
+								{
+									"type": "paragraph",
+									"content": [
+										{
+											"type": "text",
+											"text": "Short copy that explains the offer, written to be replaced."
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"blockType": "cta",
+						"label": "Reserve a place",
+						"url": "https://example.com/community-meetup"
+					}
+				],
+				"seo": {
+					"title": "Community meetup",
+					"description": "Meet other builders in person"
+				}
+			},
+			"published": false
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Getting started with a headless CMS",
+				"category": "guide",
+				"excerpt": "Getting started with a headless CMS: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 1 of 30. Getting started with a headless CMS."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-01-01",
+				"readingTime": 3,
+				"featured": true,
+				"author": "ana",
+				"seo": {
+					"title": "Getting started with a headless CMS",
+					"description": "An example post about getting started with a headless cms."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Modelling content that lasts",
+				"category": "guide",
+				"excerpt": "Modelling content that lasts: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 2 of 30. Modelling content that lasts."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-02-02",
+				"readingTime": 4,
+				"featured": false,
+				"author": "ivan",
+				"seo": {
+					"title": "Modelling content that lasts",
+					"description": "An example post about modelling content that lasts."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Version 1.0 is out",
+				"category": "news",
+				"excerpt": "Version 1.0 is out: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 3 of 30. Version 1.0 is out."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-03-03",
+				"readingTime": 5,
+				"featured": false,
+				"author": "maria",
+				"seo": {
+					"title": "Version 1.0 is out",
+					"description": "An example post about version 1.0 is out."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Why small tools win",
+				"category": "opinion",
+				"excerpt": "Why small tools win: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 4 of 30. Why small tools win."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-04-04",
+				"readingTime": 6,
+				"featured": false,
+				"author": "peter",
+				"seo": {
+					"title": "Why small tools win",
+					"description": "An example post about why small tools win."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Drafts, publishing and scheduling",
+				"category": "guide",
+				"excerpt": "Drafts, publishing and scheduling: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 5 of 30. Drafts, publishing and scheduling."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-05-05",
+				"readingTime": 7,
+				"featured": false,
+				"author": "ana",
+				"seo": {
+					"title": "Drafts, publishing and scheduling",
+					"description": "An example post about drafts, publishing and scheduling."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "A practical guide to slugs and URLs",
+				"category": "guide",
+				"excerpt": "A practical guide to slugs and URLs: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 6 of 30. A practical guide to slugs and URLs."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-06-06",
+				"readingTime": 8,
+				"featured": false,
+				"author": "ivan",
+				"seo": {
+					"title": "A practical guide to slugs and URLs",
+					"description": "An example post about a practical guide to slugs and urls."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "We moved the docs to a new home",
+				"category": "news",
+				"excerpt": "We moved the docs to a new home: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 7 of 30. We moved the docs to a new home."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-07-07",
+				"readingTime": 9,
+				"featured": false,
+				"author": "maria",
+				"seo": {
+					"title": "We moved the docs to a new home",
+					"description": "An example post about we moved the docs to a new home."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "The case for SQLite in production",
+				"category": "opinion",
+				"excerpt": "The case for SQLite in production: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 8 of 30. The case for SQLite in production."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-08-08",
+				"readingTime": 3,
+				"featured": false,
+				"author": "peter",
+				"seo": {
+					"title": "The case for SQLite in production",
+					"description": "An example post about the case for sqlite in production."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Choosing between blocks and rich text",
+				"category": "guide",
+				"excerpt": "Choosing between blocks and rich text: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 9 of 30. Choosing between blocks and rich text."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-09-09",
+				"readingTime": 4,
+				"featured": false,
+				"author": "ana",
+				"seo": {
+					"title": "Choosing between blocks and rich text",
+					"description": "An example post about choosing between blocks and rich text."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Image sizes that keep pages fast",
+				"category": "guide",
+				"excerpt": "Image sizes that keep pages fast: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 10 of 30. Image sizes that keep pages fast."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-10-10",
+				"readingTime": 5,
+				"featured": false,
+				"author": "ivan",
+				"seo": {
+					"title": "Image sizes that keep pages fast",
+					"description": "An example post about image sizes that keep pages fast."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "New: webhooks with automatic retries",
+				"category": "news",
+				"excerpt": "New: webhooks with automatic retries: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 11 of 30. New: webhooks with automatic retries."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-11-11",
+				"readingTime": 6,
+				"featured": true,
+				"author": "maria",
+				"seo": {
+					"title": "New: webhooks with automatic retries",
+					"description": "An example post about new: webhooks with automatic retries."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Content is not a page",
+				"category": "opinion",
+				"excerpt": "Content is not a page: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 12 of 30. Content is not a page."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-12-12",
+				"readingTime": 7,
+				"featured": false,
+				"author": "peter",
+				"seo": {
+					"title": "Content is not a page",
+					"description": "An example post about content is not a page."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Working with relations",
+				"category": "guide",
+				"excerpt": "Working with relations: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 13 of 30. Working with relations."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-01-13",
+				"readingTime": 8,
+				"featured": false,
+				"author": "ana",
+				"seo": {
+					"title": "Working with relations",
+					"description": "An example post about working with relations."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Setting up roles for a team",
+				"category": "guide",
+				"excerpt": "Setting up roles for a team: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 14 of 30. Setting up roles for a team."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-02-14",
+				"readingTime": 9,
+				"featured": false,
+				"author": "ivan",
+				"seo": {
+					"title": "Setting up roles for a team",
+					"description": "An example post about setting up roles for a team."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Community roundup: spring",
+				"category": "news",
+				"excerpt": "Community roundup: spring: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 15 of 30. Community roundup: spring."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-03-15",
+				"readingTime": 3,
+				"featured": false,
+				"author": "maria",
+				"seo": {
+					"title": "Community roundup: spring",
+					"description": "An example post about community roundup: spring."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Stop rebuilding your whole site for one typo",
+				"category": "opinion",
+				"excerpt": "Stop rebuilding your whole site for one typo: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 16 of 30. Stop rebuilding your whole site for one typo."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-04-16",
+				"readingTime": 4,
+				"featured": false,
+				"author": "peter",
+				"seo": {
+					"title": "Stop rebuilding your whole site for one typo",
+					"description": "An example post about stop rebuilding your whole site for one typo."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Backups you can actually restore",
+				"category": "guide",
+				"excerpt": "Backups you can actually restore: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 17 of 30. Backups you can actually restore."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-05-17",
+				"readingTime": 5,
+				"featured": false,
+				"author": "ana",
+				"seo": {
+					"title": "Backups you can actually restore",
+					"description": "An example post about backups you can actually restore."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Localising content without a mess",
+				"category": "guide",
+				"excerpt": "Localising content without a mess: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 18 of 30. Localising content without a mess."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-06-18",
+				"readingTime": 6,
+				"featured": false,
+				"author": "ivan",
+				"seo": {
+					"title": "Localising content without a mess",
+					"description": "An example post about localising content without a mess."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Bulgarian and Arabic admin translations",
+				"category": "news",
+				"excerpt": "Bulgarian and Arabic admin translations: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 19 of 30. Bulgarian and Arabic admin translations."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-07-19",
+				"readingTime": 7,
+				"featured": false,
+				"author": "maria",
+				"seo": {
+					"title": "Bulgarian and Arabic admin translations",
+					"description": "An example post about bulgarian and arabic admin translations."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "What editors really want",
+				"category": "opinion",
+				"excerpt": "What editors really want: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 20 of 30. What editors really want."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-08-20",
+				"readingTime": 8,
+				"featured": false,
+				"author": "peter",
+				"seo": {
+					"title": "What editors really want",
+					"description": "An example post about what editors really want."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Using API keys safely",
+				"category": "guide",
+				"excerpt": "Using API keys safely: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 21 of 30. Using API keys safely."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-09-21",
+				"readingTime": 9,
+				"featured": true,
+				"author": "ana",
+				"seo": {
+					"title": "Using API keys safely",
+					"description": "An example post about using api keys safely."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Previewing changes before they go live",
+				"category": "guide",
+				"excerpt": "Previewing changes before they go live: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 22 of 30. Previewing changes before they go live."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-10-22",
+				"readingTime": 3,
+				"featured": false,
+				"author": "ivan",
+				"seo": {
+					"title": "Previewing changes before they go live",
+					"description": "An example post about previewing changes before they go live."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Faster list views for large collections",
+				"category": "news",
+				"excerpt": "Faster list views for large collections: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 23 of 30. Faster list views for large collections."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-11-23",
+				"readingTime": 4,
+				"featured": false,
+				"author": "maria",
+				"seo": {
+					"title": "Faster list views for large collections",
+					"description": "An example post about faster list views for large collections."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Documentation is a feature",
+				"category": "opinion",
+				"excerpt": "Documentation is a feature: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 24 of 30. Documentation is a feature."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-12-24",
+				"readingTime": 5,
+				"featured": false,
+				"author": "peter",
+				"seo": {
+					"title": "Documentation is a feature",
+					"description": "An example post about documentation is a feature."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Migrating from WordPress",
+				"category": "guide",
+				"excerpt": "Migrating from WordPress: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 25 of 30. Migrating from WordPress."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-01-25",
+				"readingTime": 6,
+				"featured": false,
+				"author": "ana",
+				"seo": {
+					"title": "Migrating from WordPress",
+					"description": "An example post about migrating from wordpress."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Deploying on a small server",
+				"category": "guide",
+				"excerpt": "Deploying on a small server: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 26 of 30. Deploying on a small server."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-02-26",
+				"readingTime": 7,
+				"featured": false,
+				"author": "ivan",
+				"seo": {
+					"title": "Deploying on a small server",
+					"description": "An example post about deploying on a small server."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Two-factor login for everyone",
+				"category": "news",
+				"excerpt": "Two-factor login for everyone: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 27 of 30. Two-factor login for everyone."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-03-27",
+				"readingTime": 8,
+				"featured": false,
+				"author": "maria",
+				"seo": {
+					"title": "Two-factor login for everyone",
+					"description": "An example post about two-factor login for everyone."
+				}
+			},
+			"published": false
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Boring technology, happy teams",
+				"category": "opinion",
+				"excerpt": "Boring technology, happy teams: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 28 of 30. Boring technology, happy teams."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-04-28",
+				"readingTime": 9,
+				"featured": false,
+				"author": "peter",
+				"seo": {
+					"title": "Boring technology, happy teams",
+					"description": "An example post about boring technology, happy teams."
+				}
+			},
+			"published": false
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Searching and filtering the API",
+				"category": "guide",
+				"excerpt": "Searching and filtering the API: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 29 of 30. Searching and filtering the API."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-05-01",
+				"readingTime": 3,
+				"featured": false,
+				"author": "ana",
+				"seo": {
+					"title": "Searching and filtering the API",
+					"description": "An example post about searching and filtering the api."
+				}
+			},
+			"published": false
+		},
+		{
+			"collection": "posts",
+			"data": {
+				"title": "Building a blog with your favourite framework",
+				"category": "guide",
+				"excerpt": "Building a blog with your favourite framework: a short example post for browsing, filtering and paging.",
+				"body": {
+					"type": "doc",
+					"content": [
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Post 30 of 30. Building a blog with your favourite framework."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "The main idea"
+								}
+							]
+						},
+						{
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Write one clear point per section. "
+								},
+								{
+									"type": "text",
+									"text": "Keep it short",
+									"marks": [
+										{
+											"type": "bold"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": " and link to details."
+								}
+							]
+						},
+						{
+							"type": "heading",
+							"attrs": {
+								"level": 2
+							},
+							"content": [
+								{
+									"type": "text",
+									"text": "What to do next"
+								}
+							]
+						},
+						{
+							"type": "orderedList",
+							"content": [
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Read the guide"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Try it on your own content"
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "listItem",
+									"content": [
+										{
+											"type": "paragraph",
+											"content": [
+												{
+													"type": "text",
+													"text": "Tell us what is missing"
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				"publishedOn": "2026-06-02",
+				"readingTime": 4,
+				"featured": false,
+				"author": "ivan",
+				"seo": {
+					"title": "Building a blog with your favourite framework",
+					"description": "An example post about building a blog with your favourite framework."
+				}
+			},
+			"published": false
+		}
+	]
+}

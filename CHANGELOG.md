@@ -4,8 +4,8 @@ All notable changes to the brace-cms repository: the `@brace-cms/cms` npm packag
 (`apps/api`), the BraceML admin (`apps/admin`), the schema (`packages/schema`), the docs and the release
 setup. Dates are release dates.
 
-Only `@brace-cms/cms` is published. Its short release notes, written by Changesets, are in
-[packages/brace-cms/CHANGELOG.md](packages/brace-cms/CHANGELOG.md). The roadmap is in [ROADMAP.md](ROADMAP.md).
+`@brace-cms/cms` and `@brace-cms/create` (`npm create @brace-cms`) are published, with the same version. The short release notes of
+`@brace-cms/cms`, written by Changesets, are in [packages/brace-cms/CHANGELOG.md](packages/brace-cms/CHANGELOG.md). The roadmap is in [ROADMAP.md](ROADMAP.md).
 
 Only 0.1.0 is on npm so far. 0.1.1 to 0.4.0 are versioned in git but not published yet, and none of the
 versions has a git tag or a GitHub release.
@@ -14,6 +14,7 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- `npm create @brace-cms@latest`: asks for a template (blank, blog or site), example content and extras such as passkeys, Docker files, a bucket for files and sharp, then writes, installs and seeds a project. New package `@brace-cms/create`, released together with `@brace-cms/cms`. (CLI)
 - Passkeys for visitors: `visitors.passkeys` (the domain of your site), `/api/visitors/passkeys` and `/passkey/…`, also as the code step of two-factor login. (schema, API) ([1f606b2])
 - Two-factor login for visitors: `/api/visitors/two-factor`, and a code step after the password, a sign-in link or a provider. Admins can turn it off for a visitor. (API, admin) ([fc517de])
 - A passkey can answer the code step of two-factor login. (API, admin) ([c2bc2f5])
@@ -196,6 +197,7 @@ versions has a git tag or a GitHub release.
 
 ### Docs
 
+- Getting started begins with `npm create @brace-cms@latest`; the by-hand steps stay for adding brace-cms to an existing project. (guide)
 - A guide to the security of sign-in, with what the review of the login code checked. (API) ([2f3c452])
 - A guide to visitor accounts. (API) ([9cca08d])
 - A guide to performance, with `pnpm bench` for timing the common requests at 1,000 to 100,000 entries. (API) ([94a9546])
@@ -231,6 +233,7 @@ versions has a git tag or a GitHub release.
 
 ### Infrastructure
 
+- CI scaffolds a project with `@brace-cms/create`, installs the packed package, seeds it and reads it back over the API.
 - `pnpm bench` checks the query plan of every statement and fails on a full scan or an unindexed sort. (API) ([4d2d66e])
 - CI also starts the packed package through `brace-cms/server`. (CLI) ([5cb4a39])
 - CI runs `brace-cms types` and imports `brace-cms/client` from the packed package. (CLI) ([a628a91])

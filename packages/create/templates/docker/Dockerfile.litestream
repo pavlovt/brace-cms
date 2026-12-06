@@ -1,0 +1,21 @@
+# The same, with Litestream copying the database to a bucket as it changes, and restoring it when the
+# volume is empty. Needs LITESTREAM_REPLICA_URL (s3://bucket/path) and the bucket's keys in
+# LITESTREAM_ACCESS_KEY_ID and LITESTREAM_SECRET_ACCESS_KEY. See docs/guide/deployment.md.
+FROM node:24-slim
+
+COPY --from=litestream/litestream:0.3.13 /usr/local/bin/litestream /usr/local/bin/litestream
+
+WORKDIR /app
+COPY . .
+RUN npm install --omit=dev --no-audit --no-fund
+COPY litestream.yml /etc/litestream.yml
+
+ENV CMS_DB=/data/cms.db PORT=8080
+RUN mkdir /data && chown node:node /data
+VOLUME /data
+USER node
+EXPOSE 8080
+
+# Litestream runs brace-cms as its child and stops with it. One process only: never run two
+# copies against one replica.
+CMD ["sh", "-c", "litestream restore -if-db-not-exists -if-replica-exists /data/cms.db && exec litestream replicate -exec 'npx brace-cms'"]
