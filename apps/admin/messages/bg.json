@@ -494,5 +494,8 @@
 	"automation_started": "Стартирана",
 	"automation_not_started": "Не можа да се стартира.",
 	"automation_conditions": "Условията не са изпълнени: {conditions}",
-	"automation_ok": "Успешно"
+	"automation_ok": "Успешно",
+	"dashboard_review": "Чакат преглед",
+	"dashboard_recent": "Наскоро променени",
+	"dashboard_scheduled": "Насрочени"
 }

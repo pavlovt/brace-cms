@@ -1298,6 +1298,55 @@ export function createApp({
 	app.route('/api/media', media.routes);
 	app.route('/uploads', media.serve);
 
+	// what a signed-in user finds on opening the admin, from the collections their role reads
+	app.get('/api/dashboard', async (c) => {
+		const p = c.get('principal');
+		if (p.type !== 'user') return deny(p);
+		const { user, site } = p;
+		const readable = (await readableCollections(p)).filter((x) => !perSite(x) || roles.mayUseSite(user.role, site));
+		const titled = async (row: Row) => {
+			const collection = bySlug.get(row.collection)!;
+			const title = titleOf(collection, await hideFields(p, collection, toDoc(row, 'draft')));
+			return { collection: row.collection, id: row.id, title, status: statusOf(row) };
+		};
+		/** The newest entries of the site, among these collections, that also meet `more`. */
+		const newest = async (collections: Collection[], more = '') => {
+			if (!collections.length) return [];
+			const marks = collections.map(() => '?').join(', ');
+			const rows = db
+				.prepare(`SELECT * FROM entries WHERE collection IN (${marks}) AND (site IS NULL OR site = ?) ${more} ORDER BY updated_at DESC LIMIT 10`)
+				.all(...collections.map((x) => x.slug), site) as unknown as Row[];
+			return Promise.all(
+				rows.map(async (row) => {
+					const latest = db
+						.prepare('SELECT author FROM versions WHERE collection = ? AND entry_id = ? ORDER BY id DESC LIMIT 1')
+						.get(row.collection, row.id) as { author: string | null } | undefined;
+					return { ...(await titled(row)), stage: stageOf(row), updatedAt: row.updated_at, author: latest?.author ?? null };
+				}),
+			);
+		};
+		// waiting for review: unpublished work that has left the first stage of its workflow
+		const inWorkflow = readable.filter((x) => x.workflow);
+		const waiting = inWorkflow.map((x) => `(collection = '${x.slug}' AND stage != '${x.workflow!.stages[0].name.replaceAll("'", "''")}')`);
+		const review = waiting.length ? await newest(inWorkflow, `AND (published IS NULL OR published != data) AND (${waiting.join(' OR ')})`) : [];
+
+		const scheduled: object[] = [];
+		for (const item of scheduler.all()) {
+			const collection = readable.find((x) => x.slug === item.collection);
+			const row = collection && (getRow.get(item.collection, item.entryId) as Row | undefined);
+			if (!row || (row.site !== null && row.site !== site) || !userMay(user, row.collection, 'publish', row)) continue;
+			scheduled.push({ ...(await titled(row)), action: item.action, at: item.at });
+		}
+		if (roles.of(user.role).releases) {
+			const releasesDue = db.prepare("SELECT id, name, scheduled_at FROM releases WHERE status = 'open' AND scheduled_at IS NOT NULL").all();
+			for (const release of releasesDue as { id: string; name: string; scheduled_at: string }[]) {
+				scheduled.push({ release: release.id, title: release.name, action: 'publish', at: release.scheduled_at });
+			}
+		}
+		scheduled.sort((a, b) => (a as { at: string }).at.localeCompare((b as { at: string }).at));
+		return c.json({ recent: await newest(readable), review, scheduled: scheduled.slice(0, 10) });
+	});
+
 	// the sites, for the admin's switcher and for sites that want to know their languages
 	app.get('/api/sites', (c) =>
 		c.json(

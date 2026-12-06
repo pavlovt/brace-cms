@@ -494,5 +494,8 @@
 	"automation_started": "Started",
 	"automation_not_started": "It could not be started.",
 	"automation_conditions": "Its conditions don’t hold: {conditions}",
-	"automation_ok": "Succeeded"
+	"automation_ok": "Succeeded",
+	"dashboard_review": "Waiting for review",
+	"dashboard_recent": "Recently changed",
+	"dashboard_scheduled": "Scheduled"
 }

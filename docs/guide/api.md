@@ -273,6 +273,12 @@ See [forms](forms.md).
 
 See [automations](automations.md#api).
 
+## Dashboard
+
+`GET /api/dashboard`, for signed-in users: `{ recent, review, scheduled }`, up to 10 of each, from the
+collections the role reads in this site. `review` holds unpublished work past the first stage of its
+workflow.
+
 ## Custom endpoints
 
 The config can add routes of its own under `/api`; see [hooks and endpoints](hooks.md#custom-endpoints).

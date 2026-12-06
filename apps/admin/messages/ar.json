@@ -494,5 +494,8 @@
 	"automation_started": "بدأت",
 	"automation_not_started": "تعذر بدؤها.",
 	"automation_conditions": "شروطها غير متحققة: {conditions}",
-	"automation_ok": "نجح"
+	"automation_ok": "نجح",
+	"dashboard_review": "بانتظار المراجعة",
+	"dashboard_recent": "تغييرات حديثة",
+	"dashboard_scheduled": "المجدولة"
 }
