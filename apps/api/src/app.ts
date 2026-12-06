@@ -1684,6 +1684,10 @@ export function createApp({
 		const limit = Math.min(Math.max(Number(c.req.query('limit')) || 20, 1), maxLimit);
 		const page = Math.max(Number(c.req.query('page')) || 1, 1);
 		const q = c.req.query('q')?.trim();
+		const after = c.req.query('after');
+		if (after !== undefined && c.req.query('page') !== undefined) {
+			return c.json({ error: 'invalid', issues: { after: ['Can\u2019t be used with page'] } }, 400);
+		}
 
 		// the entries of this site; shared collections have none that are tied to one
 		const where = ['collection = ?', 'site IS ?'];
@@ -1746,17 +1750,50 @@ export function createApp({
 		}
 
 		const whereSql = where.join(' AND ');
-		const { total } = db
-			.prepare(`SELECT count(*) AS total FROM ${from} WHERE ${whereSql}`)
-			.get(...whereParams) as { total: number };
+		// the count reads every match, so a client that doesn't need it can leave it out
+		const total =
+			c.req.query('total') === '0'
+				? null
+				: (db.prepare(`SELECT count(*) AS total FROM ${from} WHERE ${whereSql}`).get(...whereParams) as { total: number }).total;
+
+		// after a cursor: the entries that sort after the one it names, by the sort and then the id
+		let rowsWhere = whereSql;
+		const rowsParams = [...whereParams];
+		if (after !== undefined) {
+			if (ranked) return c.json({ error: 'invalid', issues: { after: ['Can\u2019t be used with a search that has no sort'] } }, 400);
+			let key: [string | number | null, string] | undefined;
+			try {
+				const decoded = JSON.parse(Buffer.from(after, 'base64url').toString('utf8'));
+				if (Array.isArray(decoded) && decoded.length === 2 && typeof decoded[1] === 'string' && (decoded[0] === null || ['string', 'number'].includes(typeof decoded[0]))) {
+					key = decoded as [string | number | null, string];
+				}
+			} catch {
+				// invalid below
+			}
+			if (!key) return c.json({ error: 'invalid', issues: { after: ['Not a cursor this server made'] } }, 400);
+			const [value, id] = key;
+			// SQLite puts NULL first when ascending and last when descending, and `=` never matches it
+			if (value === null) {
+				rowsWhere += desc ? ` AND ${orderBy} IS NULL AND id > ?` : ` AND (${orderBy} IS NOT NULL OR (${orderBy} IS NULL AND id > ?))`;
+				rowsParams.push(id);
+			} else {
+				rowsWhere += ` AND (${orderBy} ${desc ? '<' : '>'} ? OR (${orderBy} = ? AND id > ?)${desc ? ` OR ${orderBy} IS NULL` : ''})`;
+				rowsParams.push(value, value, id);
+			}
+		}
+		// one more than asked for tells whether there is a next page, and the sort value goes into its cursor
 		const rows = db
 			.prepare(
-				`SELECT entries.* FROM ${from} WHERE ${whereSql} ORDER BY ${orderBy} ${desc ? 'DESC' : 'ASC'}, id LIMIT ? OFFSET ?`,
+				`SELECT entries.*, ${ranked ? 'NULL' : orderBy} AS cursor_key FROM ${from} WHERE ${rowsWhere} ORDER BY ${orderBy} ${desc ? 'DESC' : 'ASC'}, id LIMIT ? OFFSET ?`,
 			)
-			.all(...whereParams, limit, (page - 1) * limit) as unknown as Row[];
+			.all(...rowsParams, limit + 1, after === undefined ? (page - 1) * limit : 0) as unknown as (Row & { cursor_key: string | number | null })[];
+		const more = rows.length > limit ? rows.slice(0, limit) : undefined;
+		const shown = more ?? rows;
+		const last = shown.at(-1);
+		const next = more && last && !ranked ? Buffer.from(JSON.stringify([last.cursor_key, last.id])).toString('base64url') : null;
 
-		const docs = await Promise.all(rows.map((row) => present(c, toDoc(row, view))));
-		return c.json({ docs, total, page, limit });
+		const docs = await Promise.all(shown.map((row) => present(c, toDoc(row, view))));
+		return c.json({ docs, total, page, limit, next });
 	});
 
 	// The handlers below take the entry's id, so a singleton can use them with its slug.

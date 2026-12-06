@@ -94,6 +94,10 @@ export type ListOptions<S extends SchemaShape, K extends Slug<S>, D extends Dept
 	sort?: Of<S, K>['sort'] | `-${Of<S, K>['sort']}`;
 	limit?: number;
 	page?: number;
+	/** Continues after the `next` of an earlier list: the same sort and filters, but page 5,000 costs what page 1 does. Not with `page`. */
+	after?: string;
+	/** `false` leaves out the count of all matches, which reads every one of them: `total` is then null. */
+	total?: boolean;
 	/** Part of the title. */
 	q?: string;
 	/**
@@ -103,7 +107,15 @@ export type ListOptions<S extends SchemaShape, K extends Slug<S>, D extends Dept
 	search?: string;
 };
 
-export type ListResult<T> = { docs: T[]; total: number; page: number; limit: number };
+export type ListResult<T> = {
+	docs: T[];
+	/** Null when the list was asked for with `total: false`. */
+	total: number | null;
+	page: number;
+	limit: number;
+	/** Pass it as `after` for the next entries; null at the end. */
+	next: string | null;
+};
 
 export interface CollectionClient<S extends SchemaShape, K extends Slug<S>> {
 	list<D extends Depth = 0, Draft extends boolean = false, const Sel extends Keys<S, K, D, Draft> = []>(
@@ -166,6 +178,8 @@ type Options = {
 	sort?: string;
 	limit?: number;
 	page?: number;
+	after?: string;
+	total?: boolean;
 	q?: string;
 	search?: string;
 };
@@ -206,6 +220,8 @@ export function createClient<S extends SchemaShape>(options: ClientOptions<S>): 
 		set('sort', o.sort);
 		set('limit', o.limit);
 		set('page', o.page);
+		set('after', o.after);
+		if (o.total === false) set('total', 0);
 		set('q', o.q);
 		set('search', o.search);
 		return query.toString();

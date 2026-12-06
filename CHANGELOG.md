@@ -14,6 +14,8 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Paging by cursor: `?after=` and `next` on lists, and `?total=0` to skip the count. The typed client has `after`
+  and `total: false`; `total` in its result can now be null. (API, client)
 - `index: true` on a field makes indexes on its value, so `where` filters and sorting don't scan the collection:
   one for drafts and one for published reads. (schema, API)
 - `database.synchronous` in the config. The default is now `NORMAL`, as SQLite recommends with WAL, and a locked database

@@ -25,7 +25,7 @@ Every endpoint of the REST API. All paths are under the server's address, such a
 | Request | Does |
 |---|---|
 | `GET /api/collections` | The content model: the collections the caller may read. |
-| `GET /api/:collection` | A page of published entries: `{ docs, total, page, limit }`. |
+| `GET /api/:collection` | A page of published entries: `{ docs, total, page, limit, next }`. See [paging](#paging). |
 | `GET /api/:collection/:id` | One published entry. |
 | `POST /api/:collection` | Creates an entry as a draft. `?publish=1` publishes it too. |
 | `PATCH /api/:collection/:id` | Changes the fields sent, in the draft. `null` clears an optional field; a group, array or blocks field is replaced whole. `?publish=1` publishes the result. |
@@ -49,6 +49,24 @@ Reading takes these queries:
 
 Every entry has `id`, `createdAt`, `updatedAt` and `publishedAt`. Fields the caller may not read, by
 the collection's [field rules](access.md#field-rules), are left out.
+
+### Paging
+
+`page` and `limit` (at most 100) give pages by number, and the cost grows with the page: page 5,000 reads the
+4,999 before it. For a long list, ask by cursor instead. Every list answers with `next`, an opaque string (don't
+build or read it) for the entries after this page, or `null` at the end:
+
+```
+GET /api/posts?sort=-publishedAt&limit=50
+GET /api/posts?sort=-publishedAt&limit=50&after=<next>
+```
+
+Use the same `sort`, filters and `locale` for each request. `after` can't be combined with `page`, nor with a
+`search` that has no `sort`, whose order is by match. Entries added meanwhile show up only if they sort after the
+cursor.
+
+`total` counts every match, which reads all of them. `?total=0` leaves it out (`total: null`) for lists where
+you only walk forward. With the typed client, `after` and `total: false` are options, and `next` is in the result.
 
 ### Filtering
 
