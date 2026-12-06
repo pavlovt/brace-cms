@@ -15,6 +15,7 @@ test** sends a `ping`, and each webhook shows its deliveries with every try.
 | `entry.delete` | An entry is deleted. |
 | `entry.stage` | An entry moves to another [workflow](publishing.md#review-workflow) stage. The body has `stage` and `from` instead of `entry`. |
 | `release.publish` | A release is published. Each entry in it also sends its own `entry.publish` or `entry.unpublish`. |
+| `form.submit` | A [form](forms.md) is sent. The body has `form` and `submission: { id, data, createdAt }`, and is kept in the delivery log. |
 | `ping` | **Send a test** in the admin. |
 
 Saving a draft isn't an event: nothing a site shows has changed.

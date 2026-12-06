@@ -18,7 +18,7 @@
 	type Delivery = { id: number; event: string; status: 'pending' | 'success' | 'failed'; attempts: Attempt[]; nextAttemptAt: string | null; createdAt: string };
 
 	const id = $props.id();
-	const events = ['entry.publish', 'entry.unpublish', 'entry.delete', 'entry.stage', 'release.publish'];
+	const events = ['entry.publish', 'entry.unpublish', 'entry.delete', 'entry.stage', 'release.publish', 'form.submit'];
 	const eventLabel = (event: string) =>
 		({
 			'entry.publish': m.event_publish(),
@@ -26,6 +26,7 @@
 			'entry.delete': m.event_delete(),
 			'entry.stage': m.event_stage(),
 			'release.publish': m.event_release(),
+		'form.submit': m.event_form(),
 			ping: m.event_ping(),
 		})[event] ?? event;
 

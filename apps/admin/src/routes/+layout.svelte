@@ -17,6 +17,7 @@
 	import WebhookIcon from '@lucide/svelte/icons/webhook';
 	import PuzzleIcon from '@lucide/svelte/icons/puzzle';
 	import BlocksIcon from '@lucide/svelte/icons/blocks';
+	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import LogOutIcon from '@lucide/svelte/icons/log-out';
 	import UserRoundIcon from '@lucide/svelte/icons/user-round';
 	import { collectionLabel } from '@brace-cms/schema';
@@ -139,6 +140,16 @@
 										a href={localizeHref(resolve('/redirects'))} {...props} {
 											CornerUpRightIcon
 											span '{m.nav_redirects()}'
+										}
+									}
+								}
+							}
+							if data.hasForms {
+								SidebarMenuItem > SidebarMenuButton isActive={isActive(resolve('/forms'))} {
+									snippet child({ props }) {
+										a href={localizeHref(resolve('/forms'))} {...props} {
+											InboxIcon
+											span '{m.nav_forms()}'
 										}
 									}
 								}

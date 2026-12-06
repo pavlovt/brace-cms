@@ -453,5 +453,21 @@
 	"builder_confirm_intro": "يعاد تشغيل الخادم بعد الحفظ.",
 	"builder_renamed": "{from} ← {to}: تنتقل القيم إلى الاسم الجديد. المُدخلات: {count}",
 	"builder_removed": "{field}: تُحذف قيمه ويحتفظ بها سجل الإصدارات. المُدخلات: {count}",
-	"builder_invalid": "{collection}: مُدخلات غير صالحة حتى تُعدَّل: {count}"
+	"builder_invalid": "{collection}: مُدخلات غير صالحة حتى تُعدَّل: {count}",
+	"nav_forms": "النماذج",
+	"event_form": "إرسال نموذج",
+	"forms_not_stored": "تُرسل ولا تُحفظ",
+	"forms_received": "تاريخ الاستلام",
+	"forms_export": "تصدير CSV",
+	"forms_retention": "تُحذف بعد هذا العدد من الأيام: {days}",
+	"forms_field": "الحقل",
+	"forms_condition": "الشرط",
+	"forms_value": "القيمة",
+	"forms_clear": "مسح التصفية",
+	"forms_op_contains": "يحتوي",
+	"forms_op_eq": "يساوي",
+	"forms_op_gt": "بعد أو أكثر من",
+	"forms_op_lt": "قبل أو أقل من",
+	"forms_delete_title": "حذف هذا الإرسال؟",
+	"forms_delete_description": "يُحذف نهائيًا؛ لا توجد سلة مهملات للإرسالات."
 }

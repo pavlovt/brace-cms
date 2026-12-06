@@ -11,13 +11,14 @@ export function createRoles(config: Config) {
 
 	const build = (role: string): Permissions => {
 		if (role === 'admin' || role === 'editor') {
-			return { collections: each(() => all(true)), media: true, releases: true, admin: role === 'admin', sites: null };
+			return { collections: each(() => all(true)), media: true, releases: true, forms: true, admin: role === 'admin', sites: null };
 		}
 		if (role === 'author') {
 			return {
 				collections: each(() => ({ read: true, create: true, update: 'own', delete: 'own', publish: false })),
 				media: true,
 				releases: false,
+				forms: false,
 				admin: false,
 				sites: null,
 			};
@@ -37,6 +38,7 @@ export function createRoles(config: Config) {
 			media: custom?.media ?? false,
 			// a release can hold entries of any site, so a role limited to some sites can't use them
 			releases: sites === null && slugs.every((s) => collections[s].publish === true),
+			forms: custom?.forms ?? false,
 			admin: false,
 			sites,
 		};

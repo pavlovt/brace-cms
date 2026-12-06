@@ -828,3 +828,42 @@ describe('fromSchema', () => {
 		expect(() => fromSchema({} as never)).toThrow(/must be a list/);
 	});
 });
+
+describe('forms', () => {
+	const fields: Field[] = [{ name: 'email', type: 'email' }, { name: 'message', type: 'textarea' }];
+	const email = { from: 'site@example.com', smtp: { host: 'localhost' } };
+	const define = (form: object, extra: object = { email }) =>
+		defineConfig({ collections: [], forms: [{ slug: 'contact', fields, ...form } as never], ...extra });
+
+	it('accepts a full form', () => {
+		const form = {
+			notify: { to: ['a@example.com'] },
+			autoReply: { field: 'email', subject: 'Thanks', text: 'We got it.' },
+			retentionDays: 30,
+			captcha: { provider: 'turnstile', secret: 's' },
+			rateLimit: { max: 3, minutes: 1 },
+			redirect: 'https://example.com/thanks',
+			hooks: { beforeSubmit: [() => undefined] },
+		};
+		expect(() => define(form)).not.toThrow();
+	});
+
+	it('refuses what it cannot do', () => {
+		expect(() => define({ slug: 'Bad slug' })).toThrow(/slug must match/);
+		expect(() => define({ fields: [] })).toThrow(/no fields/);
+		expect(() => define({ fields: [{ name: 'file', type: 'upload' }] })).toThrow(/upload field/);
+		expect(() => define({ fields: [{ name: 'x', type: 'group', fields: [{ name: 'to', type: 'relation', to: 'a' }] }] })).toThrow(/relation field/);
+		expect(() => define({ fields: [{ name: 'a', type: 'text', unique: true }] })).toThrow(/unique/);
+		expect(() => define({ notify: { to: ['a@example.com'] } }, {})).toThrow(/need email/);
+		expect(() => define({ notify: { to: ['nope'] } })).toThrow(/notify.to/);
+		expect(() => define({ autoReply: { field: 'message', subject: 's', text: 't' } })).toThrow(/email field/);
+		expect(() => define({ retentionDays: 0 })).toThrow(/retentionDays/);
+		expect(() => define({ retentionDays: 5, store: false })).toThrow(/store: false/);
+		expect(() => define({ rateLimit: { max: 0, minutes: 1 } })).toThrow(/rateLimit/);
+		expect(() => define({ captcha: { provider: 'other', secret: 's' } })).toThrow(/captcha/);
+		expect(() => define({ redirect: 'javascript:alert(1)' })).toThrow(/redirect/);
+		expect(() => define({ hooks: { beforeChange: [] } })).toThrow(/unknown hook/);
+		expect(() => define({}, { email: { from: 'x', smtp: { host: 'h' } } })).toThrow(/email.from/);
+		expect(() => defineConfig({ collections: [], forms: [{ slug: 'a', fields }, { slug: 'a', fields }] })).toThrow(/twice/);
+	});
+});

@@ -18,6 +18,7 @@ brace-cms serves a REST API and an admin for it, with the data in a single SQLit
 - **Webhooks**, signed and retried, to rebuild a site when content changes.
 - **A content-type builder:** on your own computer, `brace-cms dev` lets admins make collections in the admin,
   saved as JSON that your config imports.
+- **Forms:** contact and sign-up forms your site sends to, with email notifications, spam protection and CSV export.
 - **One SQLite file:** Node's built-in `node:sqlite`, nothing native to install, and backups while
   the server runs.
 - **An admin** in English, Bulgarian and Arabic, written in [BraceML](https://github.com/pavlovt/braceml).

@@ -41,6 +41,7 @@ site (EmDash), or GraphQL today (most of the others).
 | Nested groups and repeaters | ✓ | ✓ | ✓ (components) | ~ | ✓ | ~ (JSON) | ✓ | ✓ | ✓ (repeaters) |
 | Singletons (site settings) | ✓ | ✓ (globals) | ✓ (single types) | ~ | ✓ | — | ✓ | ✓ | ? |
 | Custom validation | ✓ | ✓ | ✓ | ✓ | ✓ | ~ (hooks) | ✓ | ✓ | ✓ (rules and hooks) |
+| Forms and submissions | ✓ | ✓ (plugin) | ? | ? | ? | ? | ~ | ? | ✓ (plugin) |
 | Media library and image transforms | ✓ | ✓ | ✓ | ✓ | ✓ | ~ (thumbnails) | ✓ | ✓ | ✓ |
 | Per-field localisation | 0.5 | ✓ | ~ (per entry) | ✓ | ✓ | — | ✓ | ~ (plugins) | ~ (per entry, shared fields synced) |
 
@@ -101,7 +102,7 @@ site (EmDash), or GraphQL today (most of the others).
 | **PocketBase** | One process, one SQLite file; built-in auth; rule-based access; realtime; backups from the admin | Go; collections that live only in the database |
 | **Directus** | Fine-grained permissions; revisions on every change; audit log; flows, cut down to automations without branches | Wrapping any existing SQL database |
 | **Sanity** | Rich text as structured data; content releases; comments and tasks | Hosted storage; real-time co-editing (for now) |
-| **EmDash** | Hook order, timeouts and error policies; permissions that hooks and endpoints declare; embed, tags and SEO fields from its plugins (all 0.6); forms (0.8). Plugin pages described as data and an MCP server are ideas for later | Astro and Cloudflare Workers; a choice of databases; a schema that lives in the database |
+| **EmDash** | Hook order, timeouts and error policies; permissions that hooks and endpoints declare; embed, tags and SEO fields from its plugins (all 0.6); forms. Plugin pages described as data and an MCP server are ideas for later | Astro and Cloudflare Workers; a choice of databases; a schema that lives in the database |
 
 ## What brace-cms does differently
 

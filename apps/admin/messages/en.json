@@ -453,5 +453,21 @@
 	"builder_confirm_intro": "The server restarts after saving.",
 	"builder_renamed": "{from} → {to}: values move to the new name. Entries: {count}",
 	"builder_removed": "{field}: its values are deleted; version history keeps them. Entries: {count}",
-	"builder_invalid": "{collection}: entries that will not be valid until edited: {count}"
+	"builder_invalid": "{collection}: entries that will not be valid until edited: {count}",
+	"nav_forms": "Forms",
+	"event_form": "A form is sent",
+	"forms_not_stored": "Sent on, not stored",
+	"forms_received": "Received",
+	"forms_export": "Export CSV",
+	"forms_retention": "Deleted after this many days: {days}",
+	"forms_field": "Field",
+	"forms_condition": "Condition",
+	"forms_value": "Value",
+	"forms_clear": "Clear filter",
+	"forms_op_contains": "contains",
+	"forms_op_eq": "is",
+	"forms_op_gt": "after or more than",
+	"forms_op_lt": "before or less than",
+	"forms_delete_title": "Delete this submission?",
+	"forms_delete_description": "It is deleted for good; there is no trash for submissions."
 }

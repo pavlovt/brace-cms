@@ -453,5 +453,21 @@
 	"builder_confirm_intro": "Сървърът се рестартира след записа.",
 	"builder_renamed": "{from} → {to}: стойностите се местят под новото име. Записи: {count}",
 	"builder_removed": "{field}: стойностите му се изтриват; историята на версиите ги пази. Записи: {count}",
-	"builder_invalid": "{collection}: записи, невалидни докато не бъдат редактирани: {count}"
+	"builder_invalid": "{collection}: записи, невалидни докато не бъдат редактирани: {count}",
+	"nav_forms": "Формуляри",
+	"event_form": "Изпратен е формуляр",
+	"forms_not_stored": "Изпраща се, не се пази",
+	"forms_received": "Получен",
+	"forms_export": "Изнеси CSV",
+	"forms_retention": "Изтриват се след толкова дни: {days}",
+	"forms_field": "Поле",
+	"forms_condition": "Условие",
+	"forms_value": "Стойност",
+	"forms_clear": "Изчисти филтъра",
+	"forms_op_contains": "съдържа",
+	"forms_op_eq": "е",
+	"forms_op_gt": "след или повече от",
+	"forms_op_lt": "преди или по-малко от",
+	"forms_delete_title": "Да изтрия ли това изпращане?",
+	"forms_delete_description": "Изтрива се окончателно; изпращанията нямат кошче."
 }

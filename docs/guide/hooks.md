@@ -49,6 +49,8 @@ Every hook gets `collection`, `id`, `user`, `key`, `site`, `ctx` and `signal`.
 Deleting has no `before` hook. Localized fields are maps of locales, such as
 `{ "en": "…", "bg": "…" }`.
 
+Forms have hooks of their own, `beforeSubmit` and `afterSubmit`; see [forms](forms.md#hooks).
+
 ## Order, time limits and errors
 
 A hook is a function, or an object with these:

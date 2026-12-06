@@ -258,6 +258,17 @@ Admins only. See [webhooks](webhooks.md).
 | `GET /api/webhooks/:id/deliveries` | The newest 50 deliveries with their tries. |
 | `POST /api/webhooks/deliveries/:delivery/resend` | Sends a delivery again. |
 
+## Forms
+
+See [forms](forms.md).
+
+| Request | Does |
+|---|---|
+| `POST /api/forms/:slug` | Sends a form; anyone may. JSON or an HTML form post. |
+| `GET /api/forms` | The forms with their fields and counts. Users who read submissions. |
+| `GET /api/forms/:slug/submissions` | With `where`, `sort`, `page`, `limit`, or `format=csv`. |
+| `GET` or `DELETE /api/forms/:slug/submissions/:id` | One submission. |
+
 ## Custom endpoints
 
 The config can add routes of its own under `/api`; see [hooks and endpoints](hooks.md#custom-endpoints).

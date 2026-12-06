@@ -4,7 +4,7 @@ import { Hono } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
 
-export const webhookEvents = ['entry.publish', 'entry.unpublish', 'entry.delete', 'entry.stage', 'release.publish'] as const;
+export const webhookEvents = ['entry.publish', 'entry.unpublish', 'entry.delete', 'entry.stage', 'release.publish', 'form.submit'] as const;
 export type WebhookEvent = (typeof webhookEvents)[number] | 'ping';
 
 /** Waits before the 2nd, 3rd, 4th and 5th tries; after the 5th the delivery has failed. */

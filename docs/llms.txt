@@ -73,6 +73,7 @@ export default defineConfig({
 - `orderable: true`: lists default to `sort=order`; `POST /api/<slug>/<id>/move` `{after: id|null}` or `{before: id}`.
 - `tree: true` (needs a slug field): adds `parent`; entries have `path`; roots are `where[parent][exists]=false`.
 - `GET /api/redirects`: `[{from, to, status, locale, auto}]`; automatic when a published path changes (collection `path: (doc) => string`, or `tree`).
+- Forms: config `forms: [{ slug, label?, fields, notify?: { to }, autoReply?: { field, subject, text }, retentionDays?, store?, rateLimit?, captcha?: { provider, secret }, redirect?, hooks?: { beforeSubmit, afterSubmit } }]` and `email: { from, smtp: { host, port?, secure?, user?, pass? } }`. Send with `POST /api/forms/<slug>` (JSON or HTML form; hidden `_honeypot`). Users read `GET /api/forms/<slug>/submissions` (`where`, `sort`, `format=csv`). `brace-cms send-test-email <to>`.
 - DELETE moves to the trash (30 days, config `trash.days`): `GET /api/trash`, `POST /api/trash/<slug>/<id>/restore` (as a draft).
 - `POST /api/<slug>/bulk` `{ids, action: publish|unpublish|trash|stage|set, stage?, data?}` → `{results:[{id,ok,status,error?}]}`.
 - MCP server at `/api/mcp` (Streamable HTTP, API key): get/list/search, create_draft, update_draft, publish_entry.

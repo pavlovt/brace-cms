@@ -51,6 +51,12 @@ key in the `Authorization` header. A key in a web page can be read by anyone, so
 the public may have. Cookies are never accepted across origins. Servers and build steps that call
 the API aren't affected by this setting.
 
+## Email
+
+Forms that send email need `email: { from, smtp }` in the config; read the password from the
+environment rather than writing it in the file. Check it with `brace-cms send-test-email <address>`.
+See [forms](forms.md#email).
+
 ## Backups
 
 ```sh

@@ -36,8 +36,10 @@ another role.
 | Role | Can |
 |---|---|
 | `admin` | Everything, including users, API keys, webhooks and backups. |
-| `editor` | All content: create, edit, delete, publish, schedule, releases, and the media library. |
+| `editor` | All content: create, edit, delete, publish, schedule, releases, the media library and [form](forms.md) submissions. |
 | `author` | Read all content, create entries, edit their own, and delete their own while unpublished. Upload files. No publishing, schedules or releases. |
+
+A role of your own reads form submissions only with `forms: true`.
 
 An entry belongs to the user who created it (`createdBy` in drafts). Entries made with an API key,
 and entries from before 0.4.3, belong to no one, so authors can't change them. Users from before

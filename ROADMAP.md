@@ -164,7 +164,7 @@ served meanwhile. The admin's draft lists and single reads stay under 10 ms.
 The builder writes `cms.schema.json`, which the TypeScript config imports with `fromSchema` and adds
 its functions to; it never edits TypeScript. It runs under `brace-cms dev`.
 
-## 0.8: Forms
+## 0.8: Forms (done)
 
 **Goal:** a site can collect contact, sign-up and feedback forms without another service.
 

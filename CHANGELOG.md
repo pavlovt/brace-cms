@@ -14,9 +14,16 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Forms and submissions, 0.8: `forms` in the config, `POST /api/forms/:slug`, and reading, filtering, CSV export
+  and deleting under it. Retention per form, `store: false`, and `beforeSubmit`/`afterSubmit` hooks. (API, schema)
+- Email for forms: `email` in the config, a built-in SMTP client, notifications and a fixed auto-reply. (API, schema)
+- Spam protection for forms: a honeypot, a rate limit per address, Turnstile or hCaptcha. (API)
+- The `form.submit` webhook event. (API)
+- Admin: Forms pages with a filter, CSV export and deleting. (admin)
+- `brace-cms send-test-email <address>`. (CLI)
 - Content-type builder, 0.7. `fromSchema()` adds the collections of `cms.schema.json` to the config, and
-  `brace-cms dev` restarts on changes and lets admins change that file: `/api/builder`. (schema, API, CLI)
-- Admin: a Content model page to build collections and fields, under `brace-cms dev`. (admin)
+  `brace-cms dev` restarts on changes and lets admins change that file: `/api/builder`. (schema, API, CLI) ([9d3478a])
+- Admin: a Content model page to build collections and fields, under `brace-cms dev`. (admin) ([9d3478a])
 - Import from WordPress, part of 0.6: `brace-cms import <export.xml> --from wordpress --map map.json`. (CLI) ([249d8bb])
 - MCP server, part of 0.6: `/api/mcp` lets AI assistants read, search, create, update and publish content with an
   API key. (API) ([9aafd29])
@@ -125,7 +132,8 @@ versions has a git tag or a GitHub release.
 
 - Deleting an entry now moves it to the trash instead of removing it and its history at once. (API, admin) ([25826db])
 - `redirects`, `trash`, `views` and `mcp` are reserved collection slugs. (schema)
-- `builder` is a reserved collection slug. (schema)
+- `builder` is a reserved collection slug. (schema) ([9d3478a])
+- `forms` is a reserved collection slug, and roles have a `forms` permission: admins and editors have it. (schema)
 - `DELETE` on an entry that others point to answers `409` `referenced` unless `?force=1`. (API) ([594a4e6])
 - `modules` is a reserved collection slug. (schema) ([af0cb7f])
 - `depth` must be 0 to 3, so other values are a 400; `depth=2` and `3` used to be ignored. (API) ([da6fe0b])
@@ -140,6 +148,7 @@ versions has a git tag or a GitHub release.
 
 ### Docs
 
+- A guide to forms, and the roadmap marks 0.8 as done.
 - A guide to the content-type builder, and the roadmap marks 0.7 as done.
 - The roadmap marks 0.6 as done.
 - A guide to the generated types and the typed client. (docs) ([a628a91])
@@ -690,3 +699,4 @@ The first version, published to npm.
 [6dd9712]: https://github.com/pavlovt/brace-cms/commit/6dd9712
 [9aafd29]: https://github.com/pavlovt/brace-cms/commit/9aafd29
 [249d8bb]: https://github.com/pavlovt/brace-cms/commit/249d8bb
+[9d3478a]: https://github.com/pavlovt/brace-cms/commit/9d3478a

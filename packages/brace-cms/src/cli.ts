@@ -7,7 +7,7 @@ import { createInterface } from 'node:readline/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { defineConfig, type Config } from '@brace-cms/schema';
-import { applyRenames, backup, backupDir, backupName, createAudit, exportData, generateTypes, importData, importWordpress, isEmptyDatabase, openDb, pendingRenames, resetTwoFactor } from '@brace-cms/api';
+import { applyRenames, backup, backupDir, backupName, createAudit, exportData, generateTypes, importData, importWordpress, isEmptyDatabase, openDb, pendingRenames, resetTwoFactor, sendSmtp } from '@brace-cms/api';
 import { createCms } from './server.ts';
 
 const help = `Usage: brace-cms [start] [options]
@@ -20,6 +20,7 @@ const help = `Usage: brace-cms [start] [options]
        brace-cms seed [file] [--db <file>]
        brace-cms rename [--yes] [--db <file>]
        brace-cms reset-two-factor <email> [--db <file>]
+       brace-cms send-test-email <address>
 
 Commands:
   start          Serve the content API (/api) and the admin UI on one port (the default)
@@ -36,6 +37,8 @@ Commands:
   rename         Move the stored values of fields renamed with renamedFrom, after asking
   reset-two-factor <email>
                  Turn off two-factor login for a user who lost their phone and backup codes
+  send-test-email <address>
+                 Send one message with the email settings of the config, to check them
 
 Options:
   -c, --config <file>  Content model (default: cms.config.ts, .mts, .js or .mjs)
@@ -114,8 +117,8 @@ if (command === 'reset-two-factor' && positionals.length === 2) {
 	process.exit(0);
 }
 /** The commands that need the content model, and how many arguments each takes at most. */
-const withConfig: Record<string, number> = { start: 0, dev: 0, types: 0, export: 1, import: 1, seed: 1, rename: 0 };
-if (!(command in withConfig) || positionals.length > withConfig[command] + 1 || (command === 'import' && !positionals[1])) fail(`unknown command "${positionals.join(' ')}"\n\n${help}`);
+const withConfig: Record<string, number> = { start: 0, dev: 0, types: 0, export: 1, import: 1, seed: 1, rename: 0, 'send-test-email': 1 };
+if (!(command in withConfig) || positionals.length > withConfig[command] + 1 || ((command === 'import' || command === 'send-test-email') && !positionals[1])) fail(`unknown command "${positionals.join(' ')}"\n\n${help}`);
 
 const configPath = values.config
 	? resolve(values.config)
@@ -184,6 +187,19 @@ if (command === 'types') {
 		fail((e as Error).message);
 	}
 	console.log(`Wrote the types of ${configPath} to ${file}`);
+	process.exit(0);
+}
+
+if (command === 'send-test-email') {
+	const { email } = config;
+	if (!email) fail(`${configPath} has no email settings`);
+	const to = positionals[1];
+	try {
+		await sendSmtp(email.smtp, { from: email.from, to: [to], subject: 'brace-cms test', text: 'Your email settings work.' });
+	} catch (e) {
+		fail((e as Error).message);
+	}
+	console.log(`The mail server took a message for ${to}.`);
 	process.exit(0);
 }
 

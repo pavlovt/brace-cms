@@ -126,6 +126,8 @@ export function createAudit(
 		if (c.req.path === '/api/mcp') return;
 		// asks what a change would do, and changes nothing
 		if (c.req.path === '/api/builder/preview') return;
+		// nothing about a visitor who sends a form is kept but what they sent, not even that they did
+		if (method === 'POST' && /^\/api\/forms\/[^/]+$/.test(c.req.path)) return;
 		const noted = c.get('audit' as never) as AuditNote | undefined;
 		const ok = c.res.status < 400;
 		if (!noted && !ok) return;
@@ -171,5 +173,5 @@ export function createAudit(
 		return c.json({ docs: rows.map(toEntry), total, page, limit });
 	});
 
-	return { write, middleware, routes };
+	return { write, middleware, routes, addressOf };
 }

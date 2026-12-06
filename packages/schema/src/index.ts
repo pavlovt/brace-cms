@@ -369,6 +369,69 @@ export interface CollectionHooks {
 	afterDelete?: Hook<AfterDeleteArgs>[];
 }
 
+export interface SubmitArgs extends AccessArgs {
+	/** The form's slug. */
+	form: string;
+	ctx: HookContext;
+	/** Aborted when the hook's time is up. */
+	signal: AbortSignal;
+}
+export interface BeforeSubmitArgs extends SubmitArgs {
+	/** The submission as it was sent and checked; change it in place or return another. */
+	data: Record<string, unknown>;
+	/** Refuses the submission; the sender is told why. */
+	cancel: (reason: string) => never;
+}
+export interface AfterSubmitArgs extends SubmitArgs {
+	/** Null when the form stores nothing. */
+	id: string | null;
+	data: Record<string, unknown>;
+}
+export interface FormHooks {
+	beforeSubmit?: Hook<BeforeSubmitArgs, Record<string, unknown> | void>[];
+	afterSubmit?: Hook<AfterSubmitArgs>[];
+}
+
+/**
+ * A form that anyone can send to `POST /api/forms/<slug>`, such as a contact form. Its fields are
+ * checked as an entry's are. Submissions are kept apart from entries and read in the admin.
+ */
+export interface Form {
+	slug: string;
+	label?: string;
+	/** Any type but upload, relation, slug and embed; none unique, localized or with access rules. */
+	fields: Field[];
+	/** `false` only sends the notification and webhooks, and stores nothing. Default: true. */
+	store?: boolean;
+	/** Submissions older than this many days are deleted. Default: kept until someone deletes them. */
+	retentionDays?: number;
+	/** An email with every value for each submission. Needs `config.email`. */
+	notify?: { to: string[]; subject?: string };
+	/** A fixed reply to the address in `field`, an email field of the form. Needs `config.email`. */
+	autoReply?: { field: string; subject: string; text: string };
+	/** The sender must pass this check too. */
+	captcha?: { provider: 'turnstile' | 'hcaptcha'; secret: string };
+	/** Submissions allowed from one address. Default: 5 in 10 minutes. */
+	rateLimit?: { max: number; minutes: number } | false;
+	/** Where a plain HTML form is sent on to after it succeeds. */
+	redirect?: string;
+	hooks?: FormHooks;
+}
+
+/** How brace-cms sends email: an SMTP server and the address it writes from. */
+export interface EmailConfig {
+	from: string;
+	smtp: {
+		host: string;
+		/** Default: 587, or 465 with `secure`. */
+		port?: number;
+		/** TLS from the first byte; otherwise STARTTLS is required. Default: true for port 465. */
+		secure?: boolean;
+		user?: string;
+		pass?: string;
+	};
+}
+
 /** A route of your own, under `/api`. */
 export interface Endpoint {
 	method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -472,6 +535,8 @@ export interface Role {
 	media?: boolean;
 	/** The sites the role works in, for the collections that are per site. Default: all of them. */
 	sites?: string[];
+	/** May read, export and delete form submissions. Default: false. */
+	forms?: boolean;
 }
 
 /**
@@ -487,6 +552,8 @@ export type Permissions = {
 	media: boolean;
 	/** Use releases and see every schedule, which needs `publish` on every collection. */
 	releases: boolean;
+	/** Read, export and delete form submissions. */
+	forms: boolean;
 	/** Manage users, API keys, webhooks and backups. */
 	admin: boolean;
 	/** The sites the role works in, or null for all of them. */
@@ -522,6 +589,10 @@ export interface Config {
 	/** Routes of your own, under `/api`. */
 	endpoints?: Endpoint[];
 	collections: Collection[];
+	/** Forms that visitors of your site send; see `Form`. */
+	forms?: Form[];
+	/** Needed by forms that send email. */
+	email?: EmailConfig;
 	/**
 	 * Several sites in one install, the first being the default. Entries are per site unless the
 	 * collection is `shared`. The API picks the site from `?site=`, then from the request's host
@@ -592,7 +663,7 @@ const uniqueTypes = new Set<FieldType>(['text', 'number', 'date', 'select', 'rel
 const namePattern = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 const collectionRules = new Set(['read', 'create', 'update', 'delete', 'publish']);
 /** Paths the API (`/api/<slug>`) or the admin (`/<slug>`) use for something else. */
-const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit', 'locales', 'sites', 'account', 'modules', 'redirects', 'trash', 'views', 'mcp', 'builder']);
+const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit', 'locales', 'sites', 'account', 'modules', 'redirects', 'trash', 'views', 'mcp', 'builder', 'forms']);
 /** Keys the API adds to every document. */
 const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'publishedAt', 'status', 'createdBy', 'stage']);
 
@@ -669,9 +740,9 @@ function checkModules(modules: Module[], slugs: Set<string>) {
 	}
 }
 
-function checkHooks(where: string, hooks: CollectionHooks) {
+function checkHooks(where: string, hooks: object, kinds: readonly string[] = hookKinds) {
 	for (const [kind, list] of Object.entries(hooks)) {
-		if (!(hookKinds as readonly string[]).includes(kind)) throw new Error(`${where}: unknown hook "${kind}"; use ${hookKinds.join(', ')}`);
+		if (!kinds.includes(kind)) throw new Error(`${where}: unknown hook "${kind}"; use ${kinds.join(', ')}`);
 		if (!Array.isArray(list)) throw new Error(`${where}: hooks.${kind} must be a list`);
 		for (const hook of list as unknown[]) {
 			if (typeof hook === 'function') continue;
@@ -685,6 +756,55 @@ function checkHooks(where: string, hooks: CollectionHooks) {
 			}
 			if (onError !== undefined && onError !== 'abort' && onError !== 'continue') throw new Error(`${at}: onError must be abort or continue`);
 		}
+	}
+}
+
+const emailAddress = /^[^\s@<>",;]+@[^\s@<>",;]+$/;
+/** The field types a submission can't have: they need a login, other entries or a lookup. */
+const notInForms = new Set<FieldType>(['upload', 'relation', 'slug', 'embed']);
+
+function checkForms({ forms = [], email }: Config) {
+	if (email) {
+		if (!emailAddress.test(email.from)) throw new Error('email.from must be an email address');
+		if (!email.smtp?.host) throw new Error('email.smtp.host is missing');
+	}
+	const slugs = new Set<string>();
+	for (const form of forms) {
+		const where = `form "${form.slug}"`;
+		if (!slugPattern.test(form.slug)) throw new Error(`${where}: the slug must match ${slugPattern}`);
+		if (slugs.has(form.slug)) throw new Error(`${where} is defined twice`);
+		slugs.add(form.slug);
+		if (!form.fields?.length) throw new Error(`${where} has no fields`);
+		checkFields(where, form.fields, true, false);
+		eachFieldDeep(form.fields, (field) => {
+			if (notInForms.has(field.type)) throw new Error(`${where}: a form can't have a ${field.type} field`);
+			if (field.unique || field.access) throw new Error(`${where}: field "${field.name}" can't be unique or have access rules`);
+		});
+		if ((form.notify || form.autoReply) && !email) throw new Error(`${where}: notify and autoReply need email in the config`);
+		if (form.notify && (!form.notify.to?.length || form.notify.to.some((to) => !emailAddress.test(to)))) {
+			throw new Error(`${where}: notify.to must be email addresses`);
+		}
+		const reply = form.autoReply;
+		if (reply) {
+			if (form.fields.find((f) => f.name === reply.field)?.type !== 'email') {
+				throw new Error(`${where}: autoReply.field must be an email field of the form`);
+			}
+			if (!reply.subject || !reply.text) throw new Error(`${where}: autoReply needs a subject and a text`);
+		}
+		const days = form.retentionDays;
+		if (days !== undefined && (!Number.isInteger(days) || days < 1)) throw new Error(`${where}: retentionDays must be a whole number of 1 or more`);
+		if (days !== undefined && form.store === false) throw new Error(`${where}: retentionDays means nothing with store: false`);
+		if (form.rateLimit) {
+			const { max, minutes } = form.rateLimit;
+			if (!Number.isInteger(max) || max < 1 || !(minutes > 0)) throw new Error(`${where}: rateLimit needs max and minutes of 1 or more`);
+		}
+		if (form.captcha && (!['turnstile', 'hcaptcha'].includes(form.captcha.provider) || !form.captcha.secret)) {
+			throw new Error(`${where}: captcha needs a provider, turnstile or hcaptcha, and its secret`);
+		}
+		if (form.redirect !== undefined && !(URL.canParse(form.redirect) && /^https?:/.test(form.redirect))) {
+			throw new Error(`${where}: redirect must be an http or https URL`);
+		}
+		if (form.hooks) checkHooks(where, form.hooks, ['beforeSubmit', 'afterSubmit']);
 	}
 }
 
@@ -834,6 +954,7 @@ export function defineConfig(config: Config): Config {
 		}
 	}
 	checkEndpoints(listEndpoints(config).map((e) => e.endpoint), slugs);
+	checkForms(config);
 	for (const collection of config.collections) {
 		eachFieldDeep(collection.fields, (field) => {
 			if (field.type === 'relation' && collection.shared) {

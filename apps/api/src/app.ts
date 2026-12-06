@@ -40,6 +40,8 @@ import { createAudit, note, type Actor } from './audit.ts';
 import { bearer, createAuth, type User } from './auth.ts';
 import { createBackups } from './backup.ts';
 import { createBuilder } from './builder.ts';
+import { createMailer, type SendEmail } from './email.ts';
+import { createForms } from './forms.ts';
 import { jsonPath, singleId, syncLocalizedFields, syncSites, syncUniqueIndexes, uniqueIndexName, type Row } from './db.ts';
 import { Cancel, createContext, runHook } from './hooks.ts';
 import { searchMatch, syncSearch } from './search.ts';
@@ -149,6 +151,8 @@ export function createApp({
 	webhookFetch,
 	embedFetch,
 	schemaFile,
+	sendEmail,
+	captchaFetch,
 }: {
 	config: Config;
 	db: DatabaseSync;
@@ -160,6 +164,10 @@ export function createApp({
 	embedFetch?: typeof fetch;
 	/** The cms.schema.json the builder may write; `brace-cms dev` sets it. */
 	schemaFile?: string;
+	/** How email is sent; for tests. */
+	sendEmail?: SendEmail;
+	/** How captcha providers are asked; for tests. */
+	captchaFetch?: typeof fetch;
 }) {
 	const bySlug = new Map(config.collections.map((c) => [c.slug, c]));
 	const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -1142,6 +1150,36 @@ export function createApp({
 		app.use('/api/builder/*', adminsOnly);
 		app.route('/api/builder', createBuilder({ config, db, schemaFile }).routes);
 	}
+	const mail = createMailer(config.email, {
+		send: sendEmail,
+		onFailure: (message, error, form) => {
+			console.error(`brace-cms: an email of form ${form} was not sent:`, error);
+			if (!db.isOpen) return;
+			// who it was for and what it said stay out of the log
+			audit.write(
+				{ type: 'system', name: 'brace-cms', id: null },
+				{ action: 'email.failed', collection: 'forms', details: { form, recipients: message.to.length } },
+			);
+		},
+	});
+	const forms = createForms(db, {
+		config,
+		mail,
+		emit: (data) => webhooks.emit('form.submit', data),
+		addressOf: audit.addressOf,
+		contextFor: (name, site, signal) => contextFor(name, null, null, site, signal),
+		captchaFetch,
+	});
+	// anyone may send a form; the rest of these routes are for those who read submissions
+	app.route('/api/forms', forms.submit);
+	const formReaders = createMiddleware<Env>(async (c, next) => {
+		if (c.req.method === 'POST') return next();
+		const p = c.get('principal');
+		if (p.type !== 'user' || !roles.of(p.user.role).forms || (sites && !roles.mayUseSite(p.user.role, p.site))) return deny(p);
+		await next();
+	});
+	app.use('/api/forms/*', formReaders);
+	app.route('/api/forms', forms.routes);
 	app.use('/api/backups/*', adminsOnly);
 	app.route('/api/backups', createBackups(db).routes);
 
