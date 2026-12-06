@@ -94,6 +94,29 @@ npx brace-cms reset-two-factor you@example.com
 The secrets are stored in the database, so keep backups as safe as the database itself. All this
 covers brace-cms's own password login.
 
+## Forgot password, and sign-in links
+
+With `email` and `url` in the config, the login page offers "Email me a reset link". The link is made from
+`url` (the public address of the admin, such as `https://cms.example.com`, with no path), never from the request,
+which anyone could write the host of:
+
+```ts
+defineConfig({
+	url: 'https://cms.example.com',
+	email: { from: 'cms@example.com', smtp: { host: 'smtp.example.com', port: 587 } },
+	auth: { magicLinks: true }, // optional: also "Email me a sign-in link"
+	collections: [ … ],
+})
+```
+
+- A link works once and expires: a reset after 30 minutes, a sign-in link after 15. Only a hash of it is stored.
+- A reset sets the password and ends every session of that user. It doesn't sign in.
+- A sign-in link replaces the password, not [two-factor login](#two-factor-login): the code is still asked for.
+- Asking for a link gives the same answer whether or not the email has an account, and it is limited to 5 an hour
+  for an email and 20 an hour for an address, so it can't be used to find out who has one.
+- The link opens a page of the admin that asks you to press a button, so a mail scanner that opens links
+  doesn't use it up.
+
 ## API keys
 
 Create keys in the admin, under **API keys**. A key is shown once, when it is created; only a

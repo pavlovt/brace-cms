@@ -19,7 +19,7 @@ const handleParaglide: Handle = ({ event, resolve }) =>
   });
 
 /** Pages that work without a session. */
-const publicPaths = new Set(["/login", "/setup"]);
+const publicPaths = new Set(["/login", "/login/link", "/reset", "/setup"]);
 const isPublic = (path: string) => publicPaths.has(path) || path.startsWith("/invite/");
 
 const handleAuth: Handle = async ({ event, resolve }) => {

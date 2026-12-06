@@ -522,5 +522,15 @@
 	"translated": "Translated",
 	"translate_review": "Translated by machine. Check the text; changing a value removes the mark.",
 	"translate_failed": "The translation failed",
-	"locale_review": "To review"
+	"locale_review": "To review",
+	"link_forgot": "Forgot your password, or prefer a link?",
+	"link_email": "Your email",
+	"link_reset_button": "Email me a reset link",
+	"link_magic_button": "Email me a sign-in link",
+	"link_sent": "If that email has an account, a link is on its way. It works once.",
+	"link_limited": "Too many requests. Try again in {minutes} minutes.",
+	"link_gone": "The link was already used or has expired. Ask for a new one on the login page.",
+	"link_reset_intro": "Choose a new password. You’ll be logged out everywhere else.",
+	"link_sign_in_title": "Sign in with this link",
+	"link_sign_in_intro": "Press the button to sign in."
 }

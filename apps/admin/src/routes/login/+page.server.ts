@@ -6,15 +6,30 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
 	if (locals.user) redirect(303, localizeHref('/'));
-	const status = await api<{ setupRequired: boolean; passwordLogin?: boolean }>('/api/auth/status');
+	const status = await api<{ setupRequired: boolean; passwordLogin?: boolean; passwordReset?: boolean; magicLinks?: boolean }>('/api/auth/status');
 	if (status.ok && status.data.setupRequired) redirect(303, localizeHref('/setup'));
 	const passwordLogin = !status.ok || status.data.passwordLogin !== false;
-	return { codeStep: cookies.get(loginCookie) !== undefined, passwordLogin };
+	return {
+		codeStep: cookies.get(loginCookie) !== undefined,
+		passwordLogin,
+		passwordReset: status.ok && !!status.data.passwordReset,
+		magicLinks: status.ok && !!status.data.magicLinks,
+	};
 };
 
 const locked = (body: Record<string, unknown>) => m.login_locked({ minutes: Math.ceil(Number(body.retryAfter) / 60) });
 
+/** Asks for an email with a link. The answer is the same for any email, so it says nothing about who has an account. */
+const emailed = (path: string) => async ({ request }: { request: Request }) => {
+	const email = String((await request.formData()).get('email') ?? '');
+	const result = await api(path, { method: 'POST', body: { email } });
+	if (result.status === 429) return fail(429, { email, linkMessage: m.link_limited({ minutes: Math.ceil(Number(result.body.retryAfter) / 60) }) });
+	return { email, linkMessage: m.link_sent() };
+};
+
 export const actions: Actions = {
+	reset: emailed('/api/auth/password-reset'),
+	link: emailed('/api/auth/magic-link'),
 	password: async ({ request, cookies, url }) => {
 		const form = await request.formData();
 		const email = String(form.get('email') ?? '');

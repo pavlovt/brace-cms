@@ -86,6 +86,16 @@ export function openDb(path: string, { synchronous = 'normal' }: { synchronous?:
 			expires_at TEXT NOT NULL,
 			created_at TEXT NOT NULL
 		);
+		CREATE TABLE IF NOT EXISTS auth_tokens (
+			token_hash TEXT PRIMARY KEY,
+			kind TEXT NOT NULL CHECK (kind IN ('reset', 'magic', 'verify')),
+			subject TEXT NOT NULL CHECK (subject IN ('user', 'visitor')),
+			subject_id TEXT NOT NULL,
+			email TEXT NOT NULL,
+			expires_at TEXT NOT NULL,
+			created_at TEXT NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS auth_tokens_subject ON auth_tokens (subject, subject_id);
 		CREATE TABLE IF NOT EXISTS sessions (
 			token_hash TEXT PRIMARY KEY,
 			user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,

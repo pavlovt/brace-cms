@@ -44,6 +44,7 @@ import { bearer, createAuth, type User } from './auth.ts';
 import { createBackups } from './backup.ts';
 import { createBuilder } from './builder.ts';
 import { createMailer, type SendEmail } from './email.ts';
+import { createTokens } from './tokens.ts';
 import { createForms } from './forms.ts';
 import { jsonPath, singleId, syncLocalizedFields, syncFieldIndexes, syncSites, syncUniqueIndexes, uniqueIndexName, type Row } from './db.ts';
 import { Cancel, createContext, runHook } from './hooks.ts';
@@ -1127,7 +1128,7 @@ export function createApp({
 		onFailure: (message, error, about) => {
 			// a form's slug, or "automation: <name>"
 			const automation = about.startsWith('automation: ') ? about.slice('automation: '.length) : null;
-			console.error(`brace-cms: an email of ${automation ? about : `form ${about}`} was not sent:`, error);
+			console.error(`brace-cms: an email of ${automation || about === 'sign-in' ? about : `form ${about}`} was not sent:`, error);
 			if (!db.isOpen) return;
 			// who it was for and what it said stay out of the log
 			audit.write(
@@ -1205,6 +1206,16 @@ export function createApp({
 		theme,
 		outside,
 		passwordLogin: config.auth?.passwordLogin,
+		addressOf: audit.addressOf,
+		links:
+			config.email && config.url
+				? {
+						tokens: createTokens(db),
+						url: config.url,
+						magic: !!config.auth?.magicLinks,
+						send: (to, subject, text) => mail({ to: [to], subject, text }, 'sign-in'),
+					}
+				: undefined,
 	});
 	app.route('/api/auth', auth.routes);
 

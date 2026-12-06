@@ -640,7 +640,15 @@ export interface Config {
 	auth?: {
 		resolveUser?: (args: { request: Request }) => OutsideUser | null | undefined | Promise<OutsideUser | null | undefined>;
 		passwordLogin?: boolean;
+		/** Lets users sign in with a link sent by email, instead of the password. Needs `email` and `url`. */
+		magicLinks?: boolean;
 	};
+	/**
+	 * The public address of the admin, such as `https://cms.example.com`, without a path. Links sent by email
+	 * are made from it, never from the request, which anyone can write the host of. Needed for password
+	 * reset and magic links.
+	 */
+	url?: string;
 	/** Hooks and endpoints with the permissions they need. */
 	modules?: Module[];
 	/** Routes of your own, under `/api`. */
@@ -979,6 +987,18 @@ export function defineConfig(config: Config): Config {
 	const { resolveUser, passwordLogin } = config.auth ?? {};
 	if (resolveUser !== undefined && typeof resolveUser !== 'function') throw new Error('auth.resolveUser must be a function');
 	if (passwordLogin === false && !resolveUser) throw new Error('auth.passwordLogin: false needs auth.resolveUser, or nobody could sign in');
+	if (config.url !== undefined) {
+		let origin: URL | undefined;
+		try {
+			origin = new URL(config.url);
+		} catch {
+			// reported below
+		}
+		if (!origin || !/^https?:$/.test(origin.protocol) || origin.pathname !== '/' || origin.search || origin.hash) {
+			throw new Error('url must be an address with no path, such as https://cms.example.com');
+		}
+	}
+	if (config.auth?.magicLinks && !(config.email && config.url)) throw new Error('auth.magicLinks needs email and url, to send the links');
 	const max = config.versions?.max;
 	if (max !== undefined && (!Number.isInteger(max) || max < 1)) throw new Error('versions.max must be a whole number of 1 or more');
 	const keepDays = config.versions?.days;

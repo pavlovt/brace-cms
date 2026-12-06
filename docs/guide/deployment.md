@@ -115,6 +115,11 @@ database: { synchronous: 'full' },
 It also waits up to five seconds for a locked database, so `brace-cms import` against the file of a running
 server waits instead of failing at once.
 
+## The address of the admin
+
+`url: 'https://cms.example.com'` is the address people reach the admin at. Emailed links (a
+[password reset](access.md#forgot-password-and-sign-in-links)) are made from it.
+
 ## Slow requests
 
 The server logs a warning for a request that takes more than 100 ms (its method and path) and for a database

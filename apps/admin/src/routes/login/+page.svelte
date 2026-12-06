@@ -44,13 +44,31 @@
 			}
 		}
 	} else {
-		CredentialsForm(
-			action="?/password"
-			title={m.login_title()}
-			intro={m.login_intro()}
-			submit={m.login()}
-			autocomplete=current-password
-			form={form}
-		)
+		div class="grid w-full max-w-sm gap-4" {
+			CredentialsForm(
+				action="?/password"
+				title={m.login_title()}
+				intro={m.login_intro()}
+				submit={m.login()}
+				autocomplete=current-password
+				form={form}
+			)
+			if data.passwordReset {
+				Card > CardContent class="grid gap-3 pt-6" {
+					form method=POST class="grid gap-3" use:enhance={() => async ({ update }) => update({ reset: false })} {
+						p class="text-sm text-muted-foreground" '{m.link_forgot()}'
+						if form && 'linkMessage' in form {
+							p role=status class="text-sm" '{form.linkMessage}'
+						}
+						Label for="{id}-link-email" class="sr-only" '{m.link_email()}'
+						Input id="{id}-link-email" name=email type=email autocomplete=email required placeholder={m.link_email()}
+						Button type=submit formaction="?/reset" variant=outline '{m.link_reset_button()}'
+						if data.magicLinks {
+							Button type=submit formaction="?/link" variant=outline '{m.link_magic_button()}'
+						}
+					}
+				}
+			}
+		}
 	}
 </template>

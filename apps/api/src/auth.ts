@@ -4,7 +4,9 @@ import { promisify } from 'node:util';
 import { Hono, type Context } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
+import { createLimiter } from './limits.ts';
 import { qrSvg } from './qr.ts';
+import type { createTokens } from './tokens.ts';
 
 const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
 
@@ -97,7 +99,13 @@ export function createAuth(
 		outside,
 		passwordLogin = true,
 		theme,
+		links,
+		addressOf,
 	}: {
+		/** Emailed links: the tokens, the admin's address, and a way to send. Without it there are none. */
+		links?: { tokens: ReturnType<typeof createTokens>; url: string; magic: boolean; send: (to: string, subject: string, text: string) => void };
+		/** The client's address, for limits. */
+		addressOf?: (c: Context) => string | null;
 		/** The CSS of the config's admin theme, which the login pages need too. */
 		theme?: string;
 		me: (user: User) => Record<string, unknown>;
@@ -219,6 +227,7 @@ export function createAuth(
 	routes.get('/status', (c) =>
 		c.json({
 			setupRequired: passwordLogin && setupRequired(),
+			...(links && passwordLogin ? { passwordReset: true, ...(links.magic ? { magicLinks: true } : {}) } : {}),
 			...(outside ? { outside: true, passwordLogin } : {}),
 			...(theme ? { theme } : {}),
 		}),
@@ -415,6 +424,64 @@ export function createAuth(
 		if (invite.user_id && enabled(user.id)) return c.json({ twoFactor: true, ticket: newTicket(user) });
 		return c.json({ token: startSession(user.id), user }, invite.user_id ? 200 : 201);
 	});
+
+	// Links by email. The answer to asking for one is the same whether the email has an account or not, and the
+	// limits are the same too, so neither tells anyone which emails are users.
+	if (links && passwordLogin) {
+		const perEmail = createLimiter({ max: 5, windowMs: 3_600_000 });
+		const perAddress = createLimiter({ max: 20, windowMs: 3_600_000 });
+		const sendLink = (kind: 'reset' | 'magic', path: string, subject: string, intro: string) =>
+			routes.post(`/${path}`, async (c) => {
+				if (kind === 'magic' && !links.magic) return c.json({ error: 'not_found' }, 404);
+				const body = await c.req.json().catch(() => null);
+				const parsed = v.safeParse(v.object({ email: emailSchema }), body);
+				if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
+				const { email } = parsed.output;
+				const wait = Math.max(perEmail.hit(`${kind}:${email}`), perAddress.hit(`${kind}:${addressOf?.(c) ?? ''}`));
+				if (wait) return tooMany(c, wait);
+				const user = userByEmail.get(email) as (User & { password_hash: string }) | undefined;
+				if (user) {
+					const token = links.tokens.issue(kind, 'user', user.id, user.email);
+					links.send(user.email, subject, `${intro}\n\n${links.url}/${kind === 'reset' ? 'reset' : 'login/link'}?token=${token}\n`);
+				}
+				note(c, { action: 'auth.link_requested', actor: email, details: { kind }, always: true });
+				return c.json({ ok: true }, 202);
+			});
+		sendLink('reset', 'password-reset', 'Reset your password', 'Somebody asked to reset the password of this account. The link works once, for 30 minutes. If it was not you, ignore this email.');
+		sendLink('magic', 'magic-link', 'Your sign-in link', 'Open this link to sign in. It works once, for 15 minutes. If it was not you, ignore this email.');
+
+		routes.post('/password-reset/confirm', async (c) => {
+			const body = await c.req.json().catch(() => null);
+			const parsed = v.safeParse(v.object({ password: passwordSchema }), body);
+			if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
+			const hash = await hashPassword(parsed.output.password);
+			// used up after hashing, by one statement, so the same link can't be used twice at once
+			const used = links.tokens.consume((body as { token?: unknown }).token, 'reset');
+			const user = used?.subject === 'user' ? (userById.get(used.subject_id) as User | undefined) : undefined;
+			if (!user) return c.json({ error: 'not_found' }, 404);
+			setPassword.run(hash, user.id);
+			deleteSessionsOf.run(user.id);
+			links.tokens.revoke('user', user.id);
+			note(c, { action: 'auth.password_reset', actor: user.email, collection: 'users', entryId: user.id });
+			// the password only: signing in still takes the login, with the code when it is on
+			return c.json({ ok: true });
+		});
+
+		routes.post('/magic-link/confirm', async (c) => {
+			if (!links.magic) return c.json({ error: 'not_found' }, 404);
+			const body = await c.req.json().catch(() => null);
+			const used = links.tokens.consume(body?.token, 'magic');
+			const user = used?.subject === 'user' ? (userById.get(used.subject_id) as User | undefined) : undefined;
+			if (!user) return c.json({ error: 'not_found' }, 404);
+			// a link replaces the password, not the second step
+			if (enabled(user.id)) {
+				note(c, { action: 'auth.login_password', actor: user.email, collection: 'users', entryId: user.id, details: { magicLink: true } });
+				return c.json({ twoFactor: true, ticket: newTicket(user) });
+			}
+			note(c, { action: 'auth.login', actor: user.email, collection: 'users', entryId: user.id, details: { magicLink: true } });
+			return c.json({ token: startSession(user.id), user });
+		});
+	}
 
 	/** An admin requires two-factor login and this user hasn't turned it on. */
 	const mustSetUpTwoFactor = (userId: string) => required() && !enabled(userId);
