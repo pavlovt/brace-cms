@@ -6,7 +6,7 @@ Uploads, alt text, focal points and resized images.
 
 Files are uploaded on the admin's **Media** page, by dragging them in or choosing them, or from
 an upload field's picker. They are stored in an `uploads` folder next to the database, one folder
-per file, and listed in the database with their type, size, image size, alt text and focal
+per file (or in a [bucket](#object-storage)), and listed in the database with their type, size, image size, alt text and focal
 point.
 
 An `upload` field stores media ids:
@@ -75,6 +75,38 @@ Without sharp, the original is sent, and brace-cms says once that sharp is missi
 are always sent as they are.
 
 The endpoints are in the [API reference](api.md#media).
+
+## Object storage
+
+Files can live in an S3-compatible bucket (AWS S3, Cloudflare R2, Backblaze B2, MinIO) instead of the
+`uploads` folder, which suits hosts where the disk is lost on every deploy:
+
+```ts
+media: {
+	storage: {
+		type: 's3',
+		bucket: 'my-site-files',
+		endpoint: 'https://<account>.r2.cloudflarestorage.com', // default: https://s3.<region>.amazonaws.com
+		region: 'auto', // default: us-east-1
+		accessKeyId: process.env.S3_KEY_ID!,
+		secretAccessKey: process.env.S3_SECRET!,
+		pathStyle: true, // default; false puts the bucket in the host name
+	},
+},
+```
+
+- **Keys** are `<id>/<filename>`, the layout of the `uploads` folder. To move existing files, copy that
+  folder into the bucket, for example with `aws s3 sync uploads s3://my-site-files`. There is no
+  migration command.
+- **Files still come from brace-cms**, at the same `/uploads/…` URLs and with the same headers, so the
+  bucket stays private. They are streamed through the server.
+- **Resized images** need sharp as before. The original is fetched once into a `cache` folder next to the
+  database, and variants are kept there. The folder can be deleted at any time.
+- A bucket that refuses or can't be reached gives `502` `storage_failed`. Deleting a file removes it from the
+  bucket first, so a failed delete leaves it listed.
+- Uploads are signed with AWS Signature Version 4, with no SDK. Not supported: presigned or multipart
+  uploads (files are limited by `maxSize`, 20 MB by default) and public bucket URLs.
+- Backups cover the database, not the bucket: use the bucket's own versioning or replication.
 
 ## Folders and tags
 

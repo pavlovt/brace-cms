@@ -1,12 +1,11 @@
 // `brace-cms import --from wordpress`: a WordPress export (WXR) turned into the file `importData`
 // takes, with the images downloaded. A mapping file names the collections and fields to use.
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { embedProvider, localeInfo, richTextToText, slugify, type Collection, type Config, type Field, type RichTextNode } from '@brace-cms/schema';
 import { createEmbeds } from './embeds.ts';
 import { defaultMaxSize, imageInfo, safeFilename } from './media.ts';
+import { diskStorage, type Storage } from './storage.ts';
 import { importData, type ExportedEntry, type ImportResult } from './transfer.ts';
 import { decodeEntities, htmlToRichText } from './wordpress-html.ts';
 
@@ -110,7 +109,12 @@ export async function importWordpress(
 	config: Config,
 	xml: string,
 	mapping: WordpressMapping,
-	{ uploadsDir, dryRun = false, fetchFn = fetch }: { uploadsDir: string; dryRun?: boolean; fetchFn?: typeof fetch },
+	{
+		uploadsDir,
+		storage = diskStorage(uploadsDir),
+		dryRun = false,
+		fetchFn = fetch,
+	}: { uploadsDir: string; /** Where files go instead of `uploadsDir`. */ storage?: Storage; dryRun?: boolean; fetchFn?: typeof fetch },
 ): Promise<WordpressResult> {
 	const empty = { created: 0, updated: 0, notes: [] as string[], images: 0 };
 	const bySlug = new Map(config.collections.map((c) => [c.slug, c]));
@@ -297,9 +301,7 @@ export async function importWordpress(
 	const checked = importData(db, config, file, { dryRun: true });
 	if (dryRun || checked.problems.length) return { ...checked, notes, images: images.length };
 	for (const { row, bytes } of images) {
-		const dir = join(uploadsDir, row.id as string);
-		mkdirSync(dir, { recursive: true });
-		writeFileSync(join(dir, row.filename as string), bytes);
+		await storage.put(`${row.id}/${row.filename}`, bytes, String(row.mime_type ?? 'application/octet-stream'));
 	}
 	return { ...importData(db, config, file), notes, images: images.length };
 }

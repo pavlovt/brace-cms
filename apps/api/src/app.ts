@@ -162,6 +162,7 @@ export function createApp({
 	sendEmail,
 	captchaFetch,
 	translateFetch,
+	storageFetch,
 }: {
 	config: Config;
 	db: DatabaseSync;
@@ -179,6 +180,8 @@ export function createApp({
 	captchaFetch?: typeof fetch;
 	/** How DeepL is called; for tests. */
 	translateFetch?: typeof fetch;
+	/** How the media bucket is called, when `media.storage` is set; for tests. */
+	storageFetch?: typeof fetch;
 }) {
 	const bySlug = new Map(config.collections.map((c) => [c.slug, c]));
 	const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -335,6 +338,8 @@ export function createApp({
 	const media = createMedia(db, {
 		uploadsDir,
 		maxSize: config.media?.maxSize,
+		storage: config.media?.storage,
+		storageFetch,
 		siteOf: (c) => (c as unknown as Context<Env>).get('principal').site,
 	});
 	const versions = createVersions(db, config.versions?.max);

@@ -7,7 +7,7 @@ import { createInterface } from 'node:readline/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { defineConfig, type Config } from '@brace-cms/schema';
-import { applyRenames, backup, backupDir, backupName, createAudit, exportData, generateTypes, importData, importWordpress, isEmptyDatabase, openDb, pendingRenames, resetTwoFactor, sendSmtp } from '@brace-cms/api';
+import { applyRenames, backup, backupDir, backupName, createAudit, createStorage, exportData, generateTypes, importData, importWordpress, isEmptyDatabase, openDb, pendingRenames, resetTwoFactor, sendSmtp } from '@brace-cms/api';
 import { createCms } from './server.ts';
 
 const help = `Usage: brace-cms [start] [options]
@@ -253,7 +253,7 @@ if (command === 'import' && values.from !== undefined) {
 	let result;
 	try {
 		const uploadsDir = join(dirname(dbPath), 'uploads');
-		result = await importWordpress(openDb(dbPath), config, read(positionals[1]), JSON.parse(read(values.map)), { uploadsDir, dryRun });
+		result = await importWordpress(openDb(dbPath), config, read(positionals[1]), JSON.parse(read(values.map)), { uploadsDir, storage: createStorage(config.media?.storage, uploadsDir), dryRun });
 	} catch (e) {
 		fail((e as Error).message);
 	}

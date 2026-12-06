@@ -659,6 +659,8 @@ export interface Config {
 	media?: {
 		/** The largest upload in bytes. Default: 20 MB. */
 		maxSize?: number;
+		/** Where files are kept. Default: an `uploads` folder next to the database. */
+		storage?: MediaStorage;
 	};
 	versions?: {
 		/** How many versions to keep per entry, newest first. Default: 100. */
@@ -731,6 +733,20 @@ export function themeCss(theme: AdminTheme = {}): string {
 		return lines.length ? `${selector}{${lines.join('')}}` : '';
 	};
 	return block('html:root', theme.cssVariables?.light) + block('html.dark:root', theme.cssVariables?.dark);
+}
+
+/** An S3-compatible bucket for uploads: AWS S3, Cloudflare R2, Backblaze B2, MinIO. See `media.storage`. */
+export interface MediaStorage {
+	type: 's3';
+	bucket: string;
+	accessKeyId: string;
+	secretAccessKey: string;
+	/** Default: `https://s3.<region>.amazonaws.com`. */
+	endpoint?: string;
+	/** Default: `us-east-1`; R2 wants `auto`. */
+	region?: string;
+	/** `https://endpoint/bucket/key`, the default; false for `https://bucket.endpoint/key`. */
+	pathStyle?: boolean;
 }
 
 /** See `translation` in the config. */
@@ -1063,6 +1079,14 @@ export function defineConfig(config: Config): Config {
 	checkEndpoints(listEndpoints(config).map((e) => e.endpoint), slugs);
 	checkForms(config);
 	if (config.admin) checkTheme(config.admin);
+	const storage = config.media?.storage;
+	if (storage) {
+		if (storage.type !== 's3') throw new Error('media.storage.type must be "s3"');
+		for (const name of ['bucket', 'accessKeyId', 'secretAccessKey'] as const) {
+			if (!storage[name]) throw new Error(`media.storage.${name} is missing; read keys from environment variables`);
+		}
+		if (storage.endpoint !== undefined && !/^https?:\/\//.test(storage.endpoint)) throw new Error('media.storage.endpoint must be a URL');
+	}
 	if (config.translation && !config.translation.deepl?.key) throw new Error('translation.deepl.key is missing; read it from an environment variable');
 	const automationNames = new Set<string>();
 	for (const automation of config.automations ?? []) {

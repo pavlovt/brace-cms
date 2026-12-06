@@ -78,7 +78,7 @@ npx brace-cms backup site.db      # or a file you name
 
 The admin has the same under **Backups**, with downloads. A backup is a full copy of the database
 made with SQLite's `VACUUM INTO`, so it is consistent even while the server is writing. It
-doesn't include `uploads`: copy that folder too.
+doesn't include `uploads`: copy that folder too, unless the files are in a [bucket](media.md#object-storage).
 
 To restore, stop brace-cms, delete `cms.db-wal` and `cms.db-shm` if they are there, copy the
 backup over `cms.db`, put `uploads` back, and start it again.

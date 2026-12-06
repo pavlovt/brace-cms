@@ -8,4 +8,5 @@ export { defaultMaxSize } from './media.ts';
 export { generateTypes } from './typegen.ts';
 export { applyRenames, pendingRenames } from './renames.ts';
 export { exportData, importData, isEmptyDatabase } from './transfer.ts';
+export { createStorage } from './storage.ts';
 export { importWordpress, type WordpressMapping } from './wordpress.ts';

@@ -1,12 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import * as v from 'valibot';
+import type { MediaStorage } from '@brace-cms/schema';
 import type { Media } from '@brace-cms/schema/client';
+import { createStorage, StorageFailed } from './storage.ts';
 import { loadSharp, makeVariant, parseVariant, resizable } from './variants.ts';
 import { note } from './audit.ts';
 
@@ -137,9 +141,19 @@ const changes = v.strictObject({
  */
 export function createMedia(
 	db: DatabaseSync,
-	{ uploadsDir, maxSize = defaultMaxSize, siteOf }: { uploadsDir?: string; maxSize?: number; siteOf: (c: Context) => string | null },
+	{
+		uploadsDir,
+		maxSize = defaultMaxSize,
+		siteOf,
+		storage: storageConfig,
+		storageFetch,
+	}: { uploadsDir?: string; maxSize?: number; siteOf: (c: Context) => string | null; storage?: MediaStorage; storageFetch?: typeof fetch },
 ) {
 	const dir = uploadsDir ?? (db.location() ? join(dirname(db.location()!), 'uploads') : undefined);
+	const storage = createStorage(storageConfig, dir, storageFetch);
+	// resizing needs a file on disk: from a bucket the original is fetched once, and variants are kept here
+	const cacheDir = storage.remote ? (db.location() ? join(dirname(db.location()!), 'cache') : join(tmpdir(), 'brace-cms-cache')) : dir;
+	const keyOf = (media: { id: string; filename: string }) => `${media.id}/${media.filename}`;
 	const getRow = db.prepare('SELECT * FROM media WHERE id = ?');
 	const insertRow = db.prepare(
 		'INSERT INTO media (id, filename, mime_type, size, width, height, alt, created_at, site, folder) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -261,8 +275,12 @@ export function createMedia(
 
 			const id = randomUUID();
 			const filename = safeFilename(file.name);
-			mkdirSync(join(dir!, id), { recursive: true });
-			writeFileSync(join(dir!, id, filename), bytes);
+			try {
+				await storage.put(`${id}/${filename}`, bytes, image?.mimeType ?? claimed);
+			} catch (e) {
+				if (e instanceof StorageFailed) return c.json({ error: 'storage_failed', message: e.message }, 502);
+				throw e;
+			}
 			insertRow.run(
 				id,
 				filename,
@@ -305,23 +323,47 @@ export function createMedia(
 		return c.json(find(media.id));
 	});
 
-	routes.delete('/:id', (c) => {
+	routes.delete('/:id', async (c) => {
 		const id = c.req.param('id');
 		if (!visible(c, id)) return c.json({ error: 'not_found' }, 404);
-		note(c, { action: 'media.delete', collection: 'media', entryId: id, details: { filename: find(id)?.filename } });
+		const filename = find(id)?.filename;
+		// the files first: when the bucket refuses, the file is still listed and can be deleted again
+		try {
+			await storage.remove(id);
+		} catch (e) {
+			if (e instanceof StorageFailed) return c.json({ error: 'storage_failed', message: e.message }, 502);
+			throw e;
+		}
+		if (storage.remote && cacheDir) rmSync(join(cacheDir, id), { recursive: true, force: true });
 		const { changes: removed } = deleteRow.run(id);
 		if (!removed) return c.json({ error: 'not_found' }, 404);
-		rmSync(join(dir!, id), { recursive: true, force: true });
+		note(c, { action: 'media.delete', collection: 'media', entryId: id, details: { filename } });
 		return c.body(null, 204);
 	});
+
+	/** The original as a file on this machine, for resizing; null when there is none. */
+	const localFile = async (media: { id: string; filename: string }) => {
+		if (!storage.remote) {
+			const file = join(dir!, media.id, media.filename);
+			return existsSync(file) ? file : null;
+		}
+		const file = join(cacheDir!, media.id, 'original');
+		if (existsSync(file)) return file;
+		const body = await storage.get(keyOf(media));
+		if (!body) return null;
+		mkdirSync(dirname(file), { recursive: true });
+		// written aside and renamed, so a request never reads half a file
+		const partial = `${file}.${process.pid}.${Date.now()}.tmp`;
+		await pipeline(Readable.fromWeb(body as never), createWriteStream(partial));
+		renameSync(partial, file);
+		return file;
+	};
 
 	/** Serves a file at `/uploads/:id/:filename`, to anyone. */
 	const serve = new Hono();
 	serve.get('/:id/:filename', async (c) => {
 		const media = find(c.req.param('id'));
-		if (!dir || !media || media.filename !== c.req.param('filename')) return c.json({ error: 'not_found' }, 404);
-		const file = join(dir, media.id, media.filename);
-		if (!existsSync(file)) return c.json({ error: 'not_found' }, 404);
+		if ((!dir && !storage.remote) || !media || media.filename !== c.req.param('filename')) return c.json({ error: 'not_found' }, 404);
 		const inline = inlineTypes.test(media.mimeType);
 		const headers = (type: string, disposition = inline ? 'inline' : 'attachment') => ({
 			'content-type': type,
@@ -337,17 +379,26 @@ export function createMedia(
 		const spec = parseVariant(c.req.query());
 		if (typeof spec === 'string') return c.json({ error: 'invalid', message: spec }, 400);
 		const sharp = spec && resizable.has(media.mimeType) ? await loadSharp() : undefined;
-		if (spec && sharp) {
-			const variant = await makeVariant(sharp, { path: file, ...media }, spec, join(dir, media.id, 'variants'));
-			const type = `image/${spec.format ?? media.mimeType.split('/')[1]}`;
-			if ('bytes' in variant) return c.body(new Uint8Array(variant.bytes), 200, headers(type, 'inline'));
-			return c.body(Readable.toWeb(createReadStream(variant.path)) as ReadableStream, 200, headers(type, 'inline'));
-		}
+		try {
+			if (spec && sharp) {
+				const file = await localFile(media);
+				if (!file) return c.json({ error: 'not_found' }, 404);
+				const variant = await makeVariant(sharp, { path: file, ...media }, spec, join(cacheDir!, media.id, 'variants'));
+				const type = `image/${spec.format ?? media.mimeType.split('/')[1]}`;
+				if ('bytes' in variant) return c.body(new Uint8Array(variant.bytes), 200, headers(type, 'inline'));
+				return c.body(Readable.toWeb(createReadStream(variant.path)) as ReadableStream, 200, headers(type, 'inline'));
+			}
 
-		return c.body(Readable.toWeb(createReadStream(file)) as ReadableStream, 200, {
-			...headers(inline ? media.mimeType : 'application/octet-stream'),
-			'content-length': String(media.size),
-		});
+			const body = await storage.get(keyOf(media));
+			if (!body) return c.json({ error: 'not_found' }, 404);
+			return c.body(body, 200, {
+				...headers(inline ? media.mimeType : 'application/octet-stream'),
+				'content-length': String(media.size),
+			});
+		} catch (e) {
+			if (e instanceof StorageFailed) return c.json({ error: 'storage_failed', message: e.message }, 502);
+			throw e;
+		}
 	});
 
 	return { routes, serve, find };

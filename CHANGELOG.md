@@ -14,6 +14,8 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Media on object storage: `media.storage` for an S3-compatible bucket (S3, R2, B2, MinIO), signed with Signature
+  Version 4 and served through brace-cms. The WordPress import writes there too. (API, schema, CLI)
 - Machine translation of missing localized text with DeepL: `translation.deepl` in the config,
   `POST /api/:collection/:id/translate`, a button in the admin, and a `review` state. (API, admin, schema)
 - Folders and tags for files in the media library, with filters. (API, admin)
