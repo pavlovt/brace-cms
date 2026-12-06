@@ -14,38 +14,38 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
-- Personal data export and deletion for visitors, for the visitor and for admins, in the audit log. (API)
-- Visitors can sign in through the configured providers: `visitors.providers`. (schema, API)
-- Visitor accounts for the people who visit a site: `visitors` in the config, `/api/visitors`, `visitor` in access rules, and a Visitors page in the admin. (schema, API, admin)
-- Sign in with a passkey: `auth.passkeys`, added on the Account page; needs `@simplewebauthn/server`. (schema, API, admin)
-- Sign in with Google, Microsoft, GitHub, Apple or an OIDC provider: `auth.providers` and `auth.defaultRole`; needs `oauth4webapi`. (schema, API, admin)
-- Password reset and sign-in links by email, with `url` and `auth.magicLinks` in the config. (schema, API, admin)
-- Slow requests and slow database statements are logged as warnings. (API)
-- Published reads have an `ETag` and answer `304`; `cache: { maxAge }` on a public collection sets `Cache-Control: public`. (schema, API)
-- `versions.days` drops old versions. (schema, API)
+- Personal data export and deletion for visitors, for the visitor and for admins, in the audit log. (API) ([fd5b474])
+- Visitors can sign in through the configured providers: `visitors.providers`. (schema, API) ([923c060])
+- Visitor accounts for the people who visit a site: `visitors` in the config, `/api/visitors`, `visitor` in access rules, and a Visitors page in the admin. (schema, API, admin) ([9cca08d])
+- Sign in with a passkey: `auth.passkeys`, added on the Account page; needs `@simplewebauthn/server`. (schema, API, admin) ([722fbbe])
+- Sign in with Google, Microsoft, GitHub, Apple or an OIDC provider: `auth.providers` and `auth.defaultRole`; needs `oauth4webapi`. (schema, API, admin) ([6757b56])
+- Password reset and sign-in links by email, with `url` and `auth.magicLinks` in the config. (schema, API, admin) ([8d494d1])
+- Slow requests and slow database statements are logged as warnings. (API) ([08af9fd])
+- Published reads have an `ETag` and answer `304`; `cache: { maxAge }` on a public collection sets `Cache-Control: public`. (schema, API) ([0905fca])
+- `versions.days` drops old versions. (schema, API) ([308e52d])
 - Paging by cursor: `?after=` and `next` on lists, and `?total=0` to skip the count. The typed client has `after`
-  and `total: false`; `total` in its result can now be null. (API, client)
+  and `total: false`; `total` in its result can now be null. (API, client) ([ae967c1])
 - `index: true` on a field makes indexes on its value, so `where` filters and sorting don't scan the collection:
-  one for drafts and one for published reads. (schema, API)
+  one for drafts and one for published reads. (schema, API) ([81a4e08])
 - `database.synchronous` in the config. The default is now `NORMAL`, as SQLite recommends with WAL, and a locked database
-  is waited for up to five seconds. (schema, API)
+  is waited for up to five seconds. (schema, API) ([81a4e08])
 - `brace-cms build`: the content model, the API and the admin in one `app.mjs`, and with `--binary` one executable
-  (Node's single executable applications). esbuild and postject are optional peer dependencies. (CLI)
+  (Node's single executable applications). esbuild and postject are optional peer dependencies. (CLI) ([345010a])
 - Deployment examples in `examples/docker`: a Dockerfile, Fly.io and Litestream files, with a guide for Docker, Fly.io,
-  Railway and Litestream, and a CI job that builds and starts the image. (Infrastructure, docs)
+  Railway and Litestream, and a CI job that builds and starts the image. (Infrastructure, docs) ([f3bec8b])
 - Media on object storage: `media.storage` for an S3-compatible bucket (S3, R2, B2, MinIO), signed with Signature
-  Version 4 and served through brace-cms. The WordPress import writes there too. (API, schema, CLI)
+  Version 4 and served through brace-cms. The WordPress import writes there too. (API, schema, CLI) ([ff7086c])
 - Machine translation of missing localized text with DeepL: `translation.deepl` in the config,
-  `POST /api/:collection/:id/translate`, a button in the admin, and a `review` state. (API, admin, schema)
-- Folders and tags for files in the media library, with filters. (API, admin)
-- Edit locking in the admin, and `ETag` with `If-Match` so a stale write is refused with `412`. (API, admin)
-- Comments and tasks on entries, with the open tasks on the dashboard: `/api/:collection/:id/comments`. (API, admin)
+  `POST /api/:collection/:id/translate`, a button in the admin, and a `review` state. (API, admin, schema) ([1ec7318])
+- Folders and tags for files in the media library, with filters. (API, admin) ([4e2439e])
+- Edit locking in the admin, and `ETag` with `If-Match` so a stale write is refused with `412`. (API, admin) ([48e0b90])
+- Comments and tasks on entries, with the open tasks on the dashboard: `/api/:collection/:id/comments`. (API, admin) ([3f3ee68])
 - A dashboard with recent changes, entries waiting for review and what is scheduled: `GET /api/dashboard`.
-  `dashboard` is a reserved collection slug. (API, admin)
-- A brand colour and CSS variables for the admin: `admin` in the config, part of 1.0. (schema, API, admin)
+  `dashboard` is a reserved collection slug. (API, admin) ([90c7cf7])
+- A brand colour and CSS variables for the admin: `admin` in the config, part of 1.0. (schema, API, admin) ([7a5ecf8])
 - Automations, 0.9: `automations` and `automationTargets` in the config, `/api/automations`, a trigger, conditions and
-  actions run as a named role, with a test run and a run log. (API, schema)
-- Admin: an Automations page, and buttons for manual automations on an entry. (admin)
+  actions run as a named role, with a test run and a run log. (API, schema) ([f08abf8])
+- Admin: an Automations page, and buttons for manual automations on an entry. (admin) ([f08abf8])
 - Forms and submissions, 0.8: `forms` in the config, `POST /api/forms/:slug`, and reading, filtering, CSV export
   and deleting under it. Retention per form, `store: false`, and `beforeSubmit`/`afterSubmit` hooks. (API, schema) ([f392bfd])
 - Email for forms: `email` in the config, a built-in SMTP client, notifications and a fixed auto-reply. (API, schema) ([f392bfd])
@@ -162,10 +162,10 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
-- `visitors` is a reserved collection slug. (schema)
-- Clearing out old trash, audit rows, versions and automation runs, and bulk actions, give other requests a turn. (API)
-- Versions made by publishing are no longer dropped by `versions.max`, and don't count toward it. (API)
-- `automations` is a reserved collection slug, and webhook deliveries can have an address of their own. (schema, API)
+- `visitors` is a reserved collection slug. (schema) ([9cca08d])
+- Clearing out old trash, audit rows, versions and automation runs, and bulk actions, give other requests a turn. (API) ([08af9fd])
+- Versions made by publishing are no longer dropped by `versions.max`, and don't count toward it. (API) ([308e52d])
+- `automations` is a reserved collection slug, and webhook deliveries can have an address of their own. (schema, API) ([f08abf8])
 - Deleting an entry now moves it to the trash instead of removing it and its history at once. (API, admin) ([25826db])
 - `redirects`, `trash`, `views` and `mcp` are reserved collection slugs. (schema)
 - `builder` is a reserved collection slug. (schema) ([9d3478a])
@@ -177,7 +177,7 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
-- Found in a review of the login code: a visitor's good logins counted toward the limit on bad ones, and an account made with someone else's email kept its password when the owner proved the email another way. (API)
+- Found in a review of the login code: a visitor's good logins counted toward the limit on bad ones, and an account made with someone else's email kept its password when the owner proved the email another way. (API) ([2f3c452])
 - Public lists read only the published entries through a new partial index on `(collection, published_at, id)`,
   and the check for a taken slug writes the field name into its SQL so it uses the unique index. Both read the whole
   collection before: with 100,000 posts the list took about 758 ms and the slug check 567 ms; they now use an index.
@@ -185,10 +185,10 @@ versions has a git tag or a GitHub release.
 
 ### Docs
 
-- A guide to the security of sign-in, with what the review of the login code checked. (API)
-- A guide to visitor accounts. (API)
-- A guide to performance, with `pnpm bench` for timing the common requests at 1,000 to 100,000 entries. (API)
-- A guide to automations, and the roadmap marks 0.9 as done.
+- A guide to the security of sign-in, with what the review of the login code checked. (API) ([2f3c452])
+- A guide to visitor accounts. (API) ([9cca08d])
+- A guide to performance, with `pnpm bench` for timing the common requests at 1,000 to 100,000 entries. (API) ([94a9546])
+- A guide to automations, and the roadmap marks 0.9 as done. ([f08abf8])
 - A guide to forms, and the roadmap marks 0.8 as done. ([f392bfd])
 - A guide to the content-type builder, and the roadmap marks 0.7 as done. ([9d3478a])
 - The roadmap marks 0.6 as done. ([249d8bb])
@@ -742,3 +742,26 @@ The first version, published to npm.
 [249d8bb]: https://github.com/pavlovt/brace-cms/commit/249d8bb
 [9d3478a]: https://github.com/pavlovt/brace-cms/commit/9d3478a
 [f392bfd]: https://github.com/pavlovt/brace-cms/commit/f392bfd
+[ff7086c]: https://github.com/pavlovt/brace-cms/commit/ff7086c
+[fd5b474]: https://github.com/pavlovt/brace-cms/commit/fd5b474
+[f3bec8b]: https://github.com/pavlovt/brace-cms/commit/f3bec8b
+[f08abf8]: https://github.com/pavlovt/brace-cms/commit/f08abf8
+[ae967c1]: https://github.com/pavlovt/brace-cms/commit/ae967c1
+[9cca08d]: https://github.com/pavlovt/brace-cms/commit/9cca08d
+[94a9546]: https://github.com/pavlovt/brace-cms/commit/94a9546
+[923c060]: https://github.com/pavlovt/brace-cms/commit/923c060
+[90c7cf7]: https://github.com/pavlovt/brace-cms/commit/90c7cf7
+[8d494d1]: https://github.com/pavlovt/brace-cms/commit/8d494d1
+[81a4e08]: https://github.com/pavlovt/brace-cms/commit/81a4e08
+[7a5ecf8]: https://github.com/pavlovt/brace-cms/commit/7a5ecf8
+[722fbbe]: https://github.com/pavlovt/brace-cms/commit/722fbbe
+[6757b56]: https://github.com/pavlovt/brace-cms/commit/6757b56
+[4e2439e]: https://github.com/pavlovt/brace-cms/commit/4e2439e
+[48e0b90]: https://github.com/pavlovt/brace-cms/commit/48e0b90
+[3f3ee68]: https://github.com/pavlovt/brace-cms/commit/3f3ee68
+[345010a]: https://github.com/pavlovt/brace-cms/commit/345010a
+[308e52d]: https://github.com/pavlovt/brace-cms/commit/308e52d
+[2f3c452]: https://github.com/pavlovt/brace-cms/commit/2f3c452
+[1ec7318]: https://github.com/pavlovt/brace-cms/commit/1ec7318
+[0905fca]: https://github.com/pavlovt/brace-cms/commit/0905fca
+[08af9fd]: https://github.com/pavlovt/brace-cms/commit/08af9fd
