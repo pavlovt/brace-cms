@@ -10,6 +10,9 @@ process, so network and the admin are not included. It lives in `apps/api/bench`
 a laptop, with an index on the sorted and filtered fields (the `rank` and `category` fields use `index: true`),
 so read them as a guide, not a promise:
 
+The benchmark also reads the query plan of every statement a request runs, and fails when one scans a whole table or
+sorts without an index (apart from a short list of known cases in `bench.ts`), so a new full scan is caught before it ships.
+
 | Request (median / p95, ms) | 1,000 posts | 10,000 posts | 100,000 posts |
 |---|---|---|---|
 | list, first page | 0.4 / 0.7 | 0.5 / 0.6 | 2.5 / 3.0 |

@@ -221,6 +221,7 @@ versions has a git tag or a GitHub release.
 
 ### Infrastructure
 
+- `pnpm bench` checks the query plan of every statement and fails on a full scan or an unindexed sort. (API)
 - CI also starts the packed package through `brace-cms/server`. (CLI) ([5cb4a39])
 - CI runs `brace-cms types` and imports `brace-cms/client` from the packed package. (CLI) ([a628a91])
 - The admin and the documentation site use BraceML 0.7.0 (`@braceml/svelte`). (admin, site) ([42ba019])

@@ -26,11 +26,32 @@ const config = defineConfig({
 	],
 });
 
+/**
+ * Statements that may scan a table or sort without an index, matched by a piece of their SQL, with the reason.
+ * Everything else must be served by an index, so a new full scan fails the benchmark.
+ */
+const allowed: Record<string, string> = {
+	'FROM automations': 'a handful of rows, read on every write to find the automations that match',
+	'entries_search MATCH': 'the matches of a search are sorted, and only the matches',
+	'instr(data, ?)': 'reverse relations read every entry of the collection, until the references table',
+};
+
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 const p95 = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(xs.length * 0.95))];
 
 async function bench(size: number) {
 	const db = openDb(':memory:');
+	// remember every statement a request runs, to check its query plan below
+	const ran = new Set<string>();
+	const explain = db.prepare.bind(db);
+	db.prepare = (sql: string) => {
+		const statement = explain(sql);
+		for (const method of ['run', 'get', 'all'] as const) {
+			const original = statement[method].bind(statement) as (...args: never[]) => unknown;
+			statement[method] = ((...args: never[]) => (ran.add(sql), original(...args))) as never;
+		}
+		return statement;
+	};
 	const app = createApp({ config, db });
 	const setup = await app.request('/api/auth/setup', {
 		method: 'POST',
@@ -80,8 +101,28 @@ async function bench(size: number) {
 		['patch', () => app.request(`/api/posts/p${mid}`, { method: 'PATCH', headers: as, body: JSON.stringify({ rank: mid }) })],
 	];
 	const rows = [];
+	const scans: string[] = [];
+	const tables = new Set((explain("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => t.name));
 	for (const [name, send] of cases) {
+		ran.clear();
 		await send();
+		for (const sql of ran) {
+			if (/^\s*(PRAGMA|BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE)/i.test(sql)) continue;
+			let plan: { detail: string }[];
+			try {
+				plan = explain(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[];
+			} catch {
+				continue; // not a statement that can be explained, such as an insert into a virtual table
+			}
+			for (const { detail } of plan) {
+				// a full scan of a real table, or a sort that no index gives in order
+				const table = /^SCAN (\w+)$/.exec(detail)?.[1] ?? (detail.includes('TEMP B-TREE FOR ORDER BY') ? 'sort' : undefined);
+				if (table && (table === 'sort' || tables.has(table)) && !Object.keys(allowed).some((part) => sql.includes(part))) {
+					scans.push(`${size} posts, ${name}: ${detail}
+    ${sql.replace(/\s+/g, ' ').trim().slice(0, 200)}`);
+				}
+			}
+		}
 		const times = [];
 		for (let i = 0; i < runs; i++) {
 			const started = performance.now();
@@ -93,16 +134,22 @@ async function bench(size: number) {
 		rows.push({ name, median: median(times), p95: p95(times) });
 	}
 	db.close();
-	return rows;
+	return { rows, scans };
 }
 
 const results = new Map<number, Awaited<ReturnType<typeof bench>>>();
 for (const size of sizes) results.set(size, await bench(size));
 
-const names = results.get(sizes[0])!.map((r) => r.name);
+const names = results.get(sizes[0])!.rows.map((r) => r.name);
 const fmt = (ms: number) => (ms < 10 ? ms.toFixed(1) : Math.round(ms).toString());
 console.log(`| Request (median / p95, ms) | ${sizes.map((s) => `${s.toLocaleString('en')} posts`).join(' | ')} |`);
 console.log(`|---|${sizes.map(() => '---').join('|')}|`);
 for (const [i, name] of names.entries()) {
-	console.log(`| ${name} | ${sizes.map((s) => `${fmt(results.get(s)![i].median)} / ${fmt(results.get(s)![i].p95)}`).join(' | ')} |`);
+	console.log(`| ${name} | ${sizes.map((s) => `${fmt(results.get(s)!.rows[i].median)} / ${fmt(results.get(s)!.rows[i].p95)}`).join(' | ')} |`);
+}
+
+const scans = [...results.values()].flatMap((r) => r.scans);
+if (scans.length) {
+	console.error(`\nA query reads a whole table, so it gets slower as the table grows:\n  ${scans.join('\n  ')}`);
+	process.exitCode = 1;
 }
