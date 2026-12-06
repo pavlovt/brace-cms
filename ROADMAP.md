@@ -126,7 +126,7 @@ served meanwhile. The admin's draft lists and single reads stay under 10 ms.
 | Audit log | Directus activity | Who changed what, when, from where. |
 | Two-factor login | Directus, PocketBase MFA | A 6-digit code from an authenticator app after the password (TOTP, RFC 6238), so Google Authenticator, Microsoft Authenticator, Apple Passwords, 1Password, Bitwarden and the like all work. Built on `node:crypto`; no new dependencies. Turned on per user by scanning a QR code, with single-use backup codes; an admin can require it for everyone and reset it for a user. The login rate limit covers the code step too. Only for brace-cms's own password login: outside logins (0.6) do their own checks. |
 
-## 0.6: Developer experience
+## 0.6: Developer experience (done)
 
 **Goal:** brace-cms is pleasant to build a site on.
 

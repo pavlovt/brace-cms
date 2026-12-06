@@ -176,6 +176,37 @@ request with that key, so its collections, the access rules, hooks and the audit
 to read, and keep in mind that what it reads is sent to whoever runs the model. There is no rate
 limit of its own; put one in front if the endpoint is public.
 
+## Import from WordPress
+
+In WordPress, export all content (Tools, Export), then write a mapping file that names, for each part
+you want, a collection of yours and which of its fields gets which value:
+
+```json
+{
+  "authors": { "collection": "authors", "fields": { "name": "name" } },
+  "categories": { "collection": "categories", "fields": { "name": "title", "slug": "slug", "parent": "parent" } },
+  "posts": {
+    "collection": "posts",
+    "fields": { "title": "title", "slug": "slug", "content": "body", "excerpt": "summary", "author": "author",
+      "categories": "categories", "tags": "tags", "image": "cover" }
+  }
+}
+```
+
+```sh
+brace-cms import export.xml --from wordpress --map map.json --dry-run
+brace-cms import export.xml --from wordpress --map map.json
+```
+
+The parts are `posts`, `pages`, `categories`, `tags` and `authors`; a value you don't map is left
+out. `image` is the featured image. `author`, `categories` and `tags` go into a relation (map that
+part too) or into a text or `tags` field as names. Published posts come in published with their date;
+other statuses become drafts. Images are downloaded into the media library, and HTML becomes rich
+text. Rich text has no images, so those inside a post are only added to the library; shortcodes stay
+as text. The command lists everything it couldn't keep, and writes nothing if any entry doesn't fit
+your content model (`--dry-run` writes nothing either way). Entries get ids from their WordPress ids,
+so running it again updates them, replacing edits made since.
+
 ## SEO fields
 
 `seoFields()` from `brace-cms` is a ready-made group named `seo`: `title`, `description`, `image`,

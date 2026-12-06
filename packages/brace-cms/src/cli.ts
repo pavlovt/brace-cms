@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { defineConfig, type Config } from '@brace-cms/schema';
-import { applyRenames, backup, backupDir, backupName, createAudit, exportData, generateTypes, importData, isEmptyDatabase, openDb, pendingRenames, resetTwoFactor } from '@brace-cms/api';
+import { applyRenames, backup, backupDir, backupName, createAudit, exportData, generateTypes, importData, importWordpress, isEmptyDatabase, openDb, pendingRenames, resetTwoFactor } from '@brace-cms/api';
 import { createCms } from './server.ts';
 
 const help = `Usage: brace-cms [start] [options]
@@ -14,6 +14,7 @@ const help = `Usage: brace-cms [start] [options]
        brace-cms backup [file] [--db <file>]
        brace-cms export [file] [--db <file>]
        brace-cms import <file> [--dry-run] [--db <file>]
+       brace-cms import <file> --from wordpress --map <file> [--dry-run] [--db <file>]
        brace-cms seed [file] [--db <file>]
        brace-cms rename [--yes] [--db <file>]
        brace-cms reset-two-factor <email> [--db <file>]
@@ -24,7 +25,9 @@ Commands:
   backup [file]  Copy the database to file, safely even while the server runs
                  (default: backups/brace-<time>.db next to the database)
   export [file]  Write the content as JSON (default: cms-export.json). Uploaded files aren't in it.
-  import <file>  Create and update the entries of such a file; nothing is written if any is wrong
+  import <file>  Create and update the entries of such a file; nothing is written if any is wrong.
+                 With --from wordpress, <file> is a WordPress export (WXR) and --map says
+                 which collections and fields to fill; images go next to the database.
   seed [file]    Import file (default: cms.seed.json) into a database that has no entries yet
   rename         Move the stored values of fields renamed with renamedFrom, after asking
   reset-two-factor <email>
@@ -36,6 +39,8 @@ Options:
       --db <file>      SQLite database (default: $CMS_DB or data/cms.db)
   -o, --out <file>     Where the types command writes (default: cms-types.ts)
       --dry-run        Say what import would do, without writing
+      --from <system>  What import reads: wordpress
+      --map <file>     The mapping for --from, as JSON
   -y, --yes            Don't ask before renaming
   -h, --help           Show this help
   -v, --version        Show the version`;
@@ -59,6 +64,8 @@ const { values, positionals } = (() => {
 				help: { type: 'boolean', short: 'h' },
 				version: { type: 'boolean', short: 'v' },
 				'dry-run': { type: 'boolean' },
+				from: { type: 'string' },
+				map: { type: 'string' },
 				yes: { type: 'boolean', short: 'y' },
 			},
 		});
@@ -166,6 +173,32 @@ if (command === 'export') {
 	console.log(`Exported ${data.entries.length} entries and ${data.media.length} media rows to ${file}`);
 	process.exit(0);
 }
+if (command === 'import' && values.from !== undefined) {
+	if (values.from !== 'wordpress') fail(`--from takes wordpress, not "${values.from}"`);
+	if (!values.map) fail('--from wordpress needs --map, a JSON file naming the collections and fields');
+	const read = (path: string) => {
+		try {
+			return readFileSync(resolve(path), 'utf8');
+		} catch (e) {
+			fail(`could not read ${path}: ${(e as Error).message}`);
+		}
+	};
+	const dryRun = !!values['dry-run'];
+	let result;
+	try {
+		const uploadsDir = join(dirname(dbPath), 'uploads');
+		result = await importWordpress(openDb(dbPath), config, read(positionals[1]), JSON.parse(read(values.map)), { uploadsDir, dryRun });
+	} catch (e) {
+		fail((e as Error).message);
+	}
+	for (const note of result.notes) console.log(`note: ${note}`);
+	if (result.problems.length) fail(`nothing was written:\n  ${result.problems.join('\n  ')}`);
+	console.log(
+		`${dryRun ? 'Would create' : 'Created'} ${result.created} and ${dryRun ? 'update' : 'updated'} ${result.updated} entries, with ${result.images} images.`,
+	);
+	process.exit(0);
+}
+if (values.from !== undefined || values.map !== undefined) fail('--from and --map go with import');
 if (command === 'import' || command === 'seed') {
 	const file = resolve(positionals[1] ?? 'cms.seed.json');
 	let data: unknown;

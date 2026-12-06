@@ -14,8 +14,9 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Import from WordPress, part of 0.6: `brace-cms import <export.xml> --from wordpress --map map.json`. (CLI)
 - MCP server, part of 0.6: `/api/mcp` lets AI assistants read, search, create, update and publish content with an
-  API key. (API)
+  API key. (API) ([9aafd29])
 - Bulk actions and saved views, part of 0.6: `POST /api/:collection/bulk` and `/api/views`. (API) ([6dd9712])
 - Admin: ticking entries for bulk actions, a choice of columns and saved views. (admin) ([6dd9712])
 - Trash, part of 0.6. Deleted entries can be restored for 30 days (`trash.days`), and admins can remove them for
@@ -135,6 +136,7 @@ versions has a git tag or a GitHub release.
 
 ### Docs
 
+- The roadmap marks 0.6 as done.
 - A guide to the generated types and the typed client. (docs) ([a628a91])
 - The API and access guides cover filtering, `select` and `depth`. (docs) ([da6fe0b])
 - The access, API and deployment guides cover two-factor login, the comparison has a row for it, and ROADMAP marks
@@ -681,3 +683,4 @@ The first version, published to npm.
 [758a331]: https://github.com/pavlovt/brace-cms/commit/758a331
 [25826db]: https://github.com/pavlovt/brace-cms/commit/25826db
 [6dd9712]: https://github.com/pavlovt/brace-cms/commit/6dd9712
+[9aafd29]: https://github.com/pavlovt/brace-cms/commit/9aafd29
