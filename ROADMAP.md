@@ -216,7 +216,7 @@ calling each other. Anything more is a 0.6 hook.
 A first step can ship earlier: emails on review stage changes, as a plain feature. If people then
 ask for more triggers and actions, it grows into the above.
 
-## 1.0: Production polish
+## 1.0: Production polish (done)
 
 - Admin themes through CSS variables, with dark mode and a brand colour (SveltyCMS).
 - Dashboard: recent changes, drafts waiting for review, scheduled items.

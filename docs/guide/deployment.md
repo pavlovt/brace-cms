@@ -69,6 +69,39 @@ so can be lost.
 The example files have not been run against Fly.io, Railway or a real replica; the plain Dockerfile is built
 and started by the project's CI.
 
+## One file, or one executable
+
+`brace-cms build` writes `app.mjs`: your content model, the API and the admin in a single file, with the admin's
+own files inside it.
+
+```sh
+npm install --save-dev esbuild
+npx brace-cms build            # app.mjs
+node app.mjs --port 8080       # on a server that has Node 24, and nothing else
+```
+
+The server reads `--port` or `PORT`, and `--db` or `CMS_DB`. The database, `uploads` and `backups` stay files next
+to where it runs, so copy `app.mjs` and keep the `data` folder. `sharp`, if you use it, is not in the file:
+install it where the file runs. `build` takes `--out <file>` and the usual `--config`.
+
+With `--binary` the result is one executable that needs no Node install:
+
+```sh
+npm install --save-dev esbuild postject
+npx brace-cms build --binary   # brace-cms-app (brace-cms-app.exe on Windows)
+./brace-cms-app --port 8080
+```
+
+It is a copy of the Node that runs `build`, with `app.mjs` written into it using Node's
+[single executable applications](https://nodejs.org/api/single-executable-applications.html), so it is about
+100 MB and runs on the operating system and processor that built it. Build for each system on that system.
+Single executable applications are still experimental in Node 24. On macOS the build signs the result ad hoc;
+to ship one to other Macs, or one for Windows without a SmartScreen warning, sign it yourself.
+
+esbuild and postject are optional: `brace-cms build` asks for them only when it runs, and `npx brace-cms`
+doesn't need them. A content model that reads files at run time (`readFileSync('./x.json')`) needs them
+next to the program, since only what it imports goes in.
+
 ## Behind a proxy
 
 Put brace-cms behind a proxy that handles TLS, such as Caddy or nginx, and pass

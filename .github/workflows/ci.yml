@@ -90,3 +90,48 @@ jobs:
           for i in $(seq 1 30); do curl -sf localhost:8080/api/auth/status && break; sleep 1; done
           curl -sf localhost:8080/api/auth/status | grep -q '"setupRequired":true'
           docker exec cms ls /data | grep -q cms.db
+
+  # `brace-cms build`: one file, then one executable, each run away from node_modules
+  single-file:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Build, then run from an empty folder
+        run: |
+          cd packages/brace-cms && pnpm pack --pack-destination "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/try" && cd "$RUNNER_TEMP/try"
+          echo '{"private":true,"type":"module"}' > package.json
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/brace-cms-*.tgz esbuild postject
+          cat > cms.config.ts <<'CONFIG'
+          import { defineConfig } from 'brace-cms';
+          export default defineConfig({ collections: [{ slug: 'pages', fields: [{ name: 'title', type: 'text', required: true }] }] });
+          CONFIG
+          npx brace-cms build
+          npx brace-cms build --binary --out cms-app
+          mkdir "$RUNNER_TEMP/alone1" "$RUNNER_TEMP/alone2"
+          cp app.mjs "$RUNNER_TEMP/alone1/"
+          cp cms-app "$RUNNER_TEMP/alone2/"
+          check() {
+            for i in $(seq 1 30); do curl -sf localhost:$1/api/auth/status && break; sleep 1; done
+            curl -sf localhost:$1/api/auth/status | grep -q '"setupRequired":true'
+            # the admin sends visitors without a session to the login page
+            curl -s -o /dev/null -w '%{redirect_url}' localhost:$1/pages | grep -q /setup
+            asset=$(curl -s localhost:$1/setup | grep -o '/_app/immutable/[^"]*\.js' | head -1)
+            test -n "$asset"
+            curl -sI localhost:$1$asset | grep -qi 'cache-control: public,max-age=31536000,immutable'
+            etag=$(curl -sI localhost:$1$asset | grep -i '^etag' | cut -d' ' -f2 | tr -d '\r')
+            test "$(curl -s -o /dev/null -w '%{http_code}' -H "if-none-match: $etag" localhost:$1$asset)" = 304
+          }
+          (cd "$RUNNER_TEMP/alone1" && node app.mjs --port 4101 &)
+          check 4101
+          (cd "$RUNNER_TEMP/alone2" && ./cms-app --port 4102 &)
+          check 4102

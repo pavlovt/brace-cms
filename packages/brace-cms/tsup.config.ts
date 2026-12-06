@@ -2,7 +2,8 @@ import { cpSync, rmSync } from 'node:fs';
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
-	entry: ['src/index.ts', 'src/cli.ts', 'src/client.ts', 'src/server.ts'],
+	// bundle.js is what a single-file build's entry calls
+	entry: ['src/index.ts', 'src/cli.ts', 'src/client.ts', 'src/server.ts', 'src/bundle.ts'],
 	format: ['esm'],
 	target: 'node24',
 	clean: true,

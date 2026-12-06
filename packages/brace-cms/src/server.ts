@@ -19,6 +19,8 @@ export type CmsOptions = {
 	apiUrl?: string;
 	/** The cms.schema.json that admins may change in the admin, as `brace-cms dev` does. Never in production. */
 	schemaFile?: string;
+	/** Loads the admin's request handler. Default: the admin next to this package; a single-file build bundles its own. */
+	loadAdmin?: () => Promise<{ handler: Cms['handler'] }>;
 };
 
 export type Cms = {
@@ -29,7 +31,7 @@ export type Cms = {
 	close: () => void;
 };
 
-export async function createCms({ config, db: file, uploadsDir, admin = true, apiUrl, schemaFile }: CmsOptions): Promise<Cms> {
+export async function createCms({ config, db: file, uploadsDir, admin = true, apiUrl, schemaFile, loadAdmin }: CmsOptions): Promise<Cms> {
 	const checked = defineConfig(config);
 	const path = file ?? process.env.CMS_DB ?? 'data/cms.db';
 	const db = openDb(path === ':memory:' ? path : resolve(path));
@@ -48,7 +50,7 @@ export async function createCms({ config, db: file, uploadsDir, admin = true, ap
 		// the admin passes uploads on to the API, so it must accept bodies as large as the API does
 		process.env.BODY_SIZE_LIMIT ??= String((checked.media?.maxSize ?? defaultMaxSize) + 1024 * 1024);
 		// loaded only now, since adapter-node reads those variables when it loads
-		({ handler: pages } = (await import(new URL('./admin/handler.js', import.meta.url).href)) as { handler: typeof pages & {} });
+		({ handler: pages } = (await (loadAdmin?.() ?? import(new URL('./admin/handler.js', import.meta.url).href))) as { handler: typeof pages & {} });
 	}
 
 	return {

@@ -48,6 +48,7 @@
   },
   "scripts": {
     "build": "tsup",
+    "test": "vitest run",
     "check": "tsc -p ."
   },
   "dependencies": {
@@ -55,12 +56,26 @@
     "hono": "^4.13.23",
     "valibot": "^1.5.0"
   },
+  "peerDependencies": {
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6"
+  },
+  "peerDependenciesMeta": {
+    "esbuild": {
+      "optional": true
+    },
+    "postject": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@brace-cms/admin": "workspace:*",
     "@brace-cms/api": "workspace:*",
     "@brace-cms/schema": "workspace:*",
     "@types/node": "^26.6.6",
+    "esbuild": "^0.28.2",
     "tsup": "^9.0.0",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "vitest": "^5.0.5"
   }
 }

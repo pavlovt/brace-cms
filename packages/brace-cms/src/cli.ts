@@ -13,6 +13,7 @@ import { createCms } from './server.ts';
 const help = `Usage: brace-cms [start] [options]
        brace-cms dev [options]
        brace-cms types [--out <file>]
+       brace-cms build [--out <file>] [--binary]
        brace-cms backup [file] [--db <file>]
        brace-cms export [file] [--db <file>]
        brace-cms import <file> [--dry-run] [--db <file>]
@@ -27,6 +28,9 @@ Commands:
   dev            Like start, on this computer only: restarts when cms.config.ts or cms.schema.json
                  changes, and lets admins change cms.schema.json in the admin
   types          Write the TypeScript types of the content model, for brace-cms/client
+  build          Write app.mjs: the content model, the API and the admin in one file, run with node app.mjs.
+                 Needs esbuild (npm install --save-dev esbuild). With --binary, one executable that
+                 needs no Node install, for this operating system; it also needs postject.
   backup [file]  Copy the database to file, safely even while the server runs
                  (default: backups/brace-<time>.db next to the database)
   export [file]  Write the content as JSON (default: cms-export.json). Uploaded files aren't in it.
@@ -45,6 +49,7 @@ Options:
   -p, --port <port>    Port (default: $PORT or 4000)
       --db <file>      SQLite database (default: $CMS_DB or data/cms.db)
   -o, --out <file>     Where the types command writes (default: cms-types.ts)
+      --binary         build: make an executable instead of app.mjs (default name: brace-cms-app)
       --dry-run        Say what import would do, without writing
       --from <system>  What import reads: wordpress
       --map <file>     The mapping for --from, as JSON
@@ -71,6 +76,7 @@ const { values, positionals } = (() => {
 				help: { type: 'boolean', short: 'h' },
 				version: { type: 'boolean', short: 'v' },
 				'dry-run': { type: 'boolean' },
+				binary: { type: 'boolean' },
 				from: { type: 'string' },
 				map: { type: 'string' },
 				yes: { type: 'boolean', short: 'y' },
@@ -117,7 +123,7 @@ if (command === 'reset-two-factor' && positionals.length === 2) {
 	process.exit(0);
 }
 /** The commands that need the content model, and how many arguments each takes at most. */
-const withConfig: Record<string, number> = { start: 0, dev: 0, types: 0, export: 1, import: 1, seed: 1, rename: 0, 'send-test-email': 1 };
+const withConfig: Record<string, number> = { start: 0, dev: 0, build: 0, types: 0, export: 1, import: 1, seed: 1, rename: 0, 'send-test-email': 1 };
 if (!(command in withConfig) || positionals.length > withConfig[command] + 1 || ((command === 'import' || command === 'send-test-email') && !positionals[1])) fail(`unknown command "${positionals.join(' ')}"\n\n${help}`);
 
 const configPath = values.config
@@ -171,6 +177,21 @@ if (command === 'dev') {
 	run();
 	// the watcher and the server keep this process alive
 	await new Promise(() => {});
+}
+
+// the build bundles the config itself, TypeScript and imports included
+if (command === 'build') {
+	const out = values.out ?? (values.binary ? 'brace-cms-app' : 'app.mjs');
+	try {
+		const { build } = await import('./build.ts');
+		const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+		const done = await build({ configPath, out, binary: !!values.binary, version });
+		console.log(`Wrote ${done.file} (${(done.size / 1024 / 1024).toFixed(1)} MB)`);
+		console.log(values.binary ? `Run it with ${done.file} --port 8080` : `Run it with: node ${out} --port 8080`);
+	} catch (e) {
+		fail((e as Error).message);
+	}
+	process.exit(0);
 }
 
 // Node 24 runs a .ts config directly by stripping its types
