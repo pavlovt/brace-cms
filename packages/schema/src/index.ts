@@ -690,6 +690,11 @@ export interface Config {
 		links: { verify: string; reset: string; magic?: string };
 		/** The `auth.providers` visitors may also sign in through, by name. */
 		providers?: string[];
+		/**
+		 * Passkeys for visitors. Unlike `auth.passkeys` these belong to your site: `rpId` is its domain (`example.com`)
+		 * and `origins` the addresses the sign-in page is on. Needs `@simplewebauthn/server` installed.
+		 */
+		passkeys?: { rpId: string; rpName?: string; origins: string[] };
 	};
 	/**
 	 * The public address of the admin, such as `https://cms.example.com`, without a path. Links sent by email
@@ -1085,10 +1090,10 @@ export function defineConfig(config: Config): Config {
 			if (!config.url) throw new Error('visitors.providers needs url: the providers send people back to it');
 		}
 	}
-	const passkeys = config.auth?.passkeys;
-	if (passkeys) {
-		if (!/^[a-z0-9.-]+$/i.test(passkeys.rpId ?? '')) throw new Error('auth.passkeys.rpId must be a domain such as cms.example.com');
-		if (!Array.isArray(passkeys.origins) || !passkeys.origins.length) throw new Error('auth.passkeys.origins must list the addresses the admin is reached at');
+	const checkPasskeys = (name: string, passkeys: { rpId: string; origins: string[] } | undefined, where: string, example: string) => {
+		if (!passkeys) return;
+		if (!/^[a-z0-9.-]+$/i.test(passkeys.rpId ?? '')) throw new Error(`${name}.rpId must be a domain such as ${example}`);
+		if (!Array.isArray(passkeys.origins) || !passkeys.origins.length) throw new Error(`${name}.origins must list the addresses ${where}`);
 		for (const origin of passkeys.origins) {
 			let u: URL | undefined;
 			try {
@@ -1096,7 +1101,17 @@ export function defineConfig(config: Config): Config {
 			} catch {
 				// reported below
 			}
-			if (!u || u.origin !== origin || !/^https?:$/.test(u.protocol)) throw new Error(`auth.passkeys.origins: "${origin}" must be an origin such as https://cms.example.com`);
+			if (!u || u.origin !== origin || !/^https?:$/.test(u.protocol)) throw new Error(`${name}.origins: "${origin}" must be an origin such as https://${example}`);
+		}
+	};
+	checkPasskeys('auth.passkeys', config.auth?.passkeys, 'the admin is reached at', 'cms.example.com');
+	if (config.visitors?.passkeys) {
+		checkPasskeys('visitors.passkeys', config.visitors.passkeys, 'the sign-in page of your site is on', 'example.com');
+		// a passkey is tied to the domain it was made for, so a page elsewhere could never use it
+		const { rpId, origins } = config.visitors.passkeys;
+		for (const origin of origins) {
+			const host = new URL(origin).hostname;
+			if (host !== rpId.toLowerCase() && !host.endsWith(`.${rpId.toLowerCase()}`)) throw new Error(`visitors.passkeys.origins: "${origin}" is not on ${rpId}`);
 		}
 	}
 	const defaultRole = config.auth?.defaultRole;

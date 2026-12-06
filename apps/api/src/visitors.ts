@@ -154,6 +154,29 @@ export function createVisitors(
 	/** What a sign-in gives: a session, or a ticket for the code step when the visitor has two-factor login on. */
 	const signedIn = (row: Row, verified = row.email_verified_at !== null) =>
 		twoFactor.enabled(row.id) ? { twoFactor: true, ticket: newTicket(row.id) } : { token: startSession(row.id), visitor: { ...toVisitor(row), verified } };
+	/** The visitor with an id, unless they are gone or disabled. */
+	const personById = (id: string) => {
+		const row = byId.get(id) as Row | undefined;
+		return row && !row.disabled_at ? { id: row.id, email: row.email } : undefined;
+	};
+	/** A session with no code step, for a sign-in that already was both factors, such as a passkey. */
+	const directSession = (id: string) => {
+		const row = byId.get(id) as Row;
+		return { token: startSession(row.id), visitor: toVisitor(row) };
+	};
+	/** The visitor a ticket of the code step is for, when it can still be used and two-factor login is on. */
+	const ticketVisitor = (ticket: unknown) => {
+		const found = tickets.get(hashToken(typeof ticket === 'string' ? ticket : ''));
+		const row = found && found.until > Date.now() ? (byId.get(found.id) as Row | undefined) : undefined;
+		return row && !row.disabled_at && twoFactor.enabled(row.id) ? { id: row.id, email: row.email } : undefined;
+	};
+	/** Ends the code step with a passkey. */
+	const finishTicket = (c: Context, ticket: string, person: { id: string; email: string }, via: string) => {
+		tickets.delete(hashToken(ticket));
+		failures.clear(`email:${person.email}`);
+		note(c, { action: 'visitor.login', actor: person.email, collection: 'visitors', entryId: person.id, details: { twoFactor: via } });
+		return c.json(directSession(person.id));
+	};
 	/** A new session for a visitor, as a login gives. */
 	const sessionFor = (id: string) => {
 		const row = byId.get(id) as Row | undefined;
@@ -178,7 +201,7 @@ export function createVisitors(
 	};
 	const tokenOf = (c: Context) => bearer(c.req.header('authorization')) ?? '';
 
-	if (!settings) return { routes, forToken, enabled: false, forget, signInWith, sessionFor };
+	if (!settings) return { routes, forToken, enabled: false, forget, signInWith, sessionFor, personById, directSession, ticketVisitor, finishTicket };
 
 	/** Checks the profile fields; the issues are keyed by field. */
 	const checkProfile = (input: unknown, partial: boolean) => {
@@ -483,5 +506,5 @@ export function createVisitors(
 		return c.body(null, 204);
 	});
 
-	return { routes, forToken, enabled: true, forget, signInWith, sessionFor };
+	return { routes, forToken, enabled: true, forget, signInWith, sessionFor, personById, directSession, ticketVisitor, finishTicket };
 }

@@ -2,10 +2,9 @@
 // dependency loaded when `auth.passkeys` is set; what is here is the bookkeeping: challenges, stored credentials,
 // and which user a passkey signs in.
 import type { DatabaseSync } from 'node:sqlite';
-import type { Config } from '@brace-cms/schema';
 import { Hono, type Context } from 'hono';
 import { note } from './audit.ts';
-import { bearer, hashToken, type User } from './auth.ts';
+import { bearer, hashToken } from './auth.ts';
 import { createLimiter } from './limits.ts';
 
 export type StoredPasskey = { id: string; publicKey: Buffer; counter: number; transports: string[] };
@@ -72,37 +71,58 @@ export function libraryWebAuthn(): WebAuthn {
 	};
 }
 
-type Row = { credential_id: string; user_id: string; public_key: Buffer; counter: number; transports: string | null };
+type Row = { credential_id: string; user_id: string; visitor_id: string; public_key: Buffer; counter: number; transports: string | null };
+
+/** Who a passkey belongs to: a user of the admin, or a visitor of the site. */
+export type Person = { id: string; email: string };
+
+/** Where the passkeys of one kind of account are kept, and what is said about them in the audit log. */
+export type Audience = {
+	/** Fixed names, put in SQL. */
+	table: 'passkeys' | 'visitor_passkeys';
+	column: 'user_id' | 'visitor_id';
+	/** The prefix of the audit log's actions: `auth` for users, `visitor` for visitors. */
+	action: 'auth' | 'visitor';
+	collection: 'users' | 'visitors';
+};
+export const userPasskeys: Audience = { table: 'passkeys', column: 'user_id', action: 'auth', collection: 'users' };
+export const visitorPasskeys: Audience = { table: 'visitor_passkeys', column: 'visitor_id', action: 'visitor', collection: 'visitors' };
 
 /**
- * Passkeys of users: register one while signed in, then sign in with it instead of the password. A passkey that
+ * Passkeys of users or of visitors: register one while signed in, then sign in with it instead of the password. A passkey that
  * asks for the person's PIN or finger is two factors in one, so signing in with one skips the code of two-factor login.
  * Challenges are kept in memory for 5 minutes and used once.
  */
 export function createPasskeys(
 	db: DatabaseSync,
 	{
-		config,
+		settings,
+		audience = userPasskeys,
 		webauthn = libraryWebAuthn(),
+		personById,
 		sessionUser,
 		startSession,
 		ticketUser,
 		finishTicket,
 		addressOf,
 	}: {
-		config: Config;
+		/** `auth.passkeys` or `visitors.passkeys`; without it there are none. */
+		settings: { rpId: string; rpName?: string; origins: string[] } | undefined;
+		audience?: Audience;
 		webauthn?: WebAuthn;
-		sessionUser: (token: string) => User | undefined;
-		/** A session for the user, as the login gives. */
-		startSession: (c: Context, user: User, via: string) => Response;
+		/** The account with an id, or undefined when it is gone or disabled. */
+		personById: (id: string) => Person | undefined;
+		sessionUser: (token: string) => Person | undefined;
+		/** A session for the person, as the login gives. */
+		startSession: (c: Context, user: Person, via: string) => Response;
 		/** The user a ticket of the password step is for, when it can still be used. */
-		ticketUser: (ticket: unknown) => User | undefined;
+		ticketUser: (ticket: unknown) => Person | undefined;
 		/** Ends the code step of that ticket and starts the session. */
-		finishTicket: (c: Context, ticket: string, user: User, via: string) => Response;
+		finishTicket: (c: Context, ticket: string, user: Person, via: string) => Response;
 		addressOf?: (c: Context) => string | null;
 	},
 ) {
-	const settings = config.auth?.passkeys;
+	const { table, column } = audience;
 	const routes = new Hono();
 	if (!settings) return { routes, enabled: false };
 	const { rpId, rpName = 'brace-cms', origins } = settings;
@@ -126,14 +146,13 @@ export function createPasskeys(
 		return found && found.purpose === purpose && found.until > Date.now() ? { challenge: String(challenge), userId: found.userId } : undefined;
 	};
 
-	const byId = db.prepare('SELECT * FROM passkeys WHERE credential_id = ?');
-	const ofUser = db.prepare('SELECT credential_id, name, created_at, last_used_at FROM passkeys WHERE user_id = ? ORDER BY created_at');
-	const idsOfUser = db.prepare('SELECT credential_id FROM passkeys WHERE user_id = ?');
-	const insert = db.prepare('INSERT INTO passkeys (credential_id, user_id, public_key, counter, transports, name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
-	const used = db.prepare('UPDATE passkeys SET counter = ?, last_used_at = ? WHERE credential_id = ?');
-	const remove = db.prepare('DELETE FROM passkeys WHERE credential_id = ? AND user_id = ?');
-	const userById = db.prepare('SELECT id, email, role FROM users WHERE id = ?');
-	const perAddress = createLimiter({ max: 30, windowMs: 600_000 });
+	const byId = db.prepare(`SELECT * FROM ${table} WHERE credential_id = ?`);
+	const ofUser = db.prepare(`SELECT credential_id, name, created_at, last_used_at FROM ${table} WHERE ${column} = ? ORDER BY created_at`);
+	const idsOfUser = db.prepare(`SELECT credential_id FROM ${table} WHERE ${column} = ?`);
+	const insert = db.prepare(`INSERT INTO ${table} (credential_id, ${column}, public_key, counter, transports, name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`);
+	const used = db.prepare(`UPDATE ${table} SET counter = ?, last_used_at = ? WHERE credential_id = ?`);
+	const remove = db.prepare(`DELETE FROM ${table} WHERE credential_id = ? AND ${column} = ?`);
+		const perAddress = createLimiter({ max: 30, windowMs: 600_000 });
 
 	const signedIn = (c: Context) => {
 		const token = bearer(c.req.header('authorization'));
@@ -159,7 +178,7 @@ export function createPasskeys(
 		if (!made || byId.get(made.id)) return c.json({ error: 'passkey_failed' }, 400);
 		const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 60) : 'Passkey';
 		insert.run(made.id, user.id, made.publicKey, made.counter, JSON.stringify(made.transports), name, new Date().toISOString());
-		note(c, { action: 'auth.passkey_added', actor: user.email, collection: 'users', entryId: user.id });
+		note(c, { action: `${audience.action}.passkey_added`, actor: user.email, collection: audience.collection, entryId: user.id });
 		return c.json({ id: made.id, name }, 201);
 	});
 
@@ -173,7 +192,7 @@ export function createPasskeys(
 		const user = signedIn(c);
 		if (!user) return c.json({ error: 'unauthorized' }, 401);
 		if (!remove.run(c.req.param('id'), user.id).changes) return c.json({ error: 'not_found' }, 404);
-		note(c, { action: 'auth.passkey_removed', actor: user.email, collection: 'users', entryId: user.id });
+		note(c, { action: `${audience.action}.passkey_removed`, actor: user.email, collection: audience.collection, entryId: user.id });
 		return c.body(null, 204);
 	});
 
@@ -199,7 +218,7 @@ export function createPasskeys(
 		const claimed = claim(body?.response, 'login');
 		const row = claimed ? (byId.get(String(body.response?.id)) as Row | undefined) : undefined;
 		const failed = () => {
-			note(c, { action: 'auth.login_failed', actor: 'passkey', details: { passkey: true }, always: true });
+			note(c, { action: `${audience.action}.login_failed`, actor: 'passkey', details: { passkey: true }, always: true });
 			return c.json({ error: 'passkey_failed' }, 401);
 		};
 		if (!claimed || !row) return failed();
@@ -207,7 +226,7 @@ export function createPasskeys(
 		const checked = await webauthn.verifyAuthentication({ response: body.response, challenge: claimed.challenge, origins, rpId, passkey }).catch(() => null);
 		// a counter that doesn't go up means the passkey was copied, unless the authenticator has none (it stays 0)
 		if (!checked || (row.counter > 0 && checked.counter <= row.counter)) return failed();
-		const user = userById.get(row.user_id) as User | undefined;
+		const user = personById(row[column]);
 		if (!user) return failed();
 		used.run(checked.counter, new Date().toISOString(), row.credential_id);
 		return startSession(c, user, 'passkey');
@@ -244,10 +263,10 @@ export function createPasskeys(
 		const row = claimed ? (byId.get(String(body.response?.id)) as Row | undefined) : undefined;
 		// not counted toward the lock on the email: a signature can't be guessed, so only the limit per address applies
 		const failed = () => {
-			note(c, { action: 'auth.login_failed', actor: user.email, details: { step: 'passkey' }, always: true });
+			note(c, { action: `${audience.action}.login_failed`, actor: user.email, details: { step: 'passkey' }, always: true });
 			return c.json({ error: 'passkey_failed' }, 401);
 		};
-		if (!claimed || !row || claimed.userId !== user.id || row.user_id !== user.id) return failed();
+		if (!claimed || !row || claimed.userId !== user.id || row[column] !== user.id) return failed();
 		const passkey: StoredPasskey = { id: row.credential_id, publicKey: Buffer.from(row.public_key), counter: row.counter, transports: row.transports ? JSON.parse(row.transports) : [] };
 		const checked = await webauthn.verifyAuthentication({ response: body.response, challenge: claimed.challenge, origins, rpId, passkey }).catch(() => null);
 		if (!checked || (row.counter > 0 && checked.counter <= row.counter)) return failed();

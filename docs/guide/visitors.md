@@ -51,7 +51,7 @@ Links are made from `links` in the config, with `{token}` replaced, and work onc
 minutes to reset a password, 15 to sign in. Only a hash of a token is stored. Have your page ask the visitor to press a
 button that sends the token to the API, so a mail scanner that opens links doesn't use it up.
 
-Passwords are stored as scrypt hashes, as the admin's are. Passkeys are for users of the admin only.
+Passwords are stored as scrypt hashes, as the admin's are.
 
 ## Two-factor login
 
@@ -69,6 +69,31 @@ answer `{ "twoFactor": true, "ticket": "…" }` instead of a session. Send the t
 for 15 minutes, and the right password doesn't buy more guesses. A password reset doesn't turn two-factor off; a visitor
 who lost both the app and the backup codes is helped by an admin, from the Visitors page or with
 `DELETE /api/visitors/:id/two-factor`.
+
+## Passkeys
+
+`visitors.passkeys` turns on passkeys (fingerprint, face or device PIN) for visitors. They belong to your site, not to
+the admin, so the block is its own and needs `@simplewebauthn/server` installed:
+
+```ts
+visitors: {
+  passkeys: { rpId: 'example.com', rpName: 'Example', origins: ['https://www.example.com'] },
+}
+```
+
+`rpId` is the domain of the site and every origin must be on it. Passkeys made for one domain don't work on another,
+and moving them isn't possible, so choose it once. The browser's part runs on your own page (it has to be on one of
+the `origins`) and calls the API with the visitor's token, the way the admin does for its users:
+
+- `POST /api/visitors/passkeys/options`, then `POST /api/visitors/passkeys` with `{ response, name }` to add one while
+  signed in; `GET /api/visitors/passkeys` lists them and `DELETE /api/visitors/passkeys/:id` removes one.
+- `POST /api/visitors/passkey/options`, then `POST /api/visitors/passkey/login` with `{ response }` to sign in, with no
+  email to type. A passkey is both factors, so it skips the code of [two-factor login](#two-factor-login).
+- `POST /api/visitors/passkey/second/options` and `/passkey/second` with `{ ticket, response }` answer the code step
+  with one of that visitor's passkeys instead of a code.
+
+Sign-in options and attempts are limited per address, a challenge works once, and a passkey whose counter doesn't go
+up is refused. Passkeys are deleted with the visitor.
 
 ## Signing in through a provider
 

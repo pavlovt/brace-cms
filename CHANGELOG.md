@@ -14,6 +14,7 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Passkeys for visitors: `visitors.passkeys` (the domain of your site), `/api/visitors/passkeys` and `/passkey/…`, also as the code step of two-factor login. (schema, API)
 - Two-factor login for visitors: `/api/visitors/two-factor`, and a code step after the password, a sign-in link or a provider. Admins can turn it off for a visitor. (API, admin) ([fc517de])
 - A passkey can answer the code step of two-factor login. (API, admin) ([c2bc2f5])
 - Link and unlink sign-in providers on the Account page. (admin) ([6811a40])

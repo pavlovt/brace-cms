@@ -45,7 +45,7 @@ import { createBackups } from './backup.ts';
 import { createBuilder } from './builder.ts';
 import { createMailer, type SendEmail } from './email.ts';
 import { createOAuth, type OAuthClient } from './oauth.ts';
-import { createPasskeys, type WebAuthn } from './passkeys.ts';
+import { createPasskeys, visitorPasskeys, type WebAuthn } from './passkeys.ts';
 import { createTokens } from './tokens.ts';
 import { createVisitors, visitorPrefix, type Visitor } from './visitors.ts';
 import { createForms } from './forms.ts';
@@ -1306,12 +1306,28 @@ ${row.id}`, row);
 	app.route(
 		'/api/auth',
 		createPasskeys(db, {
-			config,
+			settings: config.auth?.passkeys,
 			webauthn,
+			personById: (id) => db.prepare('SELECT id, email, role FROM users WHERE id = ?').get(id) as User | undefined,
 			sessionUser: (token) => authRef.userForToken(token),
-			startSession: (c, user, via) => authRef.signIn(c, user, via, true),
+			startSession: (c, user, via) => authRef.signIn(c, user as User, via, true),
 			ticketUser: (ticket) => authRef.ticketUser(ticket),
-			finishTicket: (c, ticket, user, via) => authRef.finishTicket(c, ticket, user, via),
+			finishTicket: (c, ticket, user, via) => authRef.finishTicket(c, ticket, user as User, via),
+			addressOf: audit.addressOf,
+		}).routes,
+	);
+	// the passkeys of visitors come before the visitors' own routes, whose `/:id` would take their paths
+	app.route(
+		'/api/visitors',
+		createPasskeys(db, {
+			settings: config.visitors?.passkeys,
+			audience: visitorPasskeys,
+			webauthn,
+			personById: visitors.personById,
+			sessionUser: visitors.forToken,
+			startSession: (c, person) => c.json(visitors.directSession(person.id)),
+			ticketUser: visitors.ticketVisitor,
+			finishTicket: visitors.finishTicket,
 			addressOf: audit.addressOf,
 		}).routes,
 	);
