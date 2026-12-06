@@ -469,6 +469,8 @@ export function createAuth(
 			if (!user) return c.json({ error: 'not_found' }, 404);
 			setPassword.run(hash, user.id);
 			deleteSessionsOf.run(user.id);
+			// a passkey added by whoever held a session must not outlive the reset
+			db.prepare('DELETE FROM passkeys WHERE user_id = ?').run(user.id);
 			links.tokens.revoke('user', user.id);
 			note(c, { action: 'auth.password_reset', actor: user.email, collection: 'users', entryId: user.id });
 			// the password only: signing in still takes the login, with the code when it is on
@@ -519,7 +521,30 @@ export function createAuth(
 		return c.json({ token: startSession(user.id), user });
 	};
 
-	return { routes, userForToken, mustSetUpTwoFactor, signIn, ticketUser, finishTicket };
+	/**
+	 * Asks a signed-in user to prove who they are again before something that lets someone sign in later, such as adding a
+	 * passkey: their password, under the login's limit, or, for an account with none, a session started in the last 10
+	 * minutes. Null when it is proved, else the answer to send.
+	 */
+	const confirm = async (c: Context, user: User, password: unknown): Promise<Response | null> => {
+		const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(user.id) as { password_hash: string } | undefined;
+		if (!row) return c.json({ error: 'unauthorized' }, 401);
+		if (row.password_hash) {
+			const wait = lockedFor(user.email);
+			if (wait) return tooMany(c, wait);
+			if (!(await verifyPassword(typeof password === 'string' ? password : '', row.password_hash))) {
+				recordFailure(user.email);
+				note(c, { action: 'auth.login_failed', actor: user.email, details: { step: 'confirm' }, always: true });
+				return c.json({ error: 'invalid_credentials' }, 401);
+			}
+			return null;
+		}
+		const started = db.prepare('SELECT expires_at FROM sessions WHERE token_hash = ?').get(hashToken(bearer(c.req.header('authorization')) ?? '')) as { expires_at: string } | undefined;
+		const age = started ? Date.now() - (Date.parse(started.expires_at) - sessionDays * 86_400_000) : Infinity;
+		return age > 10 * 60_000 ? c.json({ error: 'sign_in_again' }, 403) : null;
+	};
+
+	return { routes, userForToken, mustSetUpTwoFactor, signIn, ticketUser, finishTicket, confirm };
 }
 
 export function bearer(header: string | undefined): string | undefined {

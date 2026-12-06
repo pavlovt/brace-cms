@@ -1313,6 +1313,7 @@ ${row.id}`, row);
 			startSession: (c, user, via) => authRef.signIn(c, user as User, via, true),
 			ticketUser: (ticket) => authRef.ticketUser(ticket),
 			finishTicket: (c, ticket, user, via) => authRef.finishTicket(c, ticket, user as User, via),
+			confirm: (c, user, password) => authRef.confirm(c, user as User, password),
 			addressOf: audit.addressOf,
 		}).routes,
 	);
@@ -1328,6 +1329,7 @@ ${row.id}`, row);
 			startSession: visitors.signInDirect,
 			ticketUser: visitors.ticketVisitor,
 			finishTicket: visitors.finishTicket,
+			confirm: visitors.confirm,
 			addressOf: audit.addressOf,
 		}).routes,
 	);

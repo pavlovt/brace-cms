@@ -48,7 +48,7 @@ async function setup() {
 	const as = { authorization: `Bearer ${token}` };
 	const register = async (id = 'cred-1', ok = true) => {
 		const options = (await (await post('/api/auth/passkeys/options', {}, as)).json()) as { challenge: string };
-		return post('/api/auth/passkeys', { response: answer(options.challenge, { id, ok }), name: 'Laptop' }, as);
+		return post('/api/auth/passkeys', { response: answer(options.challenge, { id, ok }), name: 'Laptop', password: 'password123' }, as);
 	};
 	const login = async (id: string, extra: Record<string, unknown>) => {
 		const options = (await (await post('/api/auth/passkey/options', {})).json()) as { challenge: string };
@@ -56,6 +56,18 @@ async function setup() {
 	};
 	return { app, db, post, as, token, register, login, fake };
 }
+
+describe('passkeys and the password', () => {
+	it('are added only with the password', async () => {
+		const { post, as, db } = await setup();
+		const { challenge } = (await (await post('/api/auth/passkeys/options', {}, as)).json()) as { challenge: string };
+		const body = (password?: string) => ({ response: answer(challenge, { id: 'cred-9', ok: true }), name: 'Laptop', password });
+		expect((await post('/api/auth/passkeys', body(), as)).status).toBe(401);
+		expect((await post('/api/auth/passkeys', body('wrong-password'), as)).status).toBe(401);
+		expect(db.prepare('SELECT count(*) AS n FROM passkeys').get()).toEqual({ n: 0 });
+		expect((await post('/api/auth/passkeys', body('password123'), as)).status).toBe(201);
+	});
+});
 
 describe('passkeys', () => {
 	it('registers one, lists it and removes it, and takes the rp from the config', async () => {
@@ -77,9 +89,9 @@ describe('passkeys', () => {
 	it('uses a challenge once', async () => {
 		const { post, as } = await setup();
 		const options = (await (await post('/api/auth/passkeys/options', {}, as)).json()) as { challenge: string };
-		const body = { response: answer(options.challenge, { id: 'c', ok: true }) };
+		const body = { response: answer(options.challenge, { id: 'c', ok: true }), password: 'password123' };
 		expect((await post('/api/auth/passkeys', body, as)).status).toBe(201);
-		expect((await post('/api/auth/passkeys', { response: { ...body.response, id: 'd' } }, as)).status).toBe(400);
+		expect((await post('/api/auth/passkeys', { response: { ...body.response, id: 'd' }, password: 'password123' }, as)).status).toBe(400);
 	});
 
 	it('signs in with one, without a password or a code', async () => {
@@ -108,7 +120,7 @@ describe('passkeys', () => {
 		await register();
 		const options = (await (await post('/api/auth/passkey/options', {})).json()) as { challenge: string };
 		const response = answer(options.challenge, { id: 'x', ok: true });
-		expect((await post('/api/auth/passkeys', { response }, as)).status).toBe(400);
+		expect((await post('/api/auth/passkeys', { response, password: 'password123' }, as)).status).toBe(400);
 	});
 
 	it('goes with the user, and is off without the config', async () => {

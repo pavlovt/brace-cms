@@ -166,6 +166,7 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
+- Adding a passkey, for a user or a visitor, asks for the account's password again (or a session started in the last 10 minutes, for an account with none), and a password reset removes the account's passkeys. `POST /api/auth/passkeys` takes `password`. (API, admin)
 - The npm package is now `@brace-cms/cms`, in the `@brace-cms` organization: import from `@brace-cms/cms`, `@brace-cms/cms/client` and `@brace-cms/cms/server`. The `brace-cms` command keeps its name. (CLI, docs) ([544967a])
 - `brace-cms import` checks the whole file before it takes the write lock, so the lock is held only while writing. (CLI) ([2e3b692])
 - The admin calls the API in process when `brace-cms` serves both, not over HTTP on the same port. (CLI, admin) ([e5f406c])

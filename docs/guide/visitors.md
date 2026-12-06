@@ -86,7 +86,8 @@ and moving them isn't possible, so choose it once. The browser's part runs on yo
 the `origins`) and calls the API with the visitor's token, the way the admin does for its users:
 
 - `POST /api/visitors/passkeys/options`, then `POST /api/visitors/passkeys` with `{ response, name }` to add one while
-  signed in; `GET /api/visitors/passkeys` lists them and `DELETE /api/visitors/passkeys/:id` removes one.
+  signed in (send the visitor's `password` too, or, for someone with none, the session must be under 10 minutes old);
+  `GET /api/visitors/passkeys` lists them and `DELETE /api/visitors/passkeys/:id` removes one.
 - `POST /api/visitors/passkey/options`, then `POST /api/visitors/passkey/login` with `{ response }` to sign in, with no
   email to type. A passkey is both factors, so it skips the code of [two-factor login](#two-factor-login).
 - `POST /api/visitors/passkey/second/options` and `/passkey/second` with `{ ticket, response }` answer the code step

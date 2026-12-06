@@ -9,6 +9,7 @@
 	type Passkey = { credential_id: string; name: string; created_at: string };
 	let passkeys = $state<Passkey[]>([]);
 	let name = $state('');
+	let password = $state('');
 	let problem = $state('');
 	let busy = $state(false);
 
@@ -28,10 +29,15 @@
 			const res = await fetch('/auth-api/passkeys', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ response: credential.toJSON(), name }),
+				body: JSON.stringify({ response: credential.toJSON(), name, password }),
 			});
-			if (!res.ok) problem = m.passkey_failed();
-			name = '';
+			if (res.status === 401) problem = m.passkey_wrong_password();
+			else if (res.status === 403) problem = m.passkey_sign_in_again();
+			else if (!res.ok) problem = m.passkey_failed();
+			else {
+				name = '';
+				password = '';
+			}
 			await load();
 		} catch {
 			problem = m.passkey_failed();
@@ -64,6 +70,7 @@
 					}
 				}
 			}
+			Input type=password bind:value={password} placeholder={m.passkey_password()} aria-label={m.passkey_password()} autocomplete=current-password
 			div class="flex gap-2" {
 				Input bind:value={name} placeholder={m.passkey_name()} aria-label={m.passkey_name()} maxlength={60}
 				Button type=button disabled={busy} onclick={add} '{m.passkey_add()}'

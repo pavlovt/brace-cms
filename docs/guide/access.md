@@ -170,7 +170,9 @@ binary formats and signatures. `rpId` is the domain the admin is on (a parent do
 the addresses it is reached at; a passkey made for one domain doesn't work on another, which is what keeps it from
 being phished. Passkeys need https, except on `localhost`.
 
-Users add passkeys on their Account page, and the login page then offers "Sign in with a passkey", with no email to type.
+Users add passkeys on their Account page, where they type their password again to confirm (a user with no password needs
+a session started in the last 10 minutes), and a password reset removes them, so a passkey added from a stolen session
+doesn't stay. The login page then offers "Sign in with a passkey", with no email to type.
 A passkey asks for the person's fingerprint, face or device PIN, so it counts as two factors: signing in with one
 doesn't ask for the code of [two-factor login](#two-factor-login). The password still works unless
 `auth.passwordLogin` is `false`. Sign-in options and attempts are limited per address, and a passkey whose counter

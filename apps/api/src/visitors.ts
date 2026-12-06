@@ -209,8 +209,29 @@ export function createVisitors(
 		return token?.startsWith(visitorPrefix) ? forToken(token) : undefined;
 	};
 	const tokenOf = (c: Context) => bearer(c.req.header('authorization')) ?? '';
+	/**
+	 * Asks a signed-in visitor to prove who they are again before something that can't be undone or that lets someone
+	 * sign in later: their password, under the login's limit, or, for someone who has none, a session started in the last
+	 * 10 minutes. Null when it is proved, else the answer to send.
+	 */
+	const confirm = async (c: Context, visitor: { id: string; email: string }, password: unknown): Promise<Response | null> => {
+		const row = byId.get(visitor.id) as Row | undefined;
+		if (!row) return c.json({ error: 'unauthorized' }, 401);
+		if (row.password_hash) {
+			const wait = failures.blocked(`email:${visitor.email}`);
+			if (wait) return tooMany(c, wait);
+			if (!(await verifyPassword(String(password ?? ''), row.password_hash))) {
+				failures.hit(`email:${visitor.email}`);
+				return c.json({ error: 'invalid_credentials' }, 401);
+			}
+			return null;
+		}
+		const started = db.prepare('SELECT expires_at FROM visitor_sessions WHERE token_hash = ?').get(hashToken(tokenOf(c))) as { expires_at: string } | undefined;
+		const age = started ? Date.now() - (Date.parse(started.expires_at) - sessionDays * 86_400_000) : Infinity;
+		return age > 10 * 60_000 ? c.json({ error: 'sign_in_again' }, 403) : null;
+	};
 
-	if (!settings) return { routes, forToken, enabled: false, forget, signInWith, sessionFor, personById, directSession, signInDirect, ticketVisitor, finishTicket };
+	if (!settings) return { routes, forToken, enabled: false, forget, signInWith, sessionFor, personById, directSession, signInDirect, ticketVisitor, finishTicket, confirm };
 
 	/** Checks the profile fields; the issues are keyed by field. */
 	const checkProfile = (input: unknown, partial: boolean) => {
@@ -453,19 +474,8 @@ export function createVisitors(
 	routes.delete('/me', async (c) => {
 		const visitor = visitorOf(c);
 		if (!visitor) return c.json({ error: 'unauthorized' }, 401);
-		const row = byId.get(visitor.id) as Row;
-		if (row.password_hash) {
-			const wait = failures.blocked(`email:${visitor.email}`);
-			if (wait) return tooMany(c, wait);
-			if (!(await verifyPassword(String((await asked(c)).password ?? ''), row.password_hash))) {
-				failures.hit(`email:${visitor.email}`);
-				return c.json({ error: 'invalid_credentials' }, 401);
-			}
-		} else {
-			const started = db.prepare('SELECT expires_at FROM visitor_sessions WHERE token_hash = ?').get(hashToken(tokenOf(c))) as { expires_at: string } | undefined;
-			const age = started ? Date.now() - (Date.parse(started.expires_at) - sessionDays * 86_400_000) : Infinity;
-			if (age > 10 * 60_000) return c.json({ error: 'sign_in_again' }, 403);
-		}
+		const denied = await confirm(c, visitor, (await asked(c)).password);
+		if (denied) return denied;
 		note(c, { action: 'privacy.delete', actor: visitor.email, collection: 'visitors', entryId: visitor.id });
 		forget(visitor.id);
 		return c.body(null, 204);
@@ -517,5 +527,5 @@ export function createVisitors(
 		return c.body(null, 204);
 	});
 
-	return { routes, forToken, enabled: true, forget, signInWith, sessionFor, personById, directSession, signInDirect, ticketVisitor, finishTicket };
+	return { routes, forToken, enabled: true, forget, signInWith, sessionFor, personById, directSession, signInDirect, ticketVisitor, finishTicket, confirm };
 }

@@ -28,6 +28,15 @@ async function setup(options: { config?: typeof config } = {}) {
 }
 
 describe('password reset and magic links', () => {
+	it('removes the passkeys of the user, so one added from a stolen session does not stay', async () => {
+		const { post, db, lastToken } = await setup();
+		const user = db.prepare('SELECT id FROM users').get() as { id: string };
+		db.prepare("INSERT INTO passkeys (credential_id, user_id, public_key, counter, transports, name, created_at) VALUES ('c1', ?, x'00', 0, '[]', 'Laptop', '2026-01-01')").run(user.id);
+		await post('/api/auth/password-reset', { email: 'a@example.test' });
+		expect((await post('/api/auth/password-reset/confirm', { token: await lastToken(), password: 'new-password-1' })).status).toBe(200);
+		expect(db.prepare('SELECT count(*) AS n FROM passkeys').get()).toEqual({ n: 0 });
+	});
+
 	it('resets a password with a link that works once, and ends the old sessions', async () => {
 		const { app, post, token, lastToken, db } = await setup();
 		expect((await post('/api/auth/password-reset', { email: 'a@example.test' })).status).toBe(202);

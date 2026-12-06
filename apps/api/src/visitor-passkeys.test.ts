@@ -55,7 +55,7 @@ async function setup() {
 	const as = { authorization: `Bearer ${(await login()).token}` };
 	const register = async (id = 'cred-1') => {
 		const { challenge } = (await (await post('/api/visitors/passkeys/options', {}, as)).json()) as { challenge: string };
-		return post('/api/visitors/passkeys', { response: answer(challenge, { id, ok: true }), name: 'Phone' }, as);
+		return post('/api/visitors/passkeys', { response: answer(challenge, { id, ok: true }), name: 'Phone', password: 'visitor-pass-1' }, as);
 	};
 	return { app, db, post, as, login, register, fake, sent };
 }
@@ -111,6 +111,29 @@ describe('passkeys for visitors', () => {
 });
 
 describe('passkeys of visitors and the rest of their account', () => {
+	it('adds one only for someone who proves who they are, with the password', async () => {
+		const { post, as, db } = await setup();
+		const { challenge } = (await (await post('/api/visitors/passkeys/options', {}, as)).json()) as { challenge: string };
+		const body = (password?: string) => ({ response: answer(challenge, { id: 'cred-9', ok: true }), name: 'Phone', password });
+		expect((await post('/api/visitors/passkeys', body(), as)).status).toBe(401);
+		expect((await post('/api/visitors/passkeys', body('wrong-password'), as)).status).toBe(401);
+		expect(db.prepare('SELECT count(*) AS n FROM visitor_passkeys').get()).toEqual({ n: 0 });
+		// the challenge is still good: a wrong password doesn't use it up
+		expect((await post('/api/visitors/passkeys', body('visitor-pass-1'), as)).status).toBe(201);
+	});
+
+	it('asks someone with no password for a session started in the last 10 minutes', async () => {
+		const { post, as, db } = await setup();
+		db.prepare("UPDATE visitors SET password_hash = ''").run();
+		const add = async () => {
+			const { challenge } = (await (await post('/api/visitors/passkeys/options', {}, as)).json()) as { challenge: string };
+			return post('/api/visitors/passkeys', { response: answer(challenge, { id: `cred-${Math.random()}`, ok: true }) }, as);
+		};
+		expect((await add()).status).toBe(201);
+		db.prepare('UPDATE visitor_sessions SET expires_at = ?').run(new Date(Date.now() + 29 * 86_400_000).toISOString());
+		expect(((await add()) as Response).status).toBe(403);
+	});
+
 	const signInWithPasskey = async (post: (p: string, b?: unknown) => Response | Promise<Response>, counter = 1) => {
 		const { challenge } = (await (await post('/api/visitors/passkey/options')).json()) as { challenge: string };
 		return post('/api/visitors/passkey/login', { response: answer(challenge, { id: 'cred-1', ok: true, counter }) });

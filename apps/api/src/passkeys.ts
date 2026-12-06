@@ -104,6 +104,7 @@ export function createPasskeys(
 		startSession,
 		ticketUser,
 		finishTicket,
+		confirm,
 		addressOf,
 	}: {
 		/** `auth.passkeys` or `visitors.passkeys`; without it there are none. */
@@ -119,6 +120,8 @@ export function createPasskeys(
 		ticketUser: (ticket: unknown) => Person | undefined;
 		/** Ends the code step of that ticket and starts the session. */
 		finishTicket: (c: Context, ticket: string, user: Person, via: string) => Response;
+		/** Asks the signed-in person to prove who they are before a passkey is added; null when they have, else the answer. */
+		confirm: (c: Context, user: Person, password: unknown) => Promise<Response | null>;
 		addressOf?: (c: Context) => string | null;
 	},
 ) {
@@ -172,6 +175,8 @@ export function createPasskeys(
 		const user = signedIn(c);
 		if (!user) return c.json({ error: 'unauthorized' }, 401);
 		const body = await c.req.json().catch(() => null);
+		const denied = await confirm(c, user, body?.password);
+		if (denied) return denied;
 		const claimed = claim(body?.response, 'register');
 		if (!claimed || claimed.userId !== user.id) return c.json({ error: 'passkey_failed' }, 400);
 		const made = await webauthn.verifyRegistration({ response: body.response, challenge: claimed.challenge, origins, rpId }).catch(() => null);
