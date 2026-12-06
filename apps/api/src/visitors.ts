@@ -49,6 +49,13 @@ export function createVisitors(
 	const byId = db.prepare('SELECT * FROM visitors WHERE id = ?');
 	const insert = db.prepare('INSERT INTO visitors (id, email, password_hash, profile, created_at) VALUES (?, ?, ?, ?, ?)');
 	const verify = db.prepare('UPDATE visitors SET email_verified_at = coalesce(email_verified_at, ?) WHERE id = ?');
+	// An account nobody has proved the email of may have been made by someone else, who chose its password. The
+	// person who proves they own the email another way (a provider, a sign-in link) gets it without that password.
+	const claim = (row: Row) => {
+		if (row.email_verified_at) return;
+		db.prepare("UPDATE visitors SET password_hash = '' WHERE id = ?").run(row.id);
+		db.prepare('DELETE FROM visitor_sessions WHERE visitor_id = ?').run(row.id);
+	};
 	const setPassword = db.prepare('UPDATE visitors SET password_hash = ? WHERE id = ?');
 	const setProfile = db.prepare('UPDATE visitors SET profile = ? WHERE id = ?');
 	const insertSession = db.prepare('INSERT INTO visitor_sessions (token_hash, visitor_id, expires_at) VALUES (?, ?, ?)');
@@ -126,7 +133,10 @@ export function createVisitors(
 		}
 		if (row.disabled_at) return null;
 		// the provider vouched for the email, so it is confirmed
-		if (vouched) verify.run(new Date().toISOString(), row.id);
+		if (vouched) {
+			claim(row);
+			verify.run(new Date().toISOString(), row.id);
+		}
 		db.prepare("INSERT OR REPLACE INTO identities (provider, subject, owner, owner_id, email, created_at) VALUES (?, ?, 'visitor', ?, ?, ?)").run(provider, who.subject, row.id, who.email, new Date().toISOString());
 		return row.id;
 	};
@@ -137,7 +147,9 @@ export function createVisitors(
 	};
 
 	const dummyHash = hashPassword(randomUUID());
+	// failed passwords, per email and per address: only failures count, so signing in is never what runs a visitor out
 	const failures = createLimiter({ max: 5, windowMs: 15 * 60_000 });
+	const failuresFrom = createLimiter({ max: 30, windowMs: 15 * 60_000 });
 	const perAddress = createLimiter({ max: 20, windowMs: 3_600_000 });
 	const perEmail = createLimiter({ max: 5, windowMs: 3_600_000 });
 	const tooMany = (c: Context, wait: number) => {
@@ -196,11 +208,17 @@ export function createVisitors(
 		const body = await asked(c);
 		const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
 		const password = typeof body.password === 'string' ? body.password : '';
-		const wait = Math.max(failures.hit(`email:${email}`), perAddress.hit(`login:${addressOf?.(c) ?? ''}`));
+		const from = `login:${addressOf?.(c) ?? ''}`;
+		const wait = Math.max(failures.blocked(`email:${email}`), failuresFrom.blocked(from));
 		if (wait) return tooMany(c, wait);
 		const row = byEmail.get(email) as Row | undefined;
 		const ok = await verifyPassword(password, row?.password_hash || (await dummyHash));
-		if (!row || !ok || row.disabled_at) return c.json({ error: 'invalid_credentials' }, 401);
+		if (!row || !ok || row.disabled_at) {
+			failures.hit(`email:${email}`);
+			failuresFrom.hit(from);
+			return c.json({ error: 'invalid_credentials' }, 401);
+		}
+		failures.clear(`email:${email}`);
 		// said only to someone who knows the password
 		if (!row.email_verified_at) return c.json({ error: 'not_verified' }, 403);
 		note(c, { action: 'visitor.login', actor: row.email, collection: 'visitors', entryId: row.id });
@@ -235,10 +253,13 @@ export function createVisitors(
 		const body = await asked(c);
 		const parsed = v.safeParse(v.object({ current: v.string(), password: passwordSchema }), body);
 		if (!parsed.success) return invalid(c, v.flatten(parsed.issues).nested);
-		const wait = failures.hit(`email:${visitor.email}`);
+		const wait = failures.blocked(`email:${visitor.email}`);
 		if (wait) return tooMany(c, wait);
 		const row = byId.get(visitor.id) as Row;
-		if (!(await verifyPassword(parsed.output.current, row.password_hash))) return c.json({ error: 'invalid_credentials' }, 401);
+		if (!(await verifyPassword(parsed.output.current, row.password_hash))) {
+			failures.hit(`email:${visitor.email}`);
+			return c.json({ error: 'invalid_credentials' }, 401);
+		}
 		setPassword.run(await hashPassword(parsed.output.password), visitor.id);
 		// every other device is signed out
 		deleteOtherSessions.run(visitor.id, hashToken(tokenOf(c)));
@@ -283,6 +304,7 @@ export function createVisitors(
 		const used = links?.magic ? tokens.consume((await asked(c)).token, 'magic') : undefined;
 		const row = used?.subject === 'visitor' ? (byId.get(used.subject_id) as Row | undefined) : undefined;
 		if (!row || row.disabled_at) return c.json({ error: 'not_found' }, 404);
+		claim(row);
 		verify.run(new Date().toISOString(), row.id);
 		note(c, { action: 'visitor.login', actor: row.email, collection: 'visitors', entryId: row.id, details: { magicLink: true } });
 		return c.json({ token: startSession(row.id), visitor: { ...toVisitor(row), verified: true } });
@@ -301,9 +323,12 @@ export function createVisitors(
 		if (!visitor) return c.json({ error: 'unauthorized' }, 401);
 		const row = byId.get(visitor.id) as Row;
 		if (row.password_hash) {
-			const wait = failures.hit(`email:${visitor.email}`);
+			const wait = failures.blocked(`email:${visitor.email}`);
 			if (wait) return tooMany(c, wait);
-			if (!(await verifyPassword(String((await asked(c)).password ?? ''), row.password_hash))) return c.json({ error: 'invalid_credentials' }, 401);
+			if (!(await verifyPassword(String((await asked(c)).password ?? ''), row.password_hash))) {
+				failures.hit(`email:${visitor.email}`);
+				return c.json({ error: 'invalid_credentials' }, 401);
+			}
 		} else {
 			const started = db.prepare('SELECT expires_at FROM visitor_sessions WHERE token_hash = ?').get(hashToken(tokenOf(c))) as { expires_at: string } | undefined;
 			const age = started ? Date.now() - (Date.parse(started.expires_at) - sessionDays * 86_400_000) : Infinity;

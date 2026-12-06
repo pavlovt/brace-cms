@@ -177,6 +177,7 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- Found in a review of the login code: a visitor's good logins counted toward the limit on bad ones, and an account made with someone else's email kept its password when the owner proved the email another way. (API)
 - Public lists read only the published entries through a new partial index on `(collection, published_at, id)`,
   and the check for a taken slug writes the field name into its SQL so it uses the unique index. Both read the whole
   collection before: with 100,000 posts the list took about 758 ms and the slug check 567 ms; they now use an index.
@@ -184,6 +185,7 @@ versions has a git tag or a GitHub release.
 
 ### Docs
 
+- A guide to the security of sign-in, with what the review of the login code checked. (API)
 - A guide to visitor accounts. (API)
 - A guide to performance, with `pnpm bench` for timing the common requests at 1,000 to 100,000 entries. (API)
 - A guide to automations, and the roadmap marks 0.9 as done.

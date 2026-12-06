@@ -281,7 +281,7 @@ measuring it so it stays that way.
 | The admin calls the API in process | When the `brace-cms` command serves both, the admin's server code calls the API's handler directly instead of over HTTP on the same port. |
 | Version history that doesn't grow forever | An optional limit on versions kept per entry, or on their age; published versions are kept. |
 
-## After 1.0: More ways to sign in
+## After 1.0: More ways to sign in (done)
 
 **Goal:** sign in with Google, Microsoft, GitHub, Apple or a company's OIDC login, with passkeys
 or an emailed link, and accounts for a site's visitors, built into brace-cms the way PocketBase
