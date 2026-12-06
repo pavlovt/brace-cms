@@ -102,6 +102,19 @@ esbuild and postject are optional: `brace-cms build` asks for them only when it 
 doesn't need them. A content model that reads files at run time (`readFileSync('./x.json')`) needs them
 next to the program, since only what it imports goes in.
 
+## Writes and a power cut
+
+brace-cms sets SQLite's `synchronous` to `NORMAL`, which SQLite recommends with its write-ahead log: a crash of
+the process or a restart loses nothing, but a sudden power cut or kernel crash can lose the last few commits
+(never corrupt the database). For a server where that matters more than speed, ask for the stricter setting:
+
+```ts
+database: { synchronous: 'full' },
+```
+
+It also waits up to five seconds for a locked database, so `brace-cms import` against the file of a running
+server waits instead of failing at once.
+
 ## Behind a proxy
 
 Put brace-cms behind a proxy that handles TLS, such as Caddy or nginx, and pass

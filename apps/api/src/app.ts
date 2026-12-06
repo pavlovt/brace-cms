@@ -45,7 +45,7 @@ import { createBackups } from './backup.ts';
 import { createBuilder } from './builder.ts';
 import { createMailer, type SendEmail } from './email.ts';
 import { createForms } from './forms.ts';
-import { jsonPath, singleId, syncLocalizedFields, syncSites, syncUniqueIndexes, uniqueIndexName, type Row } from './db.ts';
+import { jsonPath, singleId, syncLocalizedFields, syncFieldIndexes, syncSites, syncUniqueIndexes, uniqueIndexName, type Row } from './db.ts';
 import { Cancel, createContext, runHook } from './hooks.ts';
 import { searchMatch, syncSearch } from './search.ts';
 import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
@@ -332,6 +332,7 @@ export function createApp({
 	syncSites(db, config);
 	syncLocalizedFields(db, config);
 	syncUniqueIndexes(db, config);
+	syncFieldIndexes(db, config);
 	syncOrder(db, config);
 	// after the migrations above, which rewrite entries; a change they make also changes what is indexed
 	syncSearch(db, config);

@@ -34,7 +34,7 @@ export type Cms = {
 export async function createCms({ config, db: file, uploadsDir, admin = true, apiUrl, schemaFile, loadAdmin }: CmsOptions): Promise<Cms> {
 	const checked = defineConfig(config);
 	const path = file ?? process.env.CMS_DB ?? 'data/cms.db';
-	const db = openDb(path === ':memory:' ? path : resolve(path));
+	const db = openDb(path === ':memory:' ? path : resolve(path), checked.database);
 	const app = createApp({ config: checked, db, uploadsDir, schemaFile });
 	const api = getRequestListener(app.fetch);
 

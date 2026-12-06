@@ -14,6 +14,10 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- `index: true` on a field makes indexes on its value, so `where` filters and sorting don't scan the collection:
+  one for drafts and one for published reads. (schema, API)
+- `database.synchronous` in the config. The default is now `NORMAL`, as SQLite recommends with WAL, and a locked database
+  is waited for up to five seconds. (schema, API)
 - `brace-cms build`: the content model, the API and the admin in one `app.mjs`, and with `--binary` one executable
   (Node's single executable applications). esbuild and postject are optional peer dependencies. (CLI)
 - Deployment examples in `examples/docker`: a Dockerfile, Fly.io and Litestream files, with a guide for Docker, Fly.io,

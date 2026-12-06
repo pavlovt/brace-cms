@@ -67,6 +67,7 @@ Every field takes these:
 | `name` | The key in the stored entry. Letters, digits and `_`. `id`, `createdAt`, `updatedAt`, `publishedAt` and `status` are taken. |
 | `label` | Shown in the admin. Defaults to the name as words: `publishedOn` → "Published on". |
 | `required` | The entry can't be saved without it. For an array or blocks: at least one row. |
+| `index` | An index on the value, so filtering with `where` and sorting on this field stay fast with many entries. For `text`, `number`, `date`, `datetime`, `select`, `boolean`, `email`, `url`, `slug`, and single `relation` or `upload` fields at the top level, not localized ones. Costs a little on every write, so use it on the fields you filter or sort by. |
 | `unique` | No two entries may have the same value. Kept by a SQLite index, so it holds even for two saves at once. Not for `boolean`, `json`, nested fields, and `many` relations or uploads. |
 | `validate(value, doc)` | Your own check, run on the server after the built-in ones, with the whole entry. Return `true` (or nothing) when the value is fine, or a message. May be `async`. |
 | `condition` | When the field applies; see [conditions](#conditions). |

@@ -73,6 +73,8 @@ interface BaseField {
 	condition?: Condition;
 	/** No two entries of the collection may have the same value. Enforced by SQLite. */
 	unique?: boolean;
+	/** An index on the value, so filtering (`where`) and sorting on this field don't read the whole collection. */
+	index?: boolean;
 	/**
 	 * Runs on the server after the built-in checks pass, with the whole document. Not sent to
 	 * the admin, which shows the message the server returns.
@@ -656,6 +658,13 @@ export interface Config {
 	roles?: Record<string, Role>;
 	/** Machine translation of localized content. */
 	translation?: TranslationConfig;
+	database?: {
+		/**
+		 * `normal` (default) is what SQLite recommends with its write-ahead log: a crash of the process loses
+		 * nothing, but a power cut can lose the last commits. `full` waits for the disk on every commit.
+		 */
+		synchronous?: 'normal' | 'full';
+	};
 	media?: {
 		/** The largest upload in bytes. Default: 20 MB. */
 		maxSize?: number;
@@ -781,6 +790,8 @@ export const textDirection = (locale: string): 'ltr' | 'rtl' =>
 	rtlLanguages.has(locale.split('-')[0].toLowerCase()) ? 'rtl' : 'ltr';
 
 const slugPattern = /^[a-z][a-z0-9-]*$/;
+/** Field types that `index` works for: those that `unique` does, and booleans. */
+const indexTypes = new Set<FieldType>(['text', 'number', 'date', 'select', 'relation', 'upload', 'slug', 'email', 'url', 'datetime', 'boolean']);
 /** Field types whose values can be compared for `unique`. */
 const uniqueTypes = new Set<FieldType>(['text', 'number', 'date', 'select', 'relation', 'upload', 'slug', 'email', 'url', 'datetime']);
 const namePattern = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
@@ -1176,6 +1187,9 @@ function checkFields(where: string, fields: Field[], top: boolean, localization:
 			throw new Error(`${where}: upload field "${field.name}" has a bad mimeTypes entry`);
 		}
 		const many = (field.type === 'relation' || field.type === 'upload') && field.many;
+		if (field.index && (!top || !indexTypes.has(field.type) || many || field.localized)) {
+			throw new Error(`${where}: field "${field.name}" can't be indexed`);
+		}
 		if (field.unique && (!top || !uniqueTypes.has(field.type) || many)) {
 			throw new Error(`${where}: field "${field.name}" can't be unique`);
 		}

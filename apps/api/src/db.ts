@@ -7,12 +7,14 @@ import { isPerSite, isUnique, localeInfo, siteInfo, type Config, type Field } fr
  * Every collection shares one table: the fields live in the `data` JSON column,
  * so adding a collection or a field needs no migration.
  */
-export function openDb(path: string): DatabaseSync {
+export function openDb(path: string, { synchronous = 'normal' }: { synchronous?: 'normal' | 'full' } = {}): DatabaseSync {
 	if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
 	const db = new DatabaseSync(path);
 	db.exec(`
 		PRAGMA journal_mode = WAL;
 		PRAGMA foreign_keys = ON;
+		PRAGMA synchronous = ${synchronous === 'full' ? 'FULL' : 'NORMAL'};
+		PRAGMA busy_timeout = 5000;
 		CREATE TABLE IF NOT EXISTS entries (
 			id TEXT PRIMARY KEY,
 			collection TEXT NOT NULL,
@@ -532,6 +534,40 @@ export function syncUniqueIndexes(db: DatabaseSync, config: Config) {
 			);
 		}
 	}
+}
+
+export const fieldIndexName = (collection: string, field: string, published: boolean) => `${published ? 'idxp' : 'idx'}_${collection}_${field}`;
+
+/**
+ * Makes the database's indexes for `index: true` fields match the config: for each, one partial index
+ * on the draft's value and one on the published copy's, which is what published reads filter.
+ */
+export function syncFieldIndexes(db: DatabaseSync, config: Config) {
+	const wanted = new Map<string, string>();
+	for (const collection of config.collections) {
+		const perSite = isPerSite(config, collection);
+		for (const field of collection.fields) {
+			if (!field.index) continue;
+			const site = perSite ? 'site, ' : '';
+			const path = jsonPath(field.name);
+			// slugs and field names are checked by defineConfig, so they are safe inside the SQL text
+			wanted.set(
+				fieldIndexName(collection.slug, field.name, false),
+				`ON entries (collection, ${site}json_extract(data, '${path}'), id)`,
+			);
+			wanted.set(
+				fieldIndexName(collection.slug, field.name, true),
+				`ON entries (collection, ${site}json_extract(published, '${path}'), id) WHERE published IS NOT NULL`,
+			);
+		}
+	}
+	const existing = new Set(
+		(db.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND (name GLOB 'idx_*' OR name GLOB 'idxp_*')`).all() as { name: string }[]).map(
+			(row) => row.name,
+		),
+	);
+	for (const name of existing) if (!wanted.has(name)) db.exec(`DROP INDEX "${name}"`);
+	for (const [name, on] of wanted) if (!existing.has(name)) db.exec(`CREATE INDEX "${name}" ${on}`);
 }
 
 /**
