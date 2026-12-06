@@ -3,6 +3,6 @@
   "include": ["src", "../../cms.config.ts"],
   "compilerOptions": {
     // the generated fixture imports the client as a site would
-    "paths": { "brace-cms/client": ["../../packages/schema/src/client.ts"] }
+    "paths": { "@brace-cms/cms/client": ["../../packages/schema/src/client.ts"] }
   }
 }

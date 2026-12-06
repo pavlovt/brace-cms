@@ -8,7 +8,7 @@ MIT licensed.
 
 Documentation: https://pavlovt.github.io/brace-cms/
 
-It is published to npm as one package, `brace-cms`: see [its README](packages/brace-cms/README.md)
+It is published to npm as one package, `@brace-cms/cms` (the command it installs is `brace-cms`): see [its README](packages/brace-cms/README.md)
 for how to use it. This file is about working on it.
 
 ## Layout
@@ -46,7 +46,7 @@ To run the package as users get it:
 
 ```sh
 pnpm build
-cd packages/brace-cms && pnpm pack   # brace-cms-<version>.tgz, to npm install elsewhere
+cd packages/brace-cms && pnpm pack   # brace-cms-cms-<version>.tgz, to npm install elsewhere
 ```
 
 ## API

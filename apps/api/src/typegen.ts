@@ -1,4 +1,4 @@
-// `brace-cms types`: the content model as TypeScript, for brace-cms/client.
+// `brace-cms types`: the content model as TypeScript, for @brace-cms/cms/client.
 import { eachFieldDeep, type Collection, type Config, type Field } from '@brace-cms/schema';
 import { kindOf, type FilterKind } from './where.ts';
 
@@ -127,7 +127,7 @@ export function generateTypes(config: Config): string {
 
 	return [
 		'// Written by `brace-cms types`. Run it again after changing the config; edits here are lost.\n',
-		"import type * as brace from 'brace-cms/client';\n",
+		"import type * as brace from '@brace-cms/cms/client';\n",
 		`export type Locale = ${union(config.localization?.locales ?? [])};\nexport type Site = ${union(config.sites?.map((s) => s.name) ?? [])};\n`,
 		...config.collections.map(interfaceOf),
 		`export type Schema = {\n\tlocale: Locale;\n\tsite: Site;\n\tcollections: {\n${config.collections.map(entryOf).join('')}\t};\n};\n`,

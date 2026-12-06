@@ -15,7 +15,7 @@ Create `cms.schema.json`, or start with an empty list:
 and add its collections to the config:
 
 ```ts
-import { defineConfig, fromSchema } from 'brace-cms';
+import { defineConfig, fromSchema } from '@brace-cms/cms';
 import schema from './cms.schema.json' with { type: 'json' };
 
 export default defineConfig({

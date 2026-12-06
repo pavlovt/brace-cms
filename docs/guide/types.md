@@ -14,8 +14,8 @@ puts it elsewhere, and `--config` names another config. It doesn't open the data
 after changing the config, and commit the file or make it part of your build.
 
 It holds an interface per collection, named after the slug (`blog-posts` → `BlogPosts`), `Locale`,
-`Site`, and a `Schema` for the client. It imports its helper types from `brace-cms/client`, so the
-project that uses it needs `brace-cms` installed.
+`Site`, and a `Schema` for the client. It imports its helper types from `@brace-cms/cms/client`, so the
+project that uses it needs `@brace-cms/cms` installed.
 
 ## Field types
 
@@ -37,7 +37,7 @@ before a field became required still lacks it until it is saved again.
 ## The client
 
 ```ts
-import { createClient } from 'brace-cms/client';
+import { createClient } from '@brace-cms/cms/client';
 import type { Schema } from './cms-types';
 
 const cms = createClient<Schema>({ url: 'https://cms.example.com' });

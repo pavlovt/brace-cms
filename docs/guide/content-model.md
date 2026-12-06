@@ -13,7 +13,7 @@ imports; see [the content-type builder](builder.md).
 ## Collections
 
 ```ts
-import { defineConfig } from 'brace-cms';
+import { defineConfig } from '@brace-cms/cms';
 
 export default defineConfig({
 	collections: [
@@ -213,7 +213,7 @@ so running it again updates them, replacing edits made since.
 
 ## SEO fields
 
-`seoFields()` from `brace-cms` is a ready-made group named `seo`: `title`, `description`, `image`,
+`seoFields()` from `@brace-cms/cms` is a ready-made group named `seo`: `title`, `description`, `image`,
 `canonical` and `noindex`. The admin shows length hints and how a search result may look; nothing is
 enforced. It is a plain group, so name it with `seoFields({ name: 'social' })` or change its `fields`.
 
@@ -319,7 +319,7 @@ API refuses anything else, and links that don't go to `http(s):`, `mailto:`, `te
 other attributes are dropped.
 
 ```ts
-import { renderRichText, richTextToText } from 'brace-cms';
+import { renderRichText, richTextToText } from '@brace-cms/cms';
 
 renderRichText(post.body); // '<h2>Who we are</h2><p>We build <a href="/about"><strong>small</strong></a></p>'
 richTextToText(post.body); // 'Who we are\nWe build small', for excerpts and search

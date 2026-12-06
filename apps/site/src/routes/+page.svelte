@@ -20,10 +20,10 @@
 	const code = (text: string) =>
 		`<pre class="overflow-x-auto rounded-lg border bg-muted p-4 text-sm" dir="ltr"><code>${text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</code></pre>`;
 
-	const install = '$ npm install brace-cms';
+	const install = '$ npm install @brace-cms/cms';
 	const run = '$ npx brace-cms\nbrace-cms on http://localhost:4000';
 	const config = `// cms.config.ts
-import { defineConfig } from 'brace-cms';
+import { defineConfig } from '@brace-cms/cms';
 
 export default defineConfig({
 	collections: [

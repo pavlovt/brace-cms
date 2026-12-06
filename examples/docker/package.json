@@ -2,6 +2,6 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "brace-cms": "latest"
+    "@brace-cms/cms": "latest"
   }
 }

@@ -132,7 +132,7 @@ served meanwhile. The admin's draft lists and single reads stay under 10 ms.
 
 | Feature | Taken from | Notes |
 |---|---|---|
-| Generated TypeScript types and a typed client | Payload `generate:types` | `brace-cms types` writes the types; `brace-cms/client` gives `cms.posts.list({ where })` with checked fields. |
+| Generated TypeScript types and a typed client | Payload `generate:types` | `brace-cms types` writes the types; `@brace-cms/cms/client` gives `cms.posts.list({ where })` with checked fields. |
 | Filtering | Payload `where`, Directus filter | `?where[category][eq]=news`, `in`, `lt`, `contains`, `exists`; field selection; relation depth up to 3. |
 | Full-text search | | SQLite FTS5, kept up to date by triggers. Cheap, fast, and no search server. |
 | Reverse relations ("used in") | Contentful, Sanity references | Which entries point to this one. Also blocks deleting an entry that is still referenced, unless forced. |
@@ -146,7 +146,7 @@ served meanwhile. The admin's draft lists and single reads stay under 10 ms.
 | Field renames | | Renaming a field in the config moves the stored data, with a confirmation step. JSON storage makes this a data change, not a schema migration. |
 | Embed field | EmDash embeds plugin | `type: 'embed'`: paste a YouTube, Vimeo, Bluesky, Mastodon or similar link. On save the API asks the provider (oEmbed) and stores the URL, provider, title, thumbnail and embed HTML, so sites render it without calling out. Only known providers are called. Also an embed node in rich text. |
 | Tags field | EmDash field-kit | `type: 'tags'`: a list of short strings, typed with Enter or picked from values already used in that field. For free-form labels; a `relation` to a tags collection stays the choice when tags need their own pages. |
-| SEO fields | EmDash SEO plugins (community) | `seoFields()` from `brace-cms` gives a ready-made group: title, description, image, canonical URL and `noindex`, with length hints and a search-result preview in the editor. A plain group underneath, so it can be extended or left out. |
+| SEO fields | EmDash SEO plugins (community) | `seoFields()` from `@brace-cms/cms` gives a ready-made group: title, description, image, canonical URL and `noindex`, with length hints and a search-result preview in the editor. A plain group underneath, so it can be extended or left out. |
 | Redirects | Payload redirects plugin, WordPress Redirection, Drupal Redirect | When the slug of a published entry changes, the old path is kept as a redirect to the entry. A redirects collection holds these and hand-made ones (from, to, 301 or 302), with loops refused. Sites read them from `GET /api/redirects` and apply them, since brace-cms doesn't serve the site. |
 | Manual order and trees | Payload nested docs plugin, Directus, Drupal taxonomy | `orderable: true` on a collection gives entries an order set by drag-and-drop in the list. `tree: true` adds a parent relation, a tree view in the admin and a path built from the parents' slugs, for nested pages, navigation and categories. Cycles are refused. |
 | Trash | Payload trash, WordPress, Directus archive | Deleting moves an entry to the trash, where it stays for 30 days (configurable) and can be restored with its versions; emptying it is the real delete. The API leaves trashed entries out. A trashed entry frees its unique values, so a restore checks them again. Webhooks and the audit log see the move to the trash as a delete. |

@@ -28,7 +28,7 @@ everywhere else.
 
 [`examples/docker`](https://github.com/pavlovt/brace-cms/tree/main/examples/docker) holds a Dockerfile to copy
 into your project, next to `package.json` and `cms.config.ts`. It is a template, not a published image: it
-installs your project's `brace-cms` and starts it on port 8080, with the database, uploads and backups in
+installs your project's `@brace-cms/cms` and starts it on port 8080, with the database, uploads and backups in
 `/data`.
 
 ```sh
@@ -198,7 +198,7 @@ npx brace-cms reset-two-factor you@example.com
 ## Upgrading
 
 ```sh
-npm install brace-cms@latest
+npm install @brace-cms/cms@latest
 ```
 
 brace-cms updates its database when it starts, and keeps what you had: entries saved before
@@ -220,11 +220,11 @@ uploaded files: copy the `uploads` folder next to the database. For a full copy,
 
 ## Inside your own app
 
-`brace-cms/server` gives the same server as the command, to run in a Node app:
+`@brace-cms/cms/server` gives the same server as the command, to run in a Node app:
 
 ```js
 import { createServer } from 'node:http';
-import { createCms } from 'brace-cms/server';
+import { createCms } from '@brace-cms/cms/server';
 import config from './cms.config.ts';
 
 const cms = await createCms({ config, db: 'data/cms.db', apiUrl: 'http://127.0.0.1:3000' });

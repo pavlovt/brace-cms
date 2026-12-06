@@ -28,13 +28,13 @@ Needs Node 24 or later. MIT licensed.
 ## Start
 
 ```sh
-npm install brace-cms
+npm install @brace-cms/cms
 ```
 
 Create `cms.config.ts`:
 
 ```ts
-import { defineConfig } from 'brace-cms';
+import { defineConfig } from '@brace-cms/cms';
 
 export default defineConfig({
 	collections: [
@@ -79,6 +79,6 @@ folder, and the changes in each version in the [changelog](CHANGELOG.md).
 
 ## In your own app
 
-`createCms` from `brace-cms/server` gives the API and the admin as a Node request handler. See the
+`createCms` from `@brace-cms/cms/server` gives the API and the admin as a Node request handler. See the
 [deployment guide](https://github.com/pavlovt/brace-cms/blob/main/docs/guide/deployment.md#inside-your-own-app).
 

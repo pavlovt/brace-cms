@@ -27,7 +27,7 @@ Commands:
   start          Serve the content API (/api) and the admin UI on one port (the default)
   dev            Like start, on this computer only: restarts when cms.config.ts or cms.schema.json
                  changes, and lets admins change cms.schema.json in the admin
-  types          Write the TypeScript types of the content model, for brace-cms/client
+  types          Write the TypeScript types of the content model, for @brace-cms/cms/client
   build          Write app.mjs: the content model, the API and the admin in one file, run with node app.mjs.
                  Needs esbuild (npm install --save-dev esbuild). With --binary, one executable that
                  needs no Node install, for this operating system; it also needs postject.

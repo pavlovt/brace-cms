@@ -11,7 +11,7 @@ export type PreviewUpdate = { collection: string; id: string; doc: Record<string
  * localized field's value in `locale`, the language being edited, falling back to the default.
  *
  * ```ts
- * import { onPreview } from 'brace-cms';
+ * import { onPreview } from '@brace-cms/cms';
  * onPreview('https://cms.example.com', ({ doc }) => (post = doc));
  * ```
  */

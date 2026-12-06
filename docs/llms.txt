@@ -2,13 +2,13 @@
 
 > brace-cms is a small headless CMS in one Node 24 process: the content model in a TypeScript
 > file (cms.config.ts), a REST API, an admin UI written in BraceML, and the data in one SQLite
-> file. Install with `npm install brace-cms`, run with `npx brace-cms` (port 4000). MIT.
+> file. Install with `npm install @brace-cms/cms`, run with `npx brace-cms` (port 4000). MIT.
 > Full guides: https://pavlovt.github.io/brace-cms/docs/
 
 ## Config
 
 ```ts
-import { defineConfig } from 'brace-cms';
+import { defineConfig } from '@brace-cms/cms';
 export default defineConfig({
   collections: [
     { slug: 'posts', useAsTitle: 'title', access: { read: 'public' },
@@ -62,7 +62,7 @@ export default defineConfig({
 - Used in: `GET /api/<slug>/<id>/references`. DELETE of a referenced entry is `409 referenced` without `?force=1`.
 - Realtime: server-sent events at `GET /api/<slug>/events` and `/api/<slug>/<id>/events`; data `{ collection, id, doc }`.
 - OpenAPI 3.1: `GET /api/openapi.json`, for the collections the caller may read.
-- As a library: `createCms({ config, db, apiUrl, admin })` from `brace-cms/server` gives `{ app, handler, close }`.
+- As a library: `createCms({ config, db, apiUrl, admin })` from `@brace-cms/cms/server` gives `{ app, handler, close }`.
 - Outside logins: `auth: { resolveUser: ({ request }) => ({ email, role }) | null, passwordLogin? }`.
 - CLI: `brace-cms export [file]`, `import <file> [--dry-run]`, `seed [cms.seed.json]` ({ entries: [{ collection, id?, data, published? }] }).
 - Rename a top-level field: add `renamedFrom: '<old>'`, then run `brace-cms rename`.
@@ -91,7 +91,7 @@ export default defineConfig({
   site is a 404. A per-site singleton's id is `<slug>:<site>`. Media is per site or shared. `GET /api/sites`. Roles can
   list `sites`. Webhook payloads gain `site`.
 - Rich text is a Tiptap/ProseMirror JSON tree; render it with
-  `import { renderRichText } from 'brace-cms'` (escaped, safe HTML) or `richTextToText`.
+  `import { renderRichText } from '@brace-cms/cms'` (escaped, safe HTML) or `richTextToText`.
 - Media: upload fields hold ids; with depth=1 they become `{ url, alt, width, height, focalX, focalY, … }`.
   Resized images: `<url>?w=800&h=600&format=webp` when sharp is installed.
 
@@ -105,7 +105,7 @@ export default defineConfig({
 ## Previews
 
 - A preview link carries `?preview=bp_…`, a token that reads drafts for an hour.
-- On the site: `import { onPreview, previewToken } from 'brace-cms'`;
+- On the site: `import { onPreview, previewToken } from '@brace-cms/cms'`;
   `previewToken(url)` returns the token or null; `onPreview(adminOrigin, ({ doc }) => …)` follows
   the editor live in an iframe.
 
@@ -128,7 +128,7 @@ export default defineConfig({
 
 - `npx brace-cms types [--out file]` writes `cms-types.ts`: an interface per collection (named after the slug), Locale,
   Site and Schema.
-- `import { createClient, CmsError } from 'brace-cms/client'`; `createClient<Schema>({ url, token?, site?, locale?, fetch? })`.
+- `import { createClient, CmsError } from '@brace-cms/cms/client'`; `createClient<Schema>({ url, token?, site?, locale?, fetch? })`.
 - `cms.posts.list({ where, sort, limit, page, q, depth, select, draft, locale, site })`, `cms.posts.get(id, opts)`,
   singletons `cms.settings.get(opts)`; `cms['blog-posts']` for a slug with `-`. Read-only.
 - A missing entry is null; other refusals throw CmsError `{ status, error, issues }`.

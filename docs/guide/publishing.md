@@ -118,7 +118,7 @@ The function runs only on the server. The editor then has two buttons:
   ignored.
 
 ```ts
-import { onPreview, previewToken } from 'brace-cms';
+import { onPreview, previewToken } from '@brace-cms/cms';
 
 // on the server: the draft, while the preview token is in the address
 const token = previewToken(request.url);

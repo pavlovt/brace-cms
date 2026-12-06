@@ -1,5 +1,5 @@
 {
-  "name": "brace-cms",
+  "name": "@brace-cms/cms",
   "version": "0.4.6",
   "description": "A small headless CMS: a TypeScript content model, a REST API on SQLite and an admin UI, in one process",
   "keywords": [
@@ -43,6 +43,9 @@
     "README.md",
     "LICENSE"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=24"
   },

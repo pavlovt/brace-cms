@@ -1,4 +1,4 @@
-// The typed client, published as brace-cms/client. It runs in browsers and on servers, so it
+// The typed client, published as @brace-cms/cms/client. It runs in browsers and on servers, so it
 // imports nothing at runtime.
 import type { Embed } from './embed.ts';
 import type { RichTextNode } from './richtext.ts';
@@ -188,7 +188,7 @@ type Options = {
  * A client for the content API, typed by the `Schema` that `brace-cms types` writes.
  *
  * ```ts
- * import { createClient } from 'brace-cms/client';
+ * import { createClient } from '@brace-cms/cms/client';
  * import type { Schema } from './cms-types';
  * const cms = createClient<Schema>({ url: 'https://cms.example.com' });
  * const { docs } = await cms.posts.list({ where: { category: { eq: 'news' } }, depth: 1 });

@@ -32,12 +32,12 @@ jobs:
           echo '{"private":true,"type":"module"}' > package.json
           npm install --no-audit --no-fund "$RUNNER_TEMP"/brace-cms-*.tgz
           cat > cms.config.ts <<'CONFIG'
-          import { defineConfig } from 'brace-cms';
+          import { defineConfig } from '@brace-cms/cms';
           export default defineConfig({ collections: [{ slug: 'pages', fields: [{ name: 'title', type: 'text', required: true }] }] });
           CONFIG
           npx brace-cms types
           grep -q 'export interface Pages' cms-types.ts
-          node -e "import('brace-cms/client').then((m) => { if (typeof m.createClient !== 'function') process.exit(1) })"
+          node -e "import('@brace-cms/cms/client').then((m) => { if (typeof m.createClient !== 'function') process.exit(1) })"
           npx brace-cms -p 4100 &
           for i in $(seq 1 30); do curl -sf localhost:4100/api/auth/status && break; sleep 1; done
           curl -sf localhost:4100/api/auth/status | grep -q '"setupRequired":true'
@@ -53,7 +53,7 @@ jobs:
           # the same inside an app of its own, through brace-cms/server
           cat > lib.mjs <<'LIB'
           import { createServer } from 'node:http';
-          import { createCms } from 'brace-cms/server';
+          import { createCms } from '@brace-cms/cms/server';
           import config from './cms.config.ts';
           const cms = await createCms({ config, db: 'lib.db', apiUrl: 'http://127.0.0.1:4200' });
           createServer(cms.handler).listen(4200);
@@ -112,7 +112,7 @@ jobs:
           echo '{"private":true,"type":"module"}' > package.json
           npm install --no-audit --no-fund "$RUNNER_TEMP"/brace-cms-*.tgz esbuild postject
           cat > cms.config.ts <<'CONFIG'
-          import { defineConfig } from 'brace-cms';
+          import { defineConfig } from '@brace-cms/cms';
           export default defineConfig({ collections: [{ slug: 'pages', fields: [{ name: 'title', type: 'text', required: true }] }] });
           CONFIG
           npx brace-cms build

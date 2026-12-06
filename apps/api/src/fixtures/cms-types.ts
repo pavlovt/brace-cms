@@ -1,6 +1,6 @@
 // Written by `brace-cms types`. Run it again after changing the config; edits here are lost.
 
-import type * as brace from 'brace-cms/client';
+import type * as brace from '@brace-cms/cms/client';
 
 export type Locale = "en" | "bg";
 export type Site = "main" | "shop";

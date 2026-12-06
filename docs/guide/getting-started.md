@@ -9,7 +9,7 @@ Node 24 or later.
 ## Install
 
 ```sh
-npm install brace-cms
+npm install @brace-cms/cms
 ```
 
 ## Describe your content
@@ -17,7 +17,7 @@ npm install brace-cms
 Create `cms.config.ts` next to your `package.json`:
 
 ```ts
-import { defineConfig } from 'brace-cms';
+import { defineConfig } from '@brace-cms/cms';
 
 export default defineConfig({
 	collections: [
@@ -94,7 +94,7 @@ Rich text comes as a document tree. To show it, `brace-cms` has a helper that wo
 and in the browser:
 
 ```ts
-import { renderRichText } from 'brace-cms';
+import { renderRichText } from '@brace-cms/cms';
 
 const post = await fetch('http://localhost:4000/api/posts?depth=1').then((r) => r.json()).then((r) => r.docs[0]);
 const html = renderRichText(post.body); // escaped, safe to insert
