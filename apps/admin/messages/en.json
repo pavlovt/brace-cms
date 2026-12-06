@@ -564,5 +564,7 @@
 	"provider_unlink": "Unlink",
 	"provider_last": "This is your only way to sign in. Set a password or link another provider first.",
 	"provider_link_failed": "The provider could not be linked.",
-	"passkey_second": "Use a passkey instead"
+	"passkey_second": "Use a passkey instead",
+	"visitors_two_factor_off": "Turn off two-factor",
+	"visitors_two_factor_sure": "Turn off two-factor login for {email}? They will sign in with the password alone until they set it up again."
 }

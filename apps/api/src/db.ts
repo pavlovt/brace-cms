@@ -143,7 +143,11 @@ export function openDb(path: string, { synchronous = 'normal' }: { synchronous?:
 			profile TEXT NOT NULL DEFAULT '{}',
 			email_verified_at TEXT,
 			created_at TEXT NOT NULL,
-			disabled_at TEXT
+			disabled_at TEXT,
+			totp_secret TEXT,
+			totp_enabled_at TEXT,
+			totp_step INTEGER,
+			backup_codes TEXT CHECK (backup_codes IS NULL OR json_valid(backup_codes))
 		);
 		CREATE TABLE IF NOT EXISTS visitor_sessions (
 			token_hash TEXT PRIMARY KEY,
@@ -402,6 +406,18 @@ function migrate(db: DatabaseSync) {
 			ALTER TABLE users ADD COLUMN totp_enabled_at TEXT;
 			ALTER TABLE users ADD COLUMN totp_step INTEGER;
 			ALTER TABLE users ADD COLUMN backup_codes TEXT CHECK (backup_codes IS NULL OR json_valid(backup_codes));
+			COMMIT;
+		`);
+	}
+	// visitors had no two-factor login before 1.x
+	const visitorColumns = db.prepare(`SELECT name FROM pragma_table_info('visitors')`).all() as { name: string }[];
+	if (!visitorColumns.some((c) => c.name === 'totp_secret')) {
+		db.exec(`
+			BEGIN;
+			ALTER TABLE visitors ADD COLUMN totp_secret TEXT;
+			ALTER TABLE visitors ADD COLUMN totp_enabled_at TEXT;
+			ALTER TABLE visitors ADD COLUMN totp_step INTEGER;
+			ALTER TABLE visitors ADD COLUMN backup_codes TEXT CHECK (backup_codes IS NULL OR json_valid(backup_codes));
 			COMMIT;
 		`);
 	}

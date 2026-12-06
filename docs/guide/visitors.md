@@ -51,7 +51,24 @@ Links are made from `links` in the config, with `{token}` replaced, and work onc
 minutes to reset a password, 15 to sign in. Only a hash of a token is stored. Have your page ask the visitor to press a
 button that sends the token to the API, so a mail scanner that opens links doesn't use it up.
 
-Passwords are stored as scrypt hashes, as the admin's are. Two-factor login and passkeys are for users of the admin only.
+Passwords are stored as scrypt hashes, as the admin's are. Passkeys are for users of the admin only.
+
+## Two-factor login
+
+A visitor can turn on a second step, a code from an authenticator app or one of ten backup codes, as the admin's users
+can. Your page calls, with the visitor's `bv_` token:
+
+- `GET /api/visitors/two-factor` for the state, and `POST /api/visitors/two-factor/setup` for the secret, its
+  `otpauth://` address and a QR code (shown in the authenticator app under the host of `links.verify`);
+- `POST /api/visitors/two-factor/enable` with `{ "code" }` from the app, which returns the backup codes once;
+- `POST /api/visitors/two-factor/backup-codes` and `POST /api/visitors/two-factor/disable`, which also take a code.
+
+Once it is on, `POST /api/visitors/login`, a sign-in link (`/magic-link/confirm`) and a provider (`/oauth/exchange`)
+answer `{ "twoFactor": true, "ticket": "…" }` instead of a session. Send the ticket with a code to
+`POST /api/visitors/login/code` for the session. A ticket works once, for 5 minutes. Five wrong codes lock the email
+for 15 minutes, and the right password doesn't buy more guesses. A password reset doesn't turn two-factor off; a visitor
+who lost both the app and the backup codes is helped by an admin, from the Visitors page or with
+`DELETE /api/visitors/:id/two-factor`.
 
 ## Signing in through a provider
 

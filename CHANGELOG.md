@@ -14,6 +14,7 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Two-factor login for visitors: `/api/visitors/two-factor`, and a code step after the password, a sign-in link or a provider. Admins can turn it off for a visitor. (API, admin)
 - A passkey can answer the code step of two-factor login. (API, admin)
 - Link and unlink sign-in providers on the Account page. (admin)
 - Personal data export and deletion for visitors, for the visitor and for admins, in the audit log. (API) ([fd5b474])

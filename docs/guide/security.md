@@ -61,5 +61,5 @@ or mail servers were tried for real. Report a problem you find with a way to rep
 
 ## Not covered
 
-SAML. Two-factor login and passkeys for visitors. Alerts for an unusual sign-in. Limits kept across restarts or
+SAML. Passkeys for visitors. Alerts for an unusual sign-in. Limits kept across restarts or
 several servers: the counters are in memory, so each process has its own.

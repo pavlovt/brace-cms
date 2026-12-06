@@ -42,6 +42,12 @@
 								input type=hidden name=disabled value={visitor.disabled ? 'false' : 'true'}
 								Button type=submit variant=outline size=sm '{visitor.disabled ? m.visitors_enable() : m.visitors_disable()}'
 							}
+							if visitor.twoFactor {
+								form method=POST action="?/resetTwoFactor" use:enhance={sure(m.visitors_two_factor_sure({ email: visitor.email }))} {
+									input type=hidden name=id value={visitor.id}
+									Button type=submit variant=outline size=sm '{m.visitors_two_factor_off()}'
+								}
+							}
 							form method=POST action="?/delete" use:enhance={sure(m.visitors_delete_sure({ email: visitor.email }))} {
 								input type=hidden name=id value={visitor.id}
 								Button type=submit variant=destructive size=sm '{m.visitors_delete()}'
