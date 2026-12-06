@@ -234,7 +234,6 @@ versions has a git tag or a GitHub release.
 - CI also starts the packed package through `brace-cms/server`. (CLI) ([5cb4a39])
 - CI runs `brace-cms types` and imports `brace-cms/client` from the packed package. (CLI) ([a628a91])
 - The admin and the documentation site use BraceML 0.7.0 (`@braceml/svelte`). (admin, site) ([42ba019])
-- A workflow emails the maintainer about every change to an issue or pull request, edits and labels included (`.github/workflows/notify.yml`; needs the secrets `MAIL_TO`, `MAIL_USER`, `MAIL_PASS`). (CI)
 
 ## 0.4.6 - 2026-11-30
 
