@@ -136,6 +136,11 @@ not from the browser.
 
 The endpoints for all of this are in the [API reference](api.md#publishing).
 
+## Two people, one entry
+
+While someone has an entry open, others see who and get a read-only form with a **Take over** button.
+A save over a newer draft is refused rather than overwriting it. See the [API](api.md#not-overwriting-each-other).
+
 ## Comments and tasks
 
 Each entry's page has comments, and a comment can be a task for someone who may read the entry. Your

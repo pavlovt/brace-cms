@@ -34,7 +34,7 @@ const toRelease = (row: ReleaseRow) => ({
 });
 
 /** Why a release didn't go through: a hook, or an entry in the way. `saved` when it couldn't be undone. */
-type Refused = { saved: boolean; status: 400 | 404 | 409 | 422 | 500; body: Record<string, unknown> };
+type Refused = { saved: boolean; status: 400 | 404 | 409 | 412 | 422 | 500; body: Record<string, unknown> };
 
 /**
  * Releases: changes to several entries that go live together, now or at a set time. `entry`

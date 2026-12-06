@@ -2679,7 +2679,7 @@ describe('CORS', () => {
 		expect(read.headers.get('access-control-allow-credentials')).toBeNull();
 		const preflight = await from(site, 'OPTIONS');
 		expect(preflight.status).toBe(204);
-		expect(preflight.headers.get('access-control-allow-headers')).toBe('Authorization,Content-Type');
+		expect(preflight.headers.get('access-control-allow-headers')).toBe('Authorization,Content-Type,If-Match');
 		expect((await from('https://other.example')).headers.get('access-control-allow-origin')).toBeNull();
 	});
 });

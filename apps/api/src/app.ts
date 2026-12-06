@@ -59,6 +59,7 @@ import { createReferences } from './references.ts';
 import { handleMcp } from './mcp.ts';
 import { createRedirects } from './redirects.ts';
 import { createTrash, type TrashRow } from './trash.ts';
+import { createLocks } from './locks.ts';
 import { commentChange, createComments, newComment } from './comments.ts';
 import { createViews } from './views.ts';
 import { checkRenames } from './renames.ts';
@@ -339,6 +340,7 @@ export function createApp({
 	const redirects = createRedirects(db, config);
 	const views = createViews(db);
 	const comments = createComments(db);
+	const locks = createLocks(db);
 	const trash = createTrash(db, config.trash);
 	trash.purge();
 	const resolveEmbeds = createEmbeds({ mastodon: config.embeds?.mastodon ?? ['mastodon.social'], fetchFn: embedFetch });
@@ -706,13 +708,18 @@ export function createApp({
 		/** The site of a new entry. */
 		site?: string | null;
 	};
-	type Who = { principal: Principal | null; author: string | null };
-	type Refusal = { ok: false; saved: boolean; status: 400 | 404 | 409 | 422 | 500; body: Record<string, unknown> };
+	/** `ifMatch`: the request's If-Match, which every entry it changes must still meet. */
+	type Who = { principal: Principal | null; author: string | null; ifMatch?: string };
+	type Refusal = { ok: false; saved: boolean; status: 400 | 404 | 409 | 412 | 422 | 500; body: Record<string, unknown> };
 	type Outcome = { ok: true } | Refusal;
 	/** What else belongs in the transaction that writes the changes, or undoes them. */
 	type Transaction = { inCommit?: () => void; onUndo?: () => void };
 
 	const publishes = (ch: Change) => ch.operation === 'publish' || (!!ch.publish && (ch.operation === 'create' || ch.operation === 'update'));
+
+	/** Whether an If-Match header names the version of an entry, its `updatedAt` in quotes. */
+	const matches = (header: string, updatedAt: string) =>
+		header.split(',').some((tag) => ['*', updatedAt].includes(tag.trim().replace(/^W\//, '').replaceAll('"', '')));
 
 	/** One SQLite transaction. node:sqlite is synchronous and `fn` mustn't await, so no other request runs inside it. */
 	const atomically = (fn: () => void) => {
@@ -858,6 +865,11 @@ export function createApp({
 					// the entry may have changed while the before hooks ran; their result is based on what it was
 					if (seen[i] !== undefined && seen[i] !== JSON.stringify(prev ?? null)) stop(409, 'conflict');
 					if (!prev && ch.operation !== 'create') stop(404, 'not_found');
+					// here, in the transaction, so nothing can be written between the check and the write
+					if (who.ifMatch && prev && !matches(who.ifMatch, prev.updated_at)) {
+						const body = { error: 'stale', updatedAt: prev.updated_at, collection: slug, id: ch.id };
+						throw { refusal: { ok: false, saved: false, status: 412, body } satisfies Refusal };
+					}
 					const now = new Date().toISOString();
 					if (ch.operation === 'create') {
 						insertRow.run(
@@ -1112,8 +1124,8 @@ export function createApp({
 		const allow = cors({
 			origin: config.cors.origins,
 			allowMethods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
-			allowHeaders: ['Authorization', 'Content-Type'],
-			exposeHeaders: ['Retry-After'],
+			allowHeaders: ['Authorization', 'Content-Type', 'If-Match'],
+			exposeHeaders: ['Retry-After', 'ETag'],
 			maxAge: 600,
 		});
 		app.use('/api/*', allow);
@@ -1708,12 +1720,14 @@ export function createApp({
 	const readOne = async (c: C, id: string) => {
 		const doc = findDoc(c.get('collection').slug, id, c.get('view'));
 		if (!doc) return c.json({ error: 'not_found' }, 404);
+		if (c.get('view') === 'draft') tagDraft(c, id);
 		return c.json(await present(c, doc));
 	};
 
 	/** The draft as a write returns it, without the fields the caller can't read. */
 	const written = async (c: C, id: string, status?: 201) => {
 		const collection = c.get('collection');
+		tagDraft(c, id);
 		const doc = await hideFields(c.get('principal'), collection, findDoc(collection.slug, id, 'draft')!);
 		const out = flatten(collection, doc, c.get('locale'));
 		// the path of the draft just written, whatever view the request named
@@ -1729,7 +1743,17 @@ export function createApp({
 	/** The user who creates an entry owns it; an API key's entries have no owner. */
 	const userIdOf = (p: Principal) => (p.type === 'user' ? p.user.id : null);
 
-	const whoOf = (c: C): Who => ({ principal: c.get('principal'), author: authorOf(c.get('principal')) });
+	const whoOf = (c: C): Who => ({
+		principal: c.get('principal'),
+		author: authorOf(c.get('principal')),
+		ifMatch: c.req.header('if-match'),
+	});
+
+	/** The ETag of a draft, for If-Match on the next write. */
+	const tagDraft = (c: C, id: string) => {
+		const row = rowOf(c, id);
+		if (row) c.header('etag', `"${row.updated_at}"`);
+	};
 
 	/**
 	 * For a user, a 403 unless their role allows the action, on this entry if given. Keys were
@@ -2327,6 +2351,31 @@ export function createApp({
 			.filter((u) => userMay(u, row.collection, 'read', row) && (!perSite(c.get('collection')) || roles.mayUseSite(u.role, c.get('principal').site)))
 			.map(({ id, email }) => ({ id, email }));
 	const invalidAssignee = (c: C) => c.json({ error: 'invalid', issues: { assignee: ['Must be a user who may read the entry'] } }, 400);
+
+	// the lock is for those who may change the entry
+	const locking = (c: C) => {
+		const found = commenting(c);
+		if (found.refused) return found;
+		return userMay(found.user, found.row.collection, 'update', found.row) ? found : { refused: deny(c.get('principal')) };
+	};
+	api.get('/:collection/:id/lock', (c) => {
+		const found = locking(c);
+		if (found.refused) return found.refused;
+		return c.json({ lockedBy: locks.holder(found.row.collection, found.row.id) });
+	});
+	api.post('/:collection/:id/lock', (c) => {
+		const found = locking(c);
+		if (found.refused) return found.refused;
+		const { collection, id } = found.row;
+		const took = locks.take(collection, id, found.user, c.req.query('takeover') === '1');
+		return c.json({ lockedBy: locks.holder(collection, id) }, took ? 200 : 409);
+	});
+	api.delete('/:collection/:id/lock', (c) => {
+		const found = locking(c);
+		if (found.refused) return found.refused;
+		locks.release(found.row.collection, found.row.id, found.user.id);
+		return c.body(null, 204);
+	});
 
 	api.get('/:collection/:id/comments', (c) => {
 		const found = commenting(c);

@@ -83,7 +83,7 @@ export function authHeaders(): Record<string, string> {
  */
 export async function api<T>(
 	path: string,
-	init?: { method?: string; body?: unknown },
+	init?: { method?: string; body?: unknown; headers?: Record<string, string> },
 ): Promise<ApiResult<T>> {
 	const { site } = getRequestEvent().locals;
 	let res: Response;
@@ -92,6 +92,7 @@ export async function api<T>(
 			method: init?.method ?? 'GET',
 			headers: {
 				...authHeaders(),
+				...init?.headers,
 				...(init?.body === undefined ? {} : { 'content-type': 'application/json' }),
 			},
 			body: init?.body === undefined ? undefined : JSON.stringify(init.body),

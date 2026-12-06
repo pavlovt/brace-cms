@@ -508,5 +508,8 @@
 	"comment_task_for": "مهمة إلى {user}",
 	"comment_done": "تم",
 	"comment_reopen": "إعادة فتح",
-	"comment_failed": "تعذر حفظ التعليق."
+	"comment_failed": "تعذر حفظ التعليق.",
+	"entry_stale": "تغير هذا المُدخل منذ فتحته. انسخ ما تحتاجه ثم أعد تحميل الصفحة.",
+	"entry_locked": "{user} يحرر هذا المُدخل.",
+	"entry_take_over": "تولَّ التحرير"
 }

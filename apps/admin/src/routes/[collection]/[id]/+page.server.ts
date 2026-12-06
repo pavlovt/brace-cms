@@ -136,7 +136,10 @@ async function save(params: { collection: string; id: string }, request: Request
 	// actions get no parent(), so read the config again
 	const collections = await apiOrError<Collection[]>('/api/collections');
 	const collection = findCollection(collections, params.collection);
-	const values = formToDoc(collection, await request.formData());
+	const form = await request.formData();
+	const values = formToDoc(collection, form);
+	// what the editor started from: the save is refused if the entry changed since
+	const version = String(form.get('_version') ?? '');
 	const isNew = !collection.single && params.id === 'new';
 	// a singleton is saved, created or not, with PATCH on the collection path
 	const path = isNew || collection.single ? `/api/${collection.slug}` : `/api/${collection.slug}/${params.id}`;
@@ -144,7 +147,11 @@ async function save(params: { collection: string; id: string }, request: Request
 	const result = await api<Doc>(publish ? `${path}?publish=1&locale=all` : `${path}?locale=all`, {
 		method: isNew ? 'POST' : 'PATCH',
 		body: values,
+		headers: version ? { 'if-match': `"${version}"` } : {},
 	});
+	if (!result.ok && result.status === 412) {
+		return fail(412, { values, issues: { '': [m.entry_stale()] } as Issues, message: m.entry_stale() });
+	}
 	if (!result.ok && result.body.error === 'stage') {
 		// saved or not, the workflow stage doesn't allow publishing yet
 		const stage = stageText(collection, result.body.stage);

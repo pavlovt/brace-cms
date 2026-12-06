@@ -184,6 +184,14 @@ export function openDb(path: string): DatabaseSync {
 			next_attempt_at TEXT,
 			created_at TEXT NOT NULL
 		);
+		CREATE TABLE IF NOT EXISTS locks (
+			collection TEXT NOT NULL,
+			entry_id TEXT NOT NULL,
+			user_id TEXT NOT NULL,
+			user_email TEXT NOT NULL,
+			expires_at TEXT NOT NULL,
+			PRIMARY KEY (collection, entry_id)
+		);
 		CREATE TABLE IF NOT EXISTS comments (
 			id TEXT PRIMARY KEY,
 			collection TEXT NOT NULL,

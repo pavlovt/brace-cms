@@ -508,5 +508,8 @@
 	"comment_task_for": "Task for {user}",
 	"comment_done": "Done",
 	"comment_reopen": "Reopen",
-	"comment_failed": "The comment could not be saved."
+	"comment_failed": "The comment could not be saved.",
+	"entry_stale": "This entry changed since you opened it. Copy what you need, then reload the page.",
+	"entry_locked": "{user} is editing this entry.",
+	"entry_take_over": "Take over"
 }

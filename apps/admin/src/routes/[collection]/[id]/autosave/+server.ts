@@ -14,7 +14,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const path = collection.single
 		? `/api/${collection.slug}?autosave=1&locale=all`
 		: `/api/${collection.slug}/${encodeURIComponent(params.id)}?autosave=1&locale=all`;
-	const result = await api<Doc>(path, { method: 'PATCH', body: cleanDoc(collection, body.doc) });
+	const headers: Record<string, string> = typeof body.version === 'string' ? { 'if-match': `"${body.version}"` } : {};
+	const result = await api<Doc>(path, { method: 'PATCH', body: cleanDoc(collection, body.doc), headers });
 	if (!result.ok) return json({ ok: false, issues: result.issues ?? {} }, { status: result.status });
 	return json({ ok: true, status: result.data.status, updatedAt: result.data.updatedAt });
 };

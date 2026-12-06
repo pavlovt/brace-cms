@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
@@ -123,18 +124,62 @@
 		data.doc;
 		autosave = { state: 'idle' };
 	});
+	// the version the form started from, moved on by each autosave
+	let version = $state('');
+	$effect.pre(() => {
+		version = String(data.doc?.updatedAt ?? '');
+	});
+
+	// one autosave at a time, each starting from the version the one before it made
+	let pending = Promise.resolve();
+	const queueAutosave = (doc: Record<string, unknown>) => void (pending = pending.then(() => autosaveNow(doc)));
+
+	// While someone else has the entry open, it is read-only here
+	let lockedBy = $state<string | null>(null);
+	let lockUrl = $derived(data.doc && data.allowed.save ? `${page.url.pathname.replace(/\/$/, '')}/lock?entry=${encodeURIComponent(data.doc.id)}` : null);
+	async function takeLock(url: string, takeover = false) {
+		try {
+			const res = await fetch(takeover ? `${url}&takeover=1` : url, { method: 'POST' });
+			const body = await res.json();
+			lockedBy = body.mine ? null : (body.lockedBy?.email ?? null);
+		} catch {
+			// offline: the save will say what is wrong
+		}
+	}
+	async function takeOver() {
+		if (!lockUrl) return;
+		await takeLock(lockUrl, true);
+		// what the other one saved meanwhile
+		await invalidateAll();
+	}
+	$effect(() => {
+		const url = lockUrl;
+		if (!url) return;
+		const release = () => navigator.sendBeacon(`${url}&release=1`);
+		takeLock(url);
+		const timer = setInterval(() => takeLock(url), 30_000);
+		window.addEventListener('pagehide', release);
+		return () => {
+			clearInterval(timer);
+			window.removeEventListener('pagehide', release);
+			release();
+		};
+	});
+
 	let timeFormat = $derived(new Intl.DateTimeFormat(getLocale(), { timeStyle: 'short' }));
 
 	async function autosaveNow(doc: Record<string, unknown>) {
-		if (!data.doc || document.querySelector('[data-json]:invalid')) return;
+		if (!data.doc || lockedBy !== null || document.querySelector('[data-json]:invalid')) return;
 		autosave = { state: 'saving' };
 		try {
 			const res = await fetch(`${page.url.pathname.replace(/\/$/, '')}/autosave`, {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ doc }),
+				body: JSON.stringify({ doc, version }),
 			});
 			const body = await res.json();
+			if (body.ok) version = body.updatedAt;
+			if (res.status === 412) toast.error(m.entry_stale());
 			autosave = body.ok ? { state: 'saved', at: new Date(body.updatedAt), status: body.status } : { state: res.status === 400 ? 'invalid' : 'failed' };
 		} catch {
 			autosave = { state: 'failed' };
@@ -211,7 +256,7 @@
 			action="?/save"
 			class="grid max-w-3xl content-start gap-6"
 			novalidate
-			use:enhance={({ formElement, submitter, cancel }) => {
+			use:enhance={async ({ formElement, formData, submitter, cancel }) => {
 				const unpublishing = submitter?.getAttribute('formaction') === '?/unpublish';
 				const broken = formElement.querySelector<HTMLElement>('[data-json]:invalid');
 				if (broken && !unpublishing) {
@@ -221,6 +266,9 @@
 					return;
 				}
 				saving = true;
+				// an autosave on its way moves the version this save starts from
+				await pending;
+				formData.set('_version', version);
 				return async ({ result, update }) => {
 					saving = false;
 					// keep what the user typed when the save fails
@@ -236,18 +284,26 @@
 				p role=alert class="text-sm text-destructive" '{issues[""].join(" ")}'
 			}
 
+			if lockedBy !== null {
+				div role=alert class="flex flex-wrap items-center gap-3 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm" {
+					span '{m.entry_locked({ user: lockedBy })}'
+					Button type=button variant=outline size=sm onclick={takeOver} '{m.entry_take_over()}'
+				}
+			}
+			input type=hidden name=_version value={version}
+
 			if !data.allowed.save {
 				p role=note class="rounded-md border bg-muted/50 p-3 text-sm text-muted-foreground" '{m.read_only()}'
 			}
 
-			fieldset disabled={!data.allowed.save} class="contents" {
+			fieldset disabled={!data.allowed.save || lockedBy !== null} class="contents" {
 				key values {
-					EntryFields collection={collection} initial={values} issues={issues} relationOptions={data.relationOptions} fields={data.fields} locales={hasLocalized ? data.contentLocales.locales : []} defaultLocale={data.contentLocales.defaultLocale} translations={data.translations} bind:locale={locale} onpause={data.doc && data.allowed.save ? autosaveNow : undefined} onchange={onChange}
+					EntryFields collection={collection} initial={values} issues={issues} relationOptions={data.relationOptions} fields={data.fields} locales={hasLocalized ? data.contentLocales.locales : []} defaultLocale={data.contentLocales.defaultLocale} translations={data.translations} bind:locale={locale} onpause={data.doc && data.allowed.save ? queueAutosave : undefined} onchange={onChange}
 				}
 			}
 
 			div class="flex flex-wrap gap-2" {
-				if data.allowed.save {
+				if data.allowed.save && lockedBy === null {
 					Button type=submit variant=outline disabled={saving} '{saving ? m.saving() : m.save_draft()}'
 					if data.allowed.publish {
 						Button type=submit formaction="?/publish" disabled={saving || data.workflow.needs !== null} '{m.publish()}'

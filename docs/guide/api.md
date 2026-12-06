@@ -273,6 +273,17 @@ See [forms](forms.md).
 
 See [automations](automations.md#api).
 
+## Not overwriting each other
+
+Reading a draft (`draft=1`) and writing an entry answer with `ETag`, the draft's `updatedAt` in
+quotes. Send it as `If-Match` when you change, publish, unpublish, move, restore or delete the entry:
+if the draft changed meanwhile, the answer is `412 { error: 'stale', updatedAt }` and nothing is
+written. Without `If-Match` a write goes through as before.
+
+The admin also shows who has an entry open: `GET`, `POST` (take or keep, for two minutes;
+`?takeover=1`) and `DELETE /api/:collection/:id/lock`, for users who may change it. A lock only
+informs; it refuses no writes.
+
 ## Comments
 
 For signed-in users who may read the entry's drafts; API keys can't.
