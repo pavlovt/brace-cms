@@ -553,6 +553,12 @@ export interface Collection {
 	hooks?: CollectionHooks;
 	/** An optional review workflow: the stages entries move through before they are published. */
 	workflow?: Workflow;
+	/**
+	 * Lets a CDN or browser keep published reads of this collection for `maxAge` seconds, with
+	 * `Cache-Control: public, max-age`. Only for a collection whose `access.read` is `'public'`, and only
+	 * for requests without a token; every other read is `private, no-cache`.
+	 */
+	cache?: { maxAge: number };
 	/** Entries have an order set by hand, which lists use by default. */
 	orderable?: boolean;
 	/**
@@ -1037,6 +1043,10 @@ export function defineConfig(config: Config): Config {
 		if (slugs.has(collection.slug)) throw new Error(`${where} is defined twice`);
 		slugs.add(collection.slug);
 
+		if (collection.cache) {
+			if (collection.access?.read !== 'public') throw new Error(`${where}: cache needs access.read to be 'public'`);
+			if (!Number.isInteger(collection.cache.maxAge) || collection.cache.maxAge < 0) throw new Error(`${where}: cache.maxAge must be a whole number of seconds`);
+		}
 		if (collection.single && (collection.orderable || collection.tree)) throw new Error(`${where}: a single entry can't be orderable or a tree`);
 		const has = (name: string) => collection.fields.find((f) => f.name === name);
 		// the sort parameter and the key of a document that these two use

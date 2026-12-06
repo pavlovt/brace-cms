@@ -100,6 +100,20 @@ you only walk forward. With the typed client, `after` and `total: false` are opt
 
 Singletons ignore `where`.
 
+### Caching
+
+Published reads (one entry or a list) carry a weak `ETag` and answer a matching `If-None-Match` with `304`, so a
+client or CDN that revalidates gets no body. They are `Cache-Control: private, no-cache` and `Vary: Authorization`.
+
+To let a CDN or browser keep a public collection without asking each time, set `cache` on it:
+
+```ts
+{ slug: 'posts', access: { read: 'public' }, cache: { maxAge: 60 }, fields: [ … ] }
+```
+
+Requests without a token then get `Cache-Control: public, max-age=60`. Requests with a token, and drafts, never do.
+A change shows on the site within that time at the latest, unless the CDN is purged, so choose a short one.
+
 ### Search
 
 `search=words` lists the entries that have every word, anywhere in their text:

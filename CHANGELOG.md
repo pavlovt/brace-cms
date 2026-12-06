@@ -14,6 +14,7 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Published reads have an `ETag` and answer `304`; `cache: { maxAge }` on a public collection sets `Cache-Control: public`. (schema, API)
 - `versions.days` drops old versions. (schema, API)
 - Paging by cursor: `?after=` and `next` on lists, and `?total=0` to skip the count. The typed client has `after`
   and `total: false`; `total` in its result can now be null. (API, client)

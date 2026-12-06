@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
@@ -1794,17 +1794,36 @@ export function createApp({
 		const next = more && last && !ranked ? Buffer.from(JSON.stringify([last.cursor_key, last.id])).toString('base64url') : null;
 
 		const docs = await Promise.all(shown.map((row) => present(c, toDoc(row, view))));
-		return c.json({ docs, total, page, limit, next });
+		return reading(c, { docs, total, page, limit, next });
 	});
 
 	// The handlers below take the entry's id, so a singleton can use them with its slug.
 	type C = Context<Env>;
 
+	/**
+	 * A read as JSON. A published one has a weak ETag made from the body, since what a reader sees depends on
+	 * `depth`, `locale`, `select`, the site and field rules, and a matching `If-None-Match` gets a 304. It
+	 * is `public` for a CDN only when the collection asks and the request has no token.
+	 */
+	const reading = (c: C, payload: unknown) => {
+		if (c.get('view') !== 'published') return c.json(payload as never);
+		const collection = c.get('collection');
+		const body = JSON.stringify(payload);
+		const etag = `W/"${createHash('sha1').update(body).digest('base64url')}"`;
+		const open = collection.cache && collection.access?.read === 'public' && c.get('principal').type === 'anonymous';
+		c.header('etag', etag);
+		c.header('vary', 'Authorization', { append: true });
+		c.header('cache-control', open ? `public, max-age=${collection.cache!.maxAge}` : 'private, no-cache');
+		const asked = (c.req.header('if-none-match') ?? '').split(',').map((tag) => tag.trim().replace(/^W\//, ''));
+		if (asked.includes('*') || asked.includes(etag.slice(2))) return c.body(null, 304);
+		return c.body(body, 200, { 'content-type': 'application/json' });
+	};
+
 	const readOne = async (c: C, id: string) => {
 		const doc = findDoc(c.get('collection').slug, id, c.get('view'));
 		if (!doc) return c.json({ error: 'not_found' }, 404);
 		if (c.get('view') === 'draft') tagDraft(c, id);
-		return c.json(await present(c, doc));
+		return reading(c, await present(c, doc));
 	};
 
 	/** The draft as a write returns it, without the fields the caller can't read. */
