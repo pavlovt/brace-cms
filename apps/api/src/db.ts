@@ -3,6 +3,41 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { isPerSite, isUnique, localeInfo, siteInfo, type Config, type Field } from '@brace-cms/schema';
 
+/** How many rows a clean-up touches before it lets requests through. */
+export const batchSize = 500;
+
+/**
+ * Runs `step`, which handles at most `batchSize` rows and says how many, until it comes up short. The first
+ * run is at once and the rest follow after other work, so clearing out a large table never holds up requests.
+ */
+export function inBatches(db: DatabaseSync, step: () => number): void {
+	if (!db.isOpen || step() < batchSize) return;
+	setImmediate(() => inBatches(db, step));
+}
+
+const slowStatementMs = 50;
+
+/** Warns about a statement that takes long, with its SQL, as a hint for the index or the query that is missing. */
+function warnWhenSlow(db: DatabaseSync) {
+	const prepare = db.prepare.bind(db);
+	db.prepare = (sql: string) => {
+		const statement = prepare(sql);
+		for (const method of ['run', 'get', 'all'] as const) {
+			const original = statement[method].bind(statement) as (...args: never[]) => unknown;
+			statement[method] = ((...args: never[]) => {
+				const started = performance.now();
+				try {
+					return original(...args);
+				} finally {
+					const took = performance.now() - started;
+					if (took > slowStatementMs) console.warn(`brace-cms: a statement took ${Math.round(took)} ms: ${sql.replace(/\s+/g, ' ').trim().slice(0, 300)}`);
+				}
+			}) as never;
+		}
+		return statement;
+	};
+}
+
 /**
  * Every collection shares one table: the fields live in the `data` JSON column,
  * so adding a collection or a field needs no migration.
@@ -273,6 +308,7 @@ export function openDb(path: string, { synchronous = 'normal' }: { synchronous?:
 		CREATE INDEX IF NOT EXISTS entries_order ON entries (collection, site, sort_order);
 		CREATE INDEX IF NOT EXISTS entries_published_by_site ON entries (collection, site, published_at, id) WHERE published IS NOT NULL;
 	`);
+	warnWhenSlow(db);
 	return db;
 }
 

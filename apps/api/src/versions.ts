@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { batchSize, inBatches } from './db.ts';
 
 /** Why a version was kept. */
 export type VersionKind = 'save' | 'publish' | 'restore' | 'autosave';
@@ -32,7 +33,7 @@ export function createVersions(db: DatabaseSync, { max = defaultMaxVersions, day
 		DELETE FROM versions WHERE collection = ? AND entry_id = ? AND kind != 'publish' AND id NOT IN (
 			SELECT id FROM versions WHERE collection = ? AND entry_id = ? AND kind != 'publish' ORDER BY id DESC LIMIT ?
 		)`);
-	const prunedOld = db.prepare("DELETE FROM versions WHERE kind != 'publish' AND created_at < ?");
+	const prunedOld = db.prepare("DELETE FROM versions WHERE id IN (SELECT id FROM versions WHERE kind != 'publish' AND created_at < ? LIMIT ?)");
 	let prunedAt = 0;
 	const listRows = db.prepare(
 		'SELECT id, kind, author, created_at FROM versions WHERE collection = ? AND entry_id = ? ORDER BY id DESC',
@@ -49,7 +50,8 @@ export function createVersions(db: DatabaseSync, { max = defaultMaxVersions, day
 		purge(now = Date.now()) {
 			if (days === undefined || now - prunedAt < 3_600_000) return;
 			prunedAt = now;
-			prunedOld.run(new Date(now - days * 86_400_000).toISOString());
+			const before = new Date(now - days * 86_400_000).toISOString();
+			inBatches(db, () => Number(prunedOld.run(before, batchSize).changes));
 		},
 		record(collection: string, entryId: string, data: string, kind: VersionKind, author: string | null) {
 			this.purge();

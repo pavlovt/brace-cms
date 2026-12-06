@@ -17,6 +17,7 @@ import {
 	type FilterKind,
 } from '@brace-cms/schema';
 import { note } from './audit.ts';
+import { batchSize, inBatches } from './db.ts';
 import type { User } from './auth.ts';
 
 /** An automation never starts one more than this many in a row. */
@@ -424,9 +425,9 @@ export function createAutomations(
 	/** To be called once the API's routes are all there, as the actions use them. */
 	function start() {
 		const days = config.audit?.days ?? 365;
-		db.prepare("DELETE FROM automation_runs WHERE status != 'pending' AND created_at < ?").run(
-			new Date(Date.now() - days * 86_400_000).toISOString(),
-		);
+		const before = new Date(Date.now() - days * 86_400_000).toISOString();
+		const prune = db.prepare("DELETE FROM automation_runs WHERE id IN (SELECT id FROM automation_runs WHERE status != 'pending' AND created_at < ? LIMIT ?)");
+		inBatches(db, () => Number(prune.run(before, batchSize).changes));
 		setInterval(() => tick(), checkEveryMs).unref();
 		setImmediate(() => tick());
 	}

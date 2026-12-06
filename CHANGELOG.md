@@ -14,6 +14,7 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Slow requests and slow database statements are logged as warnings. (API)
 - Published reads have an `ETag` and answer `304`; `cache: { maxAge }` on a public collection sets `Cache-Control: public`. (schema, API)
 - `versions.days` drops old versions. (schema, API)
 - Paging by cursor: `?after=` and `next` on lists, and `?total=0` to skip the count. The typed client has `after`
@@ -155,6 +156,7 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
+- Clearing out old trash, audit rows, versions and automation runs, and bulk actions, give other requests a turn. (API)
 - Versions made by publishing are no longer dropped by `versions.max`, and don't count toward it. (API)
 - `automations` is a reserved collection slug, and webhook deliveries can have an address of their own. (schema, API)
 - Deleting an entry now moves it to the trash instead of removing it and its history at once. (API, admin) ([25826db])

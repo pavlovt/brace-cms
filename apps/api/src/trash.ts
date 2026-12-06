@@ -1,6 +1,6 @@
 // The trash: where deleted entries wait, 30 days by default, to be restored or removed for good.
 import type { DatabaseSync } from 'node:sqlite';
-import type { Row } from './db.ts';
+import { batchSize, inBatches, type Row } from './db.ts';
 
 export type TrashRow = Row & { deleted_at: string; deleted_by: string | null };
 
@@ -38,12 +38,16 @@ export function createTrash(db: DatabaseSync, { days = 30 } = {}) {
 			back.run(collection, id);
 			forget.run(collection, id);
 		},
-		/** Drops what has been here too long; looks at most once an hour. */
+		/** Drops what has been here too long, 500 at a time; looks at most once an hour. */
 		purge(now = Date.now()) {
 			if (now - purgedAt < 3_600_000) return;
 			purgedAt = now;
-			const old = db.prepare('SELECT collection, id FROM trash WHERE deleted_at < ?').all(new Date(now - days * 86_400_000).toISOString());
-			for (const row of old as { collection: string; id: string }[]) drop(row.collection, row.id);
+			const before = new Date(now - days * 86_400_000).toISOString();
+			inBatches(db, () => {
+				const old = db.prepare('SELECT collection, id FROM trash WHERE deleted_at < ? LIMIT ?').all(before, batchSize);
+				for (const row of old as { collection: string; id: string }[]) drop(row.collection, row.id);
+				return old.length;
+			});
 		},
 	};
 }

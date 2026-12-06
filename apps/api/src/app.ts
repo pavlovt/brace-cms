@@ -109,6 +109,7 @@ const rowToDoc = (row: Row, view: View): Doc =>
 			};
 
 const maxLimit = 100;
+const slowRequestMs = 100;
 
 /** Who is calling: a logged-in user, an API key, or anyone (no token). */
 export type Principal = (
@@ -1086,6 +1087,14 @@ export function createApp({
 	};
 
 	const app = new Hono<Env>();
+
+	// a request that takes long is worth a look, as it holds up the others
+	app.use('*', async (c, next) => {
+		const started = performance.now();
+		await next();
+		const took = performance.now() - started;
+		if (took > slowRequestMs) console.warn(`brace-cms: ${c.req.method} ${new URL(c.req.url).pathname} took ${Math.round(took)} ms`);
+	});
 
 	/** 401 when no token was sent, 403 when the token doesn't allow it. */
 	const deny = (p: Principal) =>
@@ -2486,6 +2495,8 @@ export function createApp({
 							? ['POST', '/stage', { stage }]
 							: ['POST', `/${action}`, undefined];
 			const path = new URL(`${url.pathname.replace(/\/bulk$/, '')}/${id}${suffix}${url.search}`, url);
+			// other requests get their turn between entries
+			await new Promise((resolve) => setImmediate(resolve));
 			const res = await app.fetch(new Request(path, { method: method as string, headers, body: send ? JSON.stringify(send) : undefined }), c.env);
 			const failed = res.ok ? null : ((await res.json().catch(() => ({}))) as { error?: string; issues?: Issues });
 			results.push({ id, ok: res.ok, status: res.status, ...(failed ? { error: failed.error, issues: failed.issues } : {}) });

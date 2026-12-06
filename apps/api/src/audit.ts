@@ -2,6 +2,7 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { Hono, type Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
+import { batchSize, inBatches } from './db.ts';
 
 /** What a handler notes for the audit log; the middleware adds who, when and from where. */
 export type AuditNote = {
@@ -66,7 +67,7 @@ export function createAudit(
 		'SELECT * FROM audit_log WHERE collection = ? AND entry_id = ? ORDER BY id DESC LIMIT 1',
 	);
 	const touch = db.prepare('UPDATE audit_log SET at = ?, details = ? WHERE id = ?');
-	const prune = db.prepare('DELETE FROM audit_log WHERE at < ?');
+	const prune = db.prepare('DELETE FROM audit_log WHERE id IN (SELECT id FROM audit_log WHERE at < ? LIMIT ?)');
 	let prunedAt = 0;
 
 	/** Writes one row. `from` is where the request came from, when there was one. */
@@ -74,7 +75,8 @@ export function createAudit(
 		const now = Date.now();
 		const at = new Date(now).toISOString();
 		if (now - prunedAt > 86_400_000) {
-			prune.run(new Date(now - days * 86_400_000).toISOString());
+			const before = new Date(now - days * 86_400_000).toISOString();
+			inBatches(db, () => Number(prune.run(before, batchSize).changes));
 			prunedAt = now;
 		}
 		if (value.action === 'entry.autosave' && value.collection && value.entryId) {
