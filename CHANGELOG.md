@@ -162,11 +162,11 @@ versions has a git tag or a GitHub release.
   `locales` is a reserved collection slug. (API, schema) ([6d1757a])
 - Admin: locale tabs above the entry form, each with its translation status and an error mark; localized fields
   show the chosen locale's value and run right to left for Arabic and the like. Live preview and the preview link
-- The npm package is now `@brace-cms/cms`, in the `@brace-cms` organization: import from `@brace-cms/cms`, `@brace-cms/cms/client` and `@brace-cms/cms/server`. The `brace-cms` command keeps its name. (CLI, docs)
   use the locale being edited, and `onPreview` gets it as `locale`. (admin) ([6d1757a])
 
 ### Changed
 
+- The npm package is now `@brace-cms/cms`, in the `@brace-cms` organization: import from `@brace-cms/cms`, `@brace-cms/cms/client` and `@brace-cms/cms/server`. The `brace-cms` command keeps its name. (CLI, docs)
 - `brace-cms import` checks the whole file before it takes the write lock, so the lock is held only while writing. (CLI) ([2e3b692])
 - The admin calls the API in process when `brace-cms` serves both, not over HTTP on the same port. (CLI, admin) ([e5f406c])
 - Finding what points to an entry reads a table of references kept on save, not every entry's JSON: 5 ms instead of 39 ms at 100,000 entries. (API) ([c70fe6a])
