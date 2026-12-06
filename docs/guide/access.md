@@ -174,7 +174,9 @@ Users add passkeys on their Account page, and the login page then offers "Sign i
 A passkey asks for the person's fingerprint, face or device PIN, so it counts as two factors: signing in with one
 doesn't ask for the code of [two-factor login](#two-factor-login). The password still works unless
 `auth.passwordLogin` is `false`. Sign-in options and attempts are limited per address, and a passkey whose counter
-doesn't go up (a sign it was copied) is refused. Passkeys can't yet be used as a second step after a password.
+doesn't go up (a sign it was copied) is refused. When two-factor login is on, the code step also offers a passkey in place of the code: the passkey has to be one of the
+user who gave the password, and a wrong answer doesn't count toward the lock on the email, since a signature can't be
+guessed.
 
 ## API keys
 

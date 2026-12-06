@@ -39,6 +39,9 @@
 					}
 					Button type=submit '{m.login()}'
 				}
+				if data.passkeys {
+					PasskeyLogin second
+				}
 				form method=POST action="?/restart" class="text-center" use:enhance {
 					Button type=submit variant=link '{m.login_start_over()}'
 				}

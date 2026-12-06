@@ -1310,6 +1310,8 @@ ${row.id}`, row);
 			webauthn,
 			sessionUser: (token) => authRef.userForToken(token),
 			startSession: (c, user, via) => authRef.signIn(c, user, via, true),
+			ticketUser: (ticket) => authRef.ticketUser(ticket),
+			finishTicket: (c, ticket, user, via) => authRef.finishTicket(c, ticket, user, via),
 			addressOf: audit.addressOf,
 		}).routes,
 	);

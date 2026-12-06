@@ -563,5 +563,6 @@
 	"provider_link": "ربط",
 	"provider_unlink": "إلغاء الربط",
 	"provider_last": "هذه هي طريقتك الوحيدة لتسجيل الدخول. عيّن كلمة مرور أو اربط مزودًا آخر أولًا.",
-	"provider_link_failed": "تعذّر ربط المزوّد."
+	"provider_link_failed": "تعذّر ربط المزوّد.",
+	"passkey_second": "استخدم مفتاح المرور بدلًا من ذلك"
 }

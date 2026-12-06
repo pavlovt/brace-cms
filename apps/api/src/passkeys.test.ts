@@ -136,3 +136,45 @@ describe('passkeys', () => {
 		expect(() => bad({ rpId: 'x.test', origins: ['https://x.test/admin'] })).toThrow('must be an origin');
 	});
 });
+
+describe('a passkey as the second step', () => {
+	/** Two-factor login is on, and the password step has handed out a ticket. */
+	async function atCodeStep() {
+		const s = await setup();
+		await s.register();
+		s.db.prepare('UPDATE users SET totp_secret = ?, totp_enabled_at = ?').run('c2VjcmV0', new Date().toISOString());
+		const { ticket } = (await (await s.post('/api/auth/login', { email: 'a@example.test', password: 'password123' })).json()) as { ticket: string };
+		const options = async (t = ticket) => s.post('/api/auth/passkey/second/options', { ticket: t });
+		const finish = async (id: string, extra: Record<string, unknown> = { ok: true, counter: 1 }, t = ticket) => {
+			const res = await options(t);
+			const { challenge } = (await res.json()) as { challenge: string };
+			return s.post('/api/auth/passkey/second', { ticket: t, response: answer(challenge, { id, ...extra }) });
+		};
+		return { ...s, ticket, options, finish };
+	}
+
+	it('answers the code step, for the passkeys of the user who gave the password', async () => {
+		const { fake, finish, post, ticket } = await atCodeStep();
+		const res = await finish('cred-1');
+		expect(res.status).toBe(200);
+		expect(await res.json()).toMatchObject({ token: expect.any(String), user: { email: 'a@example.test' } });
+		expect(fake.seen.at(-1)).toMatchObject({ allow: ['cred-1'] });
+		// the ticket is used up
+		expect((await post('/api/auth/login/code', { ticket, code: '000000' })).status).toBe(401);
+	});
+
+	it('refuses another user’s passkey, a login challenge, a wrong answer and an unknown ticket', async () => {
+		const { db, finish, post, ticket } = await atCodeStep();
+		db.prepare("INSERT INTO users (id, email, password_hash, role, created_at) VALUES ('u2', 'b@example.test', 'x', 'editor', 'x')").run();
+		db.prepare("INSERT INTO passkeys (credential_id, user_id, public_key, counter, name, created_at) VALUES ('cred-2', 'u2', 'k', 0, 'x', 'x')").run();
+		expect((await finish('cred-2')).status).toBe(401);
+		expect((await finish('cred-1', { ok: false })).status).toBe(401);
+		const login = (await (await post('/api/auth/passkey/options', {})).json()) as { challenge: string };
+		const stolen = await post('/api/auth/passkey/second', { ticket, response: answer(login.challenge, { id: 'cred-1', ok: true, counter: 1 }) });
+		expect(stolen.status).toBe(401);
+		expect((await post('/api/auth/passkey/second/options', { ticket: 'nope' })).status).toBe(401);
+		expect((await post('/api/auth/passkey/second', { ticket: 'nope', response: {} })).status).toBe(401);
+		// the right one still works after those
+		expect((await finish('cred-1')).status).toBe(200);
+	});
+});

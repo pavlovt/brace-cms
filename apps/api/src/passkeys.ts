@@ -17,7 +17,7 @@ export type WebAuthn = {
 	/** The new passkey, or null when the browser's answer doesn't check out. */
 	verifyRegistration(a: { response: any; challenge: string; origins: string[]; rpId: string }): Promise<Omit<StoredPasskey, 'transports'> & { transports: string[] } | null>;
 	/** Options to sign in. No credentials listed: the browser offers the passkeys it has for the site. */
-	authenticationOptions(a: { rpId: string }): Promise<Record<string, any>>;
+	authenticationOptions(a: { rpId: string; allow?: string[] }): Promise<Record<string, any>>;
 	/** The new counter, or null when the answer doesn't check out. */
 	verifyAuthentication(a: { response: any; challenge: string; origins: string[]; rpId: string; passkey: StoredPasskey }): Promise<{ counter: number } | null>;
 };
@@ -53,9 +53,9 @@ export function libraryWebAuthn(): WebAuthn {
 			const { credential } = result.registrationInfo;
 			return { id: credential.id, publicKey: Buffer.from(credential.publicKey), counter: credential.counter, transports: credential.transports ?? response.response?.transports ?? [] };
 		},
-		async authenticationOptions({ rpId }) {
+		async authenticationOptions({ rpId, allow }) {
 			const lib = await load();
-			return lib.generateAuthenticationOptions({ rpID: rpId, userVerification: 'required' });
+			return lib.generateAuthenticationOptions({ rpID: rpId, userVerification: 'required', allowCredentials: allow?.map((id) => ({ id })) });
 		},
 		async verifyAuthentication({ response, challenge, origins, rpId, passkey }) {
 			const lib = await load();
@@ -86,6 +86,8 @@ export function createPasskeys(
 		webauthn = libraryWebAuthn(),
 		sessionUser,
 		startSession,
+		ticketUser,
+		finishTicket,
 		addressOf,
 	}: {
 		config: Config;
@@ -93,6 +95,10 @@ export function createPasskeys(
 		sessionUser: (token: string) => User | undefined;
 		/** A session for the user, as the login gives. */
 		startSession: (c: Context, user: User, via: string) => Response;
+		/** The user a ticket of the password step is for, when it can still be used. */
+		ticketUser: (ticket: unknown) => User | undefined;
+		/** Ends the code step of that ticket and starts the session. */
+		finishTicket: (c: Context, ticket: string, user: User, via: string) => Response;
 		addressOf?: (c: Context) => string | null;
 	},
 ) {
@@ -101,14 +107,14 @@ export function createPasskeys(
 	if (!settings) return { routes, enabled: false };
 	const { rpId, rpName = 'brace-cms', origins } = settings;
 
-	const challenges = new Map<string, { purpose: 'register' | 'login'; userId: string | null; until: number }>();
-	const remember = (challenge: string, purpose: 'register' | 'login', userId: string | null) => {
+	const challenges = new Map<string, { purpose: 'register' | 'login' | 'second'; userId: string | null; until: number }>();
+	const remember = (challenge: string, purpose: 'register' | 'login' | 'second', userId: string | null) => {
 		const now = Date.now();
 		for (const [key, old] of challenges) if (old.until <= now) challenges.delete(key);
 		challenges.set(hashToken(challenge), { purpose, userId, until: now + 300_000 });
 	};
 	/** The challenge a browser's answer was made for, used up here, so an answer works once. */
-	const claim = (response: any, purpose: 'register' | 'login') => {
+	const claim = (response: any, purpose: 'register' | 'login' | 'second') => {
 		let challenge = '';
 		try {
 			challenge = JSON.parse(Buffer.from(String(response?.response?.clientDataJSON), 'base64url').toString()).challenge;
@@ -205,6 +211,48 @@ export function createPasskeys(
 		if (!user) return failed();
 		used.run(checked.counter, new Date().toISOString(), row.credential_id);
 		return startSession(c, user, 'passkey');
+	});
+
+	// the code step of two-factor login, answered with a passkey of the user who gave the password
+	const limited = (c: Context) => {
+		const wait = perAddress.hit(addressOf?.(c) ?? '');
+		if (!wait) return undefined;
+		c.header('Retry-After', String(wait));
+		return c.json({ error: 'too_many_attempts', retryAfter: wait }, 429);
+	};
+
+	routes.post('/passkey/second/options', async (c) => {
+		const tooMany = limited(c);
+		if (tooMany) return tooMany;
+		const body = await c.req.json().catch(() => null);
+		const user = ticketUser(body?.ticket);
+		if (!user) return c.json({ error: 'login_expired' }, 401);
+		const allow = (idsOfUser.all(user.id) as { credential_id: string }[]).map((r) => r.credential_id);
+		if (!allow.length) return c.json({ error: 'passkey_failed' }, 401);
+		const options = await webauthn.authenticationOptions({ rpId, allow });
+		remember(options.challenge, 'second', user.id);
+		return c.json(options);
+	});
+
+	routes.post('/passkey/second', async (c) => {
+		const tooMany = limited(c);
+		if (tooMany) return tooMany;
+		const body = await c.req.json().catch(() => null);
+		const user = ticketUser(body?.ticket);
+		if (!user) return c.json({ error: 'login_expired' }, 401);
+		const claimed = claim(body?.response, 'second');
+		const row = claimed ? (byId.get(String(body.response?.id)) as Row | undefined) : undefined;
+		// not counted toward the lock on the email: a signature can't be guessed, so only the limit per address applies
+		const failed = () => {
+			note(c, { action: 'auth.login_failed', actor: user.email, details: { step: 'passkey' }, always: true });
+			return c.json({ error: 'passkey_failed' }, 401);
+		};
+		if (!claimed || !row || claimed.userId !== user.id || row.user_id !== user.id) return failed();
+		const passkey: StoredPasskey = { id: row.credential_id, publicKey: Buffer.from(row.public_key), counter: row.counter, transports: row.transports ? JSON.parse(row.transports) : [] };
+		const checked = await webauthn.verifyAuthentication({ response: body.response, challenge: claimed.challenge, origins, rpId, passkey }).catch(() => null);
+		if (!checked || (row.counter > 0 && checked.counter <= row.counter)) return failed();
+		used.run(checked.counter, new Date().toISOString(), row.credential_id);
+		return finishTicket(c, body.ticket, user, 'passkey');
 	});
 
 	return { routes, enabled: true };

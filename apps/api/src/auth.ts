@@ -504,7 +504,22 @@ export function createAuth(
 		return c.json({ token: startSession(user.id), user });
 	};
 
-	return { routes, userForToken, mustSetUpTwoFactor, signIn };
+	/** The user a ticket of the code step is for; undefined when it is unknown or expired, or two-factor login is off. */
+	const ticketUser = (ticket: unknown) => {
+		const found = tickets.get(hashToken(typeof ticket === 'string' ? ticket : ''));
+		const user = found && found.until > Date.now() ? (userById.get(found.userId) as User | undefined) : undefined;
+		return user && enabled(user.id) ? user : undefined;
+	};
+
+	/** Ends the code step with something done elsewhere, such as a passkey, which asks for the person's PIN or finger. */
+	const finishTicket = (c: Context, ticket: string, user: User, via: string) => {
+		tickets.delete(hashToken(ticket));
+		failures.delete(user.email);
+		note(c, { action: 'auth.login', actor: user.email, collection: 'users', entryId: user.id, details: { twoFactor: via } });
+		return c.json({ token: startSession(user.id), user });
+	};
+
+	return { routes, userForToken, mustSetUpTwoFactor, signIn, ticketUser, finishTicket };
 }
 
 export function bearer(header: string | undefined): string | undefined {
