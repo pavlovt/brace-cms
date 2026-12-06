@@ -32,6 +32,7 @@ const handleAuth: Handle = async ({ event, resolve }) => {
   event.locals.site = null;
   event.locals.apiError = null;
   event.locals.builder = false;
+  event.locals.visitors = false;
   // the config's colours, as CSS
   let theme = "";
   const path = deLocalizeUrl(event.url).pathname;
@@ -48,11 +49,13 @@ const handleAuth: Handle = async ({ event, resolve }) => {
         twoFactor: { enabled: boolean; required: boolean };
         outside?: boolean;
         builder?: boolean;
+        visitors?: boolean;
         theme?: string;
       }>("/api/auth/me");
       if (me.ok) {
         event.locals.user = me.data.user;
         event.locals.builder = me.data.builder ?? false;
+        event.locals.visitors = me.data.visitors ?? false;
         theme = me.data.theme ?? theme;
         event.locals.outside = me.data.outside ?? false;
         event.locals.twoFactorSetup = me.data.twoFactor.required && !me.data.twoFactor.enabled;

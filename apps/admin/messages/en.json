@@ -542,5 +542,20 @@
 	"passkeys_intro": "Sign in with your fingerprint, face or device PIN instead of a password. A passkey replaces the password and the code.",
 	"passkey_name": "Name, such as Laptop",
 	"passkey_add": "Add a passkey",
-	"passkey_remove": "Remove"
+	"passkey_remove": "Remove",
+	"nav_visitors": "Visitors",
+	"visitors_intro": "People who signed up on your site. They are kept apart from the users of this admin and can’t edit anything.",
+	"visitors_search": "Search by email",
+	"visitors_search_button": "Search",
+	"visitors_email": "Email",
+	"visitors_status": "Status",
+	"visitors_joined": "Joined",
+	"visitors_disabled": "Disabled",
+	"visitors_verified": "Verified",
+	"visitors_unverified": "Not verified",
+	"visitors_enable": "Enable",
+	"visitors_disable": "Disable",
+	"visitors_delete": "Delete",
+	"visitors_delete_sure": "Delete {email} and everything kept about them? This can’t be undone.",
+	"visitors_none": "No visitors."
 }

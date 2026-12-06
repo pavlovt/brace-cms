@@ -127,6 +127,20 @@ export function openDb(path: string, { synchronous = 'normal' }: { synchronous?:
 			last_used_at TEXT
 		);
 		CREATE INDEX IF NOT EXISTS passkeys_user ON passkeys (user_id);
+		CREATE TABLE IF NOT EXISTS visitors (
+			id TEXT PRIMARY KEY,
+			email TEXT NOT NULL UNIQUE,
+			password_hash TEXT NOT NULL,
+			profile TEXT NOT NULL DEFAULT '{}',
+			email_verified_at TEXT,
+			created_at TEXT NOT NULL,
+			disabled_at TEXT
+		);
+		CREATE TABLE IF NOT EXISTS visitor_sessions (
+			token_hash TEXT PRIMARY KEY,
+			visitor_id TEXT NOT NULL REFERENCES visitors (id) ON DELETE CASCADE,
+			expires_at TEXT NOT NULL
+		);
 		CREATE TABLE IF NOT EXISTS sessions (
 			token_hash TEXT PRIMARY KEY,
 			user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,

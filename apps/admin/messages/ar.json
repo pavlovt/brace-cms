@@ -542,5 +542,20 @@
 	"passkeys_intro": "سجّل الدخول ببصمتك أو وجهك أو رمز جهازك بدل كلمة المرور. يحل مفتاح المرور محل كلمة المرور والرمز.",
 	"passkey_name": "الاسم، مثل الحاسوب المحمول",
 	"passkey_add": "إضافة مفتاح مرور",
-	"passkey_remove": "إزالة"
+	"passkey_remove": "إزالة",
+	"nav_visitors": "الزوّار",
+	"visitors_intro": "أشخاص سجّلوا في موقعك. هم منفصلون عن مستخدمي لوحة الإدارة هذه ولا يستطيعون تحرير أي شيء.",
+	"visitors_search": "بحث بالبريد",
+	"visitors_search_button": "بحث",
+	"visitors_email": "البريد",
+	"visitors_status": "الحالة",
+	"visitors_joined": "انضمّ",
+	"visitors_disabled": "معطّل",
+	"visitors_verified": "موثّق",
+	"visitors_unverified": "غير موثّق",
+	"visitors_enable": "تفعيل",
+	"visitors_disable": "تعطيل",
+	"visitors_delete": "حذف",
+	"visitors_delete_sure": "هل تحذف {email} وكل ما حُفظ عنه؟ لا يمكن التراجع.",
+	"visitors_none": "لا زوّار."
 }

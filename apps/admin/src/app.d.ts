@@ -21,6 +21,7 @@ declare global {
 			apiError: string | null;
 			/** The admin may change the content model: only under `brace-cms dev`. */
 			builder: boolean;
+			visitors: boolean;
 		}
 		// interface PageData {}
 		// interface PageState {}

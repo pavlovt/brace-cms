@@ -8,18 +8,18 @@ export type ContentLocales = { defaultLocale: string | null; locales: { code: st
 const noLocales: ContentLocales = { defaultLocale: null, locales: [] };
 
 export const load: LayoutServerLoad = async ({ locals }) => {
-	const { user, outside, permissions, apiError, sites, site, twoFactorSetup, builder } = locals;
+	const { user, outside, permissions, apiError, sites, site, twoFactorSetup, builder, visitors } = locals;
 	// the API refuses these lists until two-factor login is set up
-	if (!user || apiError || twoFactorSetup) return { builder, twoFactorSetup, user, outside, permissions, collections: [] as Collection[], hasForms: false, contentLocales: noLocales, sites, site, apiError };
+	if (!user || apiError || twoFactorSetup) return { builder, visitors, twoFactorSetup, user, outside, permissions, collections: [] as Collection[], hasForms: false, contentLocales: noLocales, sites, site, apiError };
 	try {
 		const collections = await apiOrError<Collection[]>('/api/collections');
 		const contentLocales = await apiOrError<ContentLocales>('/api/locales');
 		// the menu shows Forms only when there are some
 		const hasForms = !!permissions?.forms && (await apiOrError<unknown[]>('/api/forms')).length > 0;
-		return { builder, twoFactorSetup, user, outside, permissions, collections, hasForms, contentLocales, sites, site, apiError: null };
+		return { builder, visitors, twoFactorSetup, user, outside, permissions, collections, hasForms, contentLocales, sites, site, apiError: null };
 	} catch (e) {
 		// an error thrown by the root layout skips +error.svelte, so show it inside the layout
-		if (isHttpError(e)) return { builder, twoFactorSetup, user, outside, permissions, collections: [] as Collection[], hasForms: false, contentLocales: noLocales, sites, site, apiError: e.body.message };
+		if (isHttpError(e)) return { builder, visitors, twoFactorSetup, user, outside, permissions, collections: [] as Collection[], hasForms: false, contentLocales: noLocales, sites, site, apiError: e.body.message };
 		throw e;
 	}
 };

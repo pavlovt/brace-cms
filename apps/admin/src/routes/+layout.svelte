@@ -13,6 +13,7 @@
 	import CornerUpRightIcon from '@lucide/svelte/icons/corner-up-right';
 	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
 	import UsersIcon from '@lucide/svelte/icons/users';
+	import UserCheckIcon from '@lucide/svelte/icons/user-check';
 	import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
 	import ZapIcon from '@lucide/svelte/icons/zap';
 	import WebhookIcon from '@lucide/svelte/icons/webhook';
@@ -192,6 +193,16 @@
 										a href={localizeHref(resolve('/users'))} {...props} {
 											UsersIcon
 											span '{m.nav_users()}'
+										}
+									}
+								}
+								if data.visitors {
+									SidebarMenuItem > SidebarMenuButton isActive={isActive(resolve('/visitors'))} {
+										snippet child({ props }) {
+											a href={localizeHref(resolve('/visitors'))} {...props} {
+												UserCheckIcon
+												span '{m.nav_visitors()}'
+											}
 										}
 									}
 								}

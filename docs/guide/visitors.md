@@ -1,0 +1,65 @@
+# Visitor accounts
+
+Accounts for the people who visit your site: members areas, gated content, a profile. They are kept apart from the
+users of the admin: their own table, their own sessions, no role, and no way to write entries or reach the admin.
+
+```ts
+defineConfig({
+	email: { from: 'site@example.com', smtp: { host: 'smtp.example.com', port: 587 } },
+	visitors: {
+		// signup: false,   // closes sign-up: no new accounts
+		fields: [{ name: 'name', type: 'text', required: true }], // the profile, checked like a form
+		links: {
+			verify: 'https://example.com/verify?token={token}', // pages of your site that the emails open
+			reset: 'https://example.com/reset?token={token}',
+			magic: 'https://example.com/signed-in?token={token}', // optional: sign in with a link
+		},
+	},
+	collections: [
+		{
+			slug: 'lessons',
+			// only signed-in visitors with a verified email, and users of the admin
+			access: { read: ({ user, visitor }) => !!user || !!visitor?.verified },
+			fields: [ … ],
+		},
+	],
+})
+```
+
+`visitors` is a reserved name, so no collection can be called that. Entries are still read through the collection's
+`access.read` rule: a visitor reads what the rule lets them, and a collection without a rule or with
+`read: 'public'` is as open to them as to everyone. A rule receives `visitor`: `{ id, email, verified, profile }`, or
+null for anyone else. A rule applies to everyone, users of the admin included, so allow them too if they should read.
+
+## The API
+
+Your site's server (or browser code) calls these; the token that comes back starts with `bv_` and goes in
+`Authorization: Bearer …` on later requests, to this API.
+
+| Request | |
+|---|---|
+| `POST /api/visitors/signup` `{ email, password, profile }` | Always answers `202`, for a new address and for one that has an account (which is emailed instead), so it tells nobody who has one. A new account is sent a link to confirm the email. |
+| `POST /api/visitors/verify/confirm` `{ token }` | Confirms the email. Login is refused until then. |
+| `POST /api/visitors/login` `{ email, password }` | `{ token, visitor }`. Limited to 5 wrong tries per 15 minutes for an email. |
+| `POST /api/visitors/logout` | Ends the session. |
+| `GET` / `PATCH /api/visitors/me` | The visitor, and `{ profile }` to change it, checked against `fields`. |
+| `POST /api/visitors/password` `{ current, password }` | Changes the password and ends every other session. |
+| `POST /api/visitors/password-reset` `{ email }`, then `/password-reset/confirm` `{ token, password }` | A reset link by email; the same answer for any address. A reset ends every session. |
+| `POST /api/visitors/magic-link` `{ email }`, then `/magic-link/confirm` `{ token }` | Sign in by a link, if `links.magic` is set. |
+
+Links are made from `links` in the config, with `{token}` replaced, and work once: 24 hours to confirm an email, 30
+minutes to reset a password, 15 to sign in. Only a hash of a token is stored. Have your page ask the visitor to press a
+button that sends the token to the API, so a mail scanner that opens links doesn't use it up.
+
+Passwords are stored as scrypt hashes, as the admin's are. Two-factor login and passkeys are for users of the admin only.
+
+## Keeping the token
+
+Keep the token where it can't be read by other scripts on your site: an `httpOnly` cookie set by your own server,
+which calls this API with it. A token in `localStorage` can be stolen by any script that runs on the page. Visitor
+tokens are never put in a URL by brace-cms.
+
+## In the admin
+
+Admins see **Visitors** under Settings (when `visitors` is set): search by email, disable (which ends their sessions
+at once) and delete.

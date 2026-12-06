@@ -20,8 +20,10 @@ export type Condition = { field: string; equals?: unknown; in?: unknown[] };
 
 /** Who is asking, as an access rule sees it. Both are null for a request without a token. */
 export type AccessArgs = {
-	/** The logged-in user; null for API keys and anonymous requests. */
+	/** The logged-in user; null for API keys, visitors and anonymous requests. */
 	user: { id: string; email: string; role: string } | null;
+	/** The signed-in visitor of the site (see `Config.visitors`); null for everyone else. */
+	visitor: { id: string; email: string; verified: boolean; profile: Record<string, unknown> } | null;
 	/** The API key; null for users and anonymous requests. */
 	key: { name: string; access: 'read' | 'write' } | null;
 	/** The site the request is for, or null when the config has no `sites`. */
@@ -676,6 +678,18 @@ export interface Config {
 		passkeys?: { rpId: string; rpName?: string; origins: string[] };
 	};
 	/**
+	 * Accounts for the people who visit your site, kept apart from the admin's users: sign-up, login and a profile,
+	 * for members areas and gated content. Access rules see them as `visitor`. Needs `email`, to send the links.
+	 */
+	visitors?: {
+		/** Whether anyone may sign up. Default: true. */
+		signup?: boolean;
+		/** The profile of a visitor, checked like the fields of a form. */
+		fields?: Field[];
+		/** Pages of your site that the emailed links open, each containing `{token}`. */
+		links: { verify: string; reset: string; magic?: string };
+	};
+	/**
 	 * The public address of the admin, such as `https://cms.example.com`, without a path. Links sent by email
 	 * are made from it, never from the request, which anyone can write the host of. Needed for password
 	 * reset and magic links.
@@ -845,7 +859,7 @@ const uniqueTypes = new Set<FieldType>(['text', 'number', 'date', 'select', 'rel
 const namePattern = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 const collectionRules = new Set(['read', 'create', 'update', 'delete', 'publish']);
 /** Paths the API (`/api/<slug>`) or the admin (`/<slug>`) use for something else. */
-const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit', 'locales', 'sites', 'account', 'modules', 'redirects', 'trash', 'views', 'mcp', 'builder', 'forms', 'automations', 'dashboard']);
+const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit', 'locales', 'sites', 'account', 'modules', 'redirects', 'trash', 'views', 'mcp', 'builder', 'forms', 'automations', 'dashboard', 'visitors']);
 /** Keys the API adds to every document. */
 const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'publishedAt', 'status', 'createdBy', 'stage']);
 
@@ -1048,6 +1062,22 @@ export function defineConfig(config: Config): Config {
 			need(['issuer', 'clientId', 'clientSecret']);
 			if (!/^https:\/\//.test(p.issuer)) throw new Error(`${where}.issuer must be an https address`);
 		} else throw new Error(`${where}.type must be google, microsoft, github, apple or oidc`);
+	}
+	if (config.visitors) {
+		const { links, fields } = config.visitors;
+		if (!config.email) throw new Error('visitors needs email, to send the links');
+		for (const [name, template] of Object.entries(links ?? {})) {
+			if (!template) continue;
+			let u: URL | undefined;
+			try {
+				u = new URL(template.replace('{token}', 'x'));
+			} catch {
+				// reported below
+			}
+			if (!u || !/^https?:$/.test(u.protocol) || !template.includes('{token}')) throw new Error(`visitors.links.${name} must be a page of your site containing {token}`);
+		}
+		if (!links?.verify || !links?.reset) throw new Error('visitors.links needs verify and reset');
+		if (fields?.length) checkFields('visitors', fields, true, false);
 	}
 	const passkeys = config.auth?.passkeys;
 	if (passkeys) {

@@ -47,6 +47,7 @@ import { createMailer, type SendEmail } from './email.ts';
 import { createOAuth, type OAuthClient } from './oauth.ts';
 import { createPasskeys, type WebAuthn } from './passkeys.ts';
 import { createTokens } from './tokens.ts';
+import { createVisitors, visitorPrefix, type Visitor } from './visitors.ts';
 import { createForms } from './forms.ts';
 import { jsonPath, singleId, syncLocalizedFields, syncFieldIndexes, syncSites, syncUniqueIndexes, uniqueIndexName, type Row } from './db.ts';
 import { Cancel, createContext, runHook } from './hooks.ts';
@@ -118,6 +119,8 @@ const slowRequestMs = 100;
 export type Principal = (
 	| { type: 'user'; user: User }
 	| { type: 'key'; key: ApiKey }
+	/** A signed-in visitor of the site: reads what a read rule lets them, and nothing else. */
+	| { type: 'visitor'; visitor: Visitor }
 	/** A preview link's token: reads drafts and published entries, nothing else. */
 	| { type: 'preview' }
 	| { type: 'anonymous' }
@@ -273,6 +276,7 @@ export function createApp({
 	/** Who is asking, as access rules see it. */
 	const argsOf = (p: Principal): AccessArgs => ({
 		user: p.type === 'user' ? p.user : null,
+		visitor: p.type === 'visitor' ? p.visitor : null,
 		key: p.type === 'key' ? { name: p.key.name, access: p.key.access } : null,
 		site: p.site,
 	});
@@ -293,7 +297,7 @@ export function createApp({
 			rule === 'public' ||
 			p.type === 'system' ||
 			p.type === 'preview' ||
-			(p.type === 'anonymous' && typeof rule === 'function') ||
+			((p.type === 'anonymous' || p.type === 'visitor') && typeof rule === 'function') ||
 			(p.type === 'user' && userMay(p.user, collection.slug, 'read')) ||
 			(p.type === 'key' && (p.key.collections?.includes(collection.slug) ?? true));
 		return base && (await readRule(p, collection));
@@ -1125,7 +1129,9 @@ export function createApp({
 				? { type: 'key', name: `API key: ${p.key.name}`, id: p.key.id }
 				: p?.type === 'system'
 					? { type: 'system', name: p.name, id: null }
-					: { type: 'anonymous', name: null, id: null };
+					: p?.type === 'visitor'
+						? { type: 'anonymous', name: p.visitor.email, id: p.visitor.id }
+						: { type: 'anonymous', name: null, id: null };
 	const audit = createAudit(db, {
 		days: config.audit?.days,
 		trustProxy: config.trustProxy,
@@ -1204,6 +1210,18 @@ export function createApp({
 	const roleNames = new Set<string>([...builtInRoles, ...Object.keys(config.roles ?? {})]);
 	const outside = createOutside(db, config, (role) => roleNames.has(role));
 	const theme = themeCss(config.admin);
+	const tokens = createTokens(db);
+	const sendLink = (to: string, subject: string, text: string) => mail({ to: [to], subject, text }, 'sign-in');
+	const visitors = createVisitors(db, {
+		config,
+		tokens,
+		send: sendLink,
+		addressOf: audit.addressOf,
+		isAdmin: (c) => {
+			const p = (c as unknown as C).get('principal');
+			return p.type === 'user' && roles.of(p.user.role).admin;
+		},
+	});
 	// the providers are known before the auth, which lists them, and the auth before the oauth, which signs in through it
 	let authRef: ReturnType<typeof createAuth>;
 	const oauth = createOAuth(db, {
@@ -1219,6 +1237,7 @@ export function createApp({
 			permissions: roles.of(user.role),
 			sites: sitesOf(user.role),
 			...(schemaFile && roles.of(user.role).admin ? { builder: true } : {}),
+			...(config.visitors && roles.of(user.role).admin ? { visitors: true } : {}),
 			...(theme ? { theme } : {}),
 		}),
 		theme,
@@ -1228,10 +1247,10 @@ export function createApp({
 		links:
 			config.email && config.url
 				? {
-						tokens: createTokens(db),
+						tokens,
 						url: config.url,
 						magic: !!config.auth?.magicLinks,
-						send: (to, subject, text) => mail({ to: [to], subject, text }, 'sign-in'),
+						send: sendLink,
 					}
 				: undefined,
 	}));
@@ -1279,7 +1298,10 @@ export function createApp({
 				// an automation is a user with a role, so it meets the checks a user does
 				principal = user ? { type: 'user', user, automation, site } : { type: 'system', name, depth, automation, site };
 			}
-			else if (token?.startsWith(keyPrefix)) {
+			else if (token?.startsWith(visitorPrefix)) {
+				const visitor = visitors.forToken(token);
+				if (visitor) principal = { type: 'visitor', visitor, site };
+			} else if (token?.startsWith(keyPrefix)) {
 				const key = keys.keyForToken(token);
 				if (key) principal = { type: 'key', key, site };
 			} else if (token?.startsWith(previewPrefix)) {
@@ -1315,6 +1337,7 @@ export function createApp({
 	const publishers = usersWith((perms) => perms.releases);
 	app.use('/api/keys/*', adminsOnly);
 	app.route('/api/keys', keys.routes);
+	app.route('/api/visitors', visitors.routes);
 	app.use('/api/users/*', adminsOnly);
 	app.route('/api/users', createUsers(db, {
 		roles,

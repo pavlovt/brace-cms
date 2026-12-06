@@ -14,6 +14,7 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Visitor accounts for the people who visit a site: `visitors` in the config, `/api/visitors`, `visitor` in access rules, and a Visitors page in the admin. (schema, API, admin)
 - Sign in with a passkey: `auth.passkeys`, added on the Account page; needs `@simplewebauthn/server`. (schema, API, admin)
 - Sign in with Google, Microsoft, GitHub, Apple or an OIDC provider: `auth.providers` and `auth.defaultRole`; needs `oauth4webapi`. (schema, API, admin)
 - Password reset and sign-in links by email, with `url` and `auth.magicLinks` in the config. (schema, API, admin)
@@ -159,6 +160,7 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
+- `visitors` is a reserved collection slug. (schema)
 - Clearing out old trash, audit rows, versions and automation runs, and bulk actions, give other requests a turn. (API)
 - Versions made by publishing are no longer dropped by `versions.max`, and don't count toward it. (API)
 - `automations` is a reserved collection slug, and webhook deliveries can have an address of their own. (schema, API)
@@ -180,6 +182,7 @@ versions has a git tag or a GitHub release.
 
 ### Docs
 
+- A guide to visitor accounts. (API)
 - A guide to performance, with `pnpm bench` for timing the common requests at 1,000 to 100,000 entries. (API)
 - A guide to automations, and the roadmap marks 0.9 as done.
 - A guide to forms, and the roadmap marks 0.8 as done. ([f392bfd])

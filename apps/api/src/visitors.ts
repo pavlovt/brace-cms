@@ -1,0 +1,269 @@
+// Accounts for the people who visit a site (members areas, gated content), kept apart from the admin's users: their
+// own tables, their own session tokens (`bv_…`), no roles, and no way to write entries. Access rules can name them.
+import { randomBytes, randomUUID } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
+import { validate, type Collection, type Config, type Field } from '@brace-cms/schema';
+import { Hono, type Context } from 'hono';
+import * as v from 'valibot';
+import { note } from './audit.ts';
+import { bearer, emailSchema, hashPassword, hashToken, verifyPassword } from './auth.ts';
+import { createLimiter } from './limits.ts';
+import type { createTokens } from './tokens.ts';
+
+export const visitorPrefix = 'bv_';
+const sessionDays = 30;
+
+/** A visitor as access rules see them. */
+export type Visitor = { id: string; email: string; verified: boolean; profile: Record<string, unknown> };
+
+type Row = { id: string; email: string; password_hash: string; profile: string; email_verified_at: string | null; created_at: string; disabled_at: string | null };
+
+const toVisitor = (row: Row): Visitor => ({ id: row.id, email: row.email, verified: row.email_verified_at !== null, profile: JSON.parse(row.profile) });
+const passwordSchema = v.pipe(v.string('Required'), v.minLength(8, 'At least 8 characters'), v.maxLength(200));
+
+export function createVisitors(
+	db: DatabaseSync,
+	{
+		config,
+		tokens,
+		send,
+		addressOf,
+		isAdmin,
+	}: {
+		config: Config;
+		tokens: ReturnType<typeof createTokens>;
+		send: (to: string, subject: string, text: string) => void;
+		addressOf?: (c: Context) => string | null;
+		/** Whether the caller is an admin, who may list, disable and delete visitors. */
+		isAdmin: (c: Context) => boolean;
+	},
+) {
+	const settings = config.visitors;
+	const routes = new Hono();
+	const fields: Field[] = settings?.fields ?? [];
+	const asCollection = { slug: 'visitors', fields } as Collection;
+	const links = settings?.links;
+	const link = (template: string, token: string) => template.replace('{token}', encodeURIComponent(token));
+
+	const byEmail = db.prepare('SELECT * FROM visitors WHERE email = ?');
+	const byId = db.prepare('SELECT * FROM visitors WHERE id = ?');
+	const insert = db.prepare('INSERT INTO visitors (id, email, password_hash, profile, created_at) VALUES (?, ?, ?, ?, ?)');
+	const verify = db.prepare('UPDATE visitors SET email_verified_at = coalesce(email_verified_at, ?) WHERE id = ?');
+	const setPassword = db.prepare('UPDATE visitors SET password_hash = ? WHERE id = ?');
+	const setProfile = db.prepare('UPDATE visitors SET profile = ? WHERE id = ?');
+	const insertSession = db.prepare('INSERT INTO visitor_sessions (token_hash, visitor_id, expires_at) VALUES (?, ?, ?)');
+	const sessionVisitor = db.prepare(
+		'SELECT visitors.* FROM visitor_sessions JOIN visitors ON visitors.id = visitor_sessions.visitor_id WHERE token_hash = ? AND expires_at > ? AND disabled_at IS NULL',
+	);
+	const deleteSession = db.prepare('DELETE FROM visitor_sessions WHERE token_hash = ?');
+	const deleteSessionsOf = db.prepare('DELETE FROM visitor_sessions WHERE visitor_id = ?');
+	const deleteOtherSessions = db.prepare('DELETE FROM visitor_sessions WHERE visitor_id = ? AND token_hash != ?');
+	const deleteExpired = db.prepare('DELETE FROM visitor_sessions WHERE expires_at <= ?');
+
+	const startSession = (id: string) => {
+		const token = visitorPrefix + randomBytes(32).toString('base64url');
+		const now = Date.now();
+		deleteExpired.run(new Date(now).toISOString());
+		insertSession.run(hashToken(token), id, new Date(now + sessionDays * 86_400_000).toISOString());
+		return token;
+	};
+
+	/** The visitor a session token belongs to; undefined when unknown, expired, or the visitor is disabled. */
+	const forToken = (token: string): Visitor | undefined => {
+		const row = sessionVisitor.get(hashToken(token), new Date().toISOString()) as Row | undefined;
+		return row ? toVisitor(row) : undefined;
+	};
+
+	/** Removes a visitor and everything kept about them. */
+	const forget = (id: string) => {
+		db.prepare('DELETE FROM visitor_sessions WHERE visitor_id = ?').run(id);
+		db.prepare("DELETE FROM auth_tokens WHERE subject = 'visitor' AND subject_id = ?").run(id);
+		db.prepare("DELETE FROM identities WHERE owner = 'visitor' AND owner_id = ?").run(id);
+		db.prepare('DELETE FROM visitors WHERE id = ?').run(id);
+	};
+
+	const dummyHash = hashPassword(randomUUID());
+	const failures = createLimiter({ max: 5, windowMs: 15 * 60_000 });
+	const perAddress = createLimiter({ max: 20, windowMs: 3_600_000 });
+	const perEmail = createLimiter({ max: 5, windowMs: 3_600_000 });
+	const tooMany = (c: Context, wait: number) => {
+		c.header('Retry-After', String(wait));
+		return c.json({ error: 'too_many_attempts', retryAfter: wait }, 429);
+	};
+	const asked = async (c: Context) => ((await c.req.json().catch(() => null)) ?? {}) as Record<string, any>;
+	const invalid = (c: Context, issues: unknown) => c.json({ error: 'invalid', issues }, 400);
+	const visitorOf = (c: Context) => {
+		const token = bearer(c.req.header('authorization'));
+		return token?.startsWith(visitorPrefix) ? forToken(token) : undefined;
+	};
+	const tokenOf = (c: Context) => bearer(c.req.header('authorization')) ?? '';
+
+	if (!settings) return { routes, forToken, enabled: false, forget };
+
+	/** Checks the profile fields; the issues are keyed by field. */
+	const checkProfile = (input: unknown, partial: boolean) => {
+		if (!fields.length) return { ok: true as const, data: {} as Record<string, unknown> };
+		const result = validate(asCollection, input ?? {}, { partial });
+		return result.ok ? { ok: true as const, data: result.data as Record<string, unknown> } : { ok: false as const, issues: result.issues };
+	};
+
+	routes.post('/signup', async (c) => {
+		if (settings.signup === false) return c.json({ error: 'signup_closed' }, 403);
+		const body = await asked(c);
+		const parsed = v.safeParse(v.object({ email: emailSchema, password: passwordSchema }), body);
+		if (!parsed.success) return invalid(c, v.flatten(parsed.issues).nested);
+		const profile = checkProfile(body.profile, false);
+		if (!profile.ok) return invalid(c, profile.issues);
+		const wait = Math.max(perAddress.hit(`signup:${addressOf?.(c) ?? ''}`), perEmail.hit(`signup:${parsed.output.email}`));
+		if (wait) return tooMany(c, wait);
+		// hashed whether or not the address is new, so both take as long
+		const hash = await hashPassword(parsed.output.password);
+		const { email } = parsed.output;
+		const existing = byEmail.get(email) as Row | undefined;
+		if (existing) {
+			send(email, 'You already have an account', 'Someone tried to sign up with this address, which already has an account. If it was you, sign in or reset your password. If not, ignore this email.\n');
+		} else {
+			const id = randomUUID();
+			insert.run(id, email, hash, JSON.stringify(profile.data), new Date().toISOString());
+			send(email, 'Confirm your email', `Confirm your email address to finish signing up:\n\n${link(links!.verify, tokens.issue('verify', 'visitor', id, email))}\n`);
+			note(c, { action: 'visitor.signup', actor: email, collection: 'visitors', entryId: id });
+		}
+		return c.json({ ok: true }, 202);
+	});
+
+	routes.post('/verify/confirm', async (c) => {
+		const used = tokens.consume((await asked(c)).token, 'verify');
+		if (used?.subject !== 'visitor') return c.json({ error: 'not_found' }, 404);
+		verify.run(new Date().toISOString(), used.subject_id);
+		return c.json({ ok: true });
+	});
+
+	routes.post('/login', async (c) => {
+		const body = await asked(c);
+		const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+		const password = typeof body.password === 'string' ? body.password : '';
+		const wait = Math.max(failures.hit(`email:${email}`), perAddress.hit(`login:${addressOf?.(c) ?? ''}`));
+		if (wait) return tooMany(c, wait);
+		const row = byEmail.get(email) as Row | undefined;
+		const ok = await verifyPassword(password, row?.password_hash || (await dummyHash));
+		if (!row || !ok || row.disabled_at) return c.json({ error: 'invalid_credentials' }, 401);
+		// said only to someone who knows the password
+		if (!row.email_verified_at) return c.json({ error: 'not_verified' }, 403);
+		note(c, { action: 'visitor.login', actor: row.email, collection: 'visitors', entryId: row.id });
+		return c.json({ token: startSession(row.id), visitor: toVisitor(row) });
+	});
+
+	routes.post('/logout', (c) => {
+		const token = tokenOf(c);
+		if (token.startsWith(visitorPrefix)) deleteSession.run(hashToken(token));
+		return c.body(null, 204);
+	});
+
+	routes.get('/me', (c) => {
+		const visitor = visitorOf(c);
+		return visitor ? c.json(visitor) : c.json({ error: 'unauthorized' }, 401);
+	});
+
+	routes.patch('/me', async (c) => {
+		const visitor = visitorOf(c);
+		if (!visitor) return c.json({ error: 'unauthorized' }, 401);
+		const body = await asked(c);
+		const profile = checkProfile(body.profile, true);
+		if (!profile.ok) return invalid(c, profile.issues);
+		const merged = { ...visitor.profile, ...profile.data };
+		setProfile.run(JSON.stringify(merged), visitor.id);
+		return c.json({ ...visitor, profile: merged });
+	});
+
+	routes.post('/password', async (c) => {
+		const visitor = visitorOf(c);
+		if (!visitor) return c.json({ error: 'unauthorized' }, 401);
+		const body = await asked(c);
+		const parsed = v.safeParse(v.object({ current: v.string(), password: passwordSchema }), body);
+		if (!parsed.success) return invalid(c, v.flatten(parsed.issues).nested);
+		const wait = failures.hit(`email:${visitor.email}`);
+		if (wait) return tooMany(c, wait);
+		const row = byId.get(visitor.id) as Row;
+		if (!(await verifyPassword(parsed.output.current, row.password_hash))) return c.json({ error: 'invalid_credentials' }, 401);
+		setPassword.run(await hashPassword(parsed.output.password), visitor.id);
+		// every other device is signed out
+		deleteOtherSessions.run(visitor.id, hashToken(tokenOf(c)));
+		note(c, { action: 'visitor.password_changed', actor: visitor.email, collection: 'visitors', entryId: visitor.id });
+		return c.json({ ok: true });
+	});
+
+	// links by email, answered the same for any address
+	const linkRequest = (path: string, kind: 'reset' | 'magic', template: string | undefined, subject: string, intro: string) =>
+		routes.post(path, async (c) => {
+			if (!template) return c.json({ error: 'not_found' }, 404);
+			const parsed = v.safeParse(v.object({ email: emailSchema }), await asked(c));
+			if (!parsed.success) return invalid(c, v.flatten(parsed.issues).nested);
+			const { email } = parsed.output;
+			const wait = Math.max(perEmail.hit(`${kind}:${email}`), perAddress.hit(`${kind}:${addressOf?.(c) ?? ''}`));
+			if (wait) return tooMany(c, wait);
+			const row = byEmail.get(email) as Row | undefined;
+			if (row && !row.disabled_at) send(email, subject, `${intro}\n\n${link(template, tokens.issue(kind, 'visitor', row.id, email))}\n`);
+			return c.json({ ok: true }, 202);
+		});
+	linkRequest('/password-reset', 'reset', links?.reset, 'Reset your password', 'Open this link to choose a new password. It works once, for 30 minutes. If it was not you, ignore this email.');
+	linkRequest('/magic-link', 'magic', links?.magic, 'Your sign-in link', 'Open this link to sign in. It works once, for 15 minutes. If it was not you, ignore this email.');
+
+	routes.post('/password-reset/confirm', async (c) => {
+		const body = await asked(c);
+		const parsed = v.safeParse(v.object({ password: passwordSchema }), body);
+		if (!parsed.success) return invalid(c, v.flatten(parsed.issues).nested);
+		const hash = await hashPassword(parsed.output.password);
+		const used = tokens.consume(body.token, 'reset');
+		const row = used?.subject === 'visitor' ? (byId.get(used.subject_id) as Row | undefined) : undefined;
+		if (!row || row.disabled_at) return c.json({ error: 'not_found' }, 404);
+		setPassword.run(hash, row.id);
+		// reaching the email proves it
+		verify.run(new Date().toISOString(), row.id);
+		deleteSessionsOf.run(row.id);
+		tokens.revoke('visitor', row.id);
+		note(c, { action: 'visitor.password_reset', actor: row.email, collection: 'visitors', entryId: row.id });
+		return c.json({ ok: true });
+	});
+
+	routes.post('/magic-link/confirm', async (c) => {
+		const used = links?.magic ? tokens.consume((await asked(c)).token, 'magic') : undefined;
+		const row = used?.subject === 'visitor' ? (byId.get(used.subject_id) as Row | undefined) : undefined;
+		if (!row || row.disabled_at) return c.json({ error: 'not_found' }, 404);
+		verify.run(new Date().toISOString(), row.id);
+		note(c, { action: 'visitor.login', actor: row.email, collection: 'visitors', entryId: row.id, details: { magicLink: true } });
+		return c.json({ token: startSession(row.id), visitor: { ...toVisitor(row), verified: true } });
+	});
+
+	// for admins
+	routes.get('/', (c) => {
+		if (!isAdmin(c)) return c.json({ error: 'forbidden' }, 403);
+		const search = (c.req.query('search') ?? '').toLowerCase();
+		const rows = db.prepare('SELECT * FROM visitors ORDER BY created_at DESC, id LIMIT 500').all() as unknown as Row[];
+		return c.json(
+			rows
+				.filter((r) => !search || r.email.includes(search))
+				.map((r) => ({ id: r.id, email: r.email, verified: r.email_verified_at !== null, disabled: r.disabled_at !== null, createdAt: r.created_at, profile: JSON.parse(r.profile) })),
+		);
+	});
+	routes.patch('/:id', async (c) => {
+		if (!isAdmin(c)) return c.json({ error: 'forbidden' }, 403);
+		const row = byId.get(c.req.param('id')) as Row | undefined;
+		if (!row) return c.json({ error: 'not_found' }, 404);
+		const body = await asked(c);
+		if (typeof body.disabled !== 'boolean') return invalid(c, { disabled: ['Must be true or false'] });
+		db.prepare('UPDATE visitors SET disabled_at = ? WHERE id = ?').run(body.disabled ? new Date().toISOString() : null, row.id);
+		if (body.disabled) deleteSessionsOf.run(row.id);
+		note(c, { action: body.disabled ? 'visitor.disabled' : 'visitor.enabled', collection: 'visitors', entryId: row.id });
+		return c.json({ ok: true });
+	});
+	routes.delete('/:id', (c) => {
+		if (!isAdmin(c)) return c.json({ error: 'forbidden' }, 403);
+		const row = byId.get(c.req.param('id')) as Row | undefined;
+		if (!row) return c.json({ error: 'not_found' }, 404);
+		forget(row.id);
+		note(c, { action: 'visitor.deleted', collection: 'visitors', entryId: row.id });
+		return c.body(null, 204);
+	});
+
+	return { routes, forToken, enabled: true, forget };
+}
