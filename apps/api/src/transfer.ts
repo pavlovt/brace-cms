@@ -123,7 +123,7 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 	const locales = localeInfo(config);
 	const sites = siteInfo(config);
 	const bySlug = new Map(config.collections.map((c) => [c.slug, c]));
-	const versions = createVersions(db, config.versions?.max);
+	const versions = createVersions(db, config.versions);
 	const problem = (where: string, message: string) => result.problems.push(`${where}: ${message}`);
 	const now = new Date().toISOString();
 

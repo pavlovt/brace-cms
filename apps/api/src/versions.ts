@@ -19,15 +19,21 @@ const toInfo = (row: VersionRow): VersionInfo => ({
 	createdAt: row.created_at,
 });
 
-/** Copies of an entry over time, newest kept, oldest dropped past `max` per entry. */
-export function createVersions(db: DatabaseSync, max = defaultMaxVersions) {
+/**
+ * Copies of an entry over time. Past `max` per entry the oldest are dropped, and with `days` so are those
+ * older than that. A version made by publishing is never dropped, and doesn't count toward `max`: it is
+ * what the site once showed.
+ */
+export function createVersions(db: DatabaseSync, { max = defaultMaxVersions, days }: { max?: number; days?: number } = {}) {
 	const insert = db.prepare(
 		'INSERT INTO versions (collection, entry_id, kind, author, data, created_at) VALUES (?, ?, ?, ?, ?, ?)',
 	);
 	const prune = db.prepare(`
-		DELETE FROM versions WHERE collection = ? AND entry_id = ? AND id NOT IN (
-			SELECT id FROM versions WHERE collection = ? AND entry_id = ? ORDER BY id DESC LIMIT ?
+		DELETE FROM versions WHERE collection = ? AND entry_id = ? AND kind != 'publish' AND id NOT IN (
+			SELECT id FROM versions WHERE collection = ? AND entry_id = ? AND kind != 'publish' ORDER BY id DESC LIMIT ?
 		)`);
+	const prunedOld = db.prepare("DELETE FROM versions WHERE kind != 'publish' AND created_at < ?");
+	let prunedAt = 0;
 	const listRows = db.prepare(
 		'SELECT id, kind, author, created_at FROM versions WHERE collection = ? AND entry_id = ? ORDER BY id DESC',
 	);
@@ -39,7 +45,14 @@ export function createVersions(db: DatabaseSync, max = defaultMaxVersions) {
 	const replace = db.prepare('UPDATE versions SET data = ?, created_at = ? WHERE id = ?');
 
 	return {
+		/** Drops the versions that are too old; looks at most once an hour. */
+		purge(now = Date.now()) {
+			if (days === undefined || now - prunedAt < 3_600_000) return;
+			prunedAt = now;
+			prunedOld.run(new Date(now - days * 86_400_000).toISOString());
+		},
 		record(collection: string, entryId: string, data: string, kind: VersionKind, author: string | null) {
+			this.purge();
 			const now = new Date();
 			if (kind === 'autosave') {
 				// a run of autosaves keeps one version, so history stays readable

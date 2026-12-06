@@ -825,7 +825,8 @@ describe('version history', () => {
 		const post = await create('posts', { title: '0' });
 		for (const title of ['1', '2', '3', '4']) await send('PATCH', `/api/posts/${post.id}`, { title });
 		const list = (await (await get(`/api/posts/${post.id}/versions`)).json()) as Info[];
-		expect(list).toHaveLength(3);
+		// the three newest saves, and the version made by publishing, which max doesn't count
+		expect(list.map((v) => v.kind)).toEqual(['save', 'save', 'save', 'publish']);
 		const newest = await (await get(`/api/posts/${post.id}/versions/${list[0].id}`)).json();
 		expect(newest.data.title).toBe('4');
 	});

@@ -36,7 +36,8 @@ and shows, word by word, what restoring one would change. Restoring makes the ol
 draft again, if it still fits the content model; it doesn't publish it.
 
 The newest 100 versions of each entry are kept; set `versions: { max }` in the config to keep
-more or fewer. Autosaves by the same person less than ten minutes apart share one version, so
+more or fewer. `versions: { days: 365 }` also drops versions older than that. A version made by
+publishing is never dropped and doesn't count toward `max`: it is what the site once showed. Autosaves by the same person less than ten minutes apart share one version, so
 the history stays readable. Deleting an entry deletes its history.
 
 ## Scheduling

@@ -343,7 +343,8 @@ export function createApp({
 		storageFetch,
 		siteOf: (c) => (c as unknown as Context<Env>).get('principal').site,
 	});
-	const versions = createVersions(db, config.versions?.max);
+	const versions = createVersions(db, config.versions);
+	versions.purge();
 	const webhooks = createWebhooks(db, { fetchFn: webhookFetch });
 	const preview = createPreview(db);
 	const references = createReferences(db, config);

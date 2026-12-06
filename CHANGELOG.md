@@ -14,6 +14,7 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- `versions.days` drops old versions. (schema, API)
 - Paging by cursor: `?after=` and `next` on lists, and `?total=0` to skip the count. The typed client has `after`
   and `total: false`; `total` in its result can now be null. (API, client)
 - `index: true` on a field makes indexes on its value, so `where` filters and sorting don't scan the collection:
@@ -153,6 +154,7 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
+- Versions made by publishing are no longer dropped by `versions.max`, and don't count toward it. (API)
 - `automations` is a reserved collection slug, and webhook deliveries can have an address of their own. (schema, API)
 - Deleting an entry now moves it to the trash instead of removing it and its history at once. (API, admin) ([25826db])
 - `redirects`, `trash`, `views` and `mcp` are reserved collection slugs. (schema)

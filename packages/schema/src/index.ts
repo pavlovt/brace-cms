@@ -672,8 +672,10 @@ export interface Config {
 		storage?: MediaStorage;
 	};
 	versions?: {
-		/** How many versions to keep per entry, newest first. Default: 100. */
+		/** How many versions to keep per entry, newest first. Default: 100. Versions made by publishing aren't counted. */
 		max?: number;
+		/** Also drop versions older than this many days. Versions made by publishing are always kept. */
+		days?: number;
 	};
 	/** Deleted entries stay in the trash this long before they are removed for good. Default: 30 days. */
 	trash?: { days?: number };
@@ -973,6 +975,8 @@ export function defineConfig(config: Config): Config {
 	if (passwordLogin === false && !resolveUser) throw new Error('auth.passwordLogin: false needs auth.resolveUser, or nobody could sign in');
 	const max = config.versions?.max;
 	if (max !== undefined && (!Number.isInteger(max) || max < 1)) throw new Error('versions.max must be a whole number of 1 or more');
+	const keepDays = config.versions?.days;
+	if (keepDays !== undefined && (!Number.isInteger(keepDays) || keepDays < 1)) throw new Error('versions.days must be a whole number of 1 or more');
 	for (const origin of config.cors?.origins ?? []) {
 		// the browser compares origins as text, so anything but the exact form would never match
 		if (!URL.canParse(origin) || new URL(origin).origin !== origin) {
