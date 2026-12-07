@@ -17,6 +17,10 @@ versions has a git tag or a GitHub release.
 - Leaving an entry with changes that are not saved (typed in the last two seconds, refused by the autosave, or in a new entry) asks whether to save them, leave without saving or keep editing. Closing or reloading the tab shows the browser's own warning. (admin) ([48fe285])
 - The same question for the automation editor, the content model builder, the forms that add a webhook, API key, user or redirect, and a file's details in the media library, also when they are closed. (admin) ([aa22f90])
 
+### Changed
+
+- An invite keeps its role in a JSON `data` column instead of a `role` column, a step towards moving sign-in into a library of its own. Databases are migrated when the server starts; an older version can't add invites to a migrated database. (API)
+
 ### Fixed
 
 - Adding a comment, scheduling, moving the stage and the other actions on an entry's page no longer replace edits that are not saved yet with the stored ones. If someone else changed the entry meanwhile, the save is refused as before instead of overwriting it. (admin) ([d515a6e])

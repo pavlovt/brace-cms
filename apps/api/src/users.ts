@@ -11,11 +11,12 @@ type UserRow = { id: string; email: string; role: string; created_at: string; to
 type InviteRow = {
 	id: string;
 	email: string;
-	role: string;
 	user_id: string | null;
 	created_by: string | null;
 	expires_at: string;
 	created_at: string;
+	/** JSON: `{ role }`. */
+	data: string | null;
 };
 
 const toUser = (row: UserRow) => ({
@@ -28,7 +29,7 @@ const toUser = (row: UserRow) => ({
 const toInvite = (row: InviteRow) => ({
 	id: row.id,
 	email: row.email,
-	role: row.role,
+	role: (JSON.parse(row.data ?? '{}') as { role: string }).role,
 	/** A password reset for an existing user, not a new one. */
 	reset: row.user_id !== null,
 	createdBy: row.created_by,
@@ -67,7 +68,7 @@ export function createUsers(
 	// a new invite or reset link replaces any earlier one for the same email
 	const deleteInvitesFor = db.prepare('DELETE FROM invites WHERE email = ?');
 	const insertInvite = db.prepare(
-		'INSERT INTO invites (id, token_hash, email, role, user_id, created_by, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+		'INSERT INTO invites (id, token_hash, email, user_id, created_by, expires_at, created_at, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
 	);
 	const deleteInvite = db.prepare('DELETE FROM invites WHERE id = ?');
 
@@ -85,14 +86,14 @@ export function createUsers(
 		const row: InviteRow = {
 			id: randomUUID(),
 			email,
-			role,
 			user_id: userId,
 			created_by: author(c),
 			expires_at: new Date(now + inviteDays * 86_400_000).toISOString(),
 			created_at: new Date(now).toISOString(),
+			data: JSON.stringify({ role }),
 		};
 		deleteInvitesFor.run(email);
-		insertInvite.run(row.id, hashToken(token), row.email, row.role, row.user_id, row.created_by, row.expires_at, row.created_at);
+		insertInvite.run(row.id, hashToken(token), row.email, row.user_id, row.created_by, row.expires_at, row.created_at, row.data);
 		// the only time the token is returned
 		return c.json({ ...toInvite(row), token }, 201);
 	};

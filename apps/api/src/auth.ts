@@ -86,7 +86,10 @@ export const emailSchema = v.pipe(v.string('Required'), v.trim(), v.toLowerCase(
 const passwordSchema = v.pipe(v.string('Required'), v.minLength(8, 'At least 8 characters'), v.maxLength(200));
 const credentials = v.object({ email: emailSchema, password: passwordSchema });
 
-type InviteRow = { id: string; email: string; role: string; user_id: string | null; expires_at: string };
+type InviteRow = { id: string; email: string; user_id: string | null; expires_at: string; data: string | null };
+
+/** The role an invite was made for, kept in its JSON `data`. */
+const inviteRole = (invite: InviteRow) => (JSON.parse(invite.data ?? '{}') as { role: string }).role;
 
 /**
  * Logging in, the first-run setup and accepting invites. `me` adds what the user may do to
@@ -398,7 +401,7 @@ export function createAuth(
 	routes.get('/invite/:token', (c) => {
 		const invite = findInvite(c.req.param('token'));
 		if (!invite) return c.json({ error: 'not_found' }, 404);
-		return c.json({ email: invite.email, role: invite.role, reset: invite.user_id !== null });
+		return c.json({ email: invite.email, role: inviteRole(invite), reset: invite.user_id !== null });
 	});
 
 	// An invite makes a new user; a reset link sets a new password and ends the user's sessions.
@@ -417,7 +420,7 @@ export function createAuth(
 			deleteSessionsOf.run(user.id);
 		} else {
 			if (userByEmail.get(invite.email)) return c.json({ error: 'email_taken' }, 409);
-			user = { id: randomUUID(), email: invite.email, role: invite.role };
+			user = { id: randomUUID(), email: invite.email, role: inviteRole(invite) };
 			insertUser.run(user.id, user.email, hash, user.role, new Date().toISOString());
 		}
 		deleteInvite.run(invite.id);

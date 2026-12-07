@@ -87,11 +87,11 @@ export function openDb(path: string, { synchronous = 'normal' }: { synchronous?:
 			id TEXT PRIMARY KEY,
 			token_hash TEXT NOT NULL UNIQUE,
 			email TEXT NOT NULL,
-			role TEXT NOT NULL,
 			user_id TEXT REFERENCES users (id) ON DELETE CASCADE,
 			created_by TEXT,
 			expires_at TEXT NOT NULL,
-			created_at TEXT NOT NULL
+			created_at TEXT NOT NULL,
+			data TEXT CHECK (data IS NULL OR json_valid(data))
 		);
 		CREATE TABLE IF NOT EXISTS auth_tokens (
 			token_hash TEXT PRIMARY KEY,
@@ -417,6 +417,17 @@ function migrate(db: DatabaseSync) {
 			ALTER TABLE users ADD COLUMN totp_enabled_at TEXT;
 			ALTER TABLE users ADD COLUMN totp_step INTEGER;
 			ALTER TABLE users ADD COLUMN backup_codes TEXT CHECK (backup_codes IS NULL OR json_valid(backup_codes));
+			COMMIT;
+		`);
+	}
+	// 0.5.0 and before kept an invite's role in a column of its own; now it is the JSON `data` the app chooses
+	const inviteColumns = db.prepare(`SELECT name FROM pragma_table_info('invites')`).all() as { name: string }[];
+	if (inviteColumns.some((c) => c.name === 'role')) {
+		db.exec(`
+			BEGIN;
+			ALTER TABLE invites ADD COLUMN data TEXT CHECK (data IS NULL OR json_valid(data));
+			UPDATE invites SET data = json_object('role', role);
+			ALTER TABLE invites DROP COLUMN role;
 			COMMIT;
 		`);
 	}
