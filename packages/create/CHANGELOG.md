@@ -5,6 +5,7 @@
 ### Minor Changes
 
 - 10b1dc9: New package: `npm create @brace-cms@latest` starts a project from a template (blank, blog or site), with example content and optional extras.
+- 9dd71eb: New projects have one `pages` collection with a body and blocks, with example pages of both kinds; the separate `landing-pages` collection is gone.
 
 ### Patch Changes
 

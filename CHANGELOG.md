@@ -12,10 +12,6 @@ versions has a git tag or a GitHub release.
 
 ## Unreleased
 
-### Changed
-
-- New projects from `npm create @brace-cms` have one `pages` collection with a body and optional blocks, instead of `pages` and `landing-pages`. The example content has pages of both kinds, and the `blank` template gets blocks too. Existing projects are not changed. (CLI)
-
 ## 0.5.0 - 2026-12-07
 
 ### Added
@@ -173,6 +169,7 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
+- New projects from `npm create @brace-cms` have one `pages` collection with a body and optional blocks, instead of `pages` and `landing-pages`. The example content has pages of both kinds, and the `blank` template gets blocks too. Existing projects are not changed. (CLI) ([9dd71eb])
 - Adding a passkey, for a user or a visitor, asks for the account's password again (or a session started in the last 10 minutes, for an account with none), and a password reset removes the account's passkeys. `POST /api/auth/passkeys` takes `password`. (API, admin)
 - The npm package is now `@brace-cms/cms`, in the `@brace-cms` organization: import from `@brace-cms/cms`, `@brace-cms/cms/client` and `@brace-cms/cms/server`. The `brace-cms` command keeps its name. (CLI, docs) ([544967a])
 - `brace-cms import` checks the whole file before it takes the write lock, so the lock is held only while writing. (CLI) ([2e3b692])
@@ -708,6 +705,7 @@ The first version, published to npm.
 - CI runs the type check, the tests and the build, then installs the packed tarball in an empty project and
   checks that the API and the admin answer. ([97dea49])
 
+[9dd71eb]: https://github.com/pavlovt/brace-cms/commit/9dd71eb
 [eb7659e]: https://github.com/pavlovt/brace-cms/commit/eb7659e
 [10b1dc9]: https://github.com/pavlovt/brace-cms/commit/10b1dc9
 [2c179e5]: https://github.com/pavlovt/brace-cms/commit/2c179e5
