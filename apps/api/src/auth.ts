@@ -1,9 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { Context } from 'hono';
 import { note } from './audit.ts';
-import type { AuthEvent } from './brace-auth/hono.ts';
+import type { AuthEvent } from 'brace-auth/hono';
 
-export { base32, bearer, emailSchema, hashPassword, hashToken, lockMinutes, maxFailures, totp, verifyPassword } from './brace-auth/index.ts';
+export { base32, bearer, emailSchema, hashPassword, hashToken, lockMinutes, maxFailures, totp, verifyPassword } from 'brace-auth';
 
 /** Writes an event of the library's routers to the audit log. */
 export const noteEvent = (c: Context, e: AuthEvent) =>

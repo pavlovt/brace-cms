@@ -19,7 +19,7 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
-- An invite keeps its role in a JSON `data` column instead of a `role` column, a step towards moving sign-in into a library of its own. Databases are migrated when the server starts; an older version can't add invites to a migrated database. (API)
+- Sign-in, two-factor login, invites, passkeys and sign-in through providers now come from the [brace-auth](https://github.com/pavlovt/brace-auth) library, which other projects can use too. Nothing changes for users, except that an invite keeps its role in a JSON `data` column instead of a `role` column: databases are migrated when the server starts, and an older version can't add invites to a migrated database. (API)
 
 ### Fixed
 

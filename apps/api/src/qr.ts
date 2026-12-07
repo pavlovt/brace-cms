@@ -1,1 +1,1 @@
-export * from './brace-auth/qr.ts';
+export * from 'brace-auth';

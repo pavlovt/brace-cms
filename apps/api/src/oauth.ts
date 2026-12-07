@@ -3,8 +3,8 @@
 import type { Config } from '@brace-cms/schema';
 import { Hono, type Context } from 'hono';
 import { hashToken } from './auth.ts';
-import type { createOAuth } from './brace-auth/hono.ts';
-import { appleClientSecret, type Identity, type OAuthClient } from './brace-auth/index.ts';
+import type { createOAuth } from 'brace-auth/hono';
+import { appleClientSecret, type Identity, type OAuthClient } from 'brace-auth';
 import type { createTokens } from './tokens.ts';
 import type { createVisitors } from './visitors.ts';
 

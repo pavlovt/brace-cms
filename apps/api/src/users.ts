@@ -3,7 +3,7 @@ import { Hono, type Context } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
 import { emailSchema, resetTwoFactor, twoFactorRequiredKey } from './auth.ts';
-import { createInvites, type Invite } from './brace-auth/index.ts';
+import { createInvites, type Invite } from 'brace-auth';
 
 type UserRow = { id: string; email: string; role: string; created_at: string; totp_enabled_at: string | null };
 const toUser = (row: UserRow) => ({

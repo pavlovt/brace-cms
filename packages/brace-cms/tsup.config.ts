@@ -10,7 +10,7 @@ export default defineConfig({
 	// node:sqlite only exists with the prefix
 	removeNodeProtocol: false,
 	// the workspace packages are TypeScript source, so they go into the bundle
-	noExternal: ['@brace-cms/schema', '@brace-cms/api'],
+	noExternal: ['@brace-cms/schema', '@brace-cms/api', 'brace-auth'],
 	dts: { entry: ['src/index.ts', 'src/client.ts', 'src/server.ts'] },
 	onSuccess: async () => {
 		// the admin is a built SvelteKit app (adapter-node) with its dependencies bundled

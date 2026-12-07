@@ -7,7 +7,7 @@ import { Hono, type Context } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
 import { bearer, emailSchema, hashPassword, hashToken, verifyPassword } from './auth.ts';
-import { createLimiter, createTwoFactor, type Realm } from './brace-auth/index.ts';
+import { createLimiter, createTwoFactor, type Realm } from 'brace-auth';
 import type { createTokens } from './tokens.ts';
 
 /** Where visitors' rows live; they share the library's two-factor and passkey code with the admin's users. */

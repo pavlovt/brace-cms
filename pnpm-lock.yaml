@@ -107,6 +107,9 @@ importers:
       '@hono/node-server':
         specifier: ^2.1.11
         version: 2.1.11(hono@4.13.23)
+      brace-auth:
+        specifier: file:../../../small/brace-auth
+        version: file:../small/brace-auth(@simplewebauthn/server@13.3.3)(hono@4.13.23)(oauth4webapi@3.8.9)(typescript@6.0.3)
       hono:
         specifier: ^4.13.23
         version: 4.13.23
@@ -1442,6 +1445,19 @@ packages:
     peerDependencies:
       '@internationalized/date': ^3.8.1
       svelte: ^5.33.0
+
+  brace-auth@file:../small/brace-auth:
+    resolution: {directory: ../small/brace-auth, type: directory}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@simplewebauthn/server': ^13.0.0
+      hono: ^4.12.0
+      oauth4webapi: ^3.0.0
+    peerDependenciesMeta:
+      '@simplewebauthn/server':
+        optional: true
+      oauth4webapi:
+        optional: true
 
   bundle-require@5.1.0:
     resolution: {integrity: sha512-3WrrOuZiyaaZPWiEt4G3+IffISVC9HYlWueJEBWED4ZH4aIAC2PnkdnuRrR94M+w6yGWn4AglWtJtBI8YqvgoA==}
@@ -3283,6 +3299,16 @@ snapshots:
       tabbable: 6.5.2
     transitivePeerDependencies:
       - '@sveltejs/kit'
+
+  brace-auth@file:../small/brace-auth(@simplewebauthn/server@13.3.3)(hono@4.13.23)(oauth4webapi@3.8.9)(typescript@6.0.3):
+    dependencies:
+      hono: 4.13.23
+      valibot: 1.5.0(typescript@6.0.3)
+    optionalDependencies:
+      '@simplewebauthn/server': 13.3.3
+      oauth4webapi: 3.8.9
+    transitivePeerDependencies:
+      - typescript
 
   bundle-require@5.1.0(esbuild@0.28.2):
     dependencies:
