@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
+	import { beforeNavigate, goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
@@ -10,6 +10,15 @@
 	import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
 	import PanelRightIcon from '@lucide/svelte/icons/panel-right';
 	import EntryFields from '#lib/components/EntryFields.svelte';
+	import {
+		AlertDialog,
+		AlertDialogContent,
+		AlertDialogHeader,
+		AlertDialogTitle,
+		AlertDialogDescription,
+		AlertDialogFooter,
+		AlertDialogCancel,
+	} from '#lib/components/ui/alert-dialog/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
@@ -90,6 +99,8 @@
 	}
 	function onChange(doc: Record<string, unknown>) {
 		latest = doc;
+		current = JSON.stringify(doc);
+		stored ??= current;
 		sendPreview();
 	}
 	// another language has another page, and its own link
@@ -132,7 +143,11 @@
 
 	// one autosave at a time, each starting from the version the one before it made
 	let pending = Promise.resolve();
-	const queueAutosave = (doc: Record<string, unknown>) => void (pending = pending.then(() => autosaveNow(doc)));
+	function queueAutosave(doc: Record<string, unknown>) {
+		// while leaving is being asked about, saving would take the choice away
+		if (leavingTo || discarding) held = doc;
+		else pending = pending.then(() => autosaveNow(doc));
+	}
 
 	// While someone else has the entry open, it is read-only here
 	let lockedBy = $state<string | null>(null);
@@ -178,12 +193,71 @@
 				body: JSON.stringify({ doc, version }),
 			});
 			const body = await res.json();
-			if (body.ok) version = body.updatedAt;
+			if (body.ok) {
+				version = body.updatedAt;
+				stored = JSON.stringify(doc);
+			}
 			if (res.status === 412) toast.error(m.entry_stale());
 			autosave = body.ok ? { state: 'saved', at: new Date(body.updatedAt), status: body.status } : { state: res.status === 400 ? 'invalid' : 'failed' };
 		} catch {
 			autosave = { state: 'failed' };
 		}
+	}
+
+	// Leaving with changes that are not stored (typed in the last moments, refused by the
+	// autosave, or in a new entry) asks first. The entry as the form holds it, and as stored.
+	let current = '';
+	let stored: string | null = null;
+	// an autosave that waits for the answer, and whether the answer was to drop it
+	let discarding = false;
+	let held: Record<string, unknown> | null = null;
+	$effect.pre(() => {
+		values;
+		discarding = false;
+		held = null;
+		// after a failed save the form shows what was sent, which is still not stored
+		if (!(form && 'values' in form && form.values)) stored = null;
+	});
+	type Destination = { url: URL; reload: boolean; delta?: number };
+	let leavingTo = $state<Destination | null>(null);
+	let saveThenLeave: Destination | null = null;
+	let allowLeave = false;
+	let entryForm = $state<HTMLFormElement | null>(null);
+	const unsaved = () =>
+		data.allowed.save && lockedBy === null && ((stored !== null && current !== stored) || !!entryForm?.querySelector('[data-json]:invalid'));
+
+	beforeNavigate((navigation) => {
+		if (allowLeave) {
+			allowLeave = false;
+			return;
+		}
+		if (!unsaved()) return;
+		navigation.cancel();
+		// closing the tab, reloading or signing out: only the browser's own question can be shown
+		if (navigation.type === 'leave' || !navigation.to) return;
+		leavingTo = { url: navigation.to.url, reload: navigation.willUnload, delta: navigation.type === 'popstate' ? navigation.delta : undefined };
+	});
+
+	function leave(to: Destination) {
+		leavingTo = null;
+		allowLeave = true;
+		if (to.delta) history.go(to.delta);
+		else if (to.reload) location.href = to.url.href;
+		else goto(to.url);
+	}
+	function discardAndLeave(to: Destination) {
+		discarding = true;
+		leave(to);
+	}
+	function stay() {
+		leavingTo = null;
+		if (held) queueAutosave(held);
+		held = null;
+	}
+	function saveAndLeave() {
+		saveThenLeave = leavingTo;
+		leavingTo = null;
+		entryForm?.requestSubmit();
 	}
 </script>
 
@@ -252,6 +326,7 @@
 
 	div class="mt-6 grid gap-6 data-[live=true]:lg:grid-cols-2" data-live={live} {
 		form(
+			bind:this={entryForm}
 			method=POST
 			action="?/save"
 			class="grid max-w-3xl content-start gap-6"
@@ -261,6 +336,7 @@
 				const broken = formElement.querySelector<HTMLElement>('[data-json]:invalid');
 				if (broken && !unpublishing) {
 					cancel();
+					saveThenLeave = null;
 					broken.focus();
 					toast.error(m.fix_errors());
 					return;
@@ -271,6 +347,17 @@
 				formData.set('_version', version);
 				return async ({ result, update }) => {
 					saving = false;
+					const to = saveThenLeave;
+					saveThenLeave = null;
+					// stored now; a new entry also redirects to itself, which must not ask
+					if (!unpublishing && (result.type === 'success' || result.type === 'redirect')) {
+						stored = String(formData.get('doc'));
+						if (to) {
+							toast.success(m.saved());
+							leave(to);
+							return;
+						}
+					}
 					// keep what the user typed when the save fails
 					await update({ reset: false });
 					if (result.type === 'success') {
@@ -331,6 +418,20 @@
 		if live && previewUrl {
 			aside class="sticky top-4 hidden h-[calc(100svh-6rem)] lg:block" aria-label={m.live_preview()} {
 				iframe bind:this={frame} src={previewUrl} title={m.live_preview()} class="size-full rounded-md border bg-white" onload={sendPreview}
+			}
+		}
+	}
+
+	AlertDialog open={leavingTo !== null} onOpenChange={(open) => { if (!open) stay(); }} {
+		AlertDialogContent {
+			AlertDialogHeader {
+				AlertDialogTitle '{m.unsaved_title()}'
+				AlertDialogDescription '{m.unsaved_description()}'
+			}
+			AlertDialogFooter {
+				AlertDialogCancel type=button '{m.unsaved_stay()}'
+				Button variant=destructive onclick={() => leavingTo && discardAndLeave(leavingTo)} '{m.unsaved_discard()}'
+				Button onclick={saveAndLeave} disabled={saving} '{m.save_draft()}'
 			}
 		}
 	}

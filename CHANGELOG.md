@@ -12,6 +12,10 @@ versions has a git tag or a GitHub release.
 
 ## Unreleased
 
+### Added
+
+- Leaving an entry with changes that are not saved (typed in the last two seconds, refused by the autosave, or in a new entry) asks whether to save them, leave without saving or keep editing. Closing or reloading the tab shows the browser's own warning. (admin)
+
 ## 0.5.0 - 2026-12-07
 
 ### Added
