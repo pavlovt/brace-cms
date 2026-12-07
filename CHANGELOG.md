@@ -14,7 +14,11 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
-- Leaving an entry with changes that are not saved (typed in the last two seconds, refused by the autosave, or in a new entry) asks whether to save them, leave without saving or keep editing. Closing or reloading the tab shows the browser's own warning. (admin)
+- Leaving an entry with changes that are not saved (typed in the last two seconds, refused by the autosave, or in a new entry) asks whether to save them, leave without saving or keep editing. Closing or reloading the tab shows the browser's own warning. (admin) ([48fe285])
+
+### Fixed
+
+- Adding a comment, scheduling, moving the stage and the other actions on an entry's page no longer replace edits that are not saved yet with the stored ones. If someone else changed the entry meanwhile, the save is refused as before instead of overwriting it. (admin)
 
 ## 0.5.0 - 2026-12-07
 
@@ -709,6 +713,7 @@ The first version, published to npm.
 - CI runs the type check, the tests and the build, then installs the packed tarball in an empty project and
   checks that the API and the admin answer. ([97dea49])
 
+[48fe285]: https://github.com/pavlovt/brace-cms/commit/48fe285
 [9dd71eb]: https://github.com/pavlovt/brace-cms/commit/9dd71eb
 [eb7659e]: https://github.com/pavlovt/brace-cms/commit/eb7659e
 [10b1dc9]: https://github.com/pavlovt/brace-cms/commit/10b1dc9

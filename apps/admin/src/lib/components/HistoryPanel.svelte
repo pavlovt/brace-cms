@@ -18,7 +18,15 @@
 		collection,
 		current,
 		canRestore = true,
-	}: { open?: boolean; collection: Collection; current: Record<string, unknown>; canRestore?: boolean } = $props();
+		onrestore,
+	}: {
+		open?: boolean;
+		collection: Collection;
+		current: Record<string, unknown>;
+		canRestore?: boolean;
+		/** Called once a version is restored, before the page loads it. */
+		onrestore?: () => void;
+	} = $props();
 
 	const endpoint = () => `${page.url.pathname.replace(/\/$/, '')}/versions`;
 	const load = async <T,>(url: string): Promise<T> => {
@@ -111,6 +119,7 @@
 									use:enhance={() => async ({ result, update }) => {
 										if (result.type === 'success') {
 											toast.success(m.restored());
+											onrestore?.();
 											open = false;
 											version++;
 										} else if (result.type === 'failure') {

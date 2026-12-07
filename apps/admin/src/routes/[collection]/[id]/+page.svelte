@@ -3,6 +3,7 @@
 	import { beforeNavigate, goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
+	import { untrack } from 'svelte';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import { collectionLabel, localize } from '@brace-cms/schema';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
@@ -35,8 +36,20 @@
 	let { data, form }: PageProps = $props();
 
 	let collection = $derived(data.collection);
-	// after a failed save, show what was sent rather than the stored entry
-	let values = $derived<Record<string, unknown>>((form && 'values' in form ? form.values : null) ?? data.doc ?? {});
+	// What the form starts from: the stored entry, or after a failed save what was sent. Other things
+	// on the page (comments, schedules, stages) reload the data too, and must not replace edits that
+	// are not stored yet; restoring a version and taking over an entry do.
+	let shown: { entry: string; values: Record<string, unknown> } | null = null;
+	let keeping = false;
+	let replaceForm = false;
+	let values = $derived.by<Record<string, unknown>>(() => {
+		const sent = form && 'values' in form ? (form.values as Record<string, unknown> | null) : null;
+		const next = sent ?? data.doc ?? {};
+		const entry = `${data.collection.slug}/${data.doc?.id ?? ''}`;
+		keeping = !sent && shown?.entry === entry && untrack(() => !replaceForm && !discarding && unsaved());
+		if (!keeping || !shown) shown = { entry, values: next };
+		return shown.values;
+	});
 	let issues = $derived<Record<string, string[]>>((form && 'issues' in form ? form.issues : null) ?? {});
 	let heading = $derived(
 		collection.single
@@ -137,8 +150,13 @@
 	});
 	// the version the form started from, moved on by each autosave
 	let version = $state('');
+	let ownSave = false;
 	$effect.pre(() => {
-		version = String(data.doc?.updatedAt ?? '');
+		const updated = String(data.doc?.updatedAt ?? '');
+		values;
+		// kept edits keep their version too, so a change made by someone else is reported, not overwritten
+		if (!keeping || ownSave) version = updated;
+		ownSave = false;
 	});
 
 	// one autosave at a time, each starting from the version the one before it made
@@ -165,6 +183,7 @@
 		if (!lockUrl) return;
 		await takeLock(lockUrl, true);
 		// what the other one saved meanwhile
+		replaceForm = true;
 		await invalidateAll();
 	}
 	$effect(() => {
@@ -213,6 +232,7 @@
 	let held: Record<string, unknown> | null = null;
 	$effect.pre(() => {
 		values;
+		replaceForm = false;
 		discarding = false;
 		held = null;
 		// after a failed save the form shows what was sent, which is still not stored
@@ -352,6 +372,7 @@
 					// stored now; a new entry also redirects to itself, which must not ask
 					if (!unpublishing && (result.type === 'success' || result.type === 'redirect')) {
 						stored = String(formData.get('doc'));
+						ownSave = true;
 						if (to) {
 							toast.success(m.saved());
 							leave(to);
@@ -437,7 +458,7 @@
 	}
 
 	if data.doc {
-		HistoryPanel bind:open={showHistory} collection={collection} current={data.doc} canRestore={data.allowed.save}
+		HistoryPanel bind:open={showHistory} collection={collection} current={data.doc} canRestore={data.allowed.save} onrestore={() => (replaceForm = true)}
 
 		if data.references {
 			section class="mt-8 max-w-3xl rounded-md border p-4" aria-labelledby="used-in-heading" {
