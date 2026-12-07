@@ -5,3 +5,5 @@ export * from './qr.ts';
 export * from './tokens.ts';
 export * from './invites.ts';
 export * from './two-factor.ts';
+export * from './providers.ts';
+export * from './webauthn.ts';
