@@ -191,7 +191,7 @@ function packageJson(o: Options): string {
 	if (has('single-file')) scripts.build = 'brace-cms build';
 	const dependencies: Record<string, string> = { '@brace-cms/cms': `^${o.version}` };
 	if (has('passkeys')) dependencies['@simplewebauthn/server'] = '^13.0.0';
-	if (has('images')) dependencies.sharp = '^0.34.0';
+	if (has('images')) dependencies.sharp = '^0.35.6';
 	const devDependencies: Record<string, string> = {};
 	if (has('single-file')) devDependencies.esbuild = '^0.28.2';
 	const pkg: Record<string, unknown> = { name: o.name, private: true, type: 'module', scripts, dependencies };

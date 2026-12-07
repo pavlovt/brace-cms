@@ -115,7 +115,10 @@ say(`Wrote ${Object.keys(files).length} files to ${shown}`);
 
 /** Runs a command in the project, showing its output; false when it fails or can't start. */
 function run(command: string, commandArgs: string[]): boolean {
-	const result = spawnSync(command, commandArgs, { cwd: target, stdio: 'inherit', shell: process.platform === 'win32' });
+	const options = { cwd: target, stdio: 'inherit' } as const;
+	// on Windows the package managers are .cmd files, which need a shell; a shell splits arguments at spaces, so git,
+	// whose commit message has them, runs without one
+	const result = process.platform === 'win32' && command !== 'git' ? spawnSync([command, ...commandArgs].join(' '), { ...options, shell: true }) : spawnSync(command, commandArgs, options);
 	return result.status === 0;
 }
 

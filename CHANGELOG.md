@@ -189,6 +189,8 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- `npm create @brace-cms` on Windows makes the first git commit, and no longer prints a Node deprecation warning. (CLI)
+- New projects with the `images` extra get sharp 0.35.6 or later, which `npm audit` does not report. (CLI)
 - Found in a review of the login code: a visitor's good logins counted toward the limit on bad ones, and an account made with someone else's email kept its password when the owner proved the email another way. (API) ([2f3c452])
 - Public lists read only the published entries through a new partial index on `(collection, published_at, id)`,
   and the check for a taken slug writes the field name into its SQL so it uses the unique index. Both read the whole
