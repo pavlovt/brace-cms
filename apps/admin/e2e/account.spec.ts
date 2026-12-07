@@ -1,27 +1,7 @@
 // The account page: two-factor login from setting it up to logging in with it, backup codes, an
 // admin turning it off for someone, and the passkeys card.
-import { createUser, expect, pageWithToken, test, toast, totp } from './fixtures.ts';
+import { createUser, expect, pageWithToken, test, toast, totp, turnOn } from './fixtures.ts';
 import type { Page } from '@playwright/test';
-
-/** Sets up two-factor login on the account page, and returns the secret and the backup codes. */
-async function turnOn(page: Page) {
-	await page.goto('/account');
-	await page.getByRole('button', { name: 'Set up' }).click();
-	await expect(page.getByRole('img', { name: /QR/i })).toBeVisible();
-	const secret = (await page.locator('code').first().innerText()).replace(/\s/g, '');
-	// a wrong code doesn't turn it on
-	await page.getByLabel('Code', { exact: true }).fill('000000');
-	await page.getByRole('button', { name: 'Turn on' }).click();
-	await expect(page.getByRole('alert')).toBeVisible();
-	await page.getByLabel('Code', { exact: true }).fill(totp(secret));
-	await page.getByRole('button', { name: 'Turn on' }).click();
-	const codes = page.getByRole('status').filter({ hasText: 'Your backup codes' });
-	await expect(codes).toBeVisible();
-	const backup = await codes.getByRole('listitem').allInnerTexts();
-	expect(backup.length).toBeGreaterThanOrEqual(8);
-	await expect(page.getByText(/^On since/)).toBeVisible();
-	return { secret, backup };
-}
 
 async function passwordStep(page: Page, email: string, password: string) {
 	await page.goto('/login');

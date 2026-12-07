@@ -1,8 +1,8 @@
 // Starts the built brace-cms (packages/brace-cms/dist, made by `pnpm build`) for the end-to-end
-// tests: the content model of e2e/cms.config.ts on a fresh database in e2e/.run, in development
-// mode so the builder is on.
+// tests: the content model of e2e/cms.config.ts on a fresh database in e2e/.run, with `dev`, so the
+// builder is on and the server restarts after it saves cms.schema.json.
 import { spawn } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
@@ -16,11 +16,12 @@ if (!existsSync(cli)) {
 rmSync(run, { recursive: true, force: true, maxRetries: 5 });
 mkdirSync(run, { recursive: true });
 copyFileSync(here('./cms.config.ts'), `${run}cms.config.ts`);
+writeFileSync(`${run}cms.schema.json`, '{ "collections": [] }\n');
 
 const port = process.env.E2E_PORT ?? '4500';
-const child = spawn(process.execPath, [cli, 'start', '--config', `${run}cms.config.ts`, '--db', `${run}cms.db`, '--port', port], {
+const child = spawn(process.execPath, [cli, 'dev', '--config', `${run}cms.config.ts`, '--db', `${run}cms.db`, '--port', port], {
 	stdio: 'inherit',
-	env: { ...process.env, BRACE_CMS_DEV: '1', NODE_ENV: 'development' },
+	env: { ...process.env, NODE_ENV: 'development' },
 });
 child.on('exit', (code) => process.exit(code ?? 0));
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));

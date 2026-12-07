@@ -21,8 +21,16 @@ export default defineConfig({
 		{ name: 'setup', testMatch: /setup\.spec\.ts/ },
 		{
 			name: 'chromium',
-			testIgnore: /setup\.spec\.ts/,
+			testIgnore: /(setup|global)\.spec\.ts/,
 			dependencies: ['setup'],
+			use: { ...devices['Desktop Chrome'], storageState: 'e2e/.run/admin.json' },
+		},
+		// what changes the whole server (the content model, rules for every user) runs alone, last
+		{
+			name: 'global',
+			testMatch: /global\.spec\.ts/,
+			dependencies: ['chromium'],
+			fullyParallel: false,
 			use: { ...devices['Desktop Chrome'], storageState: 'e2e/.run/admin.json' },
 		},
 	],

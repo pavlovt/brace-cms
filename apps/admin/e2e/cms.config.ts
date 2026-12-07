@@ -1,7 +1,8 @@
 // The content model of the end-to-end tests: every kind of field and every part of the admin that
 // a config turns on. e2e/serve.mjs copies it into e2e/.run, where the builder may write its
 // cms.schema.json, and starts brace-cms on a fresh database.
-import { defineConfig } from '@brace-cms/schema';
+import { defineConfig, fromSchema } from '@brace-cms/schema';
+import schema from './cms.schema.json' with { type: 'json' };
 
 const port = Number(process.env.E2E_PORT ?? 4500);
 const smtpPort = Number(process.env.E2E_SMTP_PORT ?? 4525);
@@ -149,5 +150,7 @@ export default defineConfig({
 				{ name: 'video', type: 'embed' },
 			],
 		},
+		// the ones made in the builder, saved in cms.schema.json
+		...fromSchema(schema),
 	],
 });
