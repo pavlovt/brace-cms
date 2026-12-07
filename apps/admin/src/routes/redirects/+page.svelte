@@ -14,6 +14,7 @@
 		TableCell,
 	} from '#lib/components/ui/table/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -22,6 +23,8 @@
 	let issues = $derived<Record<string, string[]>>((form && 'issues' in form ? form.issues : null) ?? {});
 	let values = $derived(form && 'values' in form ? form.values : null);
 	const select = 'h-9 rounded-md border bg-background px-3 text-sm';
+	let createForm = $state<HTMLFormElement | null>(null);
+	let guard: ReturnType<typeof UnsavedGuard>;
 </script>
 
 <template lang="braceml">
@@ -30,7 +33,7 @@
 	h1 class="text-2xl font-semibold tracking-tight" '{m.nav_redirects()}'
 	p class="mt-1 max-w-2xl text-muted-foreground" '{m.redirects_intro()}'
 
-	form method=POST action="?/create" class="mt-6 flex flex-wrap items-end gap-3" novalidate use:enhance {
+	form method=POST action="?/create" class="mt-6 flex flex-wrap items-end gap-3" novalidate bind:this={createForm} use:enhance={() => async ({ result, update }) => guard.done(result, () => update())} {
 		div class="grid gap-2" {
 			Label for="{id}-from" '{m.redirect_from()}'
 			Input id="{id}-from" name=from dir=ltr placeholder="/old-page" value={values?.from ?? ''} aria-invalid={issues.from ? true : undefined}
@@ -105,4 +108,6 @@
 			}
 		}
 	}
+
+	UnsavedGuard bind:this={guard} form={createForm}
 </template>

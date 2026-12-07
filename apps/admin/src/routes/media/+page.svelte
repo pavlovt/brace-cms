@@ -13,6 +13,7 @@
 	import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '#lib/components/ui/sheet/index.js';
 	import { formatSize, isImage, type MediaItem } from '#lib/media.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
 
@@ -48,6 +49,10 @@
 		toast.success(m.copied());
 	}
 	const fullUrl = (item: MediaItem) => new URL(item.url, page.url).href;
+	let sheetForm = $state<HTMLFormElement | null>(null);
+	let guard: ReturnType<typeof UnsavedGuard>;
+	// the guard must not read data.permissions itself: a reload would count the changes as saved
+	let canEdit = $derived(!!data.permissions?.media);
 </script>
 
 <template lang="braceml">
@@ -123,7 +128,7 @@
 		}
 	}
 
-	Sheet open={selected !== null} onOpenChange={(isOpen) => { if (!isOpen) selectedId = null; }} {
+	Sheet bind:open={() => selected !== null, (isOpen) => { if (!isOpen) guard.ask(() => (selectedId = null)); }} {
 		SheetContent class="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md" {
 			if selected {
 				SheetHeader {
@@ -152,13 +157,14 @@
 					}
 
 					form(
+						bind:this={sheetForm}
 						method=POST
 						action="?/update"
 						class="grid gap-4"
 						use:enhance={() => async ({ result, update }) => {
 							if (result.type === 'success') toast.success(m.saved());
 							else toast.error(m.fix_errors());
-							await update({ reset: false });
+							await guard.done(result, () => update({ reset: false }));
 						}}
 					) {
 						input type=hidden name=id value={selected.id}
@@ -250,4 +256,6 @@
 			}
 		}
 	}
+
+	UnsavedGuard bind:this={guard} form={canEdit ? sheetForm : null}
 </template>

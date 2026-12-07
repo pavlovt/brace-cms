@@ -27,6 +27,7 @@
 	} from '#lib/components/ui/table/index.js';
 	import { roleLabel } from '#lib/roles.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { UserInfo } from './+page.server';
 	import type { PageProps } from './$types';
@@ -54,6 +55,8 @@
 		else if (result.type === 'failure') toast.error(String(result.data?.message ?? m.load_failed()));
 		await update({ reset: false });
 	};
+	let inviteForm = $state<HTMLFormElement | null>(null);
+	let guard: ReturnType<typeof UnsavedGuard>;
 </script>
 
 <template lang="braceml">
@@ -79,15 +82,16 @@
 		CardHeader > CardTitle > h2 class="text-base" '{m.invite_user()}'
 		CardContent {
 			form(
+				bind:this={inviteForm}
 				method=POST
 				action="?/invite"
 				class="flex flex-wrap items-start gap-4"
 				novalidate
 				use:enhance={() => {
 					busy = true;
-					return async ({ update }) => {
+					return async ({ result, update }) => {
 						busy = false;
-						await update();
+						await guard.done(result, () => update());
 					};
 				}}
 			) {
@@ -281,4 +285,6 @@
 			}
 		}
 	}
+
+	UnsavedGuard bind:this={guard} form={inviteForm}
 </template>

@@ -9,6 +9,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
 
@@ -57,6 +58,8 @@
 		// a send happens right after the action answers; give it a moment before reloading the log
 		setTimeout(() => reload++, 500);
 	};
+	let createForm = $state<HTMLFormElement | null>(null);
+	let guard: ReturnType<typeof UnsavedGuard>;
 </script>
 
 <template lang="braceml">
@@ -69,6 +72,7 @@
 		CardHeader > CardTitle > h2 class="text-base" '{m.add_webhook()}'
 		CardContent {
 			form(
+				bind:this={createForm}
 				method=POST
 				action="?/create"
 				class="grid gap-4"
@@ -78,7 +82,7 @@
 					return async ({ result, update }) => {
 						busy = false;
 						if (result.type === 'success') toast.success(m.saved());
-						await update();
+						await guard.done(result, () => update());
 					};
 				}}
 			) {
@@ -198,4 +202,6 @@
 	} else {
 		p class="mt-6 text-muted-foreground" '{m.no_webhooks()}'
 	}
+
+	UnsavedGuard bind:this={guard} form={createForm}
 </template>

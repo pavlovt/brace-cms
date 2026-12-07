@@ -8,6 +8,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
 	import { getLocale, localizeHref } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
 
@@ -23,6 +24,8 @@
 	const statusText = (status: string) =>
 		({ pending: m.delivery_pending(), success: m.automation_ok(), failed: m.delivery_failed(), skipped: m.automation_skipped() })[status] ?? status;
 	let name = $derived(data.automation?.definition.name ?? m.automation_add());
+	let definitionForm = $state<HTMLFormElement | null>(null);
+	let guard: ReturnType<typeof UnsavedGuard>;
 </script>
 
 <template lang="braceml">
@@ -38,13 +41,16 @@
 	}
 
 	form(
+		bind:this={definitionForm}
 		method=POST
 		action="?/save"
 		class="mt-6 grid max-w-3xl gap-4"
 		novalidate
-		use:enhance={() => async ({ result, update }) => {
+		use:enhance={({ action }) => async ({ result, update }) => {
 			if (result.type === 'success' && result.data?.saved) toast.success(m.saved());
-			await update({ reset: false });
+			// a test stores nothing
+			if (action.search === '?/test') await update({ reset: false });
+			else await guard.done(result, () => update({ reset: false }));
 		}}
 	) {
 		if issues.length {
@@ -111,7 +117,7 @@
 	}
 
 	if data.automation && !readOnly {
-		form method=POST action="?/delete" class="mt-4" use:enhance={({ cancel }) => { if (!confirm(m.automation_delete_confirm())) cancel(); return async ({ update }) => { await update(); }; }} {
+		form method=POST action="?/delete" class="mt-4" use:enhance={({ cancel }) => { if (!confirm(m.automation_delete_confirm())) cancel(); return async ({ result, update }) => guard.done(result, () => update()); }} {
 			Button type=submit variant=ghost class="text-destructive" '{m.delete()}'
 		}
 	}
@@ -149,4 +155,6 @@
 			}
 		}
 	}
+
+	UnsavedGuard bind:this={guard} form={readOnly ? null : definitionForm} ignore={['entry', 'sample']}
 </template>

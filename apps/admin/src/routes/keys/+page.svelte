@@ -28,6 +28,7 @@
 		TableCell,
 	} from '#lib/components/ui/table/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { ApiKeyInfo } from './+page.server';
 	import type { PageProps } from './$types';
@@ -64,6 +65,8 @@
 		await navigator.clipboard.writeText(text);
 		toast.success(m.copied());
 	}
+	let createForm = $state<HTMLFormElement | null>(null);
+	let guard: ReturnType<typeof UnsavedGuard>;
 </script>
 
 <template lang="braceml">
@@ -89,16 +92,19 @@
 		CardHeader > CardTitle > h2 class="text-base" '{m.create_key()}'
 		CardContent {
 			form(
+				bind:this={createForm}
 				method=POST
 				action="?/create"
 				class="grid gap-4"
 				novalidate
 				use:enhance={() => {
 					busy = true;
-					return async ({ update }) => {
+					return async ({ result, update }) => {
 						busy = false;
-						await update();
-						access = 'read';
+						await guard.done(result, async () => {
+							await update();
+							access = 'read';
+						});
 					};
 				}}
 			) {
@@ -205,4 +211,6 @@
 			}
 		}
 	}
+
+	UnsavedGuard bind:this={guard} form={createForm}
 </template>

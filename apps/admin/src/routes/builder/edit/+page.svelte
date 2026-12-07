@@ -20,6 +20,7 @@
 		AlertDialogCancel,
 	} from '#lib/components/ui/alert-dialog/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
 	import { localizeHref } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
 
@@ -38,6 +39,10 @@
 		return { isNew: !found, start };
 	});
 	let draft = $state(start);
+	// the draft as opened, to tell whether there is anything to lose
+	let initial = untrack(() => JSON.stringify($state.snapshot(draft)));
+	const changed = () => JSON.stringify($state.snapshot(draft)) !== initial;
+	let previewForm = $state<HTMLFormElement | null>(null);
 	/** The name each field of the file had, to tell a rename from a removal and an addition. */
 	const names = new Map<FieldDraft, string>(untrack(() => (isNew ? [] : draft.fields.map((field) => [field, field.name]))));
 
@@ -95,6 +100,7 @@
 			else if (result.type === 'success' && action.search === '?/preview') preview = result.data?.preview as Preview;
 			else if (result.type === 'success') {
 				preview = null;
+				initial = JSON.stringify($state.snapshot(draft));
 				toast.success(m.saved());
 				await restart();
 			}
@@ -119,6 +125,12 @@
 		}
 		failed = true;
 	}
+
+	// Save in the leave dialog starts the usual save, which first shows what it changes
+	function saveFromDialog() {
+		deleting = false;
+		previewForm?.requestSubmit();
+	}
 </script>
 
 <template lang="braceml">
@@ -133,7 +145,7 @@
 		p class="mt-4 rounded-md border bg-muted p-4 text-sm" role=status '{m.builder_restarting()}'
 	}
 
-	form method=POST action="?/preview" class="mt-6 grid max-w-3xl gap-6" novalidate use:enhance={submit} {
+	form bind:this={previewForm} method=POST action="?/preview" class="mt-6 grid max-w-3xl gap-6" novalidate use:enhance={submit} {
 		div class="grid gap-4 sm:grid-cols-2" {
 			if isNew {
 				div class="grid gap-2" {
@@ -227,4 +239,6 @@
 			}
 		}
 	}
+
+	UnsavedGuard dirty={changed} save={waiting || pending ? undefined : saveFromDialog}
 </template>
