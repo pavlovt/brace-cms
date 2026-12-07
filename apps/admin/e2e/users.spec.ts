@@ -1,6 +1,6 @@
 // Users: invites, roles, password reset links, removing, and the last admin.
 import { request } from '@playwright/test';
-import { admin, baseURL, createUser, expect, test, toast, unique } from './fixtures.ts';
+import { admin, baseURL, createUser, expect, pageWithToken, test, toast, unique } from './fixtures.ts';
 
 const email = (prefix: string) => `${unique(prefix).replace(' ', '-')}@example.com`;
 
@@ -19,13 +19,12 @@ test('an invite link is made, shown once, and makes an account with its role', a
 	const invites = page.locator('table').filter({ hasText: 'Expires' });
 	await expect(invites.getByRole('row').filter({ hasText: invited })).toContainText('Author');
 
-	const guest = await browser.newContext({ baseURL });
-	const other = await guest.newPage();
+	const other = await pageWithToken(browser);
 	await other.goto(link);
 	await other.getByLabel('New password').fill('a-new-password');
 	await other.getByRole('button', { name: 'Create account' }).click();
 	await expect(other).toHaveURL(/\/$/);
-	await guest.close();
+	await other.context().close();
 
 	await page.reload();
 	await expect(invites.getByRole('row').filter({ hasText: invited })).toHaveCount(0);
@@ -71,14 +70,14 @@ test('the last admin can’t stop being one', async ({ page }) => {
 	await expect(mine).toHaveValue('admin');
 });
 
-test('a password reset link is made for a user', async ({ page, api }) => {
+test('a password reset link is made for a user', async ({ page, browser, api }) => {
 	const user = await createUser(api, 'editor');
 	await page.goto('/users');
 	await page.getByRole('row').filter({ hasText: user.email }).getByRole('button', { name: 'Reset password' }).click();
 	await expect(page.getByText(`Password reset link for ${user.email} created.`)).toBeVisible();
 	const link = await page.getByRole('textbox', { name: 'Invite link' }).inputValue();
 
-	const guest = await (await page.context().browser()!.newContext({ baseURL })).newPage();
+	const guest = await pageWithToken(browser);
 	await guest.goto(link);
 	await expect(guest.getByRole('heading', { name: 'Choose a new password' })).toBeVisible();
 	await guest.getByLabel('New password').fill('reset-by-admin');

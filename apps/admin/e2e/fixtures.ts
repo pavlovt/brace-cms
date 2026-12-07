@@ -1,6 +1,7 @@
 // What the end-to-end tests share: the API as the admin made by setup.spec.ts, users of other
 // roles, and the mail brace-cms sends.
 import { readFileSync } from 'node:fs';
+import { createHmac } from 'node:crypto';
 import { crc32, deflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { test as base, expect, request, type APIRequestContext, type Browser, type Locator, type Page } from '@playwright/test';
@@ -63,10 +64,11 @@ function waitForApp(page: Page) {
 	return page;
 }
 
-/** A page of a new browser context, logged in with a session token. */
-export async function pageWithToken(browser: Browser, token: string): Promise<Page> {
-	const context = await browser.newContext({ baseURL, locale: 'en-GB' });
-	await context.addCookies([{ name: 'brace_session', value: token, url: baseURL, httpOnly: true, sameSite: 'Lax' }]);
+/** A page of a new browser context, logged in with a session token, or else with no session. */
+export async function pageWithToken(browser: Browser, token?: string): Promise<Page> {
+	// the project's storageState would make it the admin otherwise
+	const context = await browser.newContext({ baseURL, locale: 'en-GB', storageState: { cookies: [], origins: [] } });
+	if (token) await context.addCookies([{ name: 'brace_session', value: token, url: baseURL, httpOnly: true, sameSite: 'Lax' }]);
 	return waitForApp(await context.newPage());
 }
 
@@ -158,4 +160,17 @@ export async function upload(name: string, mimeType = 'image/png', buffer = png(
 	await ctx.dispose();
 	if (!res.ok()) throw new Error(`upload ${name}: ${res.status()} ${text}`);
 	return JSON.parse(text) as { id: string; filename: string; url: string };
+}
+
+/** The code an authenticator app shows for a base32 secret, `offset` seconds from now (RFC 6238). */
+export function totp(secret: string, offset = 0) {
+	const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+	let bits = '';
+	for (const char of secret.replace(/[\s=-]/g, '').toUpperCase()) bits += alphabet.indexOf(char).toString(2).padStart(5, '0');
+	const key = Buffer.from(bits.match(/.{8}/g)!.map((byte) => parseInt(byte, 2)));
+	const counter = Buffer.alloc(8);
+	counter.writeBigUInt64BE(BigInt(Math.floor((Date.now() / 1000 + offset) / 30)));
+	const hash = createHmac('sha1', key).update(counter).digest();
+	const at = hash[hash.length - 1] & 0xf;
+	return String((hash.readUInt32BE(at) & 0x7fffffff) % 1_000_000).padStart(6, '0');
 }
