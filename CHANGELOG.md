@@ -12,6 +12,10 @@ versions has a git tag or a GitHub release.
 
 ## Unreleased
 
+### Changed
+
+- New projects from `npm create @brace-cms` have one `pages` collection with a body and optional blocks, instead of `pages` and `landing-pages`. The example content has pages of both kinds, and the `blank` template gets blocks too. Existing projects are not changed. (CLI)
+
 ## 0.5.0 - 2026-12-07
 
 ### Added

@@ -1921,14 +1921,15 @@
 			"published": false
 		},
 		{
-			"collection": "landing-pages",
+			"collection": "pages",
 			"data": {
 				"title": "Spring sale",
-				"content": [
+				"summary": "Save 30% until the end of April",
+				"blocks": [
 					{
 						"blockType": "hero",
 						"heading": "Save 30% until the end of April",
-						"subheading": "Example landing page 1 of 10"
+						"subheading": "Example page built from blocks, 1 of 10"
 					},
 					{
 						"blockType": "text",
@@ -1961,14 +1962,15 @@
 			"published": true
 		},
 		{
-			"collection": "landing-pages",
+			"collection": "pages",
 			"data": {
 				"title": "Product launch",
-				"content": [
+				"summary": "Meet version 2",
+				"blocks": [
 					{
 						"blockType": "hero",
 						"heading": "Meet version 2",
-						"subheading": "Example landing page 2 of 10"
+						"subheading": "Example page built from blocks, 2 of 10"
 					},
 					{
 						"blockType": "text",
@@ -2001,14 +2003,15 @@
 			"published": true
 		},
 		{
-			"collection": "landing-pages",
+			"collection": "pages",
 			"data": {
 				"title": "Webinar: content modelling",
-				"content": [
+				"summary": "Live, with questions",
+				"blocks": [
 					{
 						"blockType": "hero",
 						"heading": "Live, with questions",
-						"subheading": "Example landing page 3 of 10"
+						"subheading": "Example page built from blocks, 3 of 10"
 					},
 					{
 						"blockType": "text",
@@ -2041,14 +2044,15 @@
 			"published": true
 		},
 		{
-			"collection": "landing-pages",
+			"collection": "pages",
 			"data": {
 				"title": "Free ebook",
-				"content": [
+				"summary": "The headless CMS handbook",
+				"blocks": [
 					{
 						"blockType": "hero",
 						"heading": "The headless CMS handbook",
-						"subheading": "Example landing page 4 of 10"
+						"subheading": "Example page built from blocks, 4 of 10"
 					},
 					{
 						"blockType": "text",
@@ -2081,14 +2085,15 @@
 			"published": true
 		},
 		{
-			"collection": "landing-pages",
+			"collection": "pages",
 			"data": {
 				"title": "Newsletter",
-				"content": [
+				"summary": "One useful email a month",
+				"blocks": [
 					{
 						"blockType": "hero",
 						"heading": "One useful email a month",
-						"subheading": "Example landing page 5 of 10"
+						"subheading": "Example page built from blocks, 5 of 10"
 					},
 					{
 						"blockType": "text",
@@ -2121,14 +2126,15 @@
 			"published": true
 		},
 		{
-			"collection": "landing-pages",
+			"collection": "pages",
 			"data": {
 				"title": "Free trial",
-				"content": [
+				"summary": "Fourteen days, no card",
+				"blocks": [
 					{
 						"blockType": "hero",
 						"heading": "Fourteen days, no card",
-						"subheading": "Example landing page 6 of 10"
+						"subheading": "Example page built from blocks, 6 of 10"
 					},
 					{
 						"blockType": "text",
@@ -2161,14 +2167,15 @@
 			"published": true
 		},
 		{
-			"collection": "landing-pages",
+			"collection": "pages",
 			"data": {
 				"title": "Partner programme",
-				"content": [
+				"summary": "Grow with us",
+				"blocks": [
 					{
 						"blockType": "hero",
 						"heading": "Grow with us",
-						"subheading": "Example landing page 7 of 10"
+						"subheading": "Example page built from blocks, 7 of 10"
 					},
 					{
 						"blockType": "text",
@@ -2201,14 +2208,15 @@
 			"published": true
 		},
 		{
-			"collection": "landing-pages",
+			"collection": "pages",
 			"data": {
 				"title": "Black Friday",
-				"content": [
+				"summary": "Our biggest discount of the year",
+				"blocks": [
 					{
 						"blockType": "hero",
 						"heading": "Our biggest discount of the year",
-						"subheading": "Example landing page 8 of 10"
+						"subheading": "Example page built from blocks, 8 of 10"
 					},
 					{
 						"blockType": "text",
@@ -2241,14 +2249,15 @@
 			"published": true
 		},
 		{
-			"collection": "landing-pages",
+			"collection": "pages",
 			"data": {
 				"title": "Book a demo",
-				"content": [
+				"summary": "See it on your own content",
+				"blocks": [
 					{
 						"blockType": "hero",
 						"heading": "See it on your own content",
-						"subheading": "Example landing page 9 of 10"
+						"subheading": "Example page built from blocks, 9 of 10"
 					},
 					{
 						"blockType": "text",
@@ -2281,14 +2290,15 @@
 			"published": false
 		},
 		{
-			"collection": "landing-pages",
+			"collection": "pages",
 			"data": {
 				"title": "Community meetup",
-				"content": [
+				"summary": "Meet other builders in person",
+				"blocks": [
 					{
 						"blockType": "hero",
 						"heading": "Meet other builders in person",
-						"subheading": "Example landing page 10 of 10"
+						"subheading": "Example page built from blocks, 10 of 10"
 					},
 					{
 						"blockType": "text",

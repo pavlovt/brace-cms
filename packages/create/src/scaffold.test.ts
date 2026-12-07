@@ -41,6 +41,12 @@ describe('scaffold', () => {
 		expect([...slugs('blank')]).toEqual(['pages']);
 	});
 
+	it('has example pages with a body and example pages built from blocks', () => {
+		const pages: { data: { body?: unknown; blocks?: unknown[] } }[] = JSON.parse(scaffold(base('blank'))['cms.seed.json']).entries;
+		expect(pages.some((e) => e.data.body)).toBe(true);
+		expect(pages.some((e) => e.data.blocks?.length)).toBe(true);
+	});
+
 	it('depends on the version it was given and names the project', () => {
 		const pkg = JSON.parse(scaffold(base('blank'))['package.json']);
 		expect(pkg.name).toBe('my-site');

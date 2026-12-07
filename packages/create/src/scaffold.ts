@@ -27,14 +27,14 @@ export interface Options {
 export const collectionsOf: Record<Template, string[]> = {
 	blank: ['pages'],
 	blog: ['authors', 'posts'],
-	site: ['authors', 'pages', 'landing-pages', 'posts'],
+	site: ['authors', 'pages', 'posts'],
 };
 
 /** One sentence per template and feature, for the questions and --help. */
 export const templateHints: Record<Template, string> = {
-	blank: 'Pages only: a title, a slug and a body. The smallest start.',
+	blank: 'Pages only: a title, a slug, a body and blocks. The smallest start.',
 	blog: 'Authors and posts, for a blog or a news page.',
-	site: 'Pages, landing pages built from blocks, a blog and its authors. A whole small website.',
+	site: 'Pages with text and blocks, a blog and its authors. A whole small website.',
 };
 
 export const featureHints: Record<Feature, string> = {
@@ -84,20 +84,9 @@ const collectionSource: Record<string, string> = {
 				{ name: 'slug', type: 'slug' },
 				{ name: 'summary', type: 'textarea' },
 				{ name: 'body', type: 'richText' },
-				seo,
-			],
-		},`,
-	'landing-pages': `		{
-			// pages built from blocks the editor can add, move and remove
-			slug: 'landing-pages',
-			labels: { singular: 'Landing page', plural: 'Landing pages' },
-			useAsTitle: 'title',
-			access: { read: 'public' },
-			fields: [
-				{ name: 'title', type: 'text', required: true, maxLength: 200 },
-				{ name: 'slug', type: 'slug' },
+				// sections the editor can add, move and remove, shown after the body
 				{
-					name: 'content',
+					name: 'blocks',
 					type: 'blocks',
 					blocks: [
 						{
