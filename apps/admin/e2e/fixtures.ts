@@ -95,6 +95,13 @@ export async function mailTo(address: string, after = 0): Promise<Mail> {
 	return found!;
 }
 
+/** The address webhooks are sent to in the tests; /fail answers with a 500. */
+export const hookURL = `${mailURL}/hook`;
+
+/** The webhooks received so far. */
+export const hooksReceived = async () =>
+	(await (await fetch(`${mailURL}/hooks`)).json()) as { path: string; headers: Record<string, string>; body: string }[];
+
 /** Every message to an address so far. */
 export const mailsTo = async (address: string) =>
 	((await (await fetch(mailURL)).json()) as Mail[]).filter((m) => m.to.includes(address.toLowerCase()));

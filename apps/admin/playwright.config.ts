@@ -27,7 +27,7 @@ export default defineConfig({
 		},
 	],
 	webServer: [
-		{ command: 'node e2e/mail.mjs', url: `http://127.0.0.1:${mailPort}`, reuseExistingServer: false },
+		{ command: 'node e2e/inbox.mjs', url: `http://127.0.0.1:${mailPort}`, reuseExistingServer: false },
 		// a fresh database each run, so an earlier run's server can't be reused
 		{ command: 'node e2e/serve.mjs', url: `http://localhost:${port}/api/auth/status`, reuseExistingServer: false, timeout: 60_000 },
 	],

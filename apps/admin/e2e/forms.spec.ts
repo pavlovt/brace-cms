@@ -1,7 +1,7 @@
 // Submissions of the forms visitors send: the list, filters, one submission, export, deleting, and
 // the notification email.
 import { request } from '@playwright/test';
-import { baseURL, expect, mailTo, test, unique } from './fixtures.ts';
+import { baseURL, expect, mailsTo, test, unique } from './fixtures.ts';
 
 /** Sends the contact form the way a site does: without a session. */
 async function submit(body: Record<string, string>) {
@@ -59,7 +59,7 @@ test('submissions are exported as CSV', async ({ page }) => {
 test('each submission is emailed to the form’s inbox', async () => {
 	const word = unique('mail').split(' ')[1];
 	await submit({ name: `Notify ${word}`, email: 'n@example.com', message: 'Please write back' });
-	await expect.poll(async () => (await mailTo('inbox@example.com')).text, { timeout: 10_000 }).toContain(`Notify ${word}`);
+	await expect.poll(async () => (await mailsTo('inbox@example.com')).some((m) => m.text.includes(`Notify ${word}`)), { timeout: 10_000 }).toBe(true);
 });
 
 test('the form list counts the submissions', async ({ page }) => {

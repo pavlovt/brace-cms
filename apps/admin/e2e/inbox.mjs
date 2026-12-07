@@ -1,6 +1,6 @@
-// A mail server for the end-to-end tests: it takes every message brace-cms sends over SMTP and
-// keeps it in memory, and answers GET /messages with them as JSON, newest last, for the tests to
-// read the links in.
+// What brace-cms sends out during the end-to-end tests, kept in memory for the tests to read: email
+// over SMTP, answered as JSON at GET /, and webhooks posted to /hook, answered at GET /hooks. A
+// webhook to /hook/fail gets a 500.
 import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 
@@ -54,7 +54,20 @@ createServer((socket) => {
 	});
 }).listen(smtpPort, '127.0.0.1');
 
+/** @type {{ path: string; headers: Record<string, unknown>; body: string }[]} */
+const hooks = [];
+
 createHttpServer((req, res) => {
+	if (req.method === 'POST' && req.url?.startsWith('/hook')) {
+		let body = '';
+		req.on('data', (chunk) => (body += chunk));
+		req.on('end', () => {
+			hooks.push({ path: req.url, headers: req.headers, body });
+			res.statusCode = req.url === '/hook/fail' ? 500 : 200;
+			res.end();
+		});
+		return;
+	}
 	res.setHeader('content-type', 'application/json');
-	res.end(JSON.stringify(messages));
-}).listen(httpPort, '127.0.0.1', () => console.log(`e2e mail on smtp://127.0.0.1:${smtpPort}, read at http://127.0.0.1:${httpPort}`));
+	res.end(JSON.stringify(req.url === '/hooks' ? hooks : messages));
+}).listen(httpPort, '127.0.0.1', () => console.log(`e2e inbox: smtp://127.0.0.1:${smtpPort}, read at http://127.0.0.1:${httpPort}`));
