@@ -22,6 +22,10 @@ versions has a git tag or a GitHub release.
 - Adding a comment, scheduling, moving the stage and the other actions on an entry's page no longer replace edits that are not saved yet with the stored ones. If someone else changed the entry meanwhile, the save is refused as before instead of overwriting it. (admin) ([d515a6e])
 - Buttons in the lists of webhooks, API keys and redirects (test, turn off, delete, revoke) no longer reset the ticked boxes of the form above, or empty it after a failed save. A new key stays on screen after another one is revoked. (admin)
 
+### Infrastructure
+
+- End-to-end tests of the admin with Playwright, in `apps/admin/e2e`: `pnpm build && pnpm e2e` runs them in Chromium against the built package, with a content model that turns on every part of the admin, a fresh database and a mail server of their own. CI runs them too. (admin)
+
 ## 0.5.0 - 2026-12-07
 
 ### Added

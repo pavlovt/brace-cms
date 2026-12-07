@@ -63,6 +63,29 @@ jobs:
           curl -sf localhost:4200/api/auth/status | grep -q '"setupRequired":true'
           curl -s -o /dev/null -w '%{redirect_url}' localhost:4200/pages | grep -q /setup
 
+  # the admin in a browser, against the built package: apps/admin/e2e
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --filter @brace-cms/admin exec playwright install --with-deps chromium
+      - run: pnpm e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: apps/admin/playwright-report
+          retention-days: 7
+
   # the Docker example in examples/docker, built from the package as it would be published
   docker:
     runs-on: ubuntu-latest

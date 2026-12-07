@@ -1,0 +1,152 @@
+// The content model of the end-to-end tests: every kind of field and every part of the admin that
+// a config turns on. e2e/serve.mjs copies it into e2e/.run, where the builder may write its
+// cms.schema.json, and starts brace-cms on a fresh database.
+import { defineConfig } from '@brace-cms/schema';
+
+const port = Number(process.env.E2E_PORT ?? 4500);
+const smtpPort = Number(process.env.E2E_SMTP_PORT ?? 4525);
+
+export default defineConfig({
+	url: `http://localhost:${port}`,
+	email: { from: 'cms@example.com', smtp: { host: '127.0.0.1', port: smtpPort } },
+	auth: { magicLinks: true },
+	localization: { locales: ['en', 'bg'] },
+	roles: {
+		reviewer: { label: 'Reviewer', collections: { posts: ['read'], authors: ['read'] } },
+	},
+	visitors: {
+		links: { verify: 'http://localhost:5173/verify/{token}', reset: 'http://localhost:5173/reset/{token}' },
+		fields: [{ name: 'nickname', type: 'text' }],
+	},
+	forms: [
+		{
+			slug: 'contact',
+			label: 'Contact',
+			fields: [
+				{ name: 'name', type: 'text', required: true },
+				{ name: 'email', type: 'email', required: true },
+				{ name: 'message', type: 'textarea' },
+			],
+			notify: { to: ['inbox@example.com'] },
+			rateLimit: false,
+		},
+	],
+	modules: [
+		{
+			name: 'word-count',
+			label: 'Word count',
+			description: 'Counts the words of a post',
+			permissions: ['content:read'],
+			collections: ['posts'],
+			endpoints: [{ method: 'GET', path: '/word-count', handler: () => ({ words: 0 }) }],
+		},
+	],
+	collections: [
+		{
+			slug: 'settings',
+			labels: { singular: 'Site settings', plural: 'Site settings' },
+			single: true,
+			fields: [
+				{ name: 'siteName', type: 'text', required: true },
+				{ name: 'tagline', type: 'text' },
+			],
+		},
+		{
+			slug: 'authors',
+			labels: { singular: 'Author', plural: 'Authors' },
+			useAsTitle: 'name',
+			fields: [
+				{ name: 'name', type: 'text', required: true, maxLength: 100 },
+				{ name: 'email', type: 'email', unique: true },
+				{ name: 'website', type: 'url' },
+				{ name: 'bio', type: 'textarea' },
+			],
+		},
+		{
+			slug: 'posts',
+			labels: { singular: 'Post', plural: 'Posts' },
+			useAsTitle: 'title',
+			access: { read: 'public' },
+			preview: (doc) => `http://localhost:5173/blog/${doc.slug}`,
+			path: (doc) => (doc.slug ? `/blog/${doc.slug}` : null),
+			fields: [
+				{ name: 'title', type: 'text', required: true, maxLength: 200 },
+				{ name: 'slug', type: 'slug' },
+				{ name: 'cover', type: 'upload', mimeTypes: ['image/*'] },
+				{ name: 'body', type: 'richText' },
+				{
+					name: 'content',
+					label: 'Page content',
+					type: 'blocks',
+					blocks: [
+						{
+							slug: 'hero',
+							label: 'Hero',
+							fields: [
+								{ name: 'heading', type: 'text', required: true },
+								{ name: 'image', type: 'upload', mimeTypes: ['image/*'] },
+							],
+						},
+						{ slug: 'quote', label: 'Quote', fields: [{ name: 'text', type: 'textarea', required: true }] },
+					],
+				},
+				{
+					name: 'category',
+					type: 'select',
+					options: [
+						{ value: 'news', label: 'News' },
+						{ value: 'guide', label: 'Guide' },
+					],
+				},
+				{ name: 'publishedOn', label: 'Published on', type: 'date' },
+				{ name: 'readingTime', label: 'Reading time (min)', type: 'number', min: 0 },
+				{ name: 'featured', type: 'boolean' },
+				{ name: 'author', type: 'relation', to: 'authors' },
+				{ name: 'topics', type: 'tags' },
+				{
+					name: 'seo',
+					label: 'SEO',
+					type: 'group',
+					fields: [
+						{ name: 'title', type: 'text', maxLength: 70 },
+						{ name: 'description', type: 'textarea' },
+					],
+				},
+				{
+					name: 'credits',
+					type: 'array',
+					fields: [
+						{ name: 'role', type: 'text', required: true },
+						{ name: 'person', type: 'relation', to: 'authors' },
+					],
+				},
+				{ name: 'video', type: 'url', required: true, condition: { field: 'category', equals: 'guide' } },
+			],
+		},
+		{
+			// every other kind of field, a review workflow, a hand-set order and localized fields
+			slug: 'pages',
+			labels: { singular: 'Page', plural: 'Pages' },
+			useAsTitle: 'title',
+			orderable: true,
+			workflow: {
+				stages: [
+					{ name: 'draft', label: 'Draft' },
+					{ name: 'review', label: 'In review' },
+					{ name: 'approved', label: 'Approved' },
+				],
+			},
+			fields: [
+				{ name: 'title', type: 'text', required: true, localized: true },
+				{ name: 'summary', type: 'textarea', localized: true },
+				{ name: 'contact', type: 'email' },
+				{ name: 'accent', type: 'color' },
+				{ name: 'opensAt', label: 'Opens at', type: 'datetime' },
+				{ name: 'data', type: 'json' },
+				{ name: 'gallery', type: 'upload', many: true },
+				{ name: 'related', type: 'relation', to: 'posts', many: true },
+				{ name: 'video', type: 'embed' },
+			],
+		},
+	],
+});

@@ -1,0 +1,90 @@
+// What the end-to-end tests share: the API as the admin made by setup.spec.ts, users of other
+// roles, and the mail brace-cms sends.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { test as base, expect, request, type APIRequestContext, type Browser, type Page } from '@playwright/test';
+
+export { expect };
+
+export const port = Number(process.env.E2E_PORT ?? 4500);
+export const baseURL = `http://localhost:${port}`;
+const mailURL = `http://127.0.0.1:${process.env.E2E_MAIL_PORT ?? 4526}`;
+export const adminState = fileURLToPath(new URL('./.run/admin.json', import.meta.url));
+export const admin = { email: 'admin@example.com', password: 'e2e-admin-password' };
+
+/** A name no other test uses, as tests share one database. */
+export const unique = (prefix: string) => `${prefix} ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+/** The admin's API token: the session cookie setup.spec.ts saved. */
+const adminToken = () => {
+	const state = JSON.parse(readFileSync(adminState, 'utf8')) as { cookies: { name: string; value: string }[] };
+	const cookie = state.cookies.find((c) => c.name === 'brace_session');
+	if (!cookie) throw new Error('setup.spec.ts saved no session');
+	return cookie.value;
+};
+
+/** Calls the API, failing the test on an error, and returns the JSON answer. */
+export type Api = <T = any>(method: string, path: string, body?: unknown) => Promise<T>;
+
+const makeApi = (ctx: APIRequestContext): Api => async (method, path, body) => {
+	const res = await ctx.fetch(path, { method, data: body });
+	const text = await res.text();
+	if (!res.ok()) throw new Error(`${method} ${path}: ${res.status()} ${text}`);
+	return text ? JSON.parse(text) : undefined;
+};
+
+/** A user of a role, made through an invite, with a session of their own. */
+export async function createUser(api: Api, role: string, email = `${unique(role).replace(' ', '-')}@example.com`) {
+	const password = 'e2e-user-password';
+	const invite = await api<{ token: string }>('POST', '/api/users/invites', { email, role });
+	const ctx = await request.newContext({ baseURL });
+	const accepted = await ctx.post(`/api/auth/invite/${invite.token}`, { data: { password } });
+	expect(accepted.ok(), await accepted.text()).toBe(true);
+	const login = await ctx.post('/api/auth/login', { data: { email, password } });
+	const { token } = await login.json();
+	await ctx.dispose();
+	return { email, password, token };
+}
+
+/** A page of a new browser context, logged in with a session token. */
+export async function pageWithToken(browser: Browser, token: string): Promise<Page> {
+	const context = await browser.newContext({ baseURL, locale: 'en-GB' });
+	await context.addCookies([{ name: 'brace_session', value: token, url: baseURL, httpOnly: true, sameSite: 'Lax' }]);
+	return context.newPage();
+}
+
+type Mail = { to: string[]; subject: string; text: string };
+
+/** Waits for the newest message to an address, and returns it. */
+export async function mailTo(address: string, after = 0): Promise<Mail> {
+	let found: Mail | undefined;
+	await expect
+		.poll(
+			async () => {
+				const all = (await (await fetch(mailURL)).json()) as Mail[];
+				found = all.slice(after).filter((m) => m.to.includes(address.toLowerCase())).pop();
+				return found;
+			},
+			{ message: `no email to ${address}`, timeout: 10_000 },
+		)
+		.toBeTruthy();
+	return found!;
+}
+
+/** How many messages the mail server has, to wait only for later ones with mailTo. */
+export const mailCount = async () => ((await (await fetch(mailURL)).json()) as Mail[]).length;
+
+/** The first link to the admin in a message. */
+export const linkIn = (mail: Mail) => {
+	const link = mail.text.match(/https?:\/\/\S+/)?.[0];
+	if (!link) throw new Error(`no link in: ${mail.text}`);
+	return link;
+};
+
+export const test = base.extend<{ api: Api }>({
+	api: async ({}, use) => {
+		const ctx = await request.newContext({ baseURL, extraHTTPHeaders: { authorization: `Bearer ${adminToken()}` } });
+		await use(makeApi(ctx));
+		await ctx.dispose();
+	},
+});
