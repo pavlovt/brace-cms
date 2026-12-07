@@ -1,6 +1,7 @@
 // What the end-to-end tests share: the API as the admin made by setup.spec.ts, users of other
 // roles, and the mail brace-cms sends.
 import { readFileSync } from 'node:fs';
+import { crc32, deflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { test as base, expect, request, type APIRequestContext, type Browser, type Locator, type Page } from '@playwright/test';
 
@@ -122,3 +123,32 @@ export const test = base.extend<{ api: Api }>({
 /** A notification with exactly this text. */
 export const toast = (page: Page, text: string) =>
 	page.locator('[data-sonner-toast] [data-title]').filter({ hasText: new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) });
+
+/** A PNG of one colour, made here so the tests need no image files. */
+export function png(width = 40, height = 30, rgb: [number, number, number] = [200, 60, 40]) {
+	const chunk = (type: string, data: Buffer) => {
+		const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+		const out = Buffer.alloc(body.length + 8);
+		out.writeUInt32BE(data.length, 0);
+		body.copy(out, 4);
+		out.writeUInt32BE(crc32(body), body.length + 4);
+		return out;
+	};
+	const header = Buffer.alloc(13);
+	header.writeUInt32BE(width, 0);
+	header.writeUInt32BE(height, 4);
+	header.set([8, 2, 0, 0, 0], 8);
+	const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: width }, () => rgb).flat())]);
+	const pixels = deflateSync(Buffer.concat(Array.from({ length: height }, () => row)));
+	return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', pixels), chunk('IEND', Buffer.alloc(0))]);
+}
+
+/** Uploads a file to the media library as the admin, and returns it. */
+export async function upload(name: string, mimeType = 'image/png', buffer = png(), alt?: string) {
+	const ctx = await request.newContext({ baseURL, extraHTTPHeaders: { authorization: `Bearer ${adminToken()}` } });
+	const res = await ctx.post('/api/media', { multipart: { file: { name, mimeType, buffer }, ...(alt ? { alt } : {}) } });
+	const text = await res.text();
+	await ctx.dispose();
+	if (!res.ok()) throw new Error(`upload ${name}: ${res.status()} ${text}`);
+	return JSON.parse(text) as { id: string; filename: string; url: string };
+}
