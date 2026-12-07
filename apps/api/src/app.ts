@@ -40,12 +40,12 @@ import {
 } from '@brace-cms/schema';
 import { createAudit, note, type Actor } from './audit.ts';
 import { createAutomations, type Chain, type Trigger } from './automations.ts';
-import { bearer, createAuth, noteEvent, type User } from './auth.ts';
+import { bearer, noteEvent, twoFactorRequiredKey, type User } from './auth.ts';
 import { createBackups } from './backup.ts';
 import { createBuilder } from './builder.ts';
 import { createMailer, type SendEmail } from './email.ts';
 import { createOAuth, type OAuthClient } from './oauth.ts';
-import { createPasskeys } from './brace-auth/hono.ts';
+import { createAuth, createPasskeys } from './brace-auth/hono.ts';
 import { userRealm } from './brace-auth/index.ts';
 import type { WebAuthn } from './passkeys.ts';
 import { createTokens } from './tokens.ts';
@@ -1270,7 +1270,7 @@ ${row.id}`, row);
 		},
 	});
 	// the providers are known before the auth, which lists them, and the auth before the oauth, which signs in through it
-	let authRef: ReturnType<typeof createAuth>;
+	let authRef: ReturnType<typeof createAuth<User>>;
 	const oauth = createOAuth(db, {
 		config,
 		client: oauthClient,
@@ -1279,7 +1279,14 @@ ${row.id}`, row);
 		tokens,
 		visitors,
 	});
-	const auth = (authRef = createAuth(db, {
+	const twoFactorSetting = db.prepare('SELECT value FROM settings WHERE key = ?');
+	const defaultRole = config.auth?.defaultRole;
+	const auth = (authRef = createAuth<User>(db, {
+		issuer: 'brace-cms',
+		columns: ['role'],
+		newAccount: (how) => (how.via === 'setup' ? { role: 'admin' } : how.via === 'invite' ? { role: String(how.data.role) } : defaultRole ? { role: defaultRole } : null),
+		twoFactorRequired: () => (twoFactorSetting.get(twoFactorRequiredKey) as { value: string } | undefined)?.value === 'true',
+		onEvent: noteEvent,
 		providers: oauth.list(),
 		passkeys: !!config.auth?.passkeys,
 		me: (user) => ({
@@ -1289,15 +1296,18 @@ ${row.id}`, row);
 			...(config.visitors && roles.of(user.role).admin ? { visitors: true } : {}),
 			...(theme ? { theme } : {}),
 		}),
-		theme,
-		outside,
+		status: theme ? { theme } : undefined,
+		external: outside && (async (request) => {
+			const found = await outside(request);
+			return found && 'refused' in found ? { refused: found.refused, status: found.refused === 'no_role' ? 403 : 500 } : found;
+		}),
 		passwordLogin: config.auth?.passwordLogin,
 		addressOf: audit.addressOf,
 		links:
 			config.email && config.url
 				? {
 						tokens,
-						url: config.url,
+						url: (kind, token) => `${config.url}/${kind === 'reset' ? 'reset' : 'login/link'}?token=${token}`,
 						magic: !!config.auth?.magicLinks,
 						send: sendLink,
 					}
