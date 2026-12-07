@@ -40,14 +40,16 @@ import {
 } from '@brace-cms/schema';
 import { createAudit, note, type Actor } from './audit.ts';
 import { createAutomations, type Chain, type Trigger } from './automations.ts';
-import { bearer, createAuth, type User } from './auth.ts';
+import { bearer, createAuth, noteEvent, type User } from './auth.ts';
 import { createBackups } from './backup.ts';
 import { createBuilder } from './builder.ts';
 import { createMailer, type SendEmail } from './email.ts';
 import { createOAuth, type OAuthClient } from './oauth.ts';
-import { createPasskeys, visitorPasskeys, type WebAuthn } from './passkeys.ts';
+import { createPasskeys } from './brace-auth/hono.ts';
+import { userRealm } from './brace-auth/index.ts';
+import type { WebAuthn } from './passkeys.ts';
 import { createTokens } from './tokens.ts';
-import { createVisitors, visitorPrefix, type Visitor } from './visitors.ts';
+import { createVisitors, visitorPrefix, visitorRealm, type Visitor } from './visitors.ts';
 import { createForms } from './forms.ts';
 import { jsonPath, singleId, syncLocalizedFields, syncFieldIndexes, syncSites, syncUniqueIndexes, uniqueIndexName, requestWork, type Row, type Work } from './db.ts';
 import { Cancel, createContext, runHook } from './hooks.ts';
@@ -1306,7 +1308,8 @@ ${row.id}`, row);
 	app.route(
 		'/api/auth',
 		createPasskeys(db, {
-			settings: config.auth?.passkeys,
+			settings: config.auth?.passkeys && { ...config.auth.passkeys, rpName: config.auth.passkeys.rpName ?? 'brace-cms' },
+			realm: userRealm,
 			webauthn,
 			personById: (id) => db.prepare('SELECT id, email, role FROM users WHERE id = ?').get(id) as User | undefined,
 			sessionUser: (token) => authRef.userForToken(token),
@@ -1315,14 +1318,15 @@ ${row.id}`, row);
 			finishTicket: (c, ticket, user, via) => authRef.finishTicket(c, ticket, user as User, via),
 			confirm: (c, user, password) => authRef.confirm(c, user as User, password),
 			addressOf: audit.addressOf,
+			onEvent: noteEvent,
 		}).routes,
 	);
 	// the passkeys of visitors, before the principal middleware like the admin's
 	app.route(
 		'/api/visitors',
 		createPasskeys(db, {
-			settings: config.visitors?.passkeys,
-			audience: visitorPasskeys,
+			settings: config.visitors?.passkeys && { ...config.visitors.passkeys, rpName: config.visitors.passkeys.rpName ?? 'brace-cms' },
+			realm: visitorRealm,
 			webauthn,
 			personById: visitors.personById,
 			sessionUser: visitors.forToken,
@@ -1331,6 +1335,7 @@ ${row.id}`, row);
 			finishTicket: visitors.finishTicket,
 			confirm: visitors.confirm,
 			addressOf: audit.addressOf,
+			onEvent: noteEvent,
 		}).routes,
 	);
 

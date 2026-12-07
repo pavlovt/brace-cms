@@ -4,10 +4,15 @@ import { Hono, type Context } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
 import { bearer, createInvites, createLimiter, createTwoFactor, emailSchema, hashPassword, hashToken, lockMinutes, maxFailures, passwordSchema, userRealm, verifyPassword, type Invite } from './brace-auth/index.ts';
+import type { AuthEvent } from './brace-auth/hono.ts';
 import type { Outside } from './outside.ts';
 import type { createTokens } from './tokens.ts';
 
 export { base32, bearer, emailSchema, hashPassword, hashToken, lockMinutes, maxFailures, totp, verifyPassword } from './brace-auth/index.ts';
+
+/** Writes an event of the library's routers to the audit log. */
+export const noteEvent = (c: Context, e: AuthEvent) =>
+	note(c, { action: e.action, actor: e.actor, collection: e.realm, entryId: e.subjectId, details: e.details, always: e.always });
 
 export type User = { id: string; email: string; role: string };
 
