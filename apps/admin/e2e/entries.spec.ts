@@ -1,0 +1,322 @@
+// The entry page: every kind of field, saving, publishing, checks, the unsaved-changes question,
+// history, schedules, comments, references, the review workflow and localized fields.
+import { createUser, expect, field, pageWithToken, test, unique, type Api } from './fixtures.ts';
+import type { Page } from '@playwright/test';
+
+const toast = (page: Page, text: string | RegExp) => page.locator('[data-sonner-toast]').filter({ hasText: text });
+
+/** Picks an option of a select field, or of a relation to one entry. */
+async function choose(page: Page, label: string, option: string) {
+	await field(page, label).click();
+	await page.getByRole('option', { name: option, exact: true }).click();
+}
+
+const newPost = (api: Api, body: Record<string, unknown> = {}) => api<{ id: string }>('POST', '/api/posts', { title: unique('Post'), ...body });
+
+test('a new entry is saved as a draft, then published and unpublished', async ({ page, api }) => {
+	const title = unique('Harbour');
+	await page.goto('/posts');
+	await page.getByRole('link', { name: 'New Post' }).click();
+	await expect(page).toHaveURL(/\/posts\/new$/);
+
+	// a required field left empty
+	await page.getByRole('button', { name: 'Save draft' }).click();
+	await expect(page.getByText('Some fields need fixing.').or(page.getByText(/required/i)).first()).toBeVisible();
+	await expect(page).toHaveURL(/\/posts\/new$/);
+
+	await field(page, 'Title').fill(title);
+	await page.getByRole('button', { name: 'Save draft' }).click();
+	await expect(page).toHaveURL(/\/posts\/[\w-]{8,}$/);
+	await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+	await expect(page.getByText('Draft', { exact: true }).first()).toBeVisible();
+	const id = page.url().split('/').pop()!;
+	const saved = await api('GET', `/api/posts/${id}?draft=1`);
+	expect(saved.title).toBe(title);
+	// a slug is made from the title
+	expect(saved.slug).toBe(title.toLowerCase().replace(' ', '-'));
+
+	await page.getByRole('button', { name: 'Publish' }).click();
+	await expect(toast(page, 'Published')).toBeVisible();
+	expect((await api('GET', `/api/posts/${id}?draft=1`)).status).toBe('published');
+
+	await page.getByRole('button', { name: 'Unpublish' }).click();
+	await expect(toast(page, 'Unpublished')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Unpublish' })).toHaveCount(0);
+});
+
+test('every kind of field of a post is saved', async ({ page, api }) => {
+	const author = await api('POST', '/api/authors?publish=1', { name: unique('Mara') });
+	const { id } = await newPost(api);
+	await page.goto(`/posts/${id}`);
+
+	await field(page, 'Title').fill('A morning at the harbour');
+	await field(page, 'Reading time (min)').fill('6');
+	await page.getByLabel('Published on').fill('2026-11-20');
+	await page.getByLabel('Featured').check();
+	await choose(page, 'Author', author.name);
+	await choose(page, 'Category', 'News');
+
+	// tags: Enter adds one, the cross removes it
+	const tags = page.getByPlaceholder('Type a tag and press Enter');
+	for (const tag of ['coast', 'boats', 'fish']) {
+		await tags.fill(tag);
+		await tags.press('Enter');
+	}
+	await page.getByRole('button', { name: 'Remove: boats' }).click();
+
+	// a group
+	const seo = page.getByRole('group', { name: 'SEO' });
+	await seo.getByLabel('Title').fill('Morning at the harbour');
+	await seo.getByLabel('Description').fill('Nets, coffee and copper light.');
+	await expect(page.getByText('How a search result may look')).toBeVisible();
+
+	// an array: add, fill, reorder, remove
+	const credits = page.getByRole('group', { name: 'Credits' });
+	for (const role of ['Words', 'Photos', 'Map']) {
+		await credits.getByRole('button', { name: 'Add a row' }).click();
+		await credits.getByLabel('Role').last().fill(role);
+	}
+	await credits.getByRole('button', { name: 'Move up' }).nth(1).click();
+	await credits.getByRole('button', { name: 'Remove row 3' }).click();
+
+	// blocks of two kinds
+	const content = page.getByRole('group', { name: 'Page content' });
+	await content.getByRole('button', { name: 'Hero' }).click();
+	await content.getByLabel('Heading').fill('Where the day starts early');
+	await content.getByRole('button', { name: 'Quote' }).click();
+	await content.getByLabel('Text').fill('You learn the tides first.');
+
+	// rich text
+	const body = page.getByRole('textbox', { name: 'Body' });
+	await body.click();
+	await body.pressSequentially('The harbour wakes slowly.');
+
+	await page.getByRole('button', { name: 'Save draft' }).click();
+	await expect(toast(page, 'Saved')).toBeVisible();
+
+	const doc = await api('GET', `/api/posts/${id}?draft=1&depth=0`);
+	expect(doc).toMatchObject({
+		title: 'A morning at the harbour',
+		readingTime: 6,
+		publishedOn: '2026-11-20',
+		featured: true,
+		author: author.id,
+		category: 'news',
+		topics: ['coast', 'fish'],
+		seo: { title: 'Morning at the harbour', description: 'Nets, coffee and copper light.' },
+		credits: [{ role: 'Photos' }, { role: 'Words' }],
+		content: [
+			{ blockType: 'hero', heading: 'Where the day starts early' },
+			{ blockType: 'quote', text: 'You learn the tides first.' },
+		],
+	});
+	expect(JSON.stringify(doc.body)).toContain('The harbour wakes slowly.');
+	// the slug was made from the first title, and stays
+	expect(doc.slug).toMatch(/^post-/);
+
+	// and the page shows it all again after a reload
+	await page.reload();
+	await expect(field(page, 'Reading time (min)')).toHaveValue('6');
+	await expect(credits.getByLabel('Role').first()).toHaveValue('Photos');
+	await expect(page.getByRole('button', { name: 'Remove: fish' })).toBeVisible();
+});
+
+test('a field shown on a condition is checked only when shown', async ({ page, api }) => {
+	const { id } = await newPost(api);
+	await page.goto(`/posts/${id}`);
+	await expect(field(page, 'Video')).toHaveCount(0);
+	await choose(page, 'Category', 'Guide');
+	await expect(field(page, 'Video')).toBeVisible();
+
+	await page.getByRole('button', { name: 'Save draft' }).click();
+	await expect(toast(page, 'Some fields need fixing.')).toBeVisible();
+	await expect(field(page, 'Video')).toHaveAttribute('aria-invalid', 'true');
+
+	await field(page, 'Video').fill('https://example.com/v/1');
+	await page.getByRole('button', { name: 'Save draft' }).click();
+	await expect(toast(page, 'Saved')).toBeVisible();
+	expect((await api('GET', `/api/posts/${id}?draft=1`)).video).toBe('https://example.com/v/1');
+});
+
+test('the server’s checks are shown next to the field', async ({ page, api }) => {
+	const { id } = await newPost(api);
+	await page.goto(`/posts/${id}`);
+	await field(page, 'Reading time (min)').fill('-3');
+	await page.getByRole('button', { name: 'Save draft' }).click();
+	await expect(field(page, 'Reading time (min)')).toHaveAttribute('aria-invalid', 'true');
+	// what was typed stays
+	await expect(field(page, 'Reading time (min)')).toHaveValue('-3');
+});
+
+test.describe('unsaved changes', () => {
+	test('leaving asks first, and keep editing stays', async ({ page, api }) => {
+		const { id } = await newPost(api);
+		await page.goto(`/posts/${id}`);
+		await field(page, 'Title').fill('Changed, not saved');
+		await page.getByRole('link', { name: 'Back to Posts' }).click();
+		const dialog = page.getByRole('alertdialog', { name: 'Unsaved changes' });
+		await expect(dialog).toBeVisible();
+		await dialog.getByRole('button', { name: 'Keep editing' }).click();
+		await expect(page).toHaveURL(new RegExp(`/posts/${id}$`));
+		await expect(field(page, 'Title')).toHaveValue('Changed, not saved');
+	});
+
+	test('leave without saving drops the changes', async ({ page, api }) => {
+		const { id } = await newPost(api, { title: 'Kept title' });
+		await page.goto(`/posts/${id}`);
+		await field(page, 'Title').fill('Dropped title');
+		await page.getByRole('link', { name: 'Back to Posts' }).click();
+		await page.getByRole('alertdialog').getByRole('button', { name: 'Leave without saving' }).click();
+		await expect(page).toHaveURL(/\/posts$/);
+		expect((await api('GET', `/api/posts/${id}?draft=1`)).title).toBe('Kept title');
+	});
+
+	test('save draft in the question saves, then leaves', async ({ page, api }) => {
+		const { id } = await newPost(api);
+		await page.goto(`/posts/${id}`);
+		await field(page, 'Title').fill('Saved on the way out');
+		await page.getByRole('link', { name: 'Back to Posts' }).click();
+		await page.getByRole('alertdialog').getByRole('button', { name: 'Save draft' }).click();
+		await expect(page).toHaveURL(/\/posts$/);
+		expect((await api('GET', `/api/posts/${id}?draft=1`)).title).toBe('Saved on the way out');
+	});
+
+	test('changes stored by the autosave do not ask', async ({ page, api }) => {
+		const { id } = await newPost(api);
+		await page.goto(`/posts/${id}`);
+		await field(page, 'Title').fill('Autosaved title');
+		await expect(page.getByText(/Draft saved/)).toBeVisible({ timeout: 10_000 });
+		expect((await api('GET', `/api/posts/${id}?draft=1`)).title).toBe('Autosaved title');
+		await page.getByRole('link', { name: 'Back to Posts' }).click();
+		await expect(page).toHaveURL(/\/posts$/);
+	});
+});
+
+test('history shows earlier versions and restores one', async ({ page, api }) => {
+	const { id } = await newPost(api, { title: 'First title' });
+	await api('PATCH', `/api/posts/${id}`, { title: 'Second title' });
+	await page.goto(`/posts/${id}`);
+	await page.getByRole('button', { name: 'History' }).click();
+	const panel = page.getByRole('dialog');
+	await expect(panel).toBeVisible();
+	await panel.locator('ol button').last().click();
+	await expect(panel.getByText('First title')).toBeVisible();
+	await panel.getByRole('button', { name: /Restore/ }).click();
+	await expect(field(page, 'Title')).toHaveValue('First title');
+});
+
+test('publishing can be scheduled and the schedule cancelled', async ({ page, api }) => {
+	const { id } = await newPost(api);
+	await page.goto(`/posts/${id}`);
+	const schedule = page.locator('section', { has: page.getByRole('heading', { name: 'Schedule' }) });
+	await schedule.getByLabel('Action').selectOption('publish');
+	await schedule.getByLabel('When').fill('2030-01-02T09:30');
+	await schedule.getByRole('button', { name: 'Schedule' }).click();
+	await expect(toast(page, 'Scheduled')).toBeVisible();
+	await expect(schedule.getByText(/2030/)).toBeVisible();
+	expect((await api('GET', `/api/posts/${id}/schedule`)).length ?? (await api('GET', `/api/posts/${id}/schedule`)).docs?.length).toBe(1);
+
+	await schedule.getByRole('button', { name: 'Cancel' }).click();
+	await expect(schedule.getByText(/2030/)).toHaveCount(0);
+});
+
+test('comments and tasks on an entry', async ({ page, api }) => {
+	const { id } = await newPost(api);
+	await page.goto(`/posts/${id}`);
+	const comments = page.locator('section', { has: page.getByRole('heading', { name: 'Comments' }) });
+	await comments.getByPlaceholder('Write a comment').fill('Check the ferry times.');
+	await comments.getByText('As a task').click();
+	await comments.getByRole('button', { name: 'Add' }).click();
+	await expect(comments.getByText('Check the ferry times.')).toBeVisible();
+
+	await comments.getByRole('button', { name: 'Done' }).click();
+	await expect(comments.getByText('Check the ferry times.')).toHaveAttribute('data-done', 'true');
+	await comments.getByRole('button', { name: 'Delete' }).click();
+	await expect(comments.getByText('Check the ferry times.')).toHaveCount(0);
+});
+
+test('an entry lists the entries that point to it', async ({ page, api }) => {
+	const author = await api('POST', '/api/authors', { name: unique('Jon') });
+	await page.goto(`/authors/${author.id}`);
+	await expect(page.getByText('Nothing points to this entry.')).toBeVisible();
+	const post = await newPost(api, { author: author.id });
+	await page.reload();
+	const usedIn = page.locator('section', { has: page.getByRole('heading', { name: 'Used in' }) });
+	await expect(usedIn.getByRole('link', { name: post.title as string })).toBeVisible();
+	await usedIn.getByRole('link').first().click();
+	await expect(page).toHaveURL(new RegExp(`/posts/${post.id}$`));
+});
+
+test('a single entry, such as the site settings, is edited in place', async ({ page, api }) => {
+	const name = unique('Harbour Notes');
+	await page.goto('/settings/edit');
+	await field(page, 'Site name').fill(name);
+	await page.getByRole('button', { name: 'Publish' }).click();
+	await expect(toast(page, 'Published')).toBeVisible();
+	expect((await api('GET', '/api/settings')).siteName).toBe(name);
+});
+
+test('the review workflow decides when an entry can be published', async ({ page, api }) => {
+	const entry = await api('POST', '/api/pages?locale=all', { title: { en: unique('About') } });
+	await page.goto(`/pages/${entry.id}`);
+	await expect(page.getByText('Stage: Draft')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Publish' })).toBeDisabled();
+	await expect(page.getByText('Can be published once it is at “Approved”.')).toBeVisible();
+
+	await page.getByLabel('Move to stage').selectOption('approved');
+	await page.getByRole('button', { name: 'Move', exact: true }).click();
+	await expect(toast(page, 'Moved')).toBeVisible();
+	await expect(page.getByText('Stage: Approved')).toBeVisible();
+	await page.getByRole('button', { name: 'Publish' }).click();
+	await expect(toast(page, 'Published')).toBeVisible();
+});
+
+test('localized fields have a value per locale', async ({ page, api }) => {
+	const entry = await api('POST', '/api/pages?locale=all', { title: { en: 'About us' } });
+	await page.goto(`/pages/${entry.id}`);
+	await page.getByRole('button', { name: /Bulgarian/ }).click();
+	await field(page, 'Title').fill('За нас');
+	await page.getByRole('button', { name: 'Save draft' }).click();
+	await expect(toast(page, 'Saved')).toBeVisible();
+	const doc = await api('GET', `/api/pages/${entry.id}?draft=1&locale=all`);
+	expect(doc.title).toEqual({ en: 'About us', bg: 'За нас' });
+});
+
+test('broken JSON is not saved', async ({ page, api }) => {
+	const entry = await api('POST', '/api/pages?locale=all', { title: { en: unique('Data') } });
+	await page.goto(`/pages/${entry.id}`);
+	await field(page, 'Data').fill('{ "open": ');
+	await page.getByRole('button', { name: 'Save draft' }).click();
+	await expect(toast(page, 'Some fields need fixing.')).toBeVisible();
+	await expect(page.getByText('Not valid JSON.')).toBeVisible();
+	await field(page, 'Data').fill('{ "open": true }');
+	await page.getByRole('button', { name: 'Save draft' }).click();
+	await expect(toast(page, 'Saved')).toBeVisible();
+	expect((await api('GET', `/api/pages/${entry.id}?draft=1`)).data).toEqual({ open: true });
+});
+
+test('someone else editing the entry locks it, until taken over', async ({ page, browser, api }) => {
+	const { id } = await newPost(api);
+	const editor = await createUser(api, 'editor');
+	const other = await pageWithToken(browser, editor.token);
+	await other.goto(`/posts/${id}`);
+	await expect(field(other, 'Title')).toBeEditable();
+
+	await page.goto(`/posts/${id}`);
+	await expect(page.getByRole('alert').filter({ hasText: `${editor.email} is editing this entry.` })).toBeVisible();
+	await expect(field(page, 'Title')).toBeDisabled();
+	await page.getByRole('button', { name: 'Take over' }).click();
+	await expect(field(page, 'Title')).toBeEditable();
+	await other.context().close();
+});
+
+test('a role without update rights sees the entry read only', async ({ browser, api }) => {
+	const { id } = await newPost(api);
+	await api('POST', `/api/posts/${id}/publish`);
+	const reader = await pageWithToken(browser, (await createUser(api, 'reviewer')).token);
+	await reader.goto(`/posts/${id}`);
+	await expect(reader.getByText('You can view this entry but not change it.')).toBeVisible();
+	await expect(field(reader, 'Title')).toBeDisabled();
+	await expect(reader.getByRole('button', { name: 'Save draft' })).toHaveCount(0);
+	await reader.context().close();
+});

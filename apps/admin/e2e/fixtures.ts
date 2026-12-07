@@ -2,7 +2,7 @@
 // roles, and the mail brace-cms sends.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { test as base, expect, request, type APIRequestContext, type Browser, type Page } from '@playwright/test';
+import { test as base, expect, request, type APIRequestContext, type Browser, type Locator, type Page } from '@playwright/test';
 
 export { expect };
 
@@ -46,12 +46,35 @@ export async function createUser(api: Api, role: string, email = `${unique(role)
 	return { email, password, token };
 }
 
+/**
+ * Makes goto and reload wait until SvelteKit has started in the page: a click before that sends
+ * a form the plain HTML way, or does nothing on a button that only has a script.
+ */
+function waitForApp(page: Page) {
+	for (const name of ['goto', 'reload'] as const) {
+		const original = page[name].bind(page) as (...args: any[]) => Promise<any>;
+		(page as any)[name] = async (...args: any[]) => {
+			const res = await original(...args);
+			await page.waitForLoadState('networkidle');
+			return res;
+		};
+	}
+	return page;
+}
+
 /** A page of a new browser context, logged in with a session token. */
 export async function pageWithToken(browser: Browser, token: string): Promise<Page> {
 	const context = await browser.newContext({ baseURL, locale: 'en-GB' });
 	await context.addCookies([{ name: 'brace_session', value: token, url: baseURL, httpOnly: true, sameSite: 'Lax' }]);
-	return context.newPage();
+	return waitForApp(await context.newPage());
 }
+
+/**
+ * The input of a field by its label, which ends in * when the field is required. A top-level field
+ * comes before a field of the same name in a group, such as the title and the SEO title.
+ */
+export const field = (scope: Page | Locator, label: string) =>
+	scope.getByLabel(new RegExp(`^${label.replace(/[()]/g, '\\$&')}\\*?$`)).first();
 
 type Mail = { to: string[]; subject: string; text: string };
 
@@ -71,6 +94,10 @@ export async function mailTo(address: string, after = 0): Promise<Mail> {
 	return found!;
 }
 
+/** Every message to an address so far. */
+export const mailsTo = async (address: string) =>
+	((await (await fetch(mailURL)).json()) as Mail[]).filter((m) => m.to.includes(address.toLowerCase()));
+
 /** How many messages the mail server has, to wait only for later ones with mailTo. */
 export const mailCount = async () => ((await (await fetch(mailURL)).json()) as Mail[]).length;
 
@@ -82,6 +109,9 @@ export const linkIn = (mail: Mail) => {
 };
 
 export const test = base.extend<{ api: Api }>({
+	page: async ({ page }, use) => {
+		await use(waitForApp(page));
+	},
 	api: async ({}, use) => {
 		const ctx = await request.newContext({ baseURL, extraHTTPHeaders: { authorization: `Bearer ${adminToken()}` } });
 		await use(makeApi(ctx));

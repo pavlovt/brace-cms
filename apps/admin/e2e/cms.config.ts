@@ -106,6 +106,7 @@ export default defineConfig({
 				{
 					name: 'seo',
 					label: 'SEO',
+					seo: true,
 					type: 'group',
 					fields: [
 						{ name: 'title', type: 'text', maxLength: 70 },
