@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -92,7 +93,9 @@
 								action="?/remove"
 								use:enhance={() => async ({ result, update }) => {
 									if (result.type === 'success') toast.success(m.deleted());
-									await update();
+									// not update(): it would replace `form`, which holds what the create form shows
+									if (result.type === 'success' || result.type === 'failure') await invalidateAll();
+									else await update();
 								}}
 							) {
 								input type=hidden name=id value={redirect.id}

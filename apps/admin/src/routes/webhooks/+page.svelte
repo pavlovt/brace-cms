@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
 	import CopyIcon from '@lucide/svelte/icons/copy';
@@ -54,7 +55,9 @@
 	/** After an action: a toast, then the page and the open log reload. */
 	const done = (message: string) => () => async ({ result, update }: { result: { type: string }; update: () => Promise<void> }) => {
 		if (result.type === 'success') toast.success(message);
-		await update();
+		// not update(): it would replace `form`, which holds what the create form shows
+		if (result.type === 'success' || result.type === 'failure') await invalidateAll();
+		else await update();
 		// a send happens right after the action answers; give it a moment before reloading the log
 		setTimeout(() => reload++, 500);
 	};

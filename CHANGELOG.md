@@ -15,11 +15,12 @@ versions has a git tag or a GitHub release.
 ### Added
 
 - Leaving an entry with changes that are not saved (typed in the last two seconds, refused by the autosave, or in a new entry) asks whether to save them, leave without saving or keep editing. Closing or reloading the tab shows the browser's own warning. (admin) ([48fe285])
-- The same question for the automation editor, the content model builder, the forms that add a webhook, API key, user or redirect, and a file's details in the media library, also when they are closed. (admin)
+- The same question for the automation editor, the content model builder, the forms that add a webhook, API key, user or redirect, and a file's details in the media library, also when they are closed. (admin) ([aa22f90])
 
 ### Fixed
 
 - Adding a comment, scheduling, moving the stage and the other actions on an entry's page no longer replace edits that are not saved yet with the stored ones. If someone else changed the entry meanwhile, the save is refused as before instead of overwriting it. (admin) ([d515a6e])
+- Buttons in the lists of webhooks, API keys and redirects (test, turn off, delete, revoke) no longer reset the ticked boxes of the form above, or empty it after a failed save. A new key stays on screen after another one is revoked. (admin)
 
 ## 0.5.0 - 2026-12-07
 
@@ -714,6 +715,7 @@ The first version, published to npm.
 - CI runs the type check, the tests and the build, then installs the packed tarball in an empty project and
   checks that the API and the admin answer. ([97dea49])
 
+[aa22f90]: https://github.com/pavlovt/brace-cms/commit/aa22f90
 [d515a6e]: https://github.com/pavlovt/brace-cms/commit/d515a6e
 [48fe285]: https://github.com/pavlovt/brace-cms/commit/48fe285
 [9dd71eb]: https://github.com/pavlovt/brace-cms/commit/9dd71eb
