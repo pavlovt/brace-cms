@@ -12,9 +12,11 @@ versions has a git tag or a GitHub release.
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-07
+
 ### Added
 
-- `npm create @brace-cms@latest`: asks for a template (blank, blog or site), example content and extras such as passkeys, Docker files, a bucket for files and sharp, then writes, installs and seeds a project. New package `@brace-cms/create`, released together with `@brace-cms/cms`. (CLI)
+- `npm create @brace-cms@latest`: asks for a template (blank, blog or site), example content and extras such as passkeys, Docker files, a bucket for files and sharp, then writes, installs and seeds a project. New package `@brace-cms/create`, released together with `@brace-cms/cms`. (CLI) ([10b1dc9])
 - Passkeys for visitors: `visitors.passkeys` (the domain of your site), `/api/visitors/passkeys` and `/passkey/…`, also as the code step of two-factor login. (schema, API) ([1f606b2])
 - Two-factor login for visitors: `/api/visitors/two-factor`, and a code step after the password, a sign-in link or a provider. Admins can turn it off for a visitor. (API, admin) ([fc517de])
 - A passkey can answer the code step of two-factor login. (API, admin) ([c2bc2f5])
@@ -189,8 +191,8 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
-- `npm create @brace-cms` on Windows makes the first git commit, and no longer prints a Node deprecation warning. (CLI)
-- New projects with the `images` extra get sharp 0.35.6 or later, which `npm audit` does not report. (CLI)
+- `npm create @brace-cms` on Windows makes the first git commit, and no longer prints a Node deprecation warning. (CLI) ([eb7659e])
+- New projects with the `images` extra get sharp 0.35.6 or later, which `npm audit` does not report. (CLI) ([eb7659e])
 - Found in a review of the login code: a visitor's good logins counted toward the limit on bad ones, and an account made with someone else's email kept its password when the owner proved the email another way. (API) ([2f3c452])
 - Public lists read only the published entries through a new partial index on `(collection, published_at, id)`,
   and the check for a taken slug writes the field name into its SQL so it uses the unique index. Both read the whole
@@ -702,6 +704,8 @@ The first version, published to npm.
 - CI runs the type check, the tests and the build, then installs the packed tarball in an empty project and
   checks that the API and the admin answer. ([97dea49])
 
+[eb7659e]: https://github.com/pavlovt/brace-cms/commit/eb7659e
+[10b1dc9]: https://github.com/pavlovt/brace-cms/commit/10b1dc9
 [2c179e5]: https://github.com/pavlovt/brace-cms/commit/2c179e5
 [1c8b649]: https://github.com/pavlovt/brace-cms/commit/1c8b649
 [97dea49]: https://github.com/pavlovt/brace-cms/commit/97dea49

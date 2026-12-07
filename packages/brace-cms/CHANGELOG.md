@@ -1,5 +1,75 @@
 # brace-cms
 
+## 0.5.0
+
+### Minor Changes
+
+- 6811a40: Link and unlink sign-in providers on the Account page of the admin.
+- 7a5ecf8: `admin: { brandColor, cssVariables }` in the config changes the colours of the admin.
+- f08abf8: Automations: `automations` and `automationTargets` in the config, `/api/automations` and an admin page. A trigger, conditions and actions (email, webhook, set, publish, unpublish, stage, create) run as a named role. `automations` is now a reserved collection slug.
+- 9d3478a: A content-type builder: `brace-cms dev` lets admins make collections in the admin, saved in `cms.schema.json`, which `cms.config.ts` adds with `fromSchema()`. `builder` is now a reserved collection slug.
+- 6dd9712: Bulk actions on entries, a choice of list columns, and saved views.
+- 3f3ee68: Comments and tasks on entries (`/api/<collection>/<id>/comments`), with your open tasks on the dashboard.
+- 0a442d3: CORS: `cors: { origins: [...] }` in the config lets sites on those origins call the API and read uploads from the browser, with an API key or none. Cookies never work across origins.
+- ae967c1: Lists can be paged by cursor (`after`, `next`) and can skip the count (`total=0`).
+- 90c7cf7: The dashboard lists recent changes, entries waiting for review and what is scheduled (`GET /api/dashboard`). `dashboard` is now a reserved collection slug.
+- 48e0b90: Editors see when someone else has an entry open, and writes with `If-Match` are refused (`412`) when the draft changed meanwhile.
+- 8d494d1: Password reset and sign-in links by email. `url` is the public address of the admin, which the links are made from, and `auth.magicLinks` turns on sign-in links.
+- 7f532e7: An `embed` field and rich text embeds for YouTube, Vimeo, Bluesky and Mastodon links, looked up with oEmbed on save.
+- 81a4e08: `index: true` on a field indexes its value for `where` and `sort`. SQLite now runs with `synchronous = NORMAL` (`database.synchronous: 'full'` restores the old setting) and waits for a locked database.
+- c04bab3: Field renames: `renamedFrom` on a field, and `brace-cms rename` moves the stored values.
+- da6fe0b: Filtering: `?where[category][eq]=news` with `eq`, `ne`, `in`, `nin`, `lt`, `lte`, `gt`, `gte`, `contains` and `exists` on lists; `select=title,slug` to return only some fields; and `depth` up to 3 to fill relations of related entries. A `depth` other than 0 to 3 is now a 400.
+- f392bfd: Forms: `forms` in the config, `POST /api/forms/<slug>`, email over SMTP (`email` in the config), spam protection, retention, CSV export and admin pages. `forms` is now a reserved collection slug.
+- 80f6115: Full-text search: `?search=words` on lists looks through text, textarea and rich text with SQLite FTS5, best matches first. It reads the published copy unless `draft=1`, follows the locale and site, and never looks in fields with a read rule.
+- a5928d9: Hooks and custom endpoints: `beforeChange`, `afterChange` and `afterDelete` on a collection, with a priority, a timeout and an error policy, and `endpoints` for routes of your own under `/api`. A failing after hook undoes the change.
+- 0905fca: Published reads have an `ETag` and answer `If-None-Match` with `304`. `cache: { maxAge }` on a public collection sets `Cache-Control: public, max-age` for requests without a token.
+- a180125: `brace-cms export`, `import` and `seed`: content as JSON.
+- 5cb4a39: Use brace-cms in your own app: `createCms` from `@brace-cms/cms/server`.
+- 6d1757a: Localisation: `localization: { locales }` in the config and `localized: true` on a field store a value per language. The API reads one with `?locale=bg&fallback=en` (the default locale's plain value without `locale`, the maps with `locale=all`), and a write with `?locale=bg` changes only that language. The admin gets language tabs that show which translations are missing or out of date, and Arabic and other right-to-left fields run right to left. Slugs and unique fields are unique per language. `locales` is now a reserved collection slug, and `onPreview` passes the `locale` being edited.
+- 1ec7318: Missing localized text can be translated with DeepL (`translation.deepl` in the config), and is marked for review.
+- 9aafd29: An MCP server at `/api/mcp`, so AI assistants can read and edit content with an API key.
+- 4e2439e: Files can be put in folders and tagged (`folder`, `tags`), without changing their URLs.
+- af0cb7f: Modules: group hooks and endpoints with the permissions they need, and their `ctx` does only that. Admins see them under Settings. `modules` is now a reserved collection slug.
+- fd7b2dd: Multi-site: `sites` in the config gives each site its own entries, settings and, if you like, languages, with `shared: true` on collections that all sites use. The API picks the site from `?site=shop`, then the request's host, then the first site, and the admin gets a site switcher. Media is per site or shared, roles can be limited to some `sites`, webhooks carry the `site`, and a per-site singleton's id becomes `settings:shop`. `sites` is now a reserved collection slug, and `preview` gets `{ site }` as a second argument.
+- ff7086c: Files can be kept in an S3-compatible bucket (`media.storage` in the config) instead of the `uploads` folder.
+- e0f623b: An OpenAPI 3.1 document at `/api/openapi.json`, generated from the config for the collections the caller may read.
+- d216891: Collections can be ordered by hand (`orderable: true`) and nested (`tree: true`, with a `path` made of slugs).
+- e84f4cc: Outside logins: `auth.resolveUser` in the config signs in users a login proxy or your own app knows, and `auth.passwordLogin: false` turns off password login.
+- d33aca0: Adding a passkey asks for the account's password again, and a password reset removes the account's passkeys. `POST /api/auth/passkeys` and `/api/visitors/passkeys` take `password`.
+- c2bc2f5: A passkey can answer the code step of two-factor login.
+- 722fbbe: Sign in with a passkey (`auth.passkeys`). Needs the optional `@simplewebauthn/server`.
+- b177ecc: Realtime: server-sent events for changes to a collection or an entry, at `/api/:collection/events`.
+- 758a331: Redirects: old paths are kept when published ones change, and can be added by hand; `GET /api/redirects` lists them.
+- 594a4e6: Reverse relations: `GET /api/:collection/:id/references` and a "Used in" list in the admin. Deleting an entry that others point to now answers `409 referenced` unless `?force=1`.
+- 544967a: The package is published as `@brace-cms/cms`; the `brace-cms` command is unchanged. Change imports from `brace-cms` to `@brace-cms/cms`.
+- 9337535: `seoFields()`: a ready-made SEO group, with length hints and a search preview in the admin.
+- 345010a: `brace-cms build` writes one `app.mjs`, or with `--binary` one executable, with the content model, the API and the admin inside.
+- 08af9fd: Slow requests and database statements are logged. Clean-ups of old rows run in batches and bulk actions give other requests a turn.
+- 6757b56: Sign in with Google, Microsoft, GitHub, Apple or an OIDC provider (`auth.providers`, `auth.defaultRole`). Needs the optional `oauth4webapi`.
+- 747b671: A `tags` field: short strings that can be filtered and searched, with suggestions from the values in use.
+- 25826db: Deleted entries go to a trash, where they can be restored for 30 days. Deleting no longer removes an entry at once.
+- 07669a5: Two-factor login: users can turn on a 6-digit code from an authenticator app (scanned from a QR code, with single-use backup codes) under Account. Admins can require it of everyone and reset it for a user, and `brace-cms reset-two-factor <email>` recovers a locked-out admin. `account` is now a reserved collection slug.
+- a628a91: Generated types and a typed client: `brace-cms types` writes the types of the content model, and `@brace-cms/cms/client` reads the API with checked `where` filters and typed results.
+- 308e52d: `versions.days` drops old versions. Versions made by publishing are now always kept and don't count toward `versions.max`.
+- 1f606b2: Passkeys for visitor accounts: `visitors.passkeys` in the config.
+- fd5b474: A visitor can export and delete their data (`/api/visitors/me/export`, `DELETE /api/visitors/me`); admins can too. Form submissions sent by a signed-in visitor remember who sent them.
+- 923c060: Visitors can sign in through the providers of `auth.providers` (`visitors.providers`).
+- fc517de: Two-factor login for visitor accounts, with an authenticator app or backup codes.
+- 9cca08d: Visitor accounts: sign-up, login and a profile for the people who visit a site, kept apart from admin users, and usable in access rules as `visitor`. `visitors` is now a reserved collection slug.
+- 249d8bb: `brace-cms import --from wordpress` brings in a WordPress export: posts, pages, categories, tags, authors and images.
+
+### Patch Changes
+
+- e5f406c: The admin calls the API in process when brace-cms serves both.
+- 94a9546: A performance guide, with a benchmark that times the common requests on up to 100,000 entries.
+- 42ba019: The admin uses BraceML 0.7.0.
+- 12edd4f: `depth` fetches the related entries of each level in one query per collection.
+- e43fa2d: Public lists and slug checks no longer read every entry of a collection, so they stay fast as content grows.
+- 2e3b692: An import checks the whole file before it takes the database write lock.
+- 2f3c452: Review of the login code: a visitor's good logins no longer count toward the limit on failed ones, and an account made with someone else's email loses its password when the owner proves the email through a provider or a sign-in link.
+- c70fe6a: What points to an entry is read from a table of references kept up to date on save, so deleting and "used in" no longer read every entry.
+- d1dc993: The warning for a slow request names its slowest statement.
+
 ## 0.4.6
 
 ### Patch Changes
