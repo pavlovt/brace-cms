@@ -1,9 +1,9 @@
-import { randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { Hono, type Context } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
-import { base32, bearer, createLimiter, emailSchema, hashPassword, hashToken, lockMinutes, maxFailures, passwordSchema, qrSvg, totp, verifyPassword } from './brace-auth/index.ts';
+import { bearer, createInvites, createLimiter, createTwoFactor, emailSchema, hashPassword, hashToken, lockMinutes, maxFailures, passwordSchema, userRealm, verifyPassword, type Invite } from './brace-auth/index.ts';
 import type { Outside } from './outside.ts';
 import type { createTokens } from './tokens.ts';
 
@@ -24,20 +24,11 @@ export const twoFactorRequiredKey = 'two_factor_required';
 
 const sessionDays = 30;
 const ticketMinutes = 5;
-const backupCodeCount = 10;
 
-type TwoFactorRow = {
-	totp_secret: string | null;
-	totp_enabled_at: string | null;
-	totp_step: number | null;
-	backup_codes: string | null;
-};
 const credentials = v.object({ email: emailSchema, password: passwordSchema });
 
-type InviteRow = { id: string; email: string; user_id: string | null; expires_at: string; data: string | null };
-
 /** The role an invite was made for, kept in its JSON `data`. */
-const inviteRole = (invite: InviteRow) => (JSON.parse(invite.data ?? '{}') as { role: string }).role;
+const inviteRole = (invite: Invite) => String(invite.data.role);
 
 /**
  * Logging in, the first-run setup and accepting invites. `me` adds what the user may do to
@@ -76,8 +67,7 @@ export function createAuth(
 	const insertUser = db.prepare('INSERT INTO users (id, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)');
 	const setPassword = db.prepare('UPDATE users SET password_hash = ? WHERE id = ?');
 	const deleteSessionsOf = db.prepare('DELETE FROM sessions WHERE user_id = ?');
-	const inviteByToken = db.prepare('SELECT * FROM invites WHERE token_hash = ? AND expires_at > ?');
-	const deleteInvite = db.prepare('DELETE FROM invites WHERE id = ?');
+	const invites = createInvites(db);
 	const insertSession = db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)');
 	const sessionUser = db.prepare(
 		'SELECT users.id, users.email, users.role FROM sessions JOIN users ON users.id = sessions.user_id WHERE token_hash = ? AND expires_at > ?',
@@ -85,49 +75,11 @@ export function createAuth(
 	const deleteSession = db.prepare('DELETE FROM sessions WHERE token_hash = ?');
 	const deleteExpired = db.prepare('DELETE FROM sessions WHERE expires_at <= ?');
 	const userById = db.prepare('SELECT id, email, role FROM users WHERE id = ?');
-	const twoFactorOf = db.prepare('SELECT totp_secret, totp_enabled_at, totp_step, backup_codes FROM users WHERE id = ?');
-	const startTwoFactor = db.prepare('UPDATE users SET totp_secret = ?, totp_step = NULL WHERE id = ?');
-	const enableTwoFactor = db.prepare('UPDATE users SET totp_enabled_at = ? WHERE id = ?');
-	const setStep = db.prepare('UPDATE users SET totp_step = ? WHERE id = ?');
-	const setBackupCodes = db.prepare('UPDATE users SET backup_codes = ? WHERE id = ?');
 	const requiredSetting = db.prepare('SELECT value FROM settings WHERE key = ?');
 
-	const twoFactor = (userId: string) => twoFactorOf.get(userId) as TwoFactorRow | undefined;
-	const enabled = (userId: string) => !!twoFactor(userId)?.totp_enabled_at;
+	const factors = createTwoFactor(db, userRealm);
+	const { state: twoFactor, enabled, newBackupCodes, useCode } = factors;
 	const required = () => (requiredSetting.get(twoFactorRequiredKey) as { value: string } | undefined)?.value === 'true';
-
-	/** New backup codes, replacing the old ones. Only their hashes are kept, so they are shown once. */
-	const newBackupCodes = (userId: string) => {
-		const codes = Array.from({ length: backupCodeCount }, () => String(randomInt(0, 1e10)).padStart(10, '0'));
-		setBackupCodes.run(JSON.stringify(codes.map(hashToken)), userId);
-		return codes.map((code) => `${code.slice(0, 5)}-${code.slice(5)}`);
-	};
-
-	/** Checks a code from the app or a backup code, and uses it up, so neither works twice. */
-	const useCode = (userId: string, input: unknown): 'app' | 'backup' | null => {
-		const row = twoFactor(userId);
-		const code = typeof input === 'string' ? input.replace(/[\s-]/g, '') : '';
-		if (!row?.totp_secret) return null;
-		if (/^\d{6}$/.test(code)) {
-			const secret = Buffer.from(row.totp_secret, 'base64');
-			const now = Math.floor(Date.now() / 30_000);
-			// a step either side allows for a phone whose clock is a little off
-			for (const step of [now - 1, now, now + 1]) {
-				if (step > (row.totp_step ?? -1) && timingSafeEqual(Buffer.from(totp(secret, step)), Buffer.from(code))) {
-					setStep.run(step, userId);
-					return 'app';
-				}
-			}
-		} else if (/^\d{10}$/.test(code) && row.backup_codes) {
-			const hashes = JSON.parse(row.backup_codes) as string[];
-			const at = hashes.indexOf(hashToken(code));
-			if (at >= 0) {
-				setBackupCodes.run(JSON.stringify(hashes.toSpliced(at, 1)), userId);
-				return 'backup';
-			}
-		}
-		return null;
-	};
 
 	const setupRequired = () => (countUsers.get() as { n: number }).n === 0;
 
@@ -284,11 +236,7 @@ export function createAuth(
 		return token ? userForToken(token) : undefined;
 	};
 
-	const otpSetup = (email: string, secret: Buffer) => {
-		const key = base32(secret);
-		const uri = `otpauth://totp/brace-cms:${encodeURIComponent(email)}?secret=${key}&issuer=brace-cms`;
-		return { secret: key, uri, qr: qrSvg(uri) };
-	};
+	const otpSetup = (email: string, secret: Buffer) => factors.otpSetup(email, secret, 'brace-cms');
 
 	routes.get('/two-factor', (c) => {
 		const user = sessionOf(c);
@@ -307,8 +255,7 @@ export function createAuth(
 		const user = sessionOf(c);
 		if (!user) return c.json({ error: 'unauthorized' }, 401);
 		if (enabled(user.id)) return c.json({ error: 'already_enabled' }, 409);
-		const secret = randomBytes(20);
-		startTwoFactor.run(secret.toString('base64'), user.id);
+		const secret = factors.begin(user.id);
 		note(c, { action: 'auth.two_factor_setup', actor: user.email, collection: 'users', entryId: user.id });
 		return c.json(otpSetup(user.email, secret));
 	});
@@ -335,7 +282,7 @@ export function createAuth(
 		});
 
 	withCode('/two-factor/enable', 'auth.two_factor_enable', 'off', (c, user) => {
-		enableTwoFactor.run(new Date().toISOString(), user.id);
+		factors.turnOn(user.id);
 		return c.json({ backupCodes: newBackupCodes(user.id) });
 	});
 	withCode('/two-factor/backup-codes', 'auth.backup_codes', 'on', (c, user) => c.json({ backupCodes: newBackupCodes(user.id) }));
@@ -344,12 +291,10 @@ export function createAuth(
 		return c.body(null, 204);
 	});
 
-	const findInvite = (token: string) => inviteByToken.get(hashToken(token), new Date().toISOString()) as InviteRow | undefined;
-
 	routes.get('/invite/:token', (c) => {
-		const invite = findInvite(c.req.param('token'));
+		const invite = invites.find(c.req.param('token'));
 		if (!invite) return c.json({ error: 'not_found' }, 404);
-		return c.json({ email: invite.email, role: inviteRole(invite), reset: invite.user_id !== null });
+		return c.json({ email: invite.email, role: inviteRole(invite), reset: invite.userId !== null });
 	});
 
 	// An invite makes a new user; a reset link sets a new password and ends the user's sessions.
@@ -359,11 +304,11 @@ export function createAuth(
 		if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
 		const hash = await hashPassword(parsed.output.password);
 		// looked up after hashing, so the same link can't be used twice at once
-		const invite = findInvite(c.req.param('token'));
+		const invite = invites.find(c.req.param('token'));
 		if (!invite) return c.json({ error: 'not_found' }, 404);
 		let user: User;
-		if (invite.user_id) {
-			user = userById.get(invite.user_id) as User;
+		if (invite.userId) {
+			user = userById.get(invite.userId) as User;
 			setPassword.run(hash, user.id);
 			deleteSessionsOf.run(user.id);
 		} else {
@@ -371,17 +316,17 @@ export function createAuth(
 			user = { id: randomUUID(), email: invite.email, role: inviteRole(invite) };
 			insertUser.run(user.id, user.email, hash, user.role, new Date().toISOString());
 		}
-		deleteInvite.run(invite.id);
+		invites.use(invite.id);
 		note(c, {
-			action: invite.user_id ? 'user.password_reset' : 'user.join',
+			action: invite.userId ? 'user.password_reset' : 'user.join',
 			actor: user.email,
 			collection: 'users',
 			entryId: user.id,
-			details: invite.user_id ? null : { role: user.role },
+			details: invite.userId ? null : { role: user.role },
 		});
 		// a reset link sets the password only: the code is still asked for
-		if (invite.user_id && enabled(user.id)) return c.json({ twoFactor: true, ticket: newTicket(user) });
-		return c.json({ token: startSession(user.id), user }, invite.user_id ? 200 : 201);
+		if (invite.userId && enabled(user.id)) return c.json({ twoFactor: true, ticket: newTicket(user) });
+		return c.json({ token: startSession(user.id), user }, invite.userId ? 200 : 201);
 	});
 
 	// Links by email. The answer to asking for one is the same whether the email has an account or not, and the

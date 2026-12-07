@@ -1,23 +1,26 @@
-// Two-factor login for visitors: a code from an authenticator app (TOTP) or one of ten backup codes, as for the admin's
-// users. The same checks, on the visitors' table.
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
-import { base32, hashToken, totp } from './auth.ts';
+import { base32, hashToken, totp } from './crypto.ts';
+import type { Db, Realm } from './db.ts';
 import { qrSvg } from './qr.ts';
 
 const backupCodeCount = 10;
 
-type Row = { totp_secret: string | null; totp_enabled_at: string | null; totp_step: number | null; backup_codes: string | null };
+export type TwoFactorState = { totp_secret: string | null; totp_enabled_at: string | null; totp_step: number | null; backup_codes: string | null };
 
-export function createVisitorTwoFactor(db: DatabaseSync) {
-	const stateOf = db.prepare('SELECT totp_secret, totp_enabled_at, totp_step, backup_codes FROM visitors WHERE id = ?');
-	const start = db.prepare('UPDATE visitors SET totp_secret = ?, totp_step = NULL WHERE id = ?');
-	const turnOn = db.prepare('UPDATE visitors SET totp_enabled_at = ? WHERE id = ?');
-	const setStep = db.prepare('UPDATE visitors SET totp_step = ? WHERE id = ?');
-	const setBackupCodes = db.prepare('UPDATE visitors SET backup_codes = ? WHERE id = ?');
-	const clear = db.prepare('UPDATE visitors SET totp_secret = NULL, totp_enabled_at = NULL, totp_step = NULL, backup_codes = NULL WHERE id = ?');
+/**
+ * Two-factor login with a code from an authenticator app (TOTP) or one of ten backup codes, on the accounts
+ * table of the realm.
+ */
+export function createTwoFactor(db: Db, realm: Realm) {
+	const table = realm.accounts;
+	const stateOf = db.prepare(`SELECT totp_secret, totp_enabled_at, totp_step, backup_codes FROM ${table} WHERE id = ?`);
+	const start = db.prepare(`UPDATE ${table} SET totp_secret = ?, totp_step = NULL WHERE id = ?`);
+	const turnOn = db.prepare(`UPDATE ${table} SET totp_enabled_at = ? WHERE id = ?`);
+	const setStep = db.prepare(`UPDATE ${table} SET totp_step = ? WHERE id = ?`);
+	const setBackupCodes = db.prepare(`UPDATE ${table} SET backup_codes = ? WHERE id = ?`);
+	const clear = db.prepare(`UPDATE ${table} SET totp_secret = NULL, totp_enabled_at = NULL, totp_step = NULL, backup_codes = NULL WHERE id = ?`);
 
-	const state = (id: string) => stateOf.get(id) as Row | undefined;
+	const state = (id: string) => stateOf.get(id) as TwoFactorState | undefined;
 	const enabled = (id: string) => !!state(id)?.totp_enabled_at;
 
 	/** New backup codes, replacing the old ones. Only their hashes are kept, so they are shown once. */

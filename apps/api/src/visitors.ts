@@ -7,9 +7,18 @@ import { Hono, type Context } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
 import { bearer, emailSchema, hashPassword, hashToken, verifyPassword } from './auth.ts';
-import { createLimiter } from './limits.ts';
-import { createVisitorTwoFactor } from './visitor-two-factor.ts';
+import { createLimiter, createTwoFactor, type Realm } from './brace-auth/index.ts';
 import type { createTokens } from './tokens.ts';
+
+/** Where visitors' rows live; they share the library's two-factor and passkey code with the admin's users. */
+export const visitorRealm: Realm = {
+	accounts: 'visitors',
+	sessions: 'visitor_sessions',
+	passkeys: 'visitor_passkeys',
+	idColumn: 'visitor_id',
+	subject: 'visitor',
+	event: { prefix: 'visitor', realm: 'visitors' },
+};
 
 export const visitorPrefix = 'bv_';
 const sessionDays = 30;
@@ -144,7 +153,7 @@ export function createVisitors(
 		db.prepare("INSERT OR REPLACE INTO identities (provider, subject, owner, owner_id, email, created_at) VALUES (?, ?, 'visitor', ?, ?, ?)").run(provider, who.subject, row.id, who.email, new Date().toISOString());
 		return row.id;
 	};
-	const twoFactor = createVisitorTwoFactor(db);
+	const twoFactor = createTwoFactor(db, visitorRealm);
 	// What the password step hands to the code step, in memory: used once, for 5 minutes.
 	const tickets = new Map<string, { id: string; until: number }>();
 	const newTicket = (id: string) => {

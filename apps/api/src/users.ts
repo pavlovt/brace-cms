@@ -1,24 +1,11 @@
-import { randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { Hono, type Context } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
-import { emailSchema, hashToken, resetTwoFactor, twoFactorRequiredKey } from './auth.ts';
-
-const inviteDays = 7;
+import { emailSchema, resetTwoFactor, twoFactorRequiredKey } from './auth.ts';
+import { createInvites, type Invite } from './brace-auth/index.ts';
 
 type UserRow = { id: string; email: string; role: string; created_at: string; totp_enabled_at: string | null };
-type InviteRow = {
-	id: string;
-	email: string;
-	user_id: string | null;
-	created_by: string | null;
-	expires_at: string;
-	created_at: string;
-	/** JSON: `{ role }`. */
-	data: string | null;
-};
-
 const toUser = (row: UserRow) => ({
 	id: row.id,
 	email: row.email,
@@ -26,15 +13,15 @@ const toUser = (row: UserRow) => ({
 	createdAt: row.created_at,
 	twoFactor: row.totp_enabled_at !== null,
 });
-const toInvite = (row: InviteRow) => ({
-	id: row.id,
-	email: row.email,
-	role: (JSON.parse(row.data ?? '{}') as { role: string }).role,
+const toInvite = (invite: Invite) => ({
+	id: invite.id,
+	email: invite.email,
+	role: String(invite.data.role),
 	/** A password reset for an existing user, not a new one. */
-	reset: row.user_id !== null,
-	createdBy: row.created_by,
-	expiresAt: row.expires_at,
-	createdAt: row.created_at,
+	reset: invite.userId !== null,
+	createdBy: invite.createdBy,
+	expiresAt: invite.expiresAt,
+	createdAt: invite.createdAt,
 });
 
 /**
@@ -62,15 +49,7 @@ export function createUsers(
 	const countAdmins = db.prepare("SELECT count(*) AS n FROM users WHERE role = 'admin'");
 	const setRole = db.prepare('UPDATE users SET role = ? WHERE id = ?');
 	const deleteUser = db.prepare('DELETE FROM users WHERE id = ?');
-	const deleteExpired = db.prepare('DELETE FROM invites WHERE expires_at <= ?');
-	const listInvites = db.prepare('SELECT * FROM invites ORDER BY created_at DESC');
-	const getInvite = db.prepare('SELECT * FROM invites WHERE id = ?');
-	// a new invite or reset link replaces any earlier one for the same email
-	const deleteInvitesFor = db.prepare('DELETE FROM invites WHERE email = ?');
-	const insertInvite = db.prepare(
-		'INSERT INTO invites (id, token_hash, email, user_id, created_by, expires_at, created_at, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-	);
-	const deleteInvite = db.prepare('DELETE FROM invites WHERE id = ?');
+	const invites = createInvites(db);
 
 	const roleSchema = v.pipe(
 		v.string('Required'),
@@ -80,31 +59,19 @@ export function createUsers(
 
 	const lastAdmin = (user: UserRow) => user.role === 'admin' && (countAdmins.get() as { n: number }).n === 1;
 
+	// a new invite or reset link replaces any earlier one for the same email
 	const invite = (c: Context, email: string, role: string, userId: string | null) => {
-		const token = randomBytes(32).toString('base64url');
-		const now = Date.now();
-		const row: InviteRow = {
-			id: randomUUID(),
-			email,
-			user_id: userId,
-			created_by: author(c),
-			expires_at: new Date(now + inviteDays * 86_400_000).toISOString(),
-			created_at: new Date(now).toISOString(),
-			data: JSON.stringify({ role }),
-		};
-		deleteInvitesFor.run(email);
-		insertInvite.run(row.id, hashToken(token), row.email, row.user_id, row.created_by, row.expires_at, row.created_at, row.data);
+		const { invite, token } = invites.issue(email, { role }, { userId, createdBy: author(c) });
 		// the only time the token is returned
-		return c.json({ ...toInvite(row), token }, 201);
+		return c.json({ ...toInvite(invite), token }, 201);
 	};
 
 	const routes = new Hono();
 
 	routes.get('/', (c) => {
-		deleteExpired.run(new Date().toISOString());
 		return c.json({
 			users: (listUsers.all() as unknown as UserRow[]).map(toUser),
-			invites: (listInvites.all() as unknown as InviteRow[]).map(toInvite),
+			invites: invites.list().map(toInvite),
 			roles: roles.list,
 			twoFactorRequired: (getSetting.get(twoFactorRequiredKey) as { value: string } | undefined)?.value === 'true',
 		});
@@ -144,10 +111,9 @@ export function createUsers(
 	});
 
 	routes.delete('/invites/:id', (c) => {
-		const found = getInvite.get(c.req.param('id')) as InviteRow | undefined;
+		const found = invites.get(c.req.param('id'));
 		note(c, { action: 'user.invite_revoke', collection: 'users', details: { email: found?.email } });
-		const { changes } = deleteInvite.run(c.req.param('id'));
-		return changes ? c.body(null, 204) : c.json({ error: 'not_found' }, 404);
+		return invites.revoke(c.req.param('id')) ? c.body(null, 204) : c.json({ error: 'not_found' }, 404);
 	});
 
 	routes.patch('/:id', async (c) => {
