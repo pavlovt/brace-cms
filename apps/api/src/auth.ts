@@ -1,62 +1,15 @@
-import { createHash, createHmac, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { promisify } from 'node:util';
 import { Hono, type Context } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
-import { createLimiter } from './limits.ts';
-import { qrSvg } from './qr.ts';
+import { base32, bearer, createLimiter, emailSchema, hashPassword, hashToken, lockMinutes, maxFailures, passwordSchema, qrSvg, totp, verifyPassword } from './brace-auth/index.ts';
+import type { Outside } from './outside.ts';
 import type { createTokens } from './tokens.ts';
 
-const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
-
-import type { Outside } from './outside.ts';
+export { base32, bearer, emailSchema, hashPassword, hashToken, lockMinutes, maxFailures, totp, verifyPassword } from './brace-auth/index.ts';
 
 export type User = { id: string; email: string; role: string };
-
-/** Stored as `scrypt$<salt>$<hash>`, both base64. */
-export async function hashPassword(password: string): Promise<string> {
-	const salt = randomBytes(16);
-	const hash = await scryptAsync(password, salt, 64);
-	return `scrypt$${salt.toString('base64')}$${hash.toString('base64')}`;
-}
-
-export async function verifyPassword(password: string, stored: string): Promise<boolean> {
-	const [scheme, salt, hash] = stored.split('$');
-	if (scheme !== 'scrypt' || !salt || !hash) return false;
-	const expected = Buffer.from(hash, 'base64');
-	const actual = await scryptAsync(password, Buffer.from(salt, 'base64'), expected.length);
-	return timingSafeEqual(actual, expected);
-}
-
-/** Tokens are stored only as a hash, so a copy of the database can't be used to log in. */
-export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
-
-/** HOTP (RFC 4226) for a counter; TOTP (RFC 6238) passes the number of the 30-second step. Six digits. */
-export function totp(secret: Buffer, step: number): string {
-	const counter = Buffer.alloc(8);
-	counter.writeBigUInt64BE(BigInt(step));
-	const mac = createHmac('sha1', secret).update(counter).digest();
-	const at = mac[mac.length - 1] & 0xf;
-	return String((mac.readUInt32BE(at) & 0x7fffffff) % 1_000_000).padStart(6, '0');
-}
-
-/** RFC 4648 base32 without padding, which is how authenticator apps take secrets. */
-export function base32(bytes: Buffer): string {
-	const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-	let out = '';
-	let bits = 0;
-	let value = 0;
-	for (const byte of bytes) {
-		value = ((value << 8) | byte) & 0xfff;
-		bits += 8;
-		while (bits >= 5) {
-			out += alphabet[(value >>> (bits - 5)) & 31];
-			bits -= 5;
-		}
-	}
-	return bits > 0 ? out + alphabet[(value << (5 - bits)) & 31] : out;
-}
 
 /** Turns two-factor login off and forgets the secret and the backup codes. False when no user has the email. */
 export function resetTwoFactor(db: DatabaseSync, email: string): boolean {
@@ -79,11 +32,6 @@ type TwoFactorRow = {
 	totp_step: number | null;
 	backup_codes: string | null;
 };
-export const maxFailures = 5;
-export const lockMinutes = 15;
-
-export const emailSchema = v.pipe(v.string('Required'), v.trim(), v.toLowerCase(), v.email('Must be an email address'));
-const passwordSchema = v.pipe(v.string('Required'), v.minLength(8, 'At least 8 characters'), v.maxLength(200));
 const credentials = v.object({ email: emailSchema, password: passwordSchema });
 
 type InviteRow = { id: string; email: string; user_id: string | null; expires_at: string; data: string | null };
@@ -548,9 +496,4 @@ export function createAuth(
 	};
 
 	return { routes, userForToken, mustSetUpTwoFactor, signIn, ticketUser, finishTicket, confirm };
-}
-
-export function bearer(header: string | undefined): string | undefined {
-	const match = header?.match(/^Bearer\s+(\S+)$/i);
-	return match?.[1];
 }
