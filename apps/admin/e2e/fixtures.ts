@@ -118,3 +118,7 @@ export const test = base.extend<{ api: Api }>({
 		await ctx.dispose();
 	},
 });
+
+/** A notification with exactly this text. */
+export const toast = (page: Page, text: string) =>
+	page.locator('[data-sonner-toast] [data-title]').filter({ hasText: new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) });

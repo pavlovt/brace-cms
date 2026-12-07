@@ -1,9 +1,8 @@
 // The entry page: every kind of field, saving, publishing, checks, the unsaved-changes question,
 // history, schedules, comments, references, the review workflow and localized fields.
-import { createUser, expect, field, pageWithToken, test, unique, type Api } from './fixtures.ts';
+import { createUser, expect, field, pageWithToken, test, toast, unique, type Api } from './fixtures.ts';
 import type { Page } from '@playwright/test';
 
-const toast = (page: Page, text: string | RegExp) => page.locator('[data-sonner-toast]').filter({ hasText: text });
 
 /** Picks an option of a select field, or of a relation to one entry. */
 async function choose(page: Page, label: string, option: string) {
