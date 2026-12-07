@@ -44,9 +44,9 @@ import { bearer, noteEvent, twoFactorRequiredKey, type User } from './auth.ts';
 import { createBackups } from './backup.ts';
 import { createBuilder } from './builder.ts';
 import { createMailer, type SendEmail } from './email.ts';
-import { createOAuth, type OAuthClient } from './oauth.ts';
-import { createAuth, createPasskeys } from './brace-auth/hono.ts';
-import { userRealm } from './brace-auth/index.ts';
+import { createVisitorOAuth, type OAuthClient } from './oauth.ts';
+import { createAuth, createOAuth, createPasskeys } from './brace-auth/hono.ts';
+import { labelOf, userRealm } from './brace-auth/index.ts';
 import type { WebAuthn } from './passkeys.ts';
 import { createTokens } from './tokens.ts';
 import { createVisitors, visitorPrefix, visitorRealm, type Visitor } from './visitors.ts';
@@ -1269,25 +1269,16 @@ ${row.id}`, row);
 			return p.type === 'user' && roles.of(p.user.role).admin;
 		},
 	});
-	// the providers are known before the auth, which lists them, and the auth before the oauth, which signs in through it
-	let authRef: ReturnType<typeof createAuth<User>>;
-	const oauth = createOAuth(db, {
-		config,
-		client: oauthClient,
-		sessionUser: (token) => authRef.userForToken(token),
-		signIn: (c, user, via) => authRef.signIn(c, user, via),
-		tokens,
-		visitors,
-	});
+	const providers = config.auth?.providers ?? {};
 	const twoFactorSetting = db.prepare('SELECT value FROM settings WHERE key = ?');
 	const defaultRole = config.auth?.defaultRole;
-	const auth = (authRef = createAuth<User>(db, {
+	const auth = createAuth<User>(db, {
 		issuer: 'brace-cms',
 		columns: ['role'],
 		newAccount: (how) => (how.via === 'setup' ? { role: 'admin' } : how.via === 'invite' ? { role: String(how.data.role) } : defaultRole ? { role: defaultRole } : null),
 		twoFactorRequired: () => (twoFactorSetting.get(twoFactorRequiredKey) as { value: string } | undefined)?.value === 'true',
 		onEvent: noteEvent,
-		providers: oauth.list(),
+		providers: Object.entries(providers).map(([name, provider]) => ({ name, label: labelOf(name, provider) })),
 		passkeys: !!config.auth?.passkeys,
 		me: (user) => ({
 			permissions: roles.of(user.role),
@@ -1312,7 +1303,18 @@ ${row.id}`, row);
 						send: sendLink,
 					}
 				: undefined,
-	}));
+	});
+	const oauth = createOAuth<User>(db, {
+		auth,
+		providers,
+		urls: config.url
+			? { page: (name) => `${config.url}/login/oauth/${name}/callback`, api: (name) => `${config.url}/api/auth/oauth/${name}/callback` }
+			: undefined,
+		client: oauthClient,
+		onEvent: noteEvent,
+		onError: (message, error) => console.error(`brace-cms: ${message}`, error),
+	});
+	const visitorOAuth = createVisitorOAuth(config, { oauth, tokens, visitors });
 	app.route('/api/auth', auth.routes);
 	app.route('/api/auth', oauth.routes);
 	app.route(
@@ -1322,11 +1324,11 @@ ${row.id}`, row);
 			realm: userRealm,
 			webauthn,
 			personById: (id) => db.prepare('SELECT id, email, role FROM users WHERE id = ?').get(id) as User | undefined,
-			sessionUser: (token) => authRef.userForToken(token),
-			startSession: (c, user, via) => authRef.signIn(c, user as User, via, true),
-			ticketUser: (ticket) => authRef.ticketUser(ticket),
-			finishTicket: (c, ticket, user, via) => authRef.finishTicket(c, ticket, user as User, via),
-			confirm: (c, user, password) => authRef.confirm(c, user as User, password),
+			sessionUser: (token) => auth.userForToken(token),
+			startSession: (c, user, via) => auth.signIn(c, user as User, via, true),
+			ticketUser: (ticket) => auth.ticketUser(ticket),
+			finishTicket: (c, ticket, user, via) => auth.finishTicket(c, ticket, user as User, via),
+			confirm: (c, user, password) => auth.confirm(c, user as User, password),
 			addressOf: audit.addressOf,
 			onEvent: noteEvent,
 		}).routes,
@@ -1419,7 +1421,7 @@ ${row.id}`, row);
 	const publishers = usersWith((perms) => perms.releases);
 	app.use('/api/keys/*', adminsOnly);
 	app.route('/api/keys', keys.routes);
-	app.route('/api/visitors', oauth.visitorRoutes);
+	app.route('/api/visitors', visitorOAuth);
 	app.route('/api/visitors', visitors.routes);
 	app.use('/api/users/*', adminsOnly);
 	app.route('/api/users', createUsers(db, {

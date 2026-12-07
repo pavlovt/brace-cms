@@ -1,179 +1,30 @@
-// Sign in with Google, Microsoft, GitHub, Apple or an OIDC provider. The protocol itself (PKCE, state and nonce
-// checks, ID token signatures) is done by `oauth4webapi`, an optional peer dependency loaded when a provider is
-// configured; what is here is the table of providers, the flow's bookkeeping and matching an identity to a user.
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
-import type { AuthProvider, Config } from '@brace-cms/schema';
+// Sign in through a provider, for visitors. The admin users' side is in brace-auth; what is here is the visitors', which
+// run through the API (whose address the provider is given) and hand the site a one-time code.
+import type { Config } from '@brace-cms/schema';
 import { Hono, type Context } from 'hono';
-import { note } from './audit.ts';
-import { bearer, hashToken, type User } from './auth.ts';
-import { appleClientSecret, labelOf, libraryClient, type Identity, type OAuthClient } from './brace-auth/index.ts';
+import { hashToken } from './auth.ts';
+import type { createOAuth } from './brace-auth/hono.ts';
+import { appleClientSecret, type Identity, type OAuthClient } from './brace-auth/index.ts';
 import type { createTokens } from './tokens.ts';
 import type { createVisitors } from './visitors.ts';
 
-export type { AuthProvider };
+export type { AuthProvider } from '@brace-cms/schema';
 export { appleClientSecret, type Identity, type OAuthClient };
 
-type FlowRow = { provider: string; audience: string; code_verifier: string; nonce: string; binding_hash: string; owner_id: string | null; return_to: string | null };
-
-/**
- * The routes of signing in through providers: `start` makes the flow and the address to send the browser to,
- * `finish` checks what came back. The flow is kept for 10 minutes, used once, and tied to the browser that
- * began it by a value the admin keeps in a cookie, so a link someone else started can't sign you in as them.
- */
-export function createOAuth(
-	db: DatabaseSync,
-	{
-		config,
-		client = libraryClient(),
-		sessionUser,
-		signIn,
-		tokens,
-		visitors,
-	}: {
-		/** For visitors signing in through a provider; without these there is only the admin's sign-in. */
-		tokens?: ReturnType<typeof createTokens>;
-		visitors?: ReturnType<typeof createVisitors>;
-		config: Config;
-		client?: OAuthClient;
-		/** The user of a session token, for linking a provider to one's own account. */
-		sessionUser: (token: string) => User | undefined;
-		/** Starts a session, or the code step of two-factor login. */
-		signIn: (c: Context, user: User, via: string) => Response;
-	},
+/** The routes of visitors signing in through a provider, to be mounted at /api/visitors. */
+export function createVisitorOAuth(
+	config: Config,
+	{ oauth, tokens, visitors }: { oauth: ReturnType<typeof createOAuth>; tokens: ReturnType<typeof createTokens>; visitors: ReturnType<typeof createVisitors> },
 ) {
 	const providers = config.auth?.providers ?? {};
-	const defaultRole = config.auth?.defaultRole;
-	const routes = new Hono();
-	/** The routes of visitors, to be mounted at /api/visitors. */
 	const visitorRoutes = new Hono();
-
-	const insertFlow = db.prepare(
-		'INSERT INTO auth_flows (state_hash, provider, audience, code_verifier, nonce, binding_hash, owner_id, return_to, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-	);
-	const useFlow = db.prepare('DELETE FROM auth_flows WHERE state_hash = ? AND expires_at > ? RETURNING provider, audience, code_verifier, nonce, binding_hash, owner_id, return_to');
-	const pruneFlows = db.prepare('DELETE FROM auth_flows WHERE expires_at <= ?');
-	const identityOf = db.prepare('SELECT owner_id FROM identities WHERE provider = ? AND subject = ? AND owner = ?');
-	const addIdentity = db.prepare('INSERT OR REPLACE INTO identities (provider, subject, owner, owner_id, email, created_at) VALUES (?, ?, ?, ?, ?, ?)');
-	const userById = db.prepare('SELECT id, email, role FROM users WHERE id = ?');
-	const userByEmail = db.prepare('SELECT id, email, role FROM users WHERE email = ?');
-	const insertUser = db.prepare("INSERT INTO users (id, email, password_hash, role, created_at) VALUES (?, ?, '', ?, ?)");
-	const identitiesOf = db.prepare("SELECT provider, email, created_at FROM identities WHERE owner = 'user' AND owner_id = ? ORDER BY provider");
-	const removeIdentity = db.prepare("DELETE FROM identities WHERE provider = ? AND owner = 'user' AND owner_id = ?");
-
-	/** Where the provider sends the person back to: always made from the config. Apple's goes through the API, as it posts. */
-	const redirectUri = (name: string, audience: 'user' | 'visitor' = 'user') =>
-		audience === 'visitor'
-			? `${config.url}/api/visitors/oauth/${name}/callback`
-			: providers[name].type === 'apple'
-				? `${config.url}/api/auth/oauth/${name}/callback`
-				: `${config.url}/login/oauth/${name}/callback`;
-
-	/** Makes a flow, kept for 10 minutes, and the address to send the browser to. The binding is for whoever keeps it for the browser. */
-	const begin = async (name: string, audience: 'user' | 'visitor', owner: string | null, returnTo: string | null) => {
-		const flow = {
-			state: randomBytes(24).toString('base64url'),
-			nonce: randomBytes(24).toString('base64url'),
-			verifier: randomBytes(32).toString('base64url'),
-		};
-		const binding = randomBytes(24).toString('base64url');
-		const now = Date.now();
-		pruneFlows.run(new Date(now).toISOString());
-		insertFlow.run(hashToken(flow.state), name, audience, flow.verifier, flow.nonce, hashToken(binding), owner, returnTo, new Date(now + 600_000).toISOString());
-		const challenge = createHash('sha256').update(flow.verifier).digest('base64url');
-		return { url: await client.authorizationUrl(providers[name], { ...flow, redirectUri: redirectUri(name, audience), challenge }), binding };
-	};
-
-	routes.post('/oauth/:provider/start', async (c) => {
-		const name = c.req.param('provider');
-		const provider = providers[name];
-		if (!provider || !config.url) return c.json({ error: 'not_found' }, 404);
-		const body = await c.req.json().catch(() => null);
-		let owner: string | null = null;
-		if (body?.link === true) {
-			const token = bearer(c.req.header('authorization'));
-			const user = token ? sessionUser(token) : undefined;
-			if (!user) return c.json({ error: 'unauthorized' }, 401);
-			owner = user.id;
-		}
-		try {
-			return c.json(await begin(name, 'user', owner, null));
-		} catch (e) {
-			console.error('brace-cms: sign-in through a provider could not be started:', e);
-			return c.json({ error: 'oauth_unavailable' }, 502);
-		}
-	});
-
-	/** Apple posts its answer to the API; the browser is sent on to the admin, which holds the cookie. */
-	routes.post('/oauth/:provider/callback', async (c) => {
-		const name = c.req.param('provider');
-		if (providers[name]?.type !== 'apple' || !config.url) return c.json({ error: 'not_found' }, 404);
-		const form: Record<string, unknown> = await c.req.parseBody().catch(() => ({}));
-		const target = new URL(`${config.url}/login/oauth/${name}/callback`);
-		for (const key of ['code', 'state', 'error']) if (typeof form[key] === 'string') target.searchParams.set(key, form[key]);
-		return c.redirect(target.href, 303);
-	});
-
-	routes.post('/oauth/:provider/finish', async (c) => {
-		const name = c.req.param('provider');
-		const provider = providers[name];
-		if (!provider || !config.url) return c.json({ error: 'not_found' }, 404);
-		const body = await c.req.json().catch(() => null);
-		let callbackUrl: URL;
-		try {
-			callbackUrl = new URL(String(body?.callbackUrl));
-		} catch {
-			return c.json({ error: 'invalid' }, 400);
-		}
-		const state = callbackUrl.searchParams.get('state') ?? '';
-		// used up here, so an answer works once, whatever happens next
-		const flow = useFlow.get(hashToken(state), new Date().toISOString()) as FlowRow | undefined;
-		const binding = typeof body?.binding === 'string' ? body.binding : '';
-		if (!flow || flow.audience !== 'user' || flow.provider !== name || flow.binding_hash !== hashToken(binding)) return c.json({ error: 'oauth_failed' }, 400);
-		let who: Identity;
-		try {
-			who = await client.complete(provider, { redirectUri: redirectUri(name), state, nonce: flow.nonce, verifier: flow.code_verifier, callbackUrl });
-		} catch (e) {
-			console.error(`brace-cms: sign-in through ${name} failed:`, e);
-			return c.json({ error: 'oauth_failed' }, 400);
-		}
-
-		// linking to the account that began the flow
-		if (flow.owner_id) {
-			const owner = userById.get(flow.owner_id) as User | undefined;
-			const taken = identityOf.get(name, who.subject, 'user') as { owner_id: string } | undefined;
-			if (!owner || (taken && taken.owner_id !== owner.id)) return c.json({ error: 'oauth_failed' }, 400);
-			addIdentity.run(name, who.subject, 'user', owner.id, who.email, new Date().toISOString());
-			note(c, { action: 'auth.identity_linked', actor: owner.email, collection: 'users', entryId: owner.id, details: { provider: name } });
-			return c.json({ linked: true });
-		}
-
-		// by the provider's own id first; by email only when the provider vouches for it
-		let user = (() => {
-			const known = identityOf.get(name, who.subject, 'user') as { owner_id: string } | undefined;
-			return known ? (userById.get(known.owner_id) as User | undefined) : undefined;
-		})();
-		// Microsoft's email claim is whatever the account says, so it is proof only for a tenant you control
-		const vouched = !!who.email && (who.emailVerified || (provider.type === 'microsoft' && !!provider.trustEmail));
-		if (!user && who.email && vouched) user = userByEmail.get(who.email) as User | undefined;
-		if (!user) {
-			if (!defaultRole || !who.email || !vouched) {
-				note(c, { action: 'auth.login_failed', actor: who.email ?? name, details: { provider: name, reason: 'no_account' }, always: true });
-				return c.json({ error: 'no_account' }, 403);
-			}
-			user = { id: randomUUID(), email: who.email, role: defaultRole };
-			insertUser.run(user.id, user.email, user.role, new Date().toISOString());
-			note(c, { action: 'user.join', actor: user.email, collection: 'users', entryId: user.id, details: { role: user.role, provider: name } });
-		}
-		addIdentity.run(name, who.subject, 'user', user.id, who.email, new Date().toISOString());
-		return signIn(c, user, name);
-	});
+	const redirectUri = (name: string) => `${config.url}/api/visitors/oauth/${name}/callback`;
 
 	// Visitors. The flow runs through the API, whose address the provider is given, and the site gets the visitor
 	// back as a one-time code on its own page, to be traded for a session by the site's server. The code only works
 	// with the binding that `start` gave, which the site keeps for the browser, so a link someone else started
 	// can't sign a visitor in as them.
-	if (visitors?.enabled && tokens) {
+	if (visitors.enabled) {
 		const allowedProviders = new Set(config.visitors?.providers ?? []);
 		const returnOrigins = new Set(Object.values(config.visitors?.links ?? {}).map((t) => new URL(String(t).replace('{token}', 'x')).origin));
 
@@ -190,7 +41,7 @@ export function createOAuth(
 			// only to the sites the config names, so this can't send anyone anywhere
 			if (!returnTo || !returnOrigins.has(returnTo.origin)) return c.json({ error: 'invalid', issues: { return: ['Must be a page of your site'] } }, 400);
 			try {
-				return c.json(await begin(name, 'visitor', null, returnTo.href));
+				return c.json(await oauth.flows.begin(name, { audience: 'visitor', owner: null, returnTo: returnTo.href, redirectUri: redirectUri(name) }));
 			} catch (e) {
 				console.error('brace-cms: sign-in through a provider could not be started:', e);
 				return c.json({ error: 'oauth_unavailable' }, 502);
@@ -201,18 +52,18 @@ export function createOAuth(
 			const name = c.req.param('provider') ?? '';
 			const provider = providers[name];
 			const state = params.get('state') ?? '';
-			const flow = provider ? (useFlow.get(hashToken(state), new Date().toISOString()) as FlowRow | undefined) : undefined;
+			const flow = provider ? (oauth.flows.take(state)) : undefined;
 			if (!flow || flow.audience !== 'visitor' || flow.provider !== name || !flow.return_to) return c.json({ error: 'oauth_failed' }, 400);
 			const back = new URL(flow.return_to);
 			const fail = (error: string) => {
 				back.searchParams.set('error', error);
 				return c.redirect(back.href, 303);
 			};
-			const callbackUrl = new URL(redirectUri(name, 'visitor'));
+			const callbackUrl = new URL(redirectUri(name));
 			params.forEach((value, key) => callbackUrl.searchParams.set(key, value));
 			let who: Identity;
 			try {
-				who = await client.complete(provider, { redirectUri: redirectUri(name, 'visitor'), state, nonce: flow.nonce, verifier: flow.code_verifier, callbackUrl });
+				who = await oauth.client.complete(provider, { redirectUri: redirectUri(name), state, nonce: flow.nonce, verifier: flow.code_verifier, callbackUrl });
 			} catch (e) {
 				console.error(`brace-cms: a visitor's sign-in through ${name} failed:`, e);
 				return fail('oauth_failed');
@@ -239,29 +90,6 @@ export function createOAuth(
 		});
 	}
 
-	// the account page: which providers this user has linked
-	routes.get('/identities', (c) => {
-		const token = bearer(c.req.header('authorization'));
-		const user = token ? sessionUser(token) : undefined;
-		if (!user) return c.json({ error: 'unauthorized' }, 401);
-		return c.json(identitiesOf.all(user.id));
-	});
-	routes.delete('/identities/:provider', (c) => {
-		const token = bearer(c.req.header('authorization'));
-		const user = token ? sessionUser(token) : undefined;
-		if (!user) return c.json({ error: 'unauthorized' }, 401);
-		// a user made by a provider has no password: the last provider is the only way in
-		const hash = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(user.id) as { password_hash: string };
-		if (!hash.password_hash && (identitiesOf.all(user.id).length ?? 0) <= 1) return c.json({ error: 'last_sign_in' }, 409);
-		removeIdentity.run(c.req.param('provider'), user.id);
-		note(c, { action: 'auth.identity_unlinked', actor: user.email, collection: 'users', entryId: user.id, details: { provider: c.req.param('provider') } });
-		return c.body(null, 204);
-	});
 
-	return {
-		routes,
-		visitorRoutes,
-		/** For the login page. */
-		list: () => Object.entries(providers).map(([name, provider]) => ({ name, label: labelOf(name, provider) })),
-	};
+	return visitorRoutes;
 }
