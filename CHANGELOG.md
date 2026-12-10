@@ -29,6 +29,7 @@ versions has a git tag or a GitHub release.
 ### Infrastructure
 
 - End-to-end tests of the admin with Playwright, in `apps/admin/e2e`: `pnpm build && pnpm e2e` runs them in Chromium against the built package, with a content model that turns on every part of the admin, a fresh database and a mail server of their own. CI runs them too. (admin)
+- Hono 5 and brace-auth 0.1.1, which supports it. Nothing changes for users. (API)
 - A `.node-version` file naming Node 24, so fnm and other version managers switch to it in the repo. Older Node lacks the full-text search SQLite module and the server fails to start. (CLI)
 
 ## 0.5.0 - 2026-12-07

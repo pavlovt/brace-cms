@@ -2486,7 +2486,7 @@ ${row.id}`, row);
 		if (!workflow) return c.json({ error: 'no_workflow' }, 404);
 		const row = rowOf(c, id);
 		if (!row) return c.json({ error: 'not_found' }, 404);
-		const body = await c.req.json();
+		const body: any = await c.req.json();
 		const target = workflow.stages.find((stage) => stage.name === body?.stage);
 		if (!target) {
 			const names = workflow.stages.map((stage) => stage.name).join(', ');

@@ -31,7 +31,7 @@ export function createVisitorOAuth(
 		visitorRoutes.post('/oauth/:provider/start', async (c) => {
 			const name = c.req.param('provider');
 			if (!allowedProviders.has(name) || !providers[name] || !config.url) return c.json({ error: 'not_found' }, 404);
-			const body = await c.req.json().catch(() => null);
+			const body: any = await c.req.json().catch(() => null);
 			let returnTo: URL | undefined;
 			try {
 				returnTo = new URL(String(body?.return));
@@ -82,7 +82,7 @@ export function createVisitorOAuth(
 		});
 
 		visitorRoutes.post('/oauth/exchange', async (c) => {
-			const body = await c.req.json().catch(() => null);
+			const body: any = await c.req.json().catch(() => null);
 			const used = tokens.consume(body?.code, 'exchange');
 			if (!used || used.subject !== 'visitor' || used.extra !== hashToken(String(body?.binding ?? ''))) return c.json({ error: 'not_found' }, 404);
 			const session = visitors.sessionFor(used.subject_id);

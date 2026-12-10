@@ -1,5 +1,16 @@
 # brace-cms
 
+## 0.5.1
+
+### Patch Changes
+
+- 95fe33c: API: sign-in now comes from the brace-auth library. An invite keeps its role in a JSON `data` column; databases are migrated when the server starts, and an older version can't add invites to a migrated database.
+- API: Hono 5 and brace-auth 0.1.1, which supports it. Nothing changes for users.
+- d515a6e: Admin: adding a comment, scheduling, moving the stage and other actions on an entry's page no longer discard edits that are not saved yet.
+- b6cd1c3: Admin: buttons in the lists of webhooks, API keys and redirects no longer reset or empty the half-filled form above them.
+- aa22f90: Admin: leaving an automation, the content model builder, the webhooks, API keys, users or redirects page, or closing a file's details, with changes that are not saved asks first.
+- 48fe285: Admin: leaving an entry with changes that are not saved asks whether to save them, leave without saving or keep editing.
+
 ## 0.5.0
 
 ### Minor Changes

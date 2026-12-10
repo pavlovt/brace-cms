@@ -22,7 +22,7 @@ export const resizable = new Set(['image/jpeg', 'image/png', 'image/webp', 'imag
  * Reads the variant asked for, undefined when nothing is, or a message when the query is wrong.
  * Sizes are whole pixels from 1 to 4000.
  */
-export function parseVariant(query: Record<string, string>): VariantSpec | undefined | string {
+export function parseVariant(query: Record<string, string | undefined>): VariantSpec | undefined | string {
 	const { w, h, fit, format } = query;
 	if (w === undefined && h === undefined && format === undefined) return undefined;
 	const size = (value: string | undefined, name: string) => {

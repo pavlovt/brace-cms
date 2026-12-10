@@ -41,11 +41,12 @@ function convert(kind: FilterKind, field: Field | undefined, raw: string): { val
  * entry has can be filtered on, and no field with a read rule: a rule depends on the entry, so
  * matching on such a field would give its value away. Issues are keyed by the query key.
  */
-export function parseWhere(collection: Collection, query: Record<string, string>): { filters: Filter[]; issues: Issues } {
+export function parseWhere(collection: Collection, query: Record<string, string | undefined>): { filters: Filter[]; issues: Issues } {
 	const filters: Filter[] = [];
 	const issues: Issues = {};
-	for (const [key, raw] of Object.entries(query)) {
+	for (const [key, value] of Object.entries(query)) {
 		if (key !== 'where' && !key.startsWith('where[')) continue;
+		const raw = value ?? '';
 		const fail = (message: string) => void (issues[key] = [message]);
 		const match = key.match(/^where\[([^\][]+)\]\[([^\][]+)\]$/);
 		if (!match) {

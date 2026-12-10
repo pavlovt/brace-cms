@@ -489,7 +489,7 @@ export function createAutomations(
 
 	/** Tries a definition against an entry or submission data: what would happen, with nothing done. */
 	routes.post('/test', async (c) => {
-		const body = await c.req.json();
+		const body: any = await c.req.json();
 		const definition = (typeof body?.automation === 'string' ? find(body.automation)?.definition : body?.automation) as Automation | undefined;
 		if (!definition) return c.json({ error: 'not_found' }, 404);
 		const issues = checkAutomation(definition, config);
@@ -578,7 +578,7 @@ export function createAutomations(
 		const found = find(c.req.param('id'));
 		if (!found || found.definition.on.event !== 'manual' || found.definition.enabled === false) return c.json({ error: 'not_found' }, 404);
 		const collection = found.definition.on.collection!;
-		const body = await c.req.json().catch(() => ({}));
+		const body: any = await c.req.json().catch(() => ({}));
 		const target = entry(collection, typeof body?.id === 'string' ? body.id : '');
 		if (!target) return c.json({ error: 'not_found' }, 404);
 		const id = String(target.doc.id);
