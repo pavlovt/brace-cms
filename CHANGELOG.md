@@ -30,6 +30,7 @@ versions has a git tag or a GitHub release.
 
 - End-to-end tests of the admin with Playwright, in `apps/admin/e2e`: `pnpm build && pnpm e2e` runs them in Chromium against the built package, with a content model that turns on every part of the admin, a fresh database and a mail server of their own. CI runs them too. (admin)
 - Hono 5 and brace-auth 0.1.1, which supports it. Nothing changes for users. (API)
+- A trial of [TanStack Oracles](https://tanstack.com/blog/introducing-tanstack-oracles) in `apps/api/src/content-lifecycle.oracle.test.ts`: generated sequences of creating, editing, deleting, restoring, reading and listing entries, checked against a small model of what each should answer. It runs with the other tests. (API)
 - A `.node-version` file naming Node 24, so fnm and other version managers switch to it in the repo. Older Node lacks the full-text search SQLite module and the server fails to start. (CLI)
 
 ## 0.5.0 - 2026-12-07
