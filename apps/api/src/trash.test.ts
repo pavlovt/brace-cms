@@ -10,6 +10,7 @@ const config = defineConfig({
 			slug: 'posts',
 			useAsTitle: 'title',
 			access: { read: 'public' },
+			path: (doc) => `/blog/${doc.slug}`,
 			fields: [
 				{ name: 'title', type: 'text' },
 				{ name: 'slug', type: 'slug' },
@@ -85,5 +86,33 @@ describe('trash', () => {
 		await send('DELETE', `/api/posts/${c.id}`);
 		expect((await send('DELETE', '/api/trash')).body).toEqual({ total: 1 });
 		expect(() => defineConfig({ trash: { days: 0 }, collections: [] })).toThrow('trash.days');
+	});
+
+	it('removes the redirects and comments of an entry it removes for good', async () => {
+		const [a, b] = [await make(), (await send('POST', '/api/posts?publish=1', { title: 'Two' })).body];
+		for (const post of [a, b]) {
+			await send('PATCH', `/api/posts/${post.id}?publish=1`, { slug: `${post.slug}-moved` });
+			await send('POST', `/api/posts/${post.id}/comments`, { body: 'Looks good' });
+			await send('DELETE', `/api/posts/${post.id}`);
+		}
+		const of = (table: string, id: string) =>
+			(db.prepare(`SELECT count(*) AS n FROM ${table} WHERE entry_id = ?`).get(id) as { n: number }).n;
+		expect([of('redirects', a.id), of('comments', a.id)]).toEqual([1, 1]);
+		await send('DELETE', `/api/trash/posts/${a.id}`);
+		expect([of('redirects', a.id), of('comments', a.id)]).toEqual([0, 0]);
+		expect([of('redirects', b.id), of('comments', b.id)]).toEqual([1, 1]);
+	});
+
+	it('purges at most once an hour', async () => {
+		const trash = createTrash(db);
+		const later = Date.now() + 31 * 86_400_000;
+		await send('DELETE', `/api/posts/${(await make()).id}`);
+		trash.purge(later);
+		expect(count('trash')).toBe(0);
+		await send('DELETE', `/api/posts/${(await make()).id}`);
+		trash.purge(later + 3_599_999);
+		expect(count('trash')).toBe(1);
+		trash.purge(later + 3_600_000);
+		expect(count('trash')).toBe(0);
 	});
 });
