@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.5.2
+
+### Patch Changes
+
+- The package's homepage is the documentation site, `https://pavlovt.github.io/brace-cms/`.
+
 ## 0.5.1
 
 ### Patch Changes

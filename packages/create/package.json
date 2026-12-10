@@ -1,6 +1,6 @@
 {
   "name": "@brace-cms/create",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Start a new brace-cms project: npm create @brace-cms@latest",
   "keywords": [
     "cms",
@@ -10,7 +10,7 @@
   ],
   "license": "MIT",
   "author": "pavlovt",
-  "homepage": "https://github.com/pavlovt/brace-cms#readme",
+  "homepage": "https://pavlovt.github.io/brace-cms/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pavlovt/brace-cms.git",

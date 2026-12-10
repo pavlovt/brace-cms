@@ -20,13 +20,22 @@
 	const languageNames: Record<string, string> = { en: 'English', bg: 'Български' };
 
 	let current = $derived(deLocalizeHref(page.url.pathname));
+	// a guide describes itself with its intro
+	let description = $derived(
+		(page.data as { guide?: { intro?: string } | null }).guide?.intro
+			?.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+			.replace(/[`*_]/g, '')
+			.replace(/\s+/g, ' ') || m.site_description(),
+	);
+	let canonical = $derived(`https://pavlovt.github.io${page.url.pathname}`);
 	const isCurrent = (href: string) => current === href || current.startsWith(href.replace(/\/?$/, '/'));
 </script>
 
 <template lang="braceml">
 	svelte:head {
 		link rel=icon href={favicon}
-		meta name=description content={m.site_description()}
+		meta name=description content={description}
+		link rel=canonical href={canonical}
 	}
 
 	ModeWatcher
