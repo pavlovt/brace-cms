@@ -14,6 +14,8 @@ export default defineConfig({
 		baseURL: `http://localhost:${port}`,
 		locale: 'en-GB',
 		trace: 'retain-on-failure',
+		// the provider tests follow a sign-in to GitHub's address; it must not reach the real GitHub
+		launchOptions: { args: ['--host-resolver-rules=MAP github.com ~NOTFOUND'] },
 		screenshot: 'only-on-failure',
 	},
 	projects: [

@@ -48,7 +48,8 @@ export const actions: Actions = {
 		});
 		if (!started.ok) return fail(started.status, { message: m.provider_link_failed() });
 		cookies.set('brace_oauth', started.data.binding, { path: '/', httpOnly: true, sameSite: 'lax', secure: url.protocol === 'https:', maxAge: 600 });
-		redirect(303, started.data.url);
+		// the provider's address, as the API made it; SvelteKit refuses other sites unless told
+		redirect(303, started.data.url, { external: true });
 	},
 	unlink: async ({ request }) => {
 		const provider = String((await request.formData()).get('provider') ?? '');

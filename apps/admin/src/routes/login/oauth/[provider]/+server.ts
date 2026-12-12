@@ -9,5 +9,6 @@ export const GET: RequestHandler = async ({ params, cookies, url }) => {
 	if (!started.ok) redirect(303, `${localizeHref('/login')}?error=oauth`);
 	// kept on this origin only: it ties the answer to this browser, so a link someone else started can't sign you in as them
 	cookies.set('brace_oauth', started.data.binding, { path: '/', httpOnly: true, sameSite: 'lax', secure: url.protocol === 'https:', maxAge: 600 });
-	redirect(303, started.data.url);
+	// the provider's address, as the API made it; SvelteKit refuses other sites unless told
+	redirect(303, started.data.url, { external: true });
 };

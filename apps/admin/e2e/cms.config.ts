@@ -10,7 +10,8 @@ const smtpPort = Number(process.env.E2E_SMTP_PORT ?? 4525);
 export default defineConfig({
 	url: `http://localhost:${port}`,
 	email: { from: 'cms@example.com', smtp: { host: '127.0.0.1', port: smtpPort } },
-	auth: { magicLinks: true },
+	// a provider with fixed addresses, so starting a sign-in needs no network; the tests stop the browser at GitHub
+	auth: { magicLinks: true, providers: { github: { type: 'github', clientId: 'e2e-client', clientSecret: 'e2e-secret' } } },
 	localization: { locales: ['en', 'bg'] },
 	roles: {
 		reviewer: { label: 'Reviewer', collections: { posts: ['read'], authors: ['read'] } },

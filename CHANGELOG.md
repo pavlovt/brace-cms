@@ -24,6 +24,7 @@ versions has a git tag or a GitHub release.
 ### Fixed
 
 - Adding a comment, scheduling, moving the stage and the other actions on an entry's page no longer replace edits that are not saved yet with the stored ones. If someone else changed the entry meanwhile, the save is refused as before instead of overwriting it. (admin) ([d515a6e])
+- Signing in with a provider (Google, Microsoft, GitHub, Apple, OIDC) and linking one on the account page no longer end in a 500 error: SvelteKit 3 refuses to redirect to another site unless told to. (admin)
 - Saying no to "Delete this visitor?" (or "Turn off two-factor") no longer does it anyway, and saying yes updates the list. (admin)
 - "Clear filters" in the audit log resets the Action menu, so the next search is not filtered by the old action. (admin)
 - A new field in the content model builder stays open while its name is typed, instead of closing after the first letter. (admin)

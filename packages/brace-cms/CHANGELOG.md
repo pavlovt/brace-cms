@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.5.4
+
+### Patch Changes
+
+- Admin: signing in with a provider (Google, GitHub and the others) and linking one on the account page no longer end in an error page. SvelteKit 3 refuses to redirect to another site unless told to.
+
 ## 0.5.3
 
 ### Patch Changes
