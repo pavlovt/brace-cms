@@ -54,7 +54,8 @@ export function formatSize(bytes: number, locale: string): string {
 	return new Intl.NumberFormat(locale, {
 		style: 'unit',
 		unit: units[unit],
-		unitDisplay: 'short',
+		// "272 byte" is how the short form reads; "272 bytes" is plainer, and the rest stay short ("384 kB")
+		unitDisplay: unit === 0 ? 'long' : 'short',
 		maximumFractionDigits: unit < 2 ? 0 : 1,
 	}).format(size);
 }

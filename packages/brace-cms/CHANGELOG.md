@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.5.5
+
+### Patch Changes
+
+- Admin: file sizes under a kilobyte read "272 bytes" instead of "272 byte", and the second card of the login page no longer has twice the space at its top.
+
 ## 0.5.4
 
 ### Patch Changes

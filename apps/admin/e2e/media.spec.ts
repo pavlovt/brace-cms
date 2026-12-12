@@ -52,7 +52,7 @@ test('the details say the type, size and dimensions of an image', async ({ page 
 	const file = await upload(fileName('sizes'));
 	await page.goto('/media');
 	await page.getByRole('button', { name: file.filename }).click();
-	await expect(page.getByRole('dialog').getByText(/^image\/png · \d+ bytes? · 40 × 30$/)).toBeVisible({ timeout: 2000 });
+	await expect(page.getByRole('dialog').getByText(/^image\/png · \d+ bytes · 40 × 30$/)).toBeVisible({ timeout: 2000 });
 });
 
 test('the address of a file is copied', async ({ page, context }) => {

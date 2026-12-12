@@ -71,7 +71,7 @@
 				}
 			}
 			if data.passwordReset {
-				Card > CardContent class="grid gap-3 pt-6" {
+				Card > CardContent class="grid gap-3" {
 					form method=POST class="grid gap-3" use:enhance={() => async ({ update }) => update({ reset: false })} {
 						p class="text-sm text-muted-foreground" '{m.link_forgot()}'
 						if form && 'linkMessage' in form {
