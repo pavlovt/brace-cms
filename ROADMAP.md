@@ -333,20 +333,8 @@ its legal duties, such as consumer withdrawal rights, invoices and keeping order
 
 ## Bugs found by the end-to-end tests
 
-Found by the Playwright tests of the admin (`apps/admin/e2e`, run with `pnpm build` then `pnpm e2e`).
-Each one has a test marked `test.fail()` with a `// BUG:` comment. Once a bug is fixed, that test
-"unexpectedly passes" and fails the run, so remove its `.fail` together with the fix.
-
-| Bug | Where | Test |
-|---|---|---|
-| Saying no to "Delete this visitor?" still deletes the visitor, and saying yes leaves the list as it was until a reload. `sure()` passes `confirm()`'s answer to `use:enhance`, which takes the answer for the after-submit callback. So the request is always sent, and then calling `true(...)` throws. The "Turn off two-factor" button has the same problem. | admin, `routes/visitors/+page.svelte` | `visitors.spec.ts` |
-| After "Clear filters" in the audit log, the Action menu still shows the action picked before, so the next Search filters by it again. `selected={…}` on the options doesn't reset a menu the user has changed. | admin, `routes/audit/+page.svelte` | `admin-pages.spec.ts` |
-| The media details lose a space before the size: `image/png · 101 byte· 40 × 30`. | admin, `routes/media/+page.svelte` | `media.spec.ts` |
-| In the content model builder, a new field's panel closes as soon as its name is typed, hiding its type and other settings while they are being filled in: `open={field.name === ''}`. | admin, `lib/components/SchemaFields.svelte` | `global.spec.ts` |
-| Every page has two `main` landmarks, one inside the other: `SidebarInset` renders a `<main>` and the layout adds another. | admin, `ui/sidebar/sidebar-inset.svelte` and `+layout.svelte` | `smoke.spec.ts` |
-
-Smaller things seen, not marked as bugs: deleting a form submission returns to the list without
-its filter, and creating an automation shows no "Saved" message as other pages do.
+The Playwright tests of the admin (`apps/admin/e2e`, run with `pnpm build` then `pnpm e2e`) found five
+bugs and two smaller problems. All are fixed, and each has an ordinary test that keeps it fixed.
 
 ---
 

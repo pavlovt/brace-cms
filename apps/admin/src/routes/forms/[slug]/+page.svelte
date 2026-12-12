@@ -21,6 +21,11 @@
 
 	let { data }: PageProps = $props();
 
+	/** The link to a submission remembers this list's filter and page, for the way back. */
+	const detailHref = (id: string) => {
+		const href = localizeHref(resolve('/forms/[slug]/[id]', { slug: data.form.slug, id }));
+		return page.url.search ? href + '?back=' + encodeURIComponent(page.url.search.slice(1)) : href;
+	};
 	const select = 'h-9 rounded-md border bg-background px-3 text-sm';
 	let columns = $derived(shortFields(data.form.fields).slice(0, 3));
 	let filterable = $derived([
@@ -86,7 +91,7 @@
 				each data.list.docs as doc (doc.id) {
 					TableRow {
 						TableCell class="whitespace-nowrap" {
-							a class="underline-offset-4 hover:underline" href={localizeHref(resolve('/forms/[slug]/[id]', { slug: data.form.slug, id: doc.id }))} '{date(doc.createdAt)}'
+							a class="underline-offset-4 hover:underline" href={detailHref(doc.id)} '{date(doc.createdAt)}'
 						}
 						each columns as field (field.name) {
 							TableCell class="max-w-60 truncate" '{cellText(field, doc[field.name])}'

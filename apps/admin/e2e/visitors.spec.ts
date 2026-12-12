@@ -52,10 +52,7 @@ test('a disabled visitor can’t log in until enabled again', async ({ page }) =
 	expect(await login(email)).toBe(200);
 });
 
-// BUG: `sure()` in routes/visitors/+page.svelte returns confirm()'s answer to use:enhance, which takes it
-// for the after-submit callback: the request is sent whatever the answer, then `true(...)` throws, so the
-// list isn't updated. The same goes for "Turn off two-factor".
-test.fail('a visitor is deleted after asking', async ({ page }) => {
+test('a visitor is deleted after asking', async ({ page }) => {
 	const email = await signUp();
 	await page.goto(`/visitors?search=${encodeURIComponent(email)}`);
 	const row = page.getByRole('row').filter({ hasText: email });
@@ -64,8 +61,7 @@ test.fail('a visitor is deleted after asking', async ({ page }) => {
 	await expect(page.getByRole('row').filter({ hasText: email })).toHaveCount(0);
 });
 
-// BUG: see above, saying no still deletes the visitor.
-test.fail('saying no to deleting a visitor keeps them', async ({ page }) => {
+test('saying no to deleting a visitor keeps them', async ({ page }) => {
 	const email = await signUp();
 	await page.goto(`/visitors?search=${encodeURIComponent(email)}`);
 	const row = page.getByRole('row').filter({ hasText: email });

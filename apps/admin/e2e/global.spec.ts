@@ -49,9 +49,7 @@ test.describe('content model', () => {
 		await expect(page.getByRole('link', { name: note.title })).toBeVisible();
 	});
 
-	// BUG: a new field's panel closes as soon as it has a name, hiding its type and settings while they
-	// are being filled in: `open={field.name === ''}` in lib/components/SchemaFields.svelte.
-	test.fail('a new field stays open while it is named', async ({ page }) => {
+	test('a new field stays open while it is named', async ({ page }) => {
 		await page.goto('/builder/edit');
 		await page.getByRole('button', { name: 'Add field' }).click();
 		const field = page.locator('details').last();

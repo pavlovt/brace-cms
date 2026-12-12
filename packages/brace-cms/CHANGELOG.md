@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.5.3
+
+### Patch Changes
+
+- Admin: saying no to deleting a visitor or turning off their two-factor keeps them as they were. The audit log's Action menu resets with "Clear filters". A new field in the content model builder stays open while it is named. The media details keep the space before the size. Pages have one main landmark. Deleting a form submission returns to the filtered list, and a new automation says "Saved".
+
 ## 0.5.2
 
 ### Patch Changes

@@ -24,6 +24,12 @@ versions has a git tag or a GitHub release.
 ### Fixed
 
 - Adding a comment, scheduling, moving the stage and the other actions on an entry's page no longer replace edits that are not saved yet with the stored ones. If someone else changed the entry meanwhile, the save is refused as before instead of overwriting it. (admin) ([d515a6e])
+- Saying no to "Delete this visitor?" (or "Turn off two-factor") no longer does it anyway, and saying yes updates the list. (admin)
+- "Clear filters" in the audit log resets the Action menu, so the next search is not filtered by the old action. (admin)
+- A new field in the content model builder stays open while its name is typed, instead of closing after the first letter. (admin)
+- The details of a file in the media library keep the space before the size ("101 bytes · 40 × 30"). (admin)
+- Every admin page has one `main` landmark instead of two nested ones. (admin)
+- Deleting a form submission returns to the list with its filter and page, and creating an automation says "Saved". (admin)
 - Buttons in the lists of webhooks, API keys and redirects (test, turn off, delete, revoke) no longer reset the ticked boxes of the form above, or empty it after a failed save. A new key stays on screen after another one is revoked. (admin)
 
 ### Docs

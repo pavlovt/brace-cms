@@ -47,7 +47,7 @@
 		class="mt-6 grid max-w-3xl gap-4"
 		novalidate
 		use:enhance={({ action }) => async ({ result, update }) => {
-			if (result.type === 'success' && result.data?.saved) toast.success(m.saved());
+			if ((result.type === 'success' && result.data?.saved) || (result.type === 'redirect' && action.search === '?/save')) toast.success(m.saved());
 			// a test stores nothing
 			if (action.search === '?/test') await update({ reset: false });
 			else await guard.done(result, () => update({ reset: false }));

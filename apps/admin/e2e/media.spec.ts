@@ -49,8 +49,6 @@ test('a file’s alt text, folder and tags are edited in its details', async ({ 
 });
 
 test('the details say the type, size and dimensions of an image', async ({ page }) => {
-	// BUG: the space before the second dot is lost: "image/png · 101 byte· 40 × 30"
-	test.fail();
 	const file = await upload(fileName('sizes'));
 	await page.goto('/media');
 	await page.getByRole('button', { name: file.filename }).click();

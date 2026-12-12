@@ -10,7 +10,9 @@
 	let { data }: PageProps = $props();
 
 	let dateFormat = $derived(new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium' }));
-	const sure = (message: string) => () => confirm(message);
+	const sure = (message: string) => ({ cancel }: { cancel: () => void }) => {
+		if (!confirm(message)) cancel();
+	};
 </script>
 
 <template lang="braceml">

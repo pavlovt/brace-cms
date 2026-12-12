@@ -64,13 +64,13 @@
 	form method=GET class="mt-6 flex flex-wrap items-end gap-3" {
 		div class="grid gap-1" {
 			Label for="{id}-action" class="text-xs" '{m.audit_action()}'
-			select id="{id}-action" name=action class="h-9 rounded-md border bg-transparent px-2 text-sm" {
+			select id="{id}-action" name=action value={data.filters.action ?? ''} class="h-9 rounded-md border bg-transparent px-2 text-sm" {
 				option value="" '{m.audit_all()}'
 				each areas as area (area) {
-					option value={area} selected={data.filters.action === area} '{area}'
+					option value={area} '{area}'
 				}
 				if data.filters.action && !areas.includes(data.filters.action) {
-					option value={data.filters.action} selected '{data.filters.action}'
+					option value={data.filters.action} '{data.filters.action}'
 				}
 			}
 		}

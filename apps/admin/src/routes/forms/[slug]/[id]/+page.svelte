@@ -28,7 +28,7 @@
 <template lang="braceml">
 	svelte:head > title '{data.form.label ?? data.form.slug} · {m.app_name()}'
 
-	a href={localizeHref(resolve('/forms/[slug]', { slug: data.form.slug }))} class="text-sm text-muted-foreground hover:text-foreground" '{data.form.label ?? data.form.slug}'
+	a href={localizeHref(resolve('/forms/[slug]', { slug: data.form.slug })) + data.back} class="text-sm text-muted-foreground hover:text-foreground" '{data.form.label ?? data.form.slug}'
 	h1 class="mt-1 text-2xl font-semibold tracking-tight" '{data.submission.createdAt.slice(0, 16).replace("T", " ")} UTC'
 
 	dl class="mt-6 grid max-w-3xl gap-4" {
@@ -50,6 +50,7 @@
 				AlertDialogDescription '{m.forms_delete_description()}'
 			}
 			form method=POST action="?/remove" use:enhance {
+				input type=hidden name=back value={data.back.slice(1)}
 				AlertDialogFooter {
 					AlertDialogCancel type=button '{m.cancel()}'
 					Button type=submit variant=destructive '{m.delete()}'

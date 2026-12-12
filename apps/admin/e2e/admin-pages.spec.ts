@@ -88,10 +88,7 @@ test.describe('audit log', () => {
 		await expect(page.getByLabel('Who')).toHaveValue('');
 	});
 
-	// BUG: after "Clear filters" the Action menu still shows the action picked before, though the list is
-	// no longer filtered by it, so the next Search filters by it again. `selected={…}` on the options of
-	// routes/audit/+page.svelte doesn't reset a menu the user has changed.
-	test.fail('clearing the filters resets the Action menu', async ({ page }) => {
+	test('clearing the filters resets the Action menu', async ({ page }) => {
 		await page.goto('/audit');
 		await page.getByLabel('Action').selectOption('key');
 		await page.getByRole('button', { name: 'Search' }).click();

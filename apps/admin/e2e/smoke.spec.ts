@@ -43,8 +43,6 @@ test('an unknown page says it is not found', async ({ page }) => {
 });
 
 test('a page has one main landmark', async ({ page }) => {
-	// BUG: SidebarInset is a <main>, and the layout puts another <main> inside it
-	test.fail();
 	await page.goto('/posts');
 	await expect(page.getByRole('main')).toHaveCount(1, { timeout: 1000 });
 });

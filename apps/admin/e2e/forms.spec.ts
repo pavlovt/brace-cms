@@ -41,6 +41,26 @@ test('submissions are listed, filtered, opened and deleted', async ({ page }) =>
 	await expect(page.getByRole('row').filter({ hasText: `Jon ${word}` })).toHaveCount(1);
 });
 
+test('deleting a submission returns to the filtered list', async ({ page }) => {
+	const word = unique('quay').split(' ')[1];
+	await submit({ name: `Ana ${word}`, email: 'ana@example.com', message: `Open the ${word}` });
+	await submit({ name: `Bo ${word}`, email: 'bo@example.com', message: `Close the ${word}` });
+	await submit({ name: `Cy ${word}`, email: 'cy@example.com', message: 'Unrelated' });
+
+	await page.goto('/forms/contact');
+	await page.getByRole('combobox', { name: 'Field' }).selectOption('message');
+	await page.getByRole('combobox', { name: 'Condition' }).selectOption('contains');
+	await page.getByRole('textbox', { name: 'Value' }).fill(word);
+	await page.getByRole('button', { name: 'Apply' }).click();
+	await expect(page.getByRole('row').filter({ hasText: `Cy ${word}` })).toHaveCount(0);
+	await page.getByRole('row').filter({ hasText: `Ana ${word}` }).getByRole('link').first().click();
+	await page.getByRole('button', { name: 'Delete' }).click();
+	await page.getByRole('alertdialog', { name: 'Delete this submission?' }).getByRole('button', { name: 'Delete' }).click();
+	await expect(page).toHaveURL(/\/forms\/contact\?where/);
+	await expect(page.getByRole('row').filter({ hasText: `Bo ${word}` })).toHaveCount(1);
+	await expect(page.getByRole('row').filter({ hasText: `Cy ${word}` })).toHaveCount(0);
+});
+
 test('submissions are exported as CSV', async ({ page }) => {
 	const word = unique('csv').split(' ')[1];
 	await submit({ name: `CSV ${word}`, email: 'csv@example.com', message: 'Line one, with a comma' });

@@ -10,8 +10,9 @@ async function create(page: Page, definition: object) {
 	await expect(page).toHaveURL(/\/automations\/new$/);
 	await page.getByLabel('Definition (JSON)').fill(JSON.stringify(definition, null, 2));
 	await page.getByRole('button', { name: 'Save' }).click();
-	// a new one opens its own page
+	// a new one opens its own page, and says it is saved
 	await expect(page).toHaveURL(/\/automations\/[\w-]{8,}$/);
+	await expect(toast(page, 'Saved')).toBeVisible();
 	return page.url();
 }
 

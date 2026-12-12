@@ -22,6 +22,8 @@
 	const id = $props.id();
 	let selectedId = $state<string | null>(null);
 	let selected = $derived(data.list.docs.find((item) => item.id === selectedId) ?? null);
+	const details = (item: MediaItem) =>
+		[item.mimeType, formatSize(item.size, getLocale()), item.width && item.height ? `${item.width} × ${item.height}` : ''].filter(Boolean).join(' · ');
 	let confirmDelete = $state(false);
 
 	// the focal point being picked, from 0 to 1; reset when another file is opened
@@ -134,10 +136,7 @@
 				SheetHeader {
 					SheetTitle class="break-all" dir=ltr '{selected.filename}'
 					SheetDescription {
-						'{selected.mimeType} · {formatSize(selected.size, getLocale())}'
-						if selected.width && selected.height {
-							' · {selected.width} × {selected.height}'
-						}
+						'{details(selected)}'
 					}
 				}
 				div class="grid gap-5 px-4 pb-6" {

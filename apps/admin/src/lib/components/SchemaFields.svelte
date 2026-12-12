@@ -31,6 +31,12 @@
 	const check = 'flex items-center gap-2';
 	const uniqueTypes = ['text', 'number', 'date', 'datetime', 'slug', 'email', 'url', 'color', 'select', 'relation'];
 
+	/** Fields added in this session start open, and stay open while they are named. */
+	const fresh = new WeakSet<FieldDraft>();
+	function addField() {
+		fields = [...fields, { name: '', type: 'text' }];
+		fresh.add(fields[fields.length - 1]);
+	}
 	function move(at: number, by: number) {
 		const next = [...fields];
 		[next[at], next[at + by]] = [next[at + by], next[at]];
@@ -66,7 +72,7 @@
 	div class="grid gap-2" {
 		each fields as field, at (field) {
 			@const fixed = locked.includes(field.name)
-			details class="rounded-md border" open={field.name === ''} {
+			details class="rounded-md border" open={fresh.has(field)} {
 				summary class="flex cursor-pointer items-center gap-2 px-3 py-1" {
 					span class="font-mono text-sm" dir=ltr '{field.name || "…"}'
 					span class="text-xs text-muted-foreground" '{field.type}'
@@ -232,7 +238,7 @@
 			}
 		}
 		div {
-			Button type=button variant=outline size=sm onclick={() => (fields = [...fields, { name: '', type: 'text' }])} {
+			Button type=button variant=outline size=sm onclick={addField} {
 				PlusIcon class="size-4"
 				'{m.builder_add_field()}'
 			}
