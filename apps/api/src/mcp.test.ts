@@ -116,6 +116,11 @@ describe('MCP', () => {
 			['get_entry', { collection: 'secrets', id: 'x' }],
 			['get_entry', { collection: 'posts' }],
 			['get_entry', { collection: 'posts', id: '../settings' }],
+			['get_entry', { collection: 'posts', id: 'events' }],
+			['get_entry', { collection: 'posts', id: 'access' }],
+			['get_entry', { collection: 'posts', id: 'versions' }],
+			['update_draft', { collection: 'posts', id: 'bulk', data: { title: 'T' } }],
+			['publish_entry', { collection: 'posts', id: 'schedule' }],
 			['create_draft', { collection: 'posts', data: {} }],
 			['create_draft', { collection: 'posts', data: { title: 'T' }, publish: true }],
 		] as const) {

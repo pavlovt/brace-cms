@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.5.7
+
+### Patch Changes
+
+- API: reject `?sort=` on fields with `access.read` and prototype keys such as `constructor`, skip `?q=` when the title field has `access.read`, and refuse reserved route names as MCP entry IDs.
+
 ## 0.5.6
 
 ### Patch Changes

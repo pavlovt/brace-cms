@@ -82,3 +82,59 @@ describe('someone who signs up with another person\'s email', () => {
 		expect((db.prepare('SELECT password_hash FROM visitors').get() as { password_hash: string }).password_hash).toBe('scrypt$x$y');
 	});
 });
+
+describe('query sort and q respect field read access and reject prototype keys', () => {
+	it('rejects prototype keys in sort, blocks sort on read-restricted fields, and ignores q on read-restricted title fields', async () => {
+		const gatedConfig = defineConfig({
+			collections: [
+				{
+					slug: 'items',
+					useAsTitle: 'secretTitle',
+					access: { read: 'public' },
+					fields: [
+						{ name: 'secretTitle', type: 'text', required: true, access: { read: ({ user }) => !!user } },
+						{ name: 'secretNote', type: 'text', access: { read: ({ user }) => !!user } },
+						{ name: 'publicName', type: 'text' },
+					],
+				},
+			],
+		});
+		const db = openDb(':memory:');
+		const app = createApp({ config: gatedConfig, db });
+		const setupRes = await app.request('/api/auth/setup', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ email: 'admin@example.test', password: 'correct horse' }),
+		});
+		const token = (await setupRes.json()).token as string;
+		const auth = { 'content-type': 'application/json', authorization: `Bearer ${token}` };
+		await app.request('/api/items?publish=1', {
+			method: 'POST',
+			headers: auth,
+			body: JSON.stringify({ secretTitle: 'Alpha Secret', secretNote: 'top-secret-a', publicName: 'One' }),
+		});
+		await app.request('/api/items?publish=1', {
+			method: 'POST',
+			headers: auth,
+			body: JSON.stringify({ secretTitle: 'Beta Secret', secretNote: 'top-secret-b', publicName: 'Two' }),
+		});
+
+		// Prototype keys in sort must answer 400, not 500 SQL error
+		for (const bad of ['constructor', '-constructor', 'toString', '__proto__']) {
+			const res = await app.request(`/api/items?sort=${encodeURIComponent(bad)}`);
+			expect(res.status, bad).toBe(400);
+		}
+
+		// Sorting on a field with access.read must answer 400 (even with descending -)
+		for (const restricted of ['secretNote', '-secretNote', 'secretTitle']) {
+			const res = await app.request(`/api/items?sort=${encodeURIComponent(restricted)}`);
+			expect(res.status, restricted).toBe(400);
+		}
+
+		// ?q= must not filter when useAsTitle has access.read (so it can't be used as an oracle)
+		const qRes = await app.request('/api/items?q=Alpha');
+		expect(qRes.status).toBe(200);
+		const qBody = await qRes.json();
+		expect(qBody.total).toBe(2);
+	});
+});

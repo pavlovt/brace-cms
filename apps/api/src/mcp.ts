@@ -123,6 +123,22 @@ export function mcpTools(config: Config, { readable, writable }: Pick<McpCaller,
 	return tools;
 }
 
+/** Static sub-routes under `/api/:collection/...` that must not be reached by passing them as an entry id. */
+const reservedIds = new Set([
+	'publish',
+	'unpublish',
+	'translate',
+	'preview',
+	'schedule',
+	'translations',
+	'tags',
+	'events',
+	'versions',
+	'bulk',
+	'stage',
+	'access',
+]);
+
 /** The API request that does what a tool call asks, or what is wrong with its arguments. */
 function requestFor(tool: Tool, args: Record<string, unknown>, collections: Collection[]): { method: string; path: string; body?: unknown } | string {
 	const properties = tool.inputSchema.properties as Record<string, { enum?: string[] }>;
@@ -135,10 +151,12 @@ function requestFor(tool: Tool, args: Record<string, unknown>, collections: Coll
 	const single = collections.find((c) => c.slug === slug)!.single;
 	const { id } = args;
 	// the id goes into the path
-	if (id !== undefined && (typeof id !== 'string' || !/^[\w.:-]{1,200}$/.test(id) || id === '.' || id === '..')) return 'That is not an id';
+	if (id !== undefined && (typeof id !== 'string' || !/^[\w.:-]{1,200}$/.test(id) || id === '.' || id === '..' || reservedIds.has(id))) {
+		return 'That is not an id';
+	}
 	const needsId = ['get_entry', 'update_draft', 'publish_entry'].includes(tool.name);
 	if (needsId && !single && id === undefined) return 'Missing argument: id';
-	const entry = single ? `/api/${slug}` : `/api/${slug}/${id}`;
+	const entry = single ? `/api/${slug}` : `/api/${slug}/${encodeURIComponent(id as string)}`;
 	const query = new URLSearchParams();
 	if (args.locale !== undefined) query.set('locale', String(args.locale));
 	if (args.draft === true) query.set('draft', '1');

@@ -23,6 +23,7 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- Sorting by a field with `access.read` now returns `400`, `?q=` skips title fields with `access.read`, `?sort=constructor` (and other prototype keys) returns `400` instead of a SQL error, and MCP tools refuse reserved collection sub-route names as entry IDs. (API)
 - Adding a comment, scheduling, moving the stage and the other actions on an entry's page no longer replace edits that are not saved yet with the stored ones. If someone else changed the entry meanwhile, the save is refused as before instead of overwriting it. (admin) ([d515a6e])
 - File sizes under a kilobyte read "272 bytes" instead of "272 byte", and the second card of the login page (reset and sign-in links) no longer has twice the space at its top. (admin)
 - Signing in with a provider (Google, Microsoft, GitHub, Apple, OIDC) and linking one on the account page no longer end in a 500 error: SvelteKit 3 refuses to redirect to another site unless told to. (admin)

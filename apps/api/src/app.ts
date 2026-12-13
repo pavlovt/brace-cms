@@ -1859,7 +1859,7 @@ ${row.id}`, row);
 			whereParams.push(collection.workflow.stages[0].name, stage);
 		}
 		const titleField = collection.fields.find((f) => f.name === collection.useAsTitle);
-		if (q && titleField) {
+		if (q && titleField && !titleField.access?.read) {
 			const title = fieldExpr(column, titleField, locale);
 			where.push(`${title} LIKE ? ESCAPE '\\'`);
 			whereParams.push(`%${q.replace(/[\\%_]/g, '\\$&')}%`);
@@ -1873,16 +1873,16 @@ ${row.id}`, row);
 			whereParams.push(match);
 		}
 		const from = match ? 'entries JOIN entries_search ON entries_search.rowid = entries.rowid' : 'entries';
-		const system: Record<string, string> = {
-			createdAt: 'created_at',
-			updatedAt: view === 'draft' ? 'updated_at' : 'published_at',
-			publishedAt: 'published_at',
-		};
+		const system = new Map<string, string>([
+			['createdAt', 'created_at'],
+			['updatedAt', view === 'draft' ? 'updated_at' : 'published_at'],
+			['publishedAt', 'published_at'],
+		]);
 		const parsed = parseWhere(collection, c.req.query());
 		if (Object.keys(parsed.issues).length) return c.json({ error: 'invalid', issues: parsed.issues }, 400);
 		// the published view filters the published copy, so a draft's changes can't be found out
 		const filtered = filterSql(parsed.filters, (name) =>
-			name === 'id' ? 'id' : (system[name] ?? fieldExpr(column, collection.fields.find((f) => f.name === name)!, locale)),
+			name === 'id' ? 'id' : (system.get(name) ?? fieldExpr(column, collection.fields.find((f) => f.name === name)!, locale)),
 		);
 		where.push(...filtered.where);
 		whereParams.push(...filtered.params);
@@ -1894,15 +1894,19 @@ ${row.id}`, row);
 		const ranked = asked === undefined && !!match;
 		const desc = !ranked && sortParam.startsWith('-');
 		const sortName = sortParam.startsWith('-') ? sortParam.slice(1) : sortParam;
+		const sortField = collection.fields.find((f) => f.name === sortName);
 		let orderBy: string;
 		if (ranked) {
 			orderBy = 'entries_search.rank';
 		} else if (sortName === 'order' && collection.orderable) {
 			orderBy = 'sort_order';
-		} else if (system[sortName]) {
-			orderBy = system[sortName];
-		} else if (collection.fields.some((f) => f.name === sortName)) {
-			orderBy = fieldExpr(column, collection.fields.find((f) => f.name === sortName)!, locale);
+		} else if (system.has(sortName)) {
+			orderBy = system.get(sortName)!;
+		} else if (sortField) {
+			if (sortField.access?.read) {
+				return c.json({ error: 'invalid', issues: { sort: ["Can't be sorted on, because the field has read rules"] } }, 400);
+			}
+			orderBy = fieldExpr(column, sortField, locale);
 		} else {
 			return c.json({ error: 'invalid', issues: { sort: [`Unknown field "${sortName}"`] } }, 400);
 		}
