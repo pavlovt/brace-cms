@@ -306,6 +306,20 @@ mature libraries. Sites that need SAML, or that already use a library such as Be
 people in through outside logins (0.6). The login code stays inside brace-cms and is not
 published as a library of its own unless it settles and someone asks for it.
 
+## After 1.0: Hardening (in progress)
+
+**Goal:** close the security, concurrency, data-layer, admin and packaging gaps found by the
+[2026-12-13 audit](docs/audit.md), following [docs/audit-plan.md](docs/audit-plan.md).
+
+| Phase | Scope | Notes |
+|---|---|---|
+| Admin type-check (done) | WP-01 | Run `svelte-kit sync && tsc --noEmit` in `pnpm check` and narrow `ApiResult` uses in the admin server handlers. |
+| Security & auth | WP-02–WP-09 | Block `access.read` fields in `sort`/`q`, guard prototype keys and MCP route IDs (WP-02, done); scope preview tokens to `{ collection, id, site, exp }` with secret rotation; run per-entry `access.publish` and validation in releases; harden `sharp` (`limitInputPixels`, `coverCrop` clamping, concurrency cap, safe `.tmp` cleanup); fix proxy header parsing (`trustProxy`, `ADDRESS_HEADER`, `crossOrigin`, LRU limiters); harden `brace-auth` (per-IP limits, `/setup` transaction, OAuth dummy hash, token format check, session revocation); add SSRF-safe `safeFetch`; sanitize rich-text embeds, sandbox SVG uploads, add baseline security headers and audit backup downloads. |
+| Data layer & schema | WP-10–WP-16 | Add missing `published`, `tree` `parent`, and auxiliary table indexes; batch media/ancestor lookups and run `hideFields` before `populate`; block deleting referenced media (`409`); add monotonic `revision` column for `ETag`/`If-Match` and atomic `PATCH` transactions; offload `VACUUM INTO` backups to a worker thread with retention and self-healing derived tables; fix conditional schema defaults and required `many` relations/uploads; prune versions/webhook deliveries and strip restricted fields from webhooks. |
+| CLI & packaging | WP-17–WP-19 | Make `sharp` an optional peer dependency, guard S3 scaffold config, add `--host`/`HOST`, fix env/error handling; add graceful `SIGINT`/`SIGTERM` shutdown and timer teardown on `cms.close()`; harden `build --binary`. |
+| Admin UX, RTL & a11y | WP-20–WP-24 | Fix editing data-loss bugs (`RichTextEditor` read-only, `use:enhance` errors, autosave issues/retry, initial lock state); switch `ui/` components to logical CSS for Arabic RTL; localize schema validation messages (`en`/`bg`/`ar`); fix keyboard focal-point picker, `<summary>` buttons, roving `tabindex`, `AlertDialog` confirmations and Svelte warnings. |
+| Tests, benchmarks & CI | WP-25–WP-27 | Add Vitest coverage for `cli.ts`, replace wall-clock sleeps, run `bench.ts` against a file-backed WAL database with concurrent/auth/publish workloads, and add linting/formatting. |
+
 ## After 1.0: Shop plugin
 
 **Goal:** a small shop, such as a few dozen products, digital goods or a studio's prints, sold
@@ -325,6 +339,7 @@ brace-cms.
 | Orders | Payload ecommerce plugin, Medusa | A collection, created only from Stripe's signed webhook, never from the browser's redirect back. States: paid, fulfilled, refunded, cancelled. Refunds are started in the admin and made through Stripe, and every change is in the audit log. A confirmation email to the customer and a notice to chosen addresses; webhooks fire for fulfilment services. |
 | Tax and shipping | Stripe Tax | Left to the payment provider: Stripe Tax and Stripe's shipping options, set per product or per checkout. No tax tables of our own. |
 | Security review | | Before it ships, as with sign-in: a bug here can cost real money. |
+| Core enablers (design first) | | Row-level `where` filters from `access.read/update/delete` (`S1`) and `ctx.transaction` / caller-scoped endpoints (`S2`), designed alongside the shop plugin. |
 
 Not in the first version: carts kept on the server, discount codes, subscriptions, several
 currencies at once, marketplaces, our own invoice numbering, and providers other than Stripe.
