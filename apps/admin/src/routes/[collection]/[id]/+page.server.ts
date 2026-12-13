@@ -43,15 +43,15 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	// the values tags fields already have, to pick from; without the right to see them, none
 	for (const field of collection.fields) {
 		if (field.type !== 'tags') continue;
-		const used = (await api<string[]>(`/api/${collection.slug}/tags/${field.name}`)).data ?? [];
+		const tagsRes = await api<string[]>(`/api/${collection.slug}/tags/${field.name}`);
+		const used = tagsRes.ok ? tagsRes.data : [];
 		relationOptions[`tags:${field.name}`] = used.map((tag) => ({ value: tag, label: tag }));
 	}
 	// what is set to happen to the entry later
 	const entry = collection.single ? `/api/${collection.slug}` : `/api/${collection.slug}/${encodeURIComponent(params.id)}`;
 	// how complete the other locales are; without the right to see it, nothing is shown
-	const translations = doc && collection.fields.some((f) => f.localized)
-		? ((await api<Translations>(`${entry}/translations`)).data ?? {})
-		: {};
+	const translationsRes = doc && collection.fields.some((f) => f.localized) ? await api<Translations>(`${entry}/translations`) : null;
+	const translations: Translations = translationsRes?.ok ? translationsRes.data : {};
 	const schedules = doc ? await apiOrError<Schedule[]>(`${entry}/schedule`) : [];
 	// the open releases, and the ones this entry is in, for roles that may use releases
 	const withReleases = doc !== null && (permissions?.releases ?? false);
@@ -77,12 +77,13 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		needs: needs !== null && (doc?.stage ?? collection.workflow!.stages[0].name) !== needs ? needs : null,
 	};
 	// the entries that point here; without the right to see them, the section is left out
-	const references = doc && !collection.single ? ((await api<References>(`${entry}/references`)).data ?? null) : null;
+	const referencesRes = doc && !collection.single ? await api<References>(`${entry}/references`) : null;
+	const references = referencesRes?.ok ? referencesRes.data : null;
 	// the automations to start by hand; without the right to update, none
-	const automations = doc && allowed.save ? ((await api<{ id: string; name: string }[]>(`/api/automations/manual?collection=${collection.slug}`)).data ?? []) : [];
-	const discussion = doc
-		? ((await api<Discussion>(`/api/${collection.slug}/${encodeURIComponent(entryId)}/comments`)).data ?? null)
-		: null;
+	const automationsRes = doc && allowed.save ? await api<{ id: string; name: string }[]>(`/api/automations/manual?collection=${collection.slug}`) : null;
+	const automations = automationsRes?.ok ? automationsRes.data : [];
+	const discussionRes = doc ? await api<Discussion>(`/api/${collection.slug}/${encodeURIComponent(entryId)}/comments`) : null;
+	const discussion = discussionRes?.ok ? discussionRes.data : null;
 	return { discussion, automations, collection, doc, relationOptions, schedules, releases, inReleases, allowed, fields: access.fields, workflow, translations, references };
 };
 
@@ -175,7 +176,8 @@ async function save(params: { collection: string; id: string }, form: FormData, 
 async function commentsPath(params: { collection: string; id: string }) {
 	const collections = await apiOrError<Collection[]>('/api/collections');
 	// a singleton per site has the site in its id, which the document knows
-	const id = findCollection(collections, params.collection).single ? (await api<Doc>(`/api/${params.collection}?draft=1`)).data?.id : params.id;
+	const singleDoc = findCollection(collections, params.collection).single ? await api<Doc>(`/api/${params.collection}?draft=1`) : null;
+	const id = singleDoc ? (singleDoc.ok ? singleDoc.data.id : undefined) : params.id;
 	return `/api/${params.collection}/${encodeURIComponent(String(id))}/comments`;
 }
 
@@ -247,7 +249,8 @@ export const actions: Actions = {
 		const collections = await apiOrError<Collection[]>('/api/collections');
 		const single = findCollection(collections, params.collection).single;
 		// a singleton per site has the site in its id, which the document knows
-		const id = single ? (await api<Doc>(`/api/${params.collection}?draft=1`)).data?.id : params.id;
+		const singleDoc = single ? await api<Doc>(`/api/${params.collection}?draft=1`) : null;
+		const id = singleDoc ? (singleDoc.ok ? singleDoc.data.id : undefined) : params.id;
 		const result = await api(`/api/releases/${encodeURIComponent(String(form.get('release') ?? ''))}/items`, {
 			method: 'POST',
 			body: { collection: params.collection, id, action: String(form.get('action') ?? 'publish') },
@@ -268,7 +271,8 @@ export const actions: Actions = {
 		const automation = String((await request.formData()).get('automation') ?? '');
 		const collections = await apiOrError<Collection[]>('/api/collections');
 		// a singleton per site has the site in its id, which the document knows
-		const id = findCollection(collections, params.collection).single ? (await api<Doc>(`/api/${params.collection}?draft=1`)).data?.id : params.id;
+		const singleDoc = findCollection(collections, params.collection).single ? await api<Doc>(`/api/${params.collection}?draft=1`) : null;
+		const id = singleDoc ? (singleDoc.ok ? singleDoc.data.id : undefined) : params.id;
 		const result = await api(`/api/automations/${encodeURIComponent(automation)}/run`, { method: 'POST', body: { id } });
 		if (result.ok) return { started: true };
 		const failing = Array.isArray(result.body.failing) ? result.body.failing.join(', ') : '';

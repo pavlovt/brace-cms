@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.5.6
+
+### Patch Changes
+
+- Admin: type-check the admin server code in `pnpm check` and fix unnarrowed `ApiResult` checks in the entry and login handlers.
+
 ## 0.5.5
 
 ### Patch Changes

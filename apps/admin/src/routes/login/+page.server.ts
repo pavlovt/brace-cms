@@ -27,7 +27,7 @@ const locked = (body: Record<string, unknown>) => m.login_locked({ minutes: Math
 const emailed = (path: string) => async ({ request }: { request: Request }) => {
 	const email = String((await request.formData()).get('email') ?? '');
 	const result = await api(path, { method: 'POST', body: { email } });
-	if (result.status === 429) return fail(429, { email, linkMessage: m.link_limited({ minutes: Math.ceil(Number(result.body.retryAfter) / 60) }) });
+	if (!result.ok && result.status === 429) return fail(429, { email, linkMessage: m.link_limited({ minutes: Math.ceil(Number(result.body.retryAfter) / 60) }) });
 	return { email, linkMessage: m.link_sent() };
 };
 

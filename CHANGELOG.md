@@ -40,6 +40,7 @@ versions has a git tag or a GitHub release.
 
 ### Infrastructure
 
+- Type-check the admin app (`svelte-kit sync && tsc --noEmit`) in `pnpm check`, and fix unnarrowed `ApiResult` checks and SvelteKit 3 `Handle` import in the admin server code. (admin)
 - End-to-end tests of the admin with Playwright, in `apps/admin/e2e`: `pnpm build && pnpm e2e` runs them in Chromium against the built package, with a content model that turns on every part of the admin, a fresh database and a mail server of their own. CI runs them too. (admin)
 - Hono 5 and brace-auth 0.1.1, which supports it. Nothing changes for users. (API)
 - A trial of [TanStack Oracles](https://tanstack.com/blog/introducing-tanstack-oracles) in `apps/api/src/content-lifecycle.oracle.test.ts`: generated sequences of creating, editing, deleting, restoring, reading and listing entries, checked against a small model of what each should answer. It runs with the other tests. (API)

@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "vite dev --port 5180",
     "build": "vite build",
+    "check": "svelte-kit sync && tsc --noEmit",
     "preview": "vite preview",
     "e2e": "playwright test",
     "prepare": "svelte-kit sync || echo ''"

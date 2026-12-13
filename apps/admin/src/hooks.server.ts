@@ -1,6 +1,5 @@
 import { isHttpError, redirect } from "@sveltejs/kit";
-import type { Handle } from "@sveltejs/kit";
-import { sequence } from "@sveltejs/kit/hooks";
+import { sequence, type Handle } from "@sveltejs/kit/hooks";
 import { deLocalizeUrl, getTextDirection, localizeHref } from "#lib/paraglide/runtime.js";
 import { paraglideMiddleware } from "#lib/paraglide/server.js";
 import { api, sessionCookie, siteCookie } from "#lib/server/api.js";
