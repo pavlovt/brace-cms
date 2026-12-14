@@ -451,8 +451,19 @@ export function createApp({
 		return typeof value === 'string' && value ? value : doc.id;
 	};
 
+	/** The collection's publish rule for the caller: true without one, without a caller (the scheduler) and for the system. */
+	const publishRule = async (principal: Principal | null, collection: Collection, row: Row) => {
+		const fn = collection.access?.publish;
+		if (typeof fn !== 'function' || !principal || principal.type === 'system') return true;
+		return fn({ ...argsOf(principal), doc: toDoc(row, 'draft') });
+	};
+
 	const releases = createReleases(db, {
 		collectionExists: (slug) => bySlug.has(slug),
+		mayPublish: async (c, collection, id) => {
+			const row = getRow.get(collection, id) as Row | undefined;
+			return !row || publishRule((c as unknown as C).get('principal'), bySlug.get(collection)!, row);
+		},
 		entry: (collection, id) => {
 			const row = bySlug.has(collection) ? (getRow.get(collection, id) as Row | undefined) : undefined;
 			if (!row) return undefined;
@@ -464,11 +475,30 @@ export function createApp({
 			return row ? notReady(row) : null;
 		},
 		apply: async (items, name, c, transaction) => {
-			const changes = items.map((item) => {
-				const row = getRow.get(item.collection, item.entryId) as unknown as Row;
-				return { collection: bySlug.get(item.collection)!, id: item.entryId, operation: item.action, data: JSON.parse(row.data) };
-			});
 			const principal = c ? (c as unknown as C).get('principal') : null;
+			const changes = [];
+			// every item passes the checks a single publish runs, or nothing is published
+			const failing = [];
+			for (const item of items) {
+				const row = getRow.get(item.collection, item.entryId) as Row | undefined;
+				// deleted while an earlier item's rule ran
+				if (!row) continue;
+				const collection = bySlug.get(item.collection)!;
+				const data = JSON.parse(row.data);
+				changes.push({ collection, id: item.entryId, operation: item.action, data });
+				if (!(await publishRule(principal, collection, row))) {
+					failing.push({ ...item, error: 'forbidden' });
+					continue;
+				}
+				if (item.action !== 'publish') continue;
+				const full = validate(collection, data, { locales: loc });
+				const site = row.site ?? principal?.site ?? null;
+				const issues = full.ok
+					? { ...checkRelations(collection, full.data, site), ...(await validateCustom(collection, full.data)) }
+					: full.issues;
+				if (Object.keys(issues).length) failing.push({ ...item, error: 'invalid', issues });
+			}
+			if (failing.length) return { saved: false, status: 422, body: { error: 'unpublishable', items: failing } };
 			const outcome = await change(changes, { principal, author: `Release: ${name}` }, transaction);
 			return outcome.ok ? undefined : outcome;
 		},

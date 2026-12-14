@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.7.1
+
+### Patch Changes
+
+- API: publishing a release runs each item's `access.publish` rule and validation, and publishes nothing if one item fails; the rule is also checked when an item is added or the release is scheduled.
+
 ## 0.7.0
 
 ### Minor Changes

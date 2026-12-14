@@ -292,6 +292,7 @@
 	"publish_needs_stage": "Can be published once it is at “{stage}”.",
 	"release_not_ready": "Not approved yet",
 	"release_not_ready_all": "Some entries in this release aren’t approved yet.",
+	"release_unpublishable": "Some entries in this release can’t be published: you may not publish them, or they aren’t valid.",
 	"release_skipped": "Not published: it wasn’t approved",
 	"release_add_failed": "Couldn’t add it. An entry to publish must be approved first.",
 	"event_stage": "Entry moved to another stage",

@@ -1476,6 +1476,136 @@ describe('access rules', () => {
 		await send('PATCH', '/api/settings', { siteName: 'Site' });
 		expect(await (await get('/api/settings/access')).json()).toMatchObject({ create: false, update: true, delete: false });
 	});
+
+	describe('in releases', () => {
+		let db: DatabaseSync;
+		// an author named Slow waits in the publish rule while `hold` is set
+		let hold: Promise<void> | undefined;
+		let entered = () => {};
+		const rules = defineConfig({
+			...ruled,
+			collections: ruled.collections.map((collection): Collection => {
+				if (collection.slug !== 'authors') return collection;
+				return {
+					...collection,
+					access: {
+						publish: async ({ user, doc }) => {
+							if (doc.name === 'Slow' && hold) {
+								entered();
+								await hold;
+							}
+							return doc.name !== 'Locked' || user?.role === 'admin';
+						},
+					},
+					fields: collection.fields.map((f) => (f.name === 'bio' ? { ...f, validate: (value) => value !== 'bad' || 'Not this bio' } : f)),
+				};
+			}),
+		});
+
+		beforeEach(async () => {
+			db = openDb(':memory:');
+			app = createApp({ config: rules, db });
+			token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
+			hold = undefined;
+		});
+
+		const draft = async (collection: string, body: object) => (await (await send('POST', `/api/${collection}`, body)).json()).id as string;
+		/** Changes a stored draft past validation, as a config change can. */
+		const corrupt = (id: string, path: string, value: unknown) =>
+			db.prepare(`UPDATE entries SET data = json_set(data, '${path}', json(?)) WHERE id = ?`).run(JSON.stringify(value), id);
+		const release = async (as = token) => (await (await send('POST', '/api/releases', { name: 'R' }, as)).json()).id as string;
+		const add = (r: string, collection: string, id: string, action = 'publish', as = token) =>
+			send('POST', `/api/releases/${r}/items`, { collection, id, action }, as);
+
+		it('refuses the whole release when an item fails the publish rule or validation', async () => {
+			const editor = await joinAs('ed@example.com', 'editor');
+			const post = await draft('posts', { title: 'P' });
+			const ok = await draft('authors', { name: 'Ok' });
+			const bad = await draft('authors', { name: 'Bad' });
+			db.prepare("UPDATE entries SET data = '{}' WHERE id = ?").run(bad);
+			const locked = (await create('authors', { name: 'Locked' })).id;
+			const r = await release(editor);
+			// only admins may publish posts, or unpublish Locked
+			expect((await add(r, 'posts', post, 'publish', editor)).status).toBe(403);
+			expect((await add(r, 'authors', locked, 'unpublish', editor)).status).toBe(403);
+			expect((await add(r, 'posts', post)).status).toBe(201);
+			expect((await add(r, 'authors', locked, 'unpublish')).status).toBe(201);
+			for (const id of [ok, bad]) expect((await add(r, 'authors', id, 'publish', editor)).status).toBe(201);
+
+			const refused = await send('POST', `/api/releases/${r}/publish`, undefined, editor);
+			expect(refused.status).toBe(422);
+			expect((await refused.json()).items).toEqual([
+				expect.objectContaining({ collection: 'posts', entryId: post, error: 'forbidden' }),
+				expect.objectContaining({ collection: 'authors', entryId: locked, action: 'unpublish', error: 'forbidden' }),
+				expect.objectContaining({ collection: 'authors', entryId: bad, error: 'invalid', issues: { name: expect.any(Array) } }),
+			]);
+			expect(await (await get(`/api/releases/${r}`)).json()).toMatchObject({ status: 'open' });
+			expect((await get(`/api/posts/${post}`)).status).toBe(404);
+			expect((await get(`/api/authors/${ok}`)).status).toBe(404);
+			expect((await get(`/api/authors/${locked}`)).status).toBe(200);
+
+			// without the invalid item, an admin publishes the rest
+			expect((await send('DELETE', `/api/releases/${r}/items/authors/${bad}`)).status).toBe(204);
+			expect(await (await send('POST', `/api/releases/${r}/publish`)).json()).toMatchObject({ status: 'published' });
+			expect((await get(`/api/posts/${post}`)).status).toBe(200);
+			expect((await get(`/api/authors/${ok}`)).status).toBe(200);
+			expect((await get(`/api/authors/${locked}`)).status).toBe(404);
+		});
+
+		it('checks relations and custom validators, but not what is unpublished', async () => {
+			const post = await draft('posts', { title: 'P' });
+			corrupt(post, '$.author', 'nope');
+			const custom = await draft('authors', { name: 'Custom' });
+			corrupt(custom, '$.bio', 'bad');
+			const live = (await create('authors', { name: 'Live' })).id;
+			corrupt(live, '$.bio', 'bad');
+			const r = await release();
+			for (const [collection, id] of [['posts', post], ['authors', custom]]) expect((await add(r, collection, id)).status).toBe(201);
+			expect((await add(r, 'authors', live, 'unpublish')).status).toBe(201);
+
+			const refused = await send('POST', `/api/releases/${r}/publish`);
+			expect(refused.status).toBe(422);
+			expect((await refused.json()).items).toEqual([
+				expect.objectContaining({ entryId: post, error: 'invalid', issues: { author: expect.any(Array) } }),
+				expect.objectContaining({ entryId: custom, error: 'invalid', issues: { bio: ['Not this bio'] } }),
+			]);
+			expect((await get(`/api/authors/${live}`)).status).toBe(200);
+		});
+
+		it('checks the publish rule when a release is scheduled', async () => {
+			const editor = await joinAs('ed@example.com', 'editor');
+			const post = await draft('posts', { title: 'P' });
+			const r = await release(editor);
+			expect((await add(r, 'posts', post)).status).toBe(201);
+			const at = new Date(Date.now() + 150).toISOString();
+			const refused = await send('POST', `/api/releases/${r}/schedule`, { at }, editor);
+			expect(refused.status).toBe(422);
+			expect((await refused.json()).items).toEqual([expect.objectContaining({ entryId: post, error: 'forbidden' })]);
+			expect(await (await get(`/api/releases/${r}`)).json()).toMatchObject({ scheduledAt: null });
+
+			expect((await send('POST', `/api/releases/${r}/schedule`, { at })).status).toBe(200);
+			await new Promise((resolve) => setTimeout(resolve, 400));
+			expect(await (await get(`/api/releases/${r}`)).json()).toMatchObject({ status: 'published' });
+			expect((await send('GET', `/api/posts/${post}`, undefined, '')).status).toBe(200);
+		});
+
+		it('leaves out an item deleted while a rule runs', async () => {
+			const slow = await draft('authors', { name: 'Slow' });
+			const other = await draft('authors', { name: 'Other' });
+			const r = await release();
+			for (const id of [slow, other]) expect((await add(r, 'authors', id)).status).toBe(201);
+			let go = () => {};
+			hold = new Promise((resolve) => (go = resolve));
+			const waiting = new Promise<void>((resolve) => (entered = resolve));
+			const publishing = send('POST', `/api/releases/${r}/publish`);
+			await waiting;
+			expect((await send('DELETE', `/api/authors/${other}`)).status).toBe(204);
+			go();
+			const res = await publishing;
+			expect(res.status).toBe(200);
+			expect((await get(`/api/authors/${slow}`)).status).toBe(200);
+		});
+	});
 });
 
 describe('review workflow', () => {

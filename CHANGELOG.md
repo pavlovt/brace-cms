@@ -25,6 +25,7 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- Publishing a release runs each item's collection `access.publish` rule for the caller and validates each entry it publishes (fields, relations and custom validators). If any item fails, nothing is published and the answer is `422` with the failing items, which the admin reports. The rule is also checked when an item is added to a release (`403`) and, for every item, when a release is scheduled (`422`), since a scheduled release runs without a caller. (API, admin)
 - Hardened image uploads and `sharp` variants: enforce a 50-megapixel ceiling on upload (`413`) and in `sharp` (`limitInputPixels`), reject zero/unreadable raster dimensions, extract `cover` crops before resizing to avoid extreme aspect-ratio dimension explosions, cap concurrent variant jobs at 2, and clean up unique `.tmp` files in `finally` without counting them toward `maxCachedVariants`. (API)
 - Sorting by a field with `access.read` now returns `400`, `?q=` skips title fields with `access.read`, `?sort=constructor` (and other prototype keys) returns `400` instead of a SQL error, and MCP tools refuse reserved collection sub-route names as entry IDs. (API)
 - Adding a comment, scheduling, moving the stage and the other actions on an entry's page no longer replace edits that are not saved yet with the stored ones. If someone else changed the entry meanwhile, the save is refused as before instead of overwriting it. (admin) ([d515a6e])

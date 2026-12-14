@@ -29,11 +29,13 @@ export const actions: Actions = {
 	publish: async ({ params }) => {
 		const result = await api(`${path(params.id)}/publish`, { method: 'POST' });
 		if (!result.ok && result.body.error === 'stage') return fail(409, { message: m.release_not_ready_all() });
+		if (!result.ok && result.body.error === 'unpublishable') return fail(422, { message: m.release_unpublishable() });
 		return result.ok ? { published: true } : fail(result.status, { message: serverMessage(result.body) });
 	},
 	schedule: async ({ params, request }) => {
 		const at = String((await request.formData()).get('at') ?? '');
 		const result = await api(`${path(params.id)}/schedule`, { method: 'POST', body: { at } });
+		if (!result.ok && result.body.error === 'unpublishable') return fail(422, { message: m.release_unpublishable() });
 		return result.ok ? { scheduled: true } : fail(result.status, { issues: result.issues ?? {} });
 	},
 	unschedule: async ({ params }) => {

@@ -45,6 +45,7 @@ export function createReleases(
 	db: DatabaseSync,
 	{
 		collectionExists,
+		mayPublish,
 		entry,
 		notReady,
 		apply,
@@ -53,6 +54,8 @@ export function createReleases(
 		author,
 	}: {
 		collectionExists: (slug: string) => boolean;
+		/** Whether the collection's publish rule lets the caller publish or unpublish the entry. */
+		mayPublish: (c: Context, collection: string, id: string) => Promise<boolean>;
 		entry: (collection: string, id: string) => { title: string; status: string; ready: boolean } | undefined;
 		/** The stage an entry must reach before it can be published, or null when it may be published now. */
 		notReady: (collection: string, id: string) => string | null;
@@ -213,6 +216,7 @@ export function createReleases(
 		}
 		const stage = action === 'publish' ? notReady(collection, id) : null;
 		if (stage !== null) return c.json({ error: 'stage', stage }, 409);
+		if (!(await mayPublish(c, collection, id))) return c.json({ error: 'forbidden' }, 403);
 		// an entry is in a release once; adding it again changes its action
 		db.prepare(
 			'INSERT INTO release_items (release_id, collection, entry_id, action) VALUES (?, ?, ?, ?) ON CONFLICT (release_id, collection, entry_id) DO UPDATE SET action = excluded.action',
@@ -253,6 +257,12 @@ export function createReleases(
 		if (row.status !== 'open') return c.json({ error: 'published' }, 409);
 		const parsed = v.safeParse(at, await c.req.json());
 		if (!parsed.success) return c.json(invalid(parsed.issues), 400);
+		// the scheduler publishes without a caller, so the publish rules are checked now, as for one entry
+		const forbidden = [];
+		for (const item of items(row.id)) {
+			if (!(await mayPublish(c, item.collection, item.entryId))) forbidden.push({ ...item, error: 'forbidden' });
+		}
+		if (forbidden.length) return c.json({ error: 'unpublishable', items: forbidden }, 422);
 		db.prepare('UPDATE releases SET scheduled_at = ? WHERE id = ?').run(new Date(parsed.output.at).toISOString(), row.id);
 		note(c, { action: 'release.schedule', collection: 'releases', entryId: row.id, details: { name: row.name, at: parsed.output.at } });
 		onScheduleChange();
