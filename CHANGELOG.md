@@ -19,6 +19,7 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
+- Preview tokens are now scoped to a single `{ collection, id, site, exp }` entry instead of granting global draft reads, `populate` and `treePath` return only published data for related/ancestor entries on preview tokens, `POST /api/:collection/:id/preview` checks entry-level read and update permissions, and `POST /api/preview/rotate` lets admins revoke all active preview tokens by rotating `preview_secret`. Existing 1-hour preview links from earlier versions stop working. (API)
 - Sign-in, two-factor login, invites, passkeys and sign-in through providers now come from the [brace-auth](https://github.com/pavlovt/brace-auth) library, which other projects can use too. Nothing changes for users, except that an invite keeps its role in a JSON `data` column instead of a `role` column: databases are migrated when the server starts, and an older version can't add invites to a migrated database. (API)
 
 ### Fixed

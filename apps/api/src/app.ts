@@ -123,8 +123,8 @@ export type Principal = (
 	| { type: 'key'; key: ApiKey }
 	/** A signed-in visitor of the site: reads what a read rule lets them, and nothing else. */
 	| { type: 'visitor'; visitor: Visitor }
-	/** A preview link's token: reads drafts and published entries, nothing else. */
-	| { type: 'preview' }
+	/** A preview link's token: reads drafts of one scoped entry and published entries normal visibility allows, nothing else. */
+	| { type: 'preview'; collection: string; id: string; site: string | null }
 	| { type: 'anonymous' }
 	/** A hook or endpoint, calling the API from inside the process. */
 	| { type: 'system'; name: string; depth: number }
@@ -283,26 +283,31 @@ export function createApp({
 		site: p.site,
 	});
 
-	/** The collection's read rule: true without one, and for preview tokens, which rules don't apply to. */
-	const readRule = async (p: Principal, collection: Collection) => {
+	/** Whether `p` is a preview token scoped to this collection entry (site was matched on arrival). */
+	const isPreviewFor = (p: Principal, collection: Collection, id?: string) =>
+		p.type === 'preview' && p.collection === collection.slug && id !== undefined && p.id === id;
+
+	/** The collection's read rule: true without one, and for a preview token reading its own entry. */
+	const readRule = async (p: Principal, collection: Collection, previewId?: string) => {
 		const rule = collection.access?.read;
-		return typeof rule !== 'function' || p.type === 'preview' || p.type === 'system' || (await rule(argsOf(p)));
+		return typeof rule !== 'function' || p.type === 'system' || isPreviewFor(p, collection, previewId) || (await rule(argsOf(p)));
 	};
 
 	/**
-	 * Reading published entries. A public collection is open to everyone, users of any role too; a
-	 * read rule narrows what the role or key allows, and decides alone for requests without a token.
+	 * Reading entries. A public collection is open to everyone, users of any role too; a read rule
+	 * narrows what the role or key allows, and decides alone for requests without a token or with a
+	 * preview token (except when reading its own target entry, named by `previewId`).
 	 */
-	const canRead = async (p: Principal, collection: Collection) => {
+	const canRead = async (p: Principal, collection: Collection, previewId?: string) => {
 		const rule = collection.access?.read;
 		const base =
 			rule === 'public' ||
 			p.type === 'system' ||
-			p.type === 'preview' ||
-			((p.type === 'anonymous' || p.type === 'visitor') && typeof rule === 'function') ||
+			isPreviewFor(p, collection, previewId) ||
+			((p.type === 'anonymous' || p.type === 'visitor' || p.type === 'preview') && typeof rule === 'function') ||
 			(p.type === 'user' && userMay(p.user, collection.slug, 'read')) ||
 			(p.type === 'key' && (p.key.collections?.includes(collection.slug) ?? true));
-		return base && (await readRule(p, collection));
+		return base && (await readRule(p, collection, previewId));
 	};
 
 	type FieldRights = Record<string, { read: boolean; update: boolean }>;
@@ -766,10 +771,12 @@ ${row.id}`, row);
 		const locale = c.get('locale');
 		const depth = c.get('depth');
 		const select = c.get('select');
-		const filled = depth > 0 ? await populate(collection, doc, p, c.get('view'), locale, depth, select, fetched) : doc;
+		// a preview token may only see published data (never drafts) for related entries
+		const filled =
+			depth > 0 ? await populate(collection, doc, p, p.type === 'preview' ? 'published' : c.get('view'), locale, depth, select, fetched) : doc;
 		const visible = await hideFields(p, collection, filled);
 		const out = flatten(collection, visible, locale);
-		addPath(c, visible, out);
+		await addPath(c, visible, out);
 		return select ? (Object.fromEntries(Object.entries(out).filter(([key]) => key === 'id' || select.has(key))) as Doc) : out;
 	};
 
@@ -777,16 +784,20 @@ ${row.id}`, row);
 	 * The `path` of an entry of a tree, in the locale asked for (an object per locale with
 	 * `locale=all`). None when the caller can't see the slug it ends with.
 	 */
-	const addPath = (c: C, doc: Doc, out: Doc) => {
+	const addPath = async (c: C, doc: Doc, out: Doc) => {
 		const collection = c.get('collection');
 		if (!collection.tree) return;
 		const slugField = collection.fields.find((f) => f.type === 'slug')!;
 		if (!(slugField.name in doc)) return;
 		const locale = c.get('locale');
-		const of = (codes: (string | null)[]) => treePath(db, collection, doc.id, c.get('view'), codes);
+		const p = c.get('principal');
+		const view = c.get('view');
+		const ancestorView =
+			p.type === 'preview' && view === 'draft' ? ((await canRead(p, collection)) ? 'published' : 'none') : view;
+		const of = (codes: (string | null)[]) => treePath(db, collection, doc.id, view, codes, ancestorView);
 		out.path =
 			locale?.code === 'all' && slugField.localized
-				? Object.fromEntries(siteLocales(c.get('principal').site).map((code) => [code, of([code])]))
+				? Object.fromEntries(siteLocales(p.site).map((code) => [code, of([code])]))
 				: of(locale ? [locale.code === 'all' ? null : locale.code, locale.fallback] : [null]);
 	};
 
@@ -1389,7 +1400,11 @@ ${row.id}`, row);
 				const key = keys.keyForToken(token);
 				if (key) principal = { type: 'key', key, site };
 			} else if (token?.startsWith(previewPrefix)) {
-				if (preview.verify(token)) principal = { type: 'preview', site };
+				const claims = preview.verify(token);
+				if (claims) {
+					if (claims.site !== site) return c.json({ error: 'forbidden' }, 403);
+					principal = { type: 'preview', collection: claims.collection, id: claims.id, site: claims.site };
+				}
 			} else {
 				// an outside login comes before the session
 				const found = await outside?.(c.req.raw);
@@ -1440,6 +1455,11 @@ ${row.id}`, row);
 	app.route('/api/webhooks', webhooks.routes);
 	app.use('/api/audit/*', adminsOnly);
 	app.route('/api/audit', audit.routes);
+	app.post('/api/preview/rotate', adminsOnly, (c) => {
+		preview.rotate();
+		note(c, { action: 'preview.rotate', collection: 'preview' });
+		return c.json({ ok: true });
+	});
 	// the server code of the config, for admins to see what each part may do
 	app.get('/api/modules', adminsOnly, (c) => {
 		const listed = [null, ...(config.modules ?? [])].map((module) => {
@@ -1769,20 +1789,21 @@ ${row.id}`, row);
 		const collection = bySlug.get(c.req.param('collection') ?? '');
 		if (!collection) return c.json({ error: 'not_found' }, 404);
 		const principal = c.get('principal');
-		// drafts are unfinished work, so reading them takes the same rights as writing
+		// drafts are unfinished work, so reading them takes the same rights as writing (or a scoped preview token)
 		const view: View = c.req.query('draft') === '1' ? 'draft' : 'published';
-		// a preview token reads drafts too, which is what it is for. A user needs the role to read
-		// the collection for anything else; each handler then checks the action itself.
 		const readsPublished = c.req.method === 'GET' && view === 'published';
+		const previewCandidate = principal.type === 'preview' && c.req.method === 'GET' && principal.collection === collection.slug;
 		const base =
 			principal.type === 'system' ||
 			(principal.type === 'user'
 				? userMay(principal.user, collection.slug, 'read') || (readsPublished && collection.access?.read === 'public')
-				: readsPublished || (c.req.method === 'GET' && principal.type === 'preview')
-					? await canRead(principal, collection)
-					: keyCanWrite(principal, collection));
-		// a read rule applies to everything in the collection
-		if (!base || !(await readRule(principal, collection))) return deny(principal);
+				: principal.type === 'preview'
+					? c.req.method === 'GET' && (previewCandidate || (readsPublished && (await canRead(principal, collection))))
+					: readsPublished
+						? await canRead(principal, collection)
+						: keyCanWrite(principal, collection));
+		// a read rule applies to everything in the collection, except a preview token reaching its own entry
+		if (!base || (!previewCandidate && !(await readRule(principal, collection)))) return deny(principal);
 		// a role limited to some sites works only in them, in the collections that are per site
 		if (perSite(collection) && principal.type === 'user' && !roles.mayUseSite(principal.user.role, principal.site)) {
 			return deny(principal);
@@ -1827,8 +1848,17 @@ ${row.id}`, row);
 	// an entry of another site doesn't exist for this one, in any route that names it
 	const inThisSite = createMiddleware<Env>(async (c, next) => {
 		const collection = c.get('collection');
+		const p = c.get('principal');
+		if (
+			!collection.single &&
+			p.type === 'preview' &&
+			!isPreviewFor(p, collection, c.req.param('id')) &&
+			(c.get('view') === 'draft' || !(await canRead(p, collection)))
+		) {
+			return deny(p);
+		}
 		const row = perSite(collection) ? (getRow.get(collection.slug, c.req.param('id') ?? '') as Row | undefined) : undefined;
-		if (row && row.site !== c.get('principal').site) return c.json({ error: 'not_found' }, 404);
+		if (row && row.site !== p.site) return c.json({ error: 'not_found' }, 404);
 		await next();
 	});
 	api.use('/:collection/:id', inThisSite);
@@ -1836,8 +1866,10 @@ ${row.id}`, row);
 
 	api.get('/:collection', async (c) => {
 		const collection = c.get('collection');
-		if (collection.single) return readOne(c, singleIdOf(collection, c.get('principal').site));
+		const p = c.get('principal');
+		if (collection.single) return readOne(c, singleIdOf(collection, p.site));
 		const view = c.get('view');
+		if (p.type === 'preview' && (view === 'draft' || !(await canRead(p, collection)))) return deny(p);
 		const column = view === 'draft' ? 'data' : 'published';
 		const limit = Math.min(Math.max(Number(c.req.query('limit')) || 20, 1), maxLimit);
 		const page = Math.max(Number(c.req.query('page')) || 1, 1);
@@ -1984,9 +2016,15 @@ ${row.id}`, row);
 	};
 
 	const readOne = async (c: C, id: string) => {
-		const doc = findDoc(c.get('collection').slug, id, c.get('view'));
+		const p = c.get('principal');
+		const collection = c.get('collection');
+		const view = c.get('view');
+		if (p.type === 'preview' && (view === 'draft' ? !isPreviewFor(p, collection, id) : !(await canRead(p, collection, id)))) {
+			return deny(p);
+		}
+		const doc = findDoc(collection.slug, id, view);
 		if (!doc) return c.json({ error: 'not_found' }, 404);
-		if (c.get('view') === 'draft') tagDraft(c, id);
+		if (view === 'draft') tagDraft(c, id);
 		return reading(c, await present(c, doc));
 	};
 
@@ -2195,10 +2233,13 @@ ${row.id}`, row);
 	 * request that opened the stream, so it is closed after an hour, in case they were taken away.
 	 * Nothing is replayed: a client that reconnects reads again.
 	 */
-	const events = (c: C, id: string | null) => {
+	const events = async (c: C, id: string | null) => {
 		const collection = c.get('collection');
 		const p = c.get('principal');
 		const view = c.get('view');
+		if (p.type === 'preview' && (view === 'draft' ? !id || !isPreviewFor(p, collection, id) : !(await canRead(p, collection, id ?? undefined)))) {
+			return deny(p);
+		}
 		const locale = c.get('locale');
 		/** What the caller is told: drafts hear every change, others only of the published copy. */
 		const nameOf = (e: ChangeEvent) => {
@@ -2348,19 +2389,27 @@ ${row.id}`, row);
 		return saved.ok ? c.json({ translated: fields }) : saved;
 	};
 
-	/** A link to the entry's page on the site, with a token that lets the site read drafts for an hour. */
-	const previewLink = (c: C, id: string) => {
+	/** A link to the entry's page on the site, with a token that lets the site read drafts of that entry for an hour. */
+	const previewLink = async (c: C, id: string) => {
 		const denied = writersOnly(c);
 		if (denied) return denied;
 		const collection = c.get('collection');
 		if (typeof collection.preview !== 'function') return c.json({ error: 'no_preview' }, 404);
-		const doc = findDoc(collection.slug, id, 'draft');
-		if (!doc) return c.json({ error: 'not_found' }, 404);
+		const row = rowOf(c, id);
+		if (!row) return c.json({ error: 'not_found' }, 404);
+		const doc = toDoc(row, 'draft');
+		const p = c.get('principal');
+		const forbidden =
+			may(c, 'read', row) ??
+			may(c, 'update', row) ??
+			(!(await readRule(p, collection)) ? deny(p) : undefined) ??
+			(await rule(c, 'update', { doc, data: fieldsOf(doc) }));
+		if (forbidden) return forbidden;
 		// the page of the locale being edited
 		const locale = c.get('locale');
 		const page = collection.preview(
 			locale ? flatten(collection, doc, locale.code === 'all' ? { ...locale, code: loc!.defaultLocale } : locale) : doc,
-			{ site: c.get('principal').site },
+			{ site: p.site },
 		);
 		let url: URL;
 		try {
@@ -2369,7 +2418,7 @@ ${row.id}`, row);
 		} catch {
 			return c.json({ error: 'bad_preview_url', message: `The preview function returned "${page}", not an http(s) URL` }, 500);
 		}
-		const { token, expiresAt } = preview.issue();
+		const { token, expiresAt } = preview.issue({ collection: collection.slug, id, site: p.site });
 		note(c, { action: 'entry.preview_link', collection: collection.slug, entryId: id });
 		url.searchParams.set('preview', token);
 		return c.json({ url: url.href, token, expiresAt });
@@ -2542,6 +2591,7 @@ ${row.id}`, row);
 	const accessOf = async (c: C, id: string | null) => {
 		const collection = c.get('collection');
 		const p = c.get('principal');
+		if (p.type === 'preview') return deny(p);
 		const row = id === null ? undefined : rowOf(c, id);
 		if (id !== null && !row) return c.json({ error: 'not_found' }, 404);
 		const doc = row ? toDoc(row, 'draft') : null;

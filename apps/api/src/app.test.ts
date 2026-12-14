@@ -1058,13 +1058,15 @@ describe('preview links', () => {
 		expect(link.status).toBe(200);
 		const { url, token, expiresAt } = await link.json();
 		expect(url).toBe(`http://localhost:5173/blog/coming-soon?preview=${token}`);
-		expect(token).toMatch(/^bp_\d+\.[\w-]+$/);
+		expect(token).toMatch(/^bp_[\w-]+\.[\w-]+$/);
 		expect(Date.parse(expiresAt) - Date.now()).toBeGreaterThan(3500_000);
 
-		// drafts of any collection, published entries too
+		// draft of the scoped entry only, not other entries or collections
 		expect(await (await send('GET', `/api/posts/${post.id}?draft=1`, undefined, token)).json()).toMatchObject({ title: 'Coming soon' });
+		const other = await (await send('POST', '/api/posts', { title: 'Other draft' })).json();
+		expect((await send('GET', `/api/posts/${other.id}?draft=1`, undefined, token)).status).toBe(403);
 		const author = await (await send('POST', '/api/authors', { name: 'Draft author' })).json();
-		expect((await send('GET', `/api/authors/${author.id}?draft=1`, undefined, token)).status).toBe(200);
+		expect((await send('GET', `/api/authors/${author.id}?draft=1`, undefined, token)).status).toBe(403);
 		// and nothing else
 		expect((await send('PATCH', `/api/posts/${post.id}`, { title: 'x' }, token)).status).toBe(403);
 		expect((await send('POST', `/api/posts/${post.id}/publish`, undefined, token)).status).toBe(403);
@@ -1077,8 +1079,9 @@ describe('preview links', () => {
 		const post = await (await send('POST', '/api/posts', { title: 'x' })).json();
 		const { token } = await (await send('POST', `/api/posts/${post.id}/preview`)).json();
 		const [payload, sig] = token.slice(3).split('.');
-		const later = `bp_${Number(payload) + 3600_000}.${sig}`;
-		const expired = `bp_${Date.now() - 1000}.${sig}`;
+		const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as Record<string, unknown>;
+		const later = `bp_${Buffer.from(JSON.stringify({ ...claims, exp: Number(claims.exp) + 3600_000 })).toString('base64url')}.${sig}`;
+		const expired = `bp_${Buffer.from(JSON.stringify({ ...claims, exp: Date.now() - 1000 })).toString('base64url')}.${sig}`;
 		for (const bad of [later, expired, 'bp_123.abc']) {
 			expect((await send('GET', `/api/posts/${post.id}?draft=1`, undefined, bad)).status).toBe(401);
 		}
@@ -1382,10 +1385,10 @@ describe('access rules', () => {
 		const listed = (await (await send('GET', '/api/collections', undefined, editor)).json()) as { slug: string }[];
 		expect(listed.map((c) => c.slug)).toEqual(['authors', 'posts']);
 		expect((await get('/api/settings')).status).toBe(200);
-		// rules don't apply to preview tokens
+		// a preview token for another collection does not bypass settings' read rule
 		const post = await create('posts', { title: 'x' });
 		const { token: previewToken } = await (await send('POST', `/api/posts/${post.id}/preview`)).json();
-		expect((await send('GET', '/api/settings?draft=1', undefined, previewToken)).status).toBe(200);
+		expect((await send('GET', '/api/settings?draft=1', undefined, previewToken)).status).toBe(403);
 	});
 
 	it('leaves out fields the caller may not read, in every response', async () => {

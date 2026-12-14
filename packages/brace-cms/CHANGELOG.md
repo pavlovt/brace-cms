@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.6.0
+
+### Minor Changes
+
+- API: scope preview tokens to a single `{ collection, id, site, exp }` entry, restrict preview `populate`/`treePath` to published related and ancestor entries, enforce entry-level read and update permissions when issuing preview links, and add `POST /api/preview/rotate` to revoke active preview tokens. Earlier 1-hour preview links stop working.
+
 ## 0.5.7
 
 ### Patch Changes

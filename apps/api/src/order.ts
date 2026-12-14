@@ -61,13 +61,22 @@ export function treePath(
 	id: string,
 	view: 'draft' | 'published',
 	locales: (string | null)[],
+	ancestorView: 'draft' | 'published' | 'none' = view,
 ): string | null {
 	const slugField = collection.fields.find((f) => f.type === 'slug')!;
-	const find = db.prepare(`SELECT ${view === 'draft' ? 'data' : 'published'} AS data FROM entries WHERE collection = ? AND id = ?`);
+	const findSelf = db.prepare(`SELECT ${view === 'draft' ? 'data' : 'published'} AS data FROM entries WHERE collection = ? AND id = ?`);
+	const findAncestor =
+		ancestorView === 'none'
+			? null
+			: ancestorView === view
+				? findSelf
+				: db.prepare(`SELECT ${ancestorView === 'draft' ? 'data' : 'published'} AS data FROM entries WHERE collection = ? AND id = ?`);
 	const segments: string[] = [];
 	const seen = new Set<string>();
 	for (let next: string | null = id; next; ) {
-		const row = find.get(collection.slug, next) as { data: string | null } | undefined;
+		const isSelf = next === id;
+		if (!isSelf && !findAncestor) return null;
+		const row = (isSelf ? findSelf : findAncestor!).get(collection.slug, next) as { data: string | null } | undefined;
 		if (!row?.data || seen.has(next)) return null;
 		seen.add(next);
 		const data = JSON.parse(row.data) as Record<string, unknown>;
