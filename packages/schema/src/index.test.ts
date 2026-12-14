@@ -939,3 +939,18 @@ describe('admin theme', () => {
 		expect(check({ brandColor: '#abcdef', cssVariables: { light: { '--radius': '0' } } })).not.toThrow();
 	});
 });
+
+describe('trustProxy', () => {
+	const check = (trustProxy: unknown) => () => defineConfig({ collections: [], trustProxy: trustProxy as never });
+
+	it('accepts booleans and positive integers, and refuses anything else', () => {
+		expect(check(undefined)).not.toThrow();
+		expect(check(false)).not.toThrow();
+		expect(check(true)).not.toThrow();
+		expect(check(1)).not.toThrow();
+		expect(check(2)).not.toThrow();
+		for (const bad of [0, -1, 1.5, NaN, 'true', {}]) {
+			expect(check(bad), String(bad)).toThrow(/trustProxy/);
+		}
+	});
+});

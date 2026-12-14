@@ -125,6 +125,34 @@ describe('forms', () => {
 		expect(count('guarded')).toBe(1);
 	});
 
+	it('limits forms by client address according to trustProxy', async () => {
+		const postAs = (target: ReturnType<typeof createApp>, xff: string, remote = '127.0.0.1') =>
+			target.request(
+				'/api/forms/guarded',
+				{
+					method: 'POST',
+					headers: { 'content-type': 'application/json', 'x-forwarded-for': xff },
+					body: JSON.stringify({ name: 'a', captcha: 'good' }),
+				},
+				{ incoming: { socket: { remoteAddress: remote, remotePort: 1, remoteFamily: 'IPv4' } } },
+			);
+		// trustProxy off: spoofed X-Forwarded-For from 127.0.0.1 still shares the 127.0.0.1 bucket
+		expect((await postAs(app, '203.0.113.1')).status).toBe(201);
+		expect((await postAs(app, '203.0.113.2')).status).toBe(201);
+		expect((await postAs(app, '203.0.113.3')).status).toBe(429);
+
+		// trustProxy on: rightmost hop isolates clients behind the proxy
+		const proxied = createApp({
+			config: defineConfig({ ...config, trustProxy: true }),
+			db: openDb(':memory:'),
+			captchaFetch: (async () => Response.json({ success: true })) as typeof fetch,
+		});
+		expect((await postAs(proxied, '198.51.100.1, 203.0.113.1', '10.0.0.1')).status).toBe(201);
+		expect((await postAs(proxied, '198.51.100.1, 203.0.113.1', '10.0.0.1')).status).toBe(201);
+		expect((await postAs(proxied, '198.51.100.1, 203.0.113.1', '10.0.0.1')).status).toBe(429);
+		expect((await postAs(proxied, '198.51.100.1, 203.0.113.2', '10.0.0.1')).status).toBe(201);
+	});
+
 	it('can send without storing', async () => {
 		expect((await submit('quiet', { name: 'a' })).body).toEqual({ id: null });
 		expect(count('quiet')).toBe(0);

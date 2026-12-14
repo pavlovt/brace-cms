@@ -273,9 +273,9 @@ link shows the log of one entry.
 - **Logins:** successful and failed ones, and logouts.
 - **The server itself:** scheduled publishes and releases, as "Scheduled by …".
 
-The admin calls the API from its own server, so it sends the browser's address in
-`X-Forwarded-For`. The API trusts that header only from a loopback address, as when
-`npx brace-cms` runs both; behind your own proxy, see [deployment](deployment.md#behind-a-proxy).
+The admin calls the API from its own server, so it sends the browser's address itself, which the
+API trusts for that call only. Anyone else's `X-Forwarded-For` counts only with `trustProxy`; behind
+your own proxy, see [deployment](deployment.md#behind-a-proxy).
 Rows are kept for 365 days; set `audit: { days }` in the config to change that.
 
 ## Preview tokens
@@ -305,7 +305,8 @@ with the role set there. Anyone else needs a `role` it knows, or gets `403` `no_
 stored for them. It is asked after API keys and before the session, gets the headers and not the body,
 and has 5 seconds. Roles, access rules and the audit log apply as usual. Two-factor login is the
 outside login's job. A request that changes something and comes from another origin is not signed in
-this way.
+this way. Behind a proxy that handles TLS, set [`trustProxy`](deployment.md#behind-a-proxy), or the
+check takes an `https` page for another origin and refuses it.
 
 **Trust only what the proxy alone can send.** A header such as an email is worth something only when
 nobody can reach brace-cms except through the proxy, and the proxy replaces what the browser sent.

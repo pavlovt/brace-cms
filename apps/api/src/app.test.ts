@@ -1684,28 +1684,46 @@ describe('audit log', () => {
 		expect((await send('GET', '/api/audit', undefined, '')).status).toBe(401);
 	});
 
-	it('trusts X-Forwarded-For only from the admin on this machine, or with trustProxy', async () => {
-		const login = (env?: object) =>
+	it('trusts X-Forwarded-For only with trustProxy (or from the admin in-process), using rightmost hops', async () => {
+		const login = (forwarded = '203.0.113.7', env?: object) =>
 			app.request(
 				'/api/auth/login',
 				{
 					method: 'POST',
-					headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.7', 'user-agent': 'Browser/1.0' },
+					headers: { 'content-type': 'application/json', ...(forwarded ? { 'x-forwarded-for': forwarded } : {}), 'user-agent': 'Browser/1.0' },
 					body: JSON.stringify(admin),
 				},
 				env,
 			);
 		const socket = (remoteAddress: string) => ({ incoming: { socket: { remoteAddress, remotePort: 1, remoteFamily: 'IPv4' } } });
-		await login(socket('198.51.100.1'));
-		await login(socket('127.0.0.1'));
-		const [local, remote] = await log('?action=auth.login');
+		// Without trustProxy, spoofed X-Forwarded-For is ignored even from loopback (127.0.0.1 / ::1)
+		await login('203.0.113.7', socket('198.51.100.1'));
+		await login('203.0.113.7', socket('127.0.0.1'));
+		await login('203.0.113.7', socket('::1'));
+		await login('203.0.113.7', { braceAdmin: true });
+		const [fromAdmin, ipv6Loop, ipv4Loop, remote] = await log('?action=auth.login');
 		expect(remote).toMatchObject({ ip: '198.51.100.1', userAgent: 'Browser/1.0' });
-		expect(local.ip).toBe('203.0.113.7');
+		expect(ipv4Loop.ip).toBe('127.0.0.1');
+		expect(ipv6Loop.ip).toBe('::1');
+		expect(fromAdmin.ip).toBe('203.0.113.7');
 
+		// trustProxy: true trusts 1 proxy hop (rightmost non-empty entry)
 		app = createApp({ config: defineConfig({ ...config, trustProxy: true }), db: openDb(':memory:') });
 		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
-		await login(socket('198.51.100.1'));
-		expect((await log('?action=auth.login'))[0].ip).toBe('203.0.113.7');
+		await login('198.51.100.99, 203.0.113.7, , ', socket('198.51.100.1'));
+		await login(' , ', socket('198.51.100.1'));
+		const [emptyHeader, rightmost] = await log('?action=auth.login');
+		expect(rightmost.ip).toBe('203.0.113.7');
+		expect(emptyHeader.ip).toBe('198.51.100.1');
+
+		// trustProxy: 2 selects the 2nd hop from the right, clamping to index 0 when fewer hops exist
+		app = createApp({ config: defineConfig({ ...config, trustProxy: 2 }), db: openDb(':memory:') });
+		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
+		await login('198.51.100.99, 203.0.113.8, 10.0.0.1', socket('198.51.100.1'));
+		await login('203.0.113.5', socket('198.51.100.1'));
+		const [clamped, twoHops] = await log('?action=auth.login');
+		expect(twoHops.ip).toBe('203.0.113.8');
+		expect(clamped.ip).toBe('203.0.113.5');
 	});
 
 	it('records scheduled publishing as the server, and forgets old rows', async () => {
@@ -2143,6 +2161,11 @@ describe('sites', () => {
 		token = ((await (await send('POST', '/api/auth/setup', admin)).json()) as { token: string }).token;
 		await post('shop', 'In the shop');
 		expect(await forwarded()).toEqual(['In the shop']);
+		// Rightmost hop is picked from comma-separated X-Forwarded-Host
+		const multiHopRes = await app.request('/api/posts', {
+			headers: { 'x-forwarded-host': 'other.example.com, shop.example.com', authorization: `Bearer ${token}` },
+		});
+		expect(((await multiHopRes.json()).docs as { title: string }[]).map((d) => d.title)).toEqual(['In the shop']);
 	});
 
 	it('refuses an unknown site', async () => {

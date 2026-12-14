@@ -57,7 +57,7 @@ export function clientHeaders(): Record<string, string> {
 }
 
 // what describes the connection between the browser and the admin, or the browser's own origin
-const ownHeaders = /^(host|connection|keep-alive|content-length|content-type|transfer-encoding|upgrade|expect|te|accept|accept-encoding|authorization|origin|referer|x-forwarded-host|x-forwarded-proto|sec-.*)$/i;
+const ownHeaders = /^(host|connection|keep-alive|content-length|content-type|transfer-encoding|upgrade|expect|te|accept|accept-encoding|authorization|origin|referer|x-forwarded-for|x-forwarded-host|x-forwarded-proto|sec-.*)$/i;
 
 /**
  * The headers of a call to the API for the current request: the session token, who the browser is,

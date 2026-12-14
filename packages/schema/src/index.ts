@@ -753,10 +753,11 @@ export interface Config {
 		days?: number;
 	};
 	/**
-	 * Trust the `X-Forwarded-For` header from any address, for the audit log, when brace-cms runs
-	 * behind your own proxy. It is always trusted from a loopback address, as the admin sends it.
+	 * Trust proxy headers (`X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`) when
+	 * brace-cms runs behind your own reverse proxy. `true` trusts 1 proxy hop (the rightmost
+	 * address in `X-Forwarded-For`); a positive integer trusts that many hops from the right.
 	 */
-	trustProxy?: boolean;
+	trustProxy?: boolean | number;
 	/**
 	 * Sites on other domains whose pages may call the API and read uploads from the browser, as
 	 * origins such as `https://www.example.com`. Only the same origin may without this.
@@ -1132,6 +1133,13 @@ export function defineConfig(config: Config): Config {
 	if (keep !== undefined && (!Number.isInteger(keep) || keep < 1)) throw new Error('trash.days must be a whole number of 1 or more');
 	const days = config.audit?.days;
 	if (days !== undefined && (!Number.isInteger(days) || days < 1)) throw new Error('audit.days must be a whole number of 1 or more');
+	if (
+		config.trustProxy !== undefined &&
+		typeof config.trustProxy !== 'boolean' &&
+		(!Number.isInteger(config.trustProxy) || config.trustProxy < 1)
+	) {
+		throw new Error('trustProxy must be a boolean or a whole number of 1 or more');
+	}
 	const localization = config.localization;
 	if (localization) {
 		const { locales, defaultLocale } = localization;

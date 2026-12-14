@@ -129,14 +129,22 @@ versions and automation runs is done 500 rows at a time, so it never holds up re
 
 ## Behind a proxy
 
-Put brace-cms behind a proxy that handles TLS, such as Caddy or nginx, and pass
-`X-Forwarded-Proto: https`, so the admin's session cookie is marked secure. Allow request bodies
-as large as your upload limit (20 MB by default).
+Put brace-cms behind a proxy that handles TLS, such as Caddy or nginx, and set `trustProxy: true`
+in the config. Without it brace-cms ignores `X-Forwarded-For`, `X-Forwarded-Proto` and
+`X-Forwarded-Host`, even from a proxy on the same machine, so the admin takes the page for plain
+HTTP: signing in fails with "Cross-site POST form submissions are forbidden" and the session cookie
+is not marked secure. Allow request bodies as large as your upload limit (20 MB by default).
 
-The [audit log](access.md#audit-log) records where each change came from. Behind a proxy, every
-request seems to come from the proxy; set `trustProxy: true` in the config to use the client's
-address from the proxy's `X-Forwarded-For` header instead. Only do that when nothing can reach
-brace-cms except through the proxy, or anyone could send a made-up address.
+With `trustProxy`, the proxy must set `X-Forwarded-For` and `X-Forwarded-Proto: https`, and replace
+any such header the client sent. brace-cms reads them from the right: `true` trusts one proxy
+(the last address in `X-Forwarded-For`), and a number such as `trustProxy: 2` trusts that many, for
+a CDN in front of your own proxy. A site's `domains` are matched on `X-Forwarded-Host` the same
+way, so set it too when you use them.
+
+The [audit log](access.md#audit-log) and the rate limits of forms and visitors use the client's
+address from `X-Forwarded-For`; without `trustProxy` every request seems to come from the proxy.
+Only turn it on when nothing can reach brace-cms except through the proxy, or anyone could send a
+made-up address.
 
 The first admin account is made by whoever opens the admin first, so open it yourself before the
 server is reachable from outside.

@@ -11,9 +11,9 @@ const resolveUser: NonNullable<NonNullable<Config['auth']>['resolveUser']> = ({ 
 const collections: Config['collections'] = [{ slug: 'pages', fields: [{ name: 'title', type: 'text' }] }];
 const admin = { email: 'admin@example.com', password: 'correct horse' };
 
-const start = (auth: Config['auth'] = { resolveUser }) => {
+const start = (auth: Config['auth'] = { resolveUser }, trustProxy?: Config['trustProxy']) => {
 	const db = openDb(':memory:');
-	const app = createApp({ config: defineConfig({ collections, auth }), db });
+	const app = createApp({ config: defineConfig({ collections, auth, trustProxy }), db });
 	const send = (method: string, path: string, headers: Record<string, string> = {}, body?: unknown) =>
 		app.request(path, {
 			method,
@@ -50,12 +50,73 @@ describe('outside logins', () => {
 		}
 	});
 
-	it('ignores the login on a change sent from another origin', async () => {
+	it('ignores the login on a change sent from another origin, scheme, or Sec-Fetch-Site', async () => {
 		const { send } = start();
-		const from = (origin: string) => send('POST', '/api/pages', { ...editor, origin, host: 'cms.test' }, { title: 'x' });
-		expect((await from('https://evil.test')).status).toBe(401);
-		expect((await from('null')).status).toBe(401);
-		expect((await from('https://cms.test')).status).toBe(201);
+		const from = (headers: Record<string, string>) => send('POST', '/api/pages', { ...editor, host: 'cms.test', ...headers }, { title: 'x' });
+		expect((await from({ origin: 'https://evil.test' })).status).toBe(401);
+		expect((await from({ origin: 'null' })).status).toBe(401);
+		// scheme mismatch: http request must reject https origin
+		expect((await from({ origin: 'https://cms.test' })).status).toBe(401);
+		// without trustProxy, x-forwarded-proto and x-forwarded-host are ignored
+		expect((await from({ origin: 'https://cms.test', 'x-forwarded-proto': 'https' })).status).toBe(401);
+		expect((await from({ origin: 'http://other.test', 'x-forwarded-host': 'other.test' })).status).toBe(401);
+		// Sec-Fetch-Site rejects cross-site and same-site even without Origin, accepts same-origin and none
+		expect((await from({ 'sec-fetch-site': 'cross-site' })).status).toBe(401);
+		expect((await from({ 'sec-fetch-site': 'same-site' })).status).toBe(401);
+		expect((await from({ 'sec-fetch-site': 'same-origin' })).status).toBe(201);
+		expect((await from({ 'sec-fetch-site': 'none' })).status).toBe(201);
+		// Referer fallback when Origin is absent
+		expect((await from({ referer: 'https://evil.test/page' })).status).toBe(401);
+		expect((await from({ referer: 'https://cms.test/page' })).status).toBe(401);
+		expect((await from({ referer: 'http://cms.test/page' })).status).toBe(201);
+		// Same scheme + host matches
+		expect((await from({ origin: 'http://cms.test', 'sec-fetch-site': 'same-origin' })).status).toBe(201);
+		// Sec-Fetch-Site: same-origin still validates Origin scheme
+		expect((await from({ origin: 'https://cms.test', 'sec-fetch-site': 'same-origin' })).status).toBe(401);
+		// Safe GET requests are allowed even with cross-site Sec-Fetch-Site
+		expect((await send('GET', '/api/pages?draft=1', { ...editor, host: 'cms.test', 'sec-fetch-site': 'cross-site' })).status).toBe(200);
+
+		// With trustProxy: true, x-forwarded-proto and x-forwarded-host determine expected origin
+		const proxied = start({ resolveUser }, true);
+		expect(
+			(
+				await proxied.send(
+					'POST',
+					'/api/pages',
+					{ ...editor, host: 'internal:4000', 'x-forwarded-host': 'cms.test', 'x-forwarded-proto': 'https', origin: 'https://cms.test' },
+					{ title: 'x' },
+				)
+			).status,
+		).toBe(201);
+		expect(
+			(
+				await proxied.send(
+					'POST',
+					'/api/pages',
+					{ ...editor, host: 'internal:4000', 'x-forwarded-host': 'cms.test', 'x-forwarded-proto': 'https', origin: 'http://cms.test' },
+					{ title: 'x' },
+				)
+			).status,
+		).toBe(401);
+
+		// With trustProxy: 2, selects the 2nd hop from the right
+		const twoHops = start({ resolveUser }, 2);
+		expect(
+			(
+				await twoHops.send(
+					'POST',
+					'/api/pages',
+					{
+						...editor,
+						host: 'internal:4000',
+						'x-forwarded-host': 'spoof.test, cms.test, edge.internal',
+						'x-forwarded-proto': 'http, https, http',
+						origin: 'https://cms.test',
+					},
+					{ title: 'x' },
+				)
+			).status,
+		).toBe(201);
 	});
 
 	it('comes after API keys and before sessions', async () => {

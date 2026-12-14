@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.7.0
+
+### Minor Changes
+
+- API: `X-Forwarded-For`, `X-Forwarded-Host` and `X-Forwarded-Proto` are trusted only with `trustProxy`, which is now `true` (one proxy hop) or a number of hops, read from the right. A loopback address is no longer trusted by itself, so behind any proxy, TLS included, set `trustProxy: true`; without it admin sign-in fails with a 403 "Cross-site POST form submissions are forbidden". The cross-site check of the login behind a proxy compares the scheme too and honours `Sec-Fetch-Site`, and the in-memory rate limiters are bounded and keep a locked key.
+
 ## 0.6.1
 
 ### Patch Changes

@@ -21,6 +21,7 @@ import {
 import { note } from './audit.ts';
 import type { createMailer } from './email.ts';
 import { Cancel, runHook } from './hooks.ts';
+import { createSlidingLimiter } from './limits.ts';
 import { filterSql, parseWhere } from './where.ts';
 
 const verifyUrls = {
@@ -102,19 +103,19 @@ export function createForms(
 	}
 
 	/** Sends per form and address, in memory, so a restart forgets them. */
-	const sent = new Map<string, number[]>();
+	const limitedCount = [...forms.values()].filter((f) => f.rateLimit !== false).length;
+	const formCapacity = Math.max(500, Math.floor(10_000 / Math.max(1, limitedCount)));
+	const limiters = new Map(
+		[...forms.values()]
+			.filter((f) => f.rateLimit !== false)
+			.map((f) => {
+				const { max, minutes } = f.rateLimit ? f.rateLimit : defaultRate;
+				return [f.slug, createSlidingLimiter({ max, windowMs: minutes * 60_000, capacity: formCapacity })];
+			}),
+	);
 	/** Counts a try; the seconds to wait when there have been too many. */
 	function tooMany(form: Form, address: string) {
-		if (form.rateLimit === false) return 0;
-		const { max, minutes } = form.rateLimit ?? defaultRate;
-		const now = Date.now();
-		const since = now - minutes * 60_000;
-		if (sent.size > 10_000) for (const [key, times] of sent) if (times.at(-1)! < since) sent.delete(key);
-		const key = `${form.slug} ${address}`;
-		const times = (sent.get(key) ?? []).filter((time) => time > since);
-		if (times.length >= max) return Math.ceil((times[0] - since) / 1000);
-		sent.set(key, [...times, now]);
-		return 0;
+		return limiters.get(form.slug)?.hit(address) ?? 0;
 	}
 
 	async function passes(captcha: NonNullable<Form['captcha']>, token: unknown, address: string | null) {

@@ -7,7 +7,8 @@ import { Hono, type Context } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
 import { bearer, emailSchema, hashPassword, hashToken, verifyPassword } from './auth.ts';
-import { createLimiter, createTwoFactor, type Realm } from 'brace-auth';
+import { createTwoFactor, type Realm } from 'brace-auth';
+import { createLimiter } from './limits.ts';
 import type { createTokens } from './tokens.ts';
 
 /** Where visitors' rows live; they share the library's two-factor and passkey code with the admin's users. */
@@ -158,7 +159,14 @@ export function createVisitors(
 	const tickets = new Map<string, { id: string; until: number }>();
 	const newTicket = (id: string) => {
 		const now = Date.now();
-		for (const [key, old] of tickets) if (old.until <= now) tickets.delete(key);
+		for (const [key, old] of tickets) {
+			if (old.until <= now) tickets.delete(key);
+			else break;
+		}
+		if (tickets.size >= 10_000) {
+			const oldest = tickets.keys().next().value;
+			if (oldest !== undefined) tickets.delete(oldest);
+		}
 		const ticket = randomBytes(32).toString('base64url');
 		tickets.set(hashToken(ticket), { id, until: now + 5 * 60_000 });
 		return ticket;

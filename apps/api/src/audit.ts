@@ -3,6 +3,7 @@ import { getConnInfo } from '@hono/node-server/conninfo';
 import { Hono, type Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { batchSize, inBatches } from './db.ts';
+import { forwardedHop, trustedHops } from './proxy.ts';
 
 /** What a handler notes for the audit log; the middleware adds who, when and from where. */
 export type AuditNote = {
@@ -49,7 +50,6 @@ const toEntry = (row: AuditRow) => ({
 /** Notes an action for the audit log; the middleware writes it once the response is known. */
 export const note = (c: Context, value: AuditNote) => c.set('audit' as never, value as never);
 
-const loopback = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const maxLimit = 200;
 
 /**
@@ -58,7 +58,7 @@ const maxLimit = 200;
  */
 export function createAudit(
 	db: DatabaseSync,
-	{ days = 365, trustProxy = false, actorOf }: { days?: number; trustProxy?: boolean; actorOf: (c: Context) => Actor },
+	{ days = 365, trustProxy = false, actorOf }: { days?: number; trustProxy?: boolean | number; actorOf: (c: Context) => Actor },
 ) {
 	const insert = db.prepare(
 		'INSERT INTO audit_log (at, actor_type, actor, actor_id, action, collection, entry_id, details, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -104,21 +104,25 @@ export function createAudit(
 	}
 
 	/**
-	 * The client's address. The admin calls the API from its own server and sends the browser's
-	 * address in X-Forwarded-For, which is trusted from a loopback address, or from anywhere with
-	 * `trustProxy`.
+	 * The client's address. An in-process call from the admin (`braceAdmin`) sends the browser's
+	 * address in `X-Forwarded-For`. Direct HTTP calls ignore `X-Forwarded-For` unless `trustProxy`
+	 * is enabled: `true` uses the rightmost hop, and an integer `n` uses the `n`-th hop from the right.
 	 */
 	function addressOf(c: Context): string | null {
 		let remote: string | null = null;
 		try {
-			remote = getConnInfo(c).remote.address ?? null;
+			remote = getConnInfo(c).remote.address?.trim() || null;
 		} catch {
 			// no socket, as in tests
 		}
-		const forwarded = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
+		const header = c.req.header('x-forwarded-for');
 		// a call from the admin in the same process has no socket, and sends the browser's address itself
 		const fromAdmin = (c.env as { braceAdmin?: boolean } | undefined)?.braceAdmin === true;
-		return forwarded && (trustProxy || fromAdmin || (remote !== null && loopback.has(remote))) ? forwarded : remote;
+		if (fromAdmin) {
+			const client = header?.split(',').map((s) => s.trim()).filter(Boolean)[0];
+			return client ?? remote;
+		}
+		return forwardedHop(header, trustedHops(trustProxy)) ?? remote;
 	}
 
 	/** Writes what the handler noted, once the change has been made; requests that change something without a note get a plain row. */

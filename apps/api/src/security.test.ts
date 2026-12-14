@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineConfig } from '@brace-cms/schema';
 import { createApp } from './app.ts';
 import { openDb } from './db.ts';
-import { createLimiter } from './limits.ts';
+import { createBoundedLru, createLimiter, createSlidingLimiter } from './limits.ts';
 
 // What the review of the login code found, as tests.
 
@@ -46,6 +46,121 @@ describe('the login limits count failures, not logins', () => {
 		expect(limit.blocked('a')).toBeGreaterThan(0);
 		limit.clear('a');
 		expect(limit.blocked('a')).toBe(0);
+	});
+});
+
+describe('bounded LRU rate limiter', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('evicts the least recently used entry when capacity is reached', () => {
+		const limit = createLimiter({ max: 2, windowMs: 60_000, capacity: 3 });
+		limit.hit('a');
+		limit.hit('b');
+		limit.hit('c');
+		// Refresh 'a' via hit so 'b' becomes LRU
+		limit.hit('a');
+		expect(limit.blocked('a')).toBeGreaterThan(0);
+		// Inserting 'd' must evict 'b', keeping 'a', 'c', 'd'
+		limit.hit('d');
+		expect(limit.blocked('a')).toBeGreaterThan(0);
+		// 'b' was evicted, so hitting it starts fresh (count 1 -> not blocked)
+		limit.hit('b');
+		expect(limit.blocked('b')).toBe(0);
+	});
+
+	it('refreshes LRU order on blocked() for locked keys so churn cannot evict a lock', () => {
+		const limit = createLimiter({ max: 2, windowMs: 60_000, capacity: 3 });
+		limit.hit('locked');
+		limit.hit('locked');
+		expect(limit.blocked('locked')).toBeGreaterThan(0);
+		limit.hit('other1');
+		limit.hit('other2');
+		// Polling blocked('locked') refreshes its LRU position ahead of other1/other2
+		expect(limit.blocked('locked')).toBeGreaterThan(0);
+		// Inserting 'other3' must evict 'other1', NOT 'locked'
+		limit.hit('other3');
+		expect(limit.blocked('locked')).toBeGreaterThan(0);
+	});
+
+	it('keeps a locked key when other keys fill the store, without anyone asking about it', () => {
+		const limit = createLimiter({ max: 2, windowMs: 60_000, capacity: 5 });
+		limit.hit('victim');
+		limit.hit('victim');
+		for (let i = 0; i < 50; i++) limit.hit(`spray-${i}`);
+		expect(limit.blocked('victim')).toBeGreaterThan(0);
+	});
+
+	it('cleans up expired entries in bounded batches without evicting active keys or failing on out-of-order LRU refreshes', () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(1_000);
+		const limit = createLimiter({ max: 2, windowMs: 1_000, capacity: 4 });
+		// 'a' created at t=1000 (expires t=2000)
+		limit.hit('a');
+		limit.hit('a');
+		vi.setSystemTime(1_500);
+		// 'b', 'c', 'd' created at t=1500 (expire t=2500)
+		limit.hit('b');
+		limit.hit('c');
+		limit.hit('d');
+		// Refresh 'a' in LRU at t=1500 (still expires at t=2000!)
+		expect(limit.blocked('a')).toBeGreaterThan(0);
+		// Advance to t=2100: 'a' is now expired even though it was MRU in LRU; 'b','c','d' are active
+		vi.setSystemTime(2_100);
+		// Inserting 'e' without calling blocked('a') first must prune expired 'a' and keep 'b','c','d'
+		limit.hit('e');
+		expect(limit.blocked('a')).toBe(0);
+		// 'b' (the oldest active key in LRU order) still has count=1 from t=1500, so 1 more hit blocks it
+		limit.hit('b');
+		expect(limit.blocked('b')).toBeGreaterThan(0);
+	});
+
+	it('scans full batch for out-of-order until timestamps at capacity', () => {
+		const lru = createBoundedLru<{ until: number }>(4);
+		// Put a long-lived entry first, followed by short-lived expired entries
+		lru.set('long', { until: 10_000 }, 1_000);
+		lru.set('exp1', { until: 1_500 }, 1_000);
+		lru.set('exp2', { until: 1_500 }, 1_000);
+		lru.set('active', { until: 10_000 }, 1_000);
+		// At t=2000, 'exp1' and 'exp2' are behind 'long' in expiry order; set('new') must reap them
+		lru.set('new', { until: 10_000 }, 2_000);
+		expect(lru.get('long', 2_000)).toBeDefined();
+		expect(lru.get('active', 2_000)).toBeDefined();
+		expect(lru.get('new', 2_000)).toBeDefined();
+		expect(lru.size).toBe(3);
+	});
+
+	it('keeps sliding-window rate limits bounded and retains locked keys', () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(1_000);
+		const limit = createSlidingLimiter({ max: 2, windowMs: 60_000, capacity: 3 });
+		expect(limit.hit('locked')).toBe(0);
+		expect(limit.hit('locked')).toBe(0);
+		expect(limit.hit('locked')).toBeGreaterThan(0);
+		limit.hit('k1');
+		limit.hit('k2');
+		// Probing 'locked' refreshes it in LRU
+		expect(limit.hit('locked')).toBeGreaterThan(0);
+		// 'k3' evicts 'k1', not 'locked'
+		limit.hit('k3');
+		expect(limit.hit('locked')).toBeGreaterThan(0);
+	});
+
+	it('caps memory and stays fast under >10k distinct keys', () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(1_000);
+		const limit = createLimiter({ max: 5, windowMs: 60_000 });
+		limit.hit('k0');
+		for (let i = 1; i <= 10_500; i++) {
+			limit.hit(`k${i}`);
+		}
+		// k0 was evicted when capacity (10_000) was exceeded: 4 hits only reaches count=4 (< max=5), not blocked
+		for (let i = 0; i < 4; i++) limit.hit('k0');
+		expect(limit.blocked('k0')).toBe(0);
+		// k10500 was retained (1 hit earlier + 4 hits = 5 -> blocked)
+		for (let i = 0; i < 4; i++) limit.hit('k10500');
+		expect(limit.blocked('k10500')).toBeGreaterThan(0);
 	});
 });
 

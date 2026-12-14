@@ -60,6 +60,7 @@ import { createPreview, previewPrefix } from './preview.ts';
 import { createEmbeds } from './embeds.ts';
 import { generateOpenApi } from './openapi.ts';
 import { createOutside } from './outside.ts';
+import { forwardedHop, trustedHops } from './proxy.ts';
 import { createRealtime, type ChangeEvent } from './realtime.ts';
 import { createReferences, relationsIn, syncReferences } from './references.ts';
 import { handleMcp } from './mcp.ts';
@@ -1380,7 +1381,7 @@ ${row.id}`, row);
 					}
 					site = asked;
 				} else {
-					const forwarded = config.trustProxy ? c.req.header('x-forwarded-host') : undefined;
+					const forwarded = forwardedHop(c.req.header('x-forwarded-host'), trustedHops(config.trustProxy));
 					const host = (forwarded ?? c.req.header('host') ?? '').split(',')[0].trim().toLowerCase().replace(/:\d+$/, '');
 					site = sites.sites.find((s) => s.domains?.includes(host))?.name ?? sites.defaultSite;
 				}
@@ -1767,7 +1768,10 @@ ${row.id}`, row);
 			const site = c.req.query('site');
 			if (site) url.searchParams.set('site', site);
 			const headers = new Headers({ 'content-type': 'application/json' });
-			for (const name of ['authorization', 'user-agent', 'host', 'x-forwarded-host', 'x-forwarded-for']) {
+			const forward = config.trustProxy
+				? ['authorization', 'user-agent', 'host', 'x-forwarded-host', 'x-forwarded-for']
+				: ['authorization', 'user-agent', 'host'];
+			for (const name of forward) {
 				const value = c.req.header(name);
 				if (value) headers.set(name, value);
 			}

@@ -33,6 +33,16 @@ export type Cms = {
 
 const apiHandler = Symbol.for('brace-cms.api');
 
+const splitHeader = (header: string | string[] | undefined): string[] => {
+	const raw = Array.isArray(header) ? header.join(',') : header;
+	return raw ? raw.split(',').map((s) => s.trim()).filter(Boolean) : [];
+};
+
+const hop = (header: string | string[] | undefined, depth: number): string | undefined => {
+	const parts = splitHeader(header);
+	return parts.length ? parts[Math.max(0, parts.length - depth)] : undefined;
+};
+
 export async function createCms({ config, db: file, uploadsDir, admin = true, apiUrl, schemaFile, loadAdmin }: CmsOptions): Promise<Cms> {
 	const checked = defineConfig(config);
 	const path = file ?? process.env.CMS_DB ?? 'data/cms.db';
@@ -41,16 +51,24 @@ export async function createCms({ config, db: file, uploadsDir, admin = true, ap
 	const api = getRequestListener(app.fetch);
 
 	let pages: ((req: IncomingMessage, res: ServerResponse) => void) | undefined;
+	const trustProxy = checked.trustProxy ?? false;
 	if (admin) {
 		// the admin's server-side code calls the API's handler in process; the address is only for building URLs,
 		// and for a call that finds no handler
 		(globalThis as Record<symbol, unknown>)[apiHandler] = (req: Request) => app.fetch(req, { braceAdmin: true });
 		process.env.CMS_API_URL = apiUrl ?? process.env.CMS_API_URL ?? `http://127.0.0.1:${process.env.PORT ?? 4000}`;
-		// adapter-node assumes https unless ORIGIN is set, which fails its check on form posts.
-		// Take the origin from the request's Host header, and from X-Forwarded-Proto when a TLS
-		// proxy sits in front.
-		process.env.PROTOCOL_HEADER ??= 'x-forwarded-proto';
-		process.env.HOST_HEADER ??= 'host';
+		if (trustProxy) {
+			process.env.PROTOCOL_HEADER ??= 'x-forwarded-proto';
+			// the origin comes from Host: proxies often pass a client's X-Forwarded-Host through unchanged
+			process.env.HOST_HEADER ??= 'host';
+			process.env.ADDRESS_HEADER ??= 'x-forwarded-for';
+			process.env.XFF_DEPTH ??= String(trustProxy === true ? 1 : trustProxy);
+		} else {
+			// adapter-node assumes https unless ORIGIN or PROTOCOL_HEADER is set, which fails its check on
+			// form posts over plain HTTP. Use an internal header only this server writes, ignoring X-Forwarded-*.
+			process.env.PROTOCOL_HEADER ??= 'x-brace-proto';
+			process.env.HOST_HEADER ??= 'host';
+		}
 		// the admin passes uploads on to the API, so it must accept bodies as large as the API does
 		process.env.BODY_SIZE_LIMIT ??= String((checked.media?.maxSize ?? defaultMaxSize) + 1024 * 1024);
 		// loaded only now, since adapter-node reads those variables when it loads
@@ -64,7 +82,17 @@ export async function createCms({ config, db: file, uploadsDir, admin = true, ap
 			if (url === '/api' || url.startsWith('/api/') || url.startsWith('/api?') || url.startsWith('/uploads/')) {
 				api(req, res);
 			} else if (pages) {
-				req.headers['x-forwarded-proto'] ??= 'http';
+				const proto = (req.socket as { encrypted?: boolean } | undefined)?.encrypted ? 'https' : 'http';
+				if (trustProxy) {
+					const depth = trustProxy === true ? 1 : trustProxy;
+					const xff = splitHeader(req.headers['x-forwarded-for']);
+					if (xff.length) req.headers['x-forwarded-for'] = xff.join(', ');
+					else delete req.headers['x-forwarded-for'];
+					const forwardedProto = hop(req.headers['x-forwarded-proto'], depth)?.toLowerCase();
+					req.headers['x-forwarded-proto'] = forwardedProto === 'http' || forwardedProto === 'https' ? forwardedProto : proto;
+				} else {
+					req.headers['x-brace-proto'] = proto;
+				}
 				pages(req, res);
 			} else if (next) next();
 			else res.writeHead(404).end();

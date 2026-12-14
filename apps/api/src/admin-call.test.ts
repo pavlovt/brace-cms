@@ -6,7 +6,7 @@ import { openDb } from './db.ts';
 const config = defineConfig({ collections: [{ slug: 'posts', fields: [{ name: 'title', type: 'text' }] }] });
 
 /** Makes a post as the admin's server would, and says which address the audit log has for it. */
-async function auditedAddress(env?: { braceAdmin: boolean }) {
+async function auditedAddress(env?: Record<string, unknown>, forwardedFor = '203.0.113.9') {
 	const db = openDb(':memory:');
 	const app = createApp({ config, db });
 	const setup = await app.request('/api/auth/setup', {
@@ -18,7 +18,7 @@ async function auditedAddress(env?: { braceAdmin: boolean }) {
 	await app.fetch(
 		new Request('http://127.0.0.1/api/posts', {
 			method: 'POST',
-			headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.9' },
+			headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...(forwardedFor ? { 'x-forwarded-for': forwardedFor } : {}) },
 			body: JSON.stringify({ title: 'Hi' }),
 		}),
 		env,
@@ -29,8 +29,10 @@ async function auditedAddress(env?: { braceAdmin: boolean }) {
 describe('a call from the admin in the same process', () => {
 	it('is audited with the browser address it forwards', async () => {
 		expect(await auditedAddress({ braceAdmin: true })).toBe('203.0.113.9');
+		expect(await auditedAddress({ braceAdmin: true }, ' , ')).toBeNull();
 	});
-	it('is not trusted without the flag, which an HTTP request cannot carry', async () => {
+	it('is not trusted without the flag, even from loopback, which an HTTP request cannot carry', async () => {
 		expect(await auditedAddress()).toBeNull();
+		expect(await auditedAddress({ incoming: { socket: { remoteAddress: '127.0.0.1', remotePort: 1, remoteFamily: 'IPv4' } } })).toBe('127.0.0.1');
 	});
 });
