@@ -38,6 +38,7 @@ versions has a git tag or a GitHub release.
 
 ### Docs
 
+- `AGENTS.md` has security rules for new read and write paths, request values used as object keys, scoped tokens, outbound requests, proxy headers and limits on what strangers can spend. (repo)
 - The roadmap plans three more features after 1.0: cache invalidation (tags and purging for a CDN in front of public collections), feature flags and non-secret settings, and environment checks (declared variables, a boot check, `brace-cms doctor`). Secrets stay out of the database. (roadmap)
 - The docs site has a `sitemap.xml`, a canonical link on every page and, for each guide, a description taken from its intro, so search engines index it. The packages' `homepage` is the docs site. (site)
 
@@ -48,6 +49,7 @@ versions has a git tag or a GitHub release.
 - Hono 5 and brace-auth 0.1.1, which supports it. Nothing changes for users. (API)
 - A trial of [TanStack Oracles](https://tanstack.com/blog/introducing-tanstack-oracles) in `apps/api/src/content-lifecycle.oracle.test.ts`: generated sequences of creating, editing, deleting, restoring, reading and listing entries, checked against a small model of what each should answer. It runs with the other tests. (API)
 - A `.node-version` file naming Node 24, so fnm and other version managers switch to it in the repo. Older Node lacks the full-text search SQLite module and the server fails to start. (CLI)
+- Guard tests for the audit's recurring mistakes: `field-access.test.ts` checks that a field with `access.read` reaches an anonymous reader through none of the read paths (list, one, `select`, `where`, `sort` and its cursor, `?q=`, relation depth, versions); `guards.test.ts` fails when a file that is not on the reviewed list makes outbound requests, or when a workspace package has no `check` script. (API)
 
 ## 0.5.0 - 2026-12-07
 
