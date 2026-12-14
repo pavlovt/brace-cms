@@ -38,6 +38,7 @@ versions has a git tag or a GitHub release.
 
 ### Docs
 
+- The roadmap plans three more features after 1.0: cache invalidation (tags and purging for a CDN in front of public collections), feature flags and non-secret settings, and environment checks (declared variables, a boot check, `brace-cms doctor`). Secrets stay out of the database. (roadmap)
 - The docs site has a `sitemap.xml`, a canonical link on every page and, for each guide, a description taken from its intro, so search engines index it. The packages' `homepage` is the docs site. (site)
 
 ### Infrastructure

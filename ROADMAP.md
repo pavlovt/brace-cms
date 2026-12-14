@@ -346,6 +346,67 @@ currencies at once, marketplaces, our own invoice numbering, and providers other
 Mollie, PayPal and others can come later behind a small adapter. Each site stays responsible for
 its legal duties, such as consumer withdrawal rights, invoices and keeping order records.
 
+## After 1.0: Cache invalidation
+
+**Goal:** a CDN or reverse proxy in front of a public collection (the `cache` setting from the
+performance phase) never serves a stale entry after an editor publishes. Today a published change
+can wait up to `maxAge` to show; this closes that gap.
+
+brace-cms has no response cache of its own, only image variants on disk, so this is about telling
+what sits in front of it. An in-process cache is not planned: SQLite reads are fast, and a second
+cache brings its own invalidation bugs.
+
+| Feature | Taken from | Notes |
+|---|---|---|
+| Cache tags on responses | Cloudflare Cache-Tag, Fastly and Varnish surrogate keys | Reads send `Cache-Tag` and `Surrogate-Key` headers: `collection:posts`, `entry:posts:<id>`, plus the tags of the entries a response embeds with `depth` or references. Purging by tag avoids guessing URLs. Only on responses that are cacheable in public. |
+| Purge on change | Contentful, Sanity webhooks | Publish, unpublish, delete, restore, scheduled publishing, and changes to singletons, redirects and locales send a purge to the configured target. It runs after the commit, in the webhook queue, with its retries and delivery log, and never blocks or fails a save. A change to an entry also purges the entries that embed it. |
+| Purge providers | | `cache: { purge: ... }` in the config: Cloudflare, Fastly, or a plain URL with a header and a body template for anything else. Needs headers on outgoing calls (checked against the webhooks first). Credentials come from environment variables, never the database. |
+| Also an automation action | Directus operations | `purge` as an action of 0.9, so a site can purge extra tags on its own triggers. |
+| Purge from the admin | WordPress cache plugins | A "Purge cache" button per collection and one for everything, in the audit log, for admins and a named role. |
+| Docs | | The caching section of the API guide explains tags, which changes purge what, and how to set up each provider. |
+
+Not in the first version: a purge that waits for the CDN's confirmation, purging browser caches,
+and caching of authenticated reads.
+
+## After 1.0: Feature flags and settings
+
+**Goal:** switch a banner, a checkout or a beta section on and off, and change non-secret
+per-environment values such as the public site URL or a "from" address, from the admin without a
+deploy. Deliberately small. Targeting, percentage rollouts and per-user rules are what Unleash,
+GrowthBook, Flagsmith and OpenFeature are for, and a site that needs them should use one.
+
+| Feature | Taken from | Notes |
+|---|---|---|
+| Flags and settings in one system collection | Payload globals | A built-in collection, not a new subsystem, so they get roles, the audit log, versions, webhooks, automations and MCP for free. Fields: key, description, type, value, enabled, `public`, and an optional per-site or per-locale override (multi-site, 0.5). A flag is a boolean setting; a variable is a string, number or JSON one. |
+| Types | | Boolean, string, number and JSON, with typed reads. |
+| Never secrets | | Passwords, API keys and tokens don't go here (see "Secrets in the database" under not planned). The admin warns when a key or value looks like one, and the docs point to the host's secret store. Values needed before the database opens (`CMS_DB`, `PORT`) or at startup (storage, sign-in) stay environment variables. |
+| Reading | OpenFeature | `GET /api/flags` returns one small document of the flags and settings the caller may see. The client and `typegen` give typed accessors, so `flags.newCheckout` is checked when the site builds. |
+| Names don't leak | | A flag or setting is readable without a token only if marked `public`; the rest need an API key. An unreleased feature's name is not published by accident. |
+| Changes show at once | | The flags endpoint has a short max age and is purged on every change by the cache invalidation above, so a flag flipped during an incident takes effect in seconds. This is why this phase follows that one. |
+| Admin | LaunchDarkly, Unleash | A list with a toggle per flag, a confirmation before changing one marked "production", the last change from the audit log, and a stale-flag warning for flags not read for a set time. Only admins and a named role can edit. |
+| Config and export | | `flags: [...]` in `cms.config.ts` for defaults, with the admin's value on top, exportable as JSON like automations. Shares the 0.7 decision on how the admin writes back to the config. A database restored into another environment brings that environment's values along, so the docs say to review them after a restore. |
+
+Not in the first version: targeting by user, role or country, percentage rollouts (if added later,
+a stable hash of a key the caller supplies), scheduled flips, and a flag history beyond the
+versions and audit log.
+
+## After 1.0: Environment checks
+
+**Goal:** with QA, QA2, staging and production, know what an instance needs, whether it has it, and
+how it differs from another, without storing a single secret in the CMS. Environment variables stay
+where the host keeps them; the CMS only checks and reports.
+
+| Feature | Taken from | Notes |
+|---|---|---|
+| Declared variables | t3-env, envalid | `env: { S3_SECRET: { secret: true, required: true }, PUBLIC_URL: { type: 'url' } }` in `cms.config.ts`: each variable's type, whether it is required, and whether it is a secret. The built-in ones (`CMS_DB`, `PORT`, the storage and sign-in variables) are declared by the core, and plugins declare theirs. |
+| A check at boot | | The server validates them before it starts and fails with one message listing everything missing or malformed, instead of failing later one at a time. |
+| `brace-cms doctor` | | The same check on demand, plus the other things that go wrong on a new host: the database path is writable, the storage and email transports connect, a webhook or purge target answers. Exit code for CI and deploy scripts. |
+| Environment page | | A read-only admin page for admins: each variable, whether it is set, and its value if it is not a secret. A secret shows only "set" or "missing", never the value or its length. |
+| Comparing environments | | `brace-cms config diff <url-a> <url-b>` compares two instances' declared variable names, non-secret values and settings (above), so drift between staging and production shows before a release. Values of secrets are never read. |
+
+Not in the first version: editing environment variables from the admin, which would need the host's
+API, and syncing content between environments (see not planned).
+
 ## Bugs found by the end-to-end tests
 
 The Playwright tests of the admin (`apps/admin/e2e`, run with `pnpm build` then `pnpm e2e`) found five
@@ -360,6 +421,7 @@ bugs and two smaller problems. All are fixed, and each has an ordinary test that
 | Databases other than SQLite | SQLite is the point. An adapter layer would double the work (SveltyCMS supports four). |
 | GraphQL | REST with filters and generated types covers most needs. Could come after 1.0 as an optional layer. |
 | Multi-tenancy, SCIM | Enterprise features, each a project of its own. SAML sign-in is possible through a login proxy and outside logins (0.6). Multi-site (0.5) covers one organisation's several sites; for separate customers, run one instance and one database each. |
+| Secrets in the database | Passwords, API keys and tokens would end up in backups, Litestream copies, a production database restored into QA, versions, the audit log, the API, MCP and webhook payloads. The host's secret store (Docker, Fly, Render, Kubernetes) is the better place, with rotation and access policies. Encrypting with a master key kept outside the database would protect backups but not a compromised server, and still needs one environment variable; it could come later as write-only fields if asked for. |
 | Content environments (Contentful) | A database copy (`brace-cms backup` plus `--db`) covers most cases. |
 | A plugin marketplace | Hooks, custom endpoints and declared permissions first (0.6); a plugin API only once they have settled. |
 | Real-time co-editing (Sanity) | Too large for now. Version history and autosave cover the risk of overwriting someone's work. |
