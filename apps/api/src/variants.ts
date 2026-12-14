@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readdirSync, renameSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** What `?w=&h=&fit=&format=` asks of an image. */
@@ -11,8 +12,19 @@ export type VariantSpec = {
 };
 
 export const maxDimension = 4000;
+/** Maximum input image pixel count allowed on upload and passed to `sharp` (`limitInputPixels`). */
+export const maxInputPixels = 50_000_000;
 /** How many variants of one file are kept on disk; more are made but not kept. */
 export const maxCachedVariants = 30;
+/** Maximum number of concurrent Sharp variant jobs. */
+export const maxConcurrentVariants = 2;
+
+/** Thrown when an image exceeds `maxInputPixels`. */
+export class ImageTooLarge extends Error {
+	constructor() {
+		super(`Image exceeds maximum ${maxInputPixels} pixels`);
+	}
+}
 
 const formats = new Set(['webp', 'avif', 'jpeg', 'png']);
 /** Images sharp can resize without losing anything that matters, such as animation. */
@@ -50,32 +62,34 @@ export const variantName = (spec: VariantSpec, ext: string) =>
 	`${spec.width ?? 'auto'}x${spec.height ?? 'auto'}-${spec.fit}.${ext}`;
 
 /**
- * For `cover`: scale the image to just fill the box, then cut the box out around the focal
- * point (0 to 1 across and down), kept inside the scaled image.
+ * For `cover`: cut the largest box of the target aspect ratio from the source around the focal
+ * point (0 to 1 across and down), then resize that crop to the target box. Extracting before
+ * resizing prevents extreme aspect ratios from allocating huge intermediate images.
  */
 export function coverCrop(
 	source: { width: number; height: number },
 	box: { width: number; height: number },
 	focal: { x: number; y: number },
 ) {
-	const scale = Math.max(box.width / source.width, box.height / source.height);
-	const width = Math.max(box.width, Math.round(source.width * scale));
-	const height = Math.max(box.height, Math.round(source.height * scale));
+	const srcRatio = source.width / source.height;
+	const boxRatio = box.width / box.height;
+	const width = srcRatio > boxRatio ? Math.max(1, Math.min(source.width, Math.round(source.height * boxRatio))) : source.width;
+	const height = srcRatio > boxRatio ? source.height : Math.max(1, Math.min(source.height, Math.round(source.width / boxRatio)));
 	const clamp = (n: number, max: number) => Math.min(Math.max(n, 0), max);
 	return {
-		resize: { width, height },
 		extract: {
-			left: clamp(Math.round(focal.x * width - box.width / 2), width - box.width),
-			top: clamp(Math.round(focal.y * height - box.height / 2), height - box.height),
-			width: box.width,
-			height: box.height,
+			left: clamp(Math.round(focal.x * source.width - width / 2), source.width - width),
+			top: clamp(Math.round(focal.y * source.height - height / 2), source.height - height),
+			width,
+			height,
 		},
+		resize: { width: box.width, height: box.height },
 	};
 }
 
 /** The part of sharp used here; sharp itself is optional and not a dependency. */
 type Sharp = {
-	(input: string): SharpImage;
+	(input: string | Buffer, options?: { limitInputPixels?: number | boolean }): SharpImage;
 };
 type SharpImage = {
 	metadata(): Promise<{ width?: number; height?: number; orientation?: number }>;
@@ -86,6 +100,23 @@ type SharpImage = {
 	toFile(path: string): Promise<unknown>;
 	toBuffer(): Promise<Buffer>;
 };
+
+let activeVariants = 0;
+const variantQueue: (() => void)[] = [];
+async function withVariantSlot<T>(fn: () => Promise<T>): Promise<T> {
+	if (activeVariants < maxConcurrentVariants) {
+		activeVariants++;
+	} else {
+		await new Promise<void>((resolve) => variantQueue.push(resolve));
+	}
+	try {
+		return await fn();
+	} finally {
+		const next = variantQueue.shift();
+		if (next) next();
+		else activeVariants--;
+	}
+}
 
 let sharp: Promise<Sharp | undefined> | undefined;
 /** Loads sharp from the project that runs brace-cms, once. Undefined when it isn't installed. */
@@ -116,29 +147,47 @@ export async function makeVariant(
 	const target = join(cacheDir, variantName(spec, ext));
 	if (existsSync(target)) return { path: target };
 
-	// photos taken sideways are turned the right way up first, which swaps their sides
-	const meta = await sharpFn(source.path).metadata();
-	const turned = (meta.orientation ?? 1) >= 5;
-	const width = turned ? meta.height : meta.width;
-	const height = turned ? meta.width : meta.height;
-	let image = sharpFn(source.path).rotate();
-	if (spec.fit === 'cover' && spec.width && spec.height && width && height) {
-		const crop = coverCrop(
-			{ width, height },
-			{ width: spec.width, height: spec.height },
-			{ x: source.focalX ?? 0.5, y: source.focalY ?? 0.5 },
-		);
-		image = image.resize(crop.resize).extract(crop.extract);
-	} else if (spec.width || spec.height) {
-		image = image.resize({ width: spec.width, height: spec.height, fit: 'inside', withoutEnlargement: true });
-	}
-	image = image.toFormat(ext);
+	return withVariantSlot(async () => {
+		if (existsSync(target)) return { path: target };
+		const sharpOpts = { limitInputPixels: maxInputPixels };
+		// photos taken sideways are turned the right way up first, which swaps their sides
+		const meta = await sharpFn(source.path, sharpOpts).metadata();
+		const orientation = meta.orientation ?? 1;
+		const turned = orientation >= 5 && orientation <= 8;
+		const needsRotate = orientation >= 2 && orientation <= 8;
+		const width = turned ? meta.height : meta.width;
+		const height = turned ? meta.width : meta.height;
+		if (width && height && width * height > maxInputPixels) throw new ImageTooLarge();
 
-	mkdirSync(cacheDir, { recursive: true });
-	if (readdirSync(cacheDir).length >= maxCachedVariants) return { bytes: await image.toBuffer(), ext };
-	// written aside and renamed, so a request never reads half a file
-	const partial = `${target}.${process.pid}.${Date.now()}.tmp`;
-	await image.toFile(partial);
-	renameSync(partial, target);
-	return { path: target };
+		let image: SharpImage;
+		if (spec.fit === 'cover' && spec.width && spec.height && width && height) {
+			const crop = coverCrop(
+				{ width, height },
+				{ width: spec.width, height: spec.height },
+				{ x: source.focalX ?? 0.5, y: source.focalY ?? 0.5 },
+			);
+			// sharp runs pre-resize extract before EXIF rotate; materialize rotated pixels when orientation is 2..8
+			const input = needsRotate ? await sharpFn(source.path, sharpOpts).rotate().toBuffer() : source.path;
+			image = sharpFn(input, sharpOpts).extract(crop.extract).resize({ ...crop.resize, fit: 'fill' });
+		} else {
+			image = sharpFn(source.path, sharpOpts).rotate();
+			if (spec.width || spec.height) {
+				image = image.resize({ width: spec.width, height: spec.height, fit: 'inside', withoutEnlargement: true });
+			}
+		}
+		image = image.toFormat(ext);
+
+		mkdirSync(cacheDir, { recursive: true });
+		const cached = readdirSync(cacheDir).filter((name) => !name.endsWith('.tmp')).length;
+		if (cached >= maxCachedVariants) return { bytes: await image.toBuffer(), ext };
+		// written aside with a unique temp name and renamed, so a request never reads half a file
+		const partial = `${target}.${randomUUID()}.tmp`;
+		try {
+			await image.toFile(partial);
+			renameSync(partial, target);
+		} finally {
+			rmSync(partial, { force: true });
+		}
+		return { path: target };
+	});
 }

@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.6.1
+
+### Patch Changes
+
+- API: enforce a 50-megapixel image ceiling on upload and in `sharp` (`limitInputPixels`), extract `cover` crops before resizing, bound concurrent variant jobs, and clean up `.tmp` files safely.
+
 ## 0.6.0
 
 ### Minor Changes

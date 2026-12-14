@@ -11,7 +11,7 @@ import * as v from 'valibot';
 import type { MediaStorage } from '@brace-cms/schema';
 import type { Media } from '@brace-cms/schema/client';
 import { createStorage, StorageFailed } from './storage.ts';
-import { loadSharp, makeVariant, parseVariant, resizable } from './variants.ts';
+import { ImageTooLarge, loadSharp, makeVariant, maxInputPixels, parseVariant, resizable } from './variants.ts';
 import { note } from './audit.ts';
 
 type MediaRow = {
@@ -76,15 +76,22 @@ export function imageInfo(bytes: Buffer): { mimeType: string; width: number | nu
 		return { mimeType: 'image/gif', width: bytes.readUInt16LE(6), height: bytes.readUInt16LE(8) };
 	}
 	if (bytes.length >= 4 && bytes[0] === 0xff && bytes[1] === 0xd8) {
-		// walk the segments to a start-of-frame marker, which holds the size
+		// walk the segments to a start-of-frame marker, skipping 0xFF fill bytes and standalone markers
 		let at = 2;
-		while (at + 9 < bytes.length) {
-			if (bytes[at] !== 0xff) return undefined;
-			const marker = bytes[at + 1];
+		while (at < bytes.length) {
+			while (at < bytes.length && bytes[at] === 0xff) at++;
+			if (at >= bytes.length) break;
+			const marker = bytes[at++];
+			if (marker === 0xd9 || marker === 0xda) break; // EOI or SOS
+			if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue; // standalone markers
+			if (at + 2 > bytes.length) break;
+			const segLen = bytes.readUInt16BE(at);
+			if (segLen < 2 || at + segLen > bytes.length) break;
 			if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-				return { mimeType: 'image/jpeg', height: bytes.readUInt16BE(at + 5), width: bytes.readUInt16BE(at + 7) };
+				if (segLen < 7) break;
+				return { mimeType: 'image/jpeg', height: bytes.readUInt16BE(at + 3), width: bytes.readUInt16BE(at + 5) };
 			}
-			at += 2 + bytes.readUInt16BE(at + 2);
+			at += segLen;
 		}
 		return { mimeType: 'image/jpeg', width: null, height: null };
 	}
@@ -268,6 +275,14 @@ export function createMedia(
 			if (!image && claimed.startsWith('image/')) {
 				return c.json({ error: 'invalid', issues: { file: ['Not an image this server can read'] } }, 400);
 			}
+			if (image && image.mimeType !== 'image/svg+xml') {
+				if (image.width === null || image.height === null || image.width <= 0 || image.height <= 0) {
+					return c.json({ error: 'invalid', issues: { file: ['Not an image this server can read'] } }, 400);
+				}
+				if (image.width * image.height > maxInputPixels) {
+					return c.json({ error: 'too_large', maxPixels: maxInputPixels }, 413);
+				}
+			}
 			const alt = typeof body.alt === 'string' && body.alt.trim() ? body.alt.trim().slice(0, 500) : null;
 
 			const into = v.safeParse(folder, typeof body.folder === 'string' ? body.folder : '');
@@ -353,9 +368,13 @@ export function createMedia(
 		if (!body) return null;
 		mkdirSync(dirname(file), { recursive: true });
 		// written aside and renamed, so a request never reads half a file
-		const partial = `${file}.${process.pid}.${Date.now()}.tmp`;
-		await pipeline(Readable.fromWeb(body as never), createWriteStream(partial));
-		renameSync(partial, file);
+		const partial = `${file}.${randomUUID()}.tmp`;
+		try {
+			await pipeline(Readable.fromWeb(body as never), createWriteStream(partial));
+			renameSync(partial, file);
+		} finally {
+			rmSync(partial, { force: true });
+		}
 		return file;
 	};
 
@@ -383,7 +402,15 @@ export function createMedia(
 			if (spec && sharp) {
 				const file = await localFile(media);
 				if (!file) return c.json({ error: 'not_found' }, 404);
-				const variant = await makeVariant(sharp, { path: file, ...media }, spec, join(cacheDir!, media.id, 'variants'));
+				let variant: Awaited<ReturnType<typeof makeVariant>>;
+				try {
+					variant = await makeVariant(sharp, { path: file, ...media }, spec, join(cacheDir!, media.id, 'variants'));
+				} catch (e) {
+					if (e instanceof ImageTooLarge || (e instanceof Error && /pixel limit/i.test(e.message))) {
+						return c.json({ error: 'too_large', maxPixels: maxInputPixels }, 413);
+					}
+					return c.json({ error: 'invalid_image' }, 422);
+				}
 				const type = `image/${spec.format ?? media.mimeType.split('/')[1]}`;
 				if ('bytes' in variant) return c.body(new Uint8Array(variant.bytes), 200, headers(type, 'inline'));
 				return c.body(Readable.toWeb(createReadStream(variant.path)) as ReadableStream, 200, headers(type, 'inline'));

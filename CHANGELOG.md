@@ -24,6 +24,7 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- Hardened image uploads and `sharp` variants: enforce a 50-megapixel ceiling on upload (`413`) and in `sharp` (`limitInputPixels`), reject zero/unreadable raster dimensions, extract `cover` crops before resizing to avoid extreme aspect-ratio dimension explosions, cap concurrent variant jobs at 2, and clean up unique `.tmp` files in `finally` without counting them toward `maxCachedVariants`. (API)
 - Sorting by a field with `access.read` now returns `400`, `?q=` skips title fields with `access.read`, `?sort=constructor` (and other prototype keys) returns `400` instead of a SQL error, and MCP tools refuse reserved collection sub-route names as entry IDs. (API)
 - Adding a comment, scheduling, moving the stage and the other actions on an entry's page no longer replace edits that are not saved yet with the stored ones. If someone else changed the entry meanwhile, the save is refused as before instead of overwriting it. (admin) ([d515a6e])
 - File sizes under a kilobyte read "272 bytes" instead of "272 byte", and the second card of the login page (reset and sign-in links) no longer has twice the space at its top. (admin)

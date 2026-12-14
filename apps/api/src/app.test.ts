@@ -717,15 +717,15 @@ describe('image variants', () => {
 	it('crops around the focal point, inside the image', () => {
 		const wide = { width: 2000, height: 1000 };
 		const square = { width: 500, height: 500 };
-		// scaled to 1000 x 500, then a 500 square cut out
+		// a 1000 square cut from the source around the focal point, then resized to 500 x 500
 		expect(coverCrop(wide, square, { x: 0.5, y: 0.5 })).toEqual({
-			resize: { width: 1000, height: 500 },
-			extract: { left: 250, top: 0, width: 500, height: 500 },
+			extract: { left: 500, top: 0, width: 1000, height: 1000 },
+			resize: { width: 500, height: 500 },
 		});
-		expect(coverCrop(wide, square, { x: 0.75, y: 0.5 }).extract.left).toBe(500);
+		expect(coverCrop(wide, square, { x: 0.75, y: 0.5 }).extract.left).toBe(1000);
 		// a point near the edge doesn't push the box out of the image
-		expect(coverCrop(wide, square, { x: 1, y: 0 }).extract).toEqual({ left: 500, top: 0, width: 500, height: 500 });
-		expect(coverCrop(wide, square, { x: 0, y: 1 }).extract).toEqual({ left: 0, top: 0, width: 500, height: 500 });
+		expect(coverCrop(wide, square, { x: 1, y: 0 }).extract).toEqual({ left: 1000, top: 0, width: 1000, height: 1000 });
+		expect(coverCrop(wide, square, { x: 0, y: 1 }).extract).toEqual({ left: 0, top: 0, width: 1000, height: 1000 });
 	});
 
 	it('serves the original when sharp is not installed, and rejects a bad query', async () => {
