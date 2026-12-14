@@ -23,8 +23,9 @@ and see the tests that guard them.
 - **A token or link is scoped to what it opens**: collection, entry, site, expiry. Never a global one.
 - **Outbound requests need an owner.** A new call to another server (`fetch`, or an injected `fetchFn`) must say
   where it may connect: no private or link-local addresses unless the config allows them, and redirects refused
-  or re-checked. Use `safeFetch` once it exists (WP-08 in [docs/audit-plan.md](docs/audit-plan.md)). Until then a
-  new file with `fetch` must be added, with a reason, to the list in `apps/api/src/guards.test.ts`.
+  or re-checked. Use `safeFetch` (`apps/api/src/safe-fetch.ts`) for any address that comes from stored data, a
+  person or an import, passing `webhooks.allowPrivate`. A new file that calls a fixed or operator-set endpoint
+  some other way must be added, with a reason, to the list in `apps/api/src/guards.test.ts`.
 - **Anything that trusts a header (`X-Forwarded-*`, `Host`, `Origin`) does so only when `trustProxy` is on.**
 - **Limit what a stranger can make the server spend**: pixels, bytes, rows, depth, time. Public routes get a cap.
 - **A new workspace package has a `check` script**, so `pnpm check` covers it (guarded in `guards.test.ts`).

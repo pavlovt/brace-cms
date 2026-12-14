@@ -35,7 +35,7 @@ export default defineConfig({
 
 The config also takes `media: { maxSize }` (see [media](media.md)), `versions: { max }`
 (see [publishing](publishing.md#history)), `roles`, `audit: { days }`, `cors` (see [deployment](deployment.md#calling-the-api-from-other-sites)) and `endpoints` and `modules` (see [hooks](hooks.md#custom-endpoints)), `trustProxy` (see
-[access](access.md)), and a collection's `workflow` (see [publishing](publishing.md#review-workflow)).
+[access](access.md)), `webhooks: { allowPrivate }` (see [webhooks](webhooks.md#private-addresses)), and a collection's `workflow` (see [publishing](publishing.md#review-workflow)).
 
 ## Fields
 
@@ -227,6 +227,7 @@ fields: [{ name: 'title', type: 'text' }, seoFields()]
 asks the provider (oEmbed) and stores `{ url, provider, title, html }` with `author`, `thumbnail`,
 `width` and `height` when given, so your site renders it without calling out. Only these providers
 are called; list your Mastodon servers in `embeds: { mastodon: ['mastodon.social'] }` (the default).
+A server at a private address is refused unless [`webhooks.allowPrivate`](webhooks.md#private-addresses).
 Rich text takes embeds too. `renderRichText` writes them as links, or with `{ embeds: true }` as the
 provider's own code: that is third-party HTML, so use it only on documents from your brace-cms.
 A link that stays the same is not looked up again. `brace-cms import` takes stored embeds as they are.

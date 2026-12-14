@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
+import { safeFetch, type SafeInit } from './safe-fetch.ts';
 
 export const webhookEvents = ['entry.publish', 'entry.unpublish', 'entry.delete', 'entry.stage', 'release.publish', 'form.submit'] as const;
 export type WebhookEvent = (typeof webhookEvents)[number] | 'ping';
@@ -68,9 +69,13 @@ export const sign = (secret: string, body: string) => `sha256=${createHmac('sha2
 
 /**
  * Webhooks: who to call on which events, and the calls themselves with every try, retried with
- * waits that grow. `fetchFn` is for tests.
+ * waits that grow. A call to a private address is refused unless `allowPrivate`. `fetchFn` is for tests.
  */
-export function createWebhooks(db: DatabaseSync, { fetchFn = fetch }: { fetchFn?: typeof fetch } = {}) {
+export function createWebhooks(
+	db: DatabaseSync,
+	{ fetchFn, allowPrivate = false }: { fetchFn?: typeof fetch; allowPrivate?: boolean } = {},
+) {
+	const send = fetchFn ?? ((url: string, init: SafeInit) => safeFetch(url, { ...init, allowPrivate }));
 	const listRows = db.prepare('SELECT * FROM webhooks ORDER BY created_at');
 	const getRow = db.prepare('SELECT * FROM webhooks WHERE id = ?');
 	const insertDelivery = db.prepare(
@@ -96,7 +101,7 @@ export function createWebhooks(db: DatabaseSync, { fetchFn = fetch }: { fetchFn?
 		let statusCode: number | null = null;
 		let error: string | null = null;
 		try {
-			const res = await fetchFn(url, {
+			const res = await send(url, {
 				method: 'POST',
 				headers: {
 					'content-type': 'application/json',
@@ -111,6 +116,7 @@ export function createWebhooks(db: DatabaseSync, { fetchFn = fetch }: { fetchFn?
 			});
 			statusCode = res.status;
 			if (!res.ok) error = `HTTP ${res.status}`;
+			await res.body?.cancel(); // the answer isn't read
 		} catch (e) {
 			error = (e as Error).name === 'TimeoutError' ? `No answer within ${timeoutMs / 1000} s` : (e as Error).message;
 		}

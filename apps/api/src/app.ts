@@ -368,7 +368,7 @@ export function createApp({
 	});
 	const versions = createVersions(db, config.versions);
 	versions.purge();
-	const webhooks = createWebhooks(db, { fetchFn: webhookFetch });
+	const webhooks = createWebhooks(db, { fetchFn: webhookFetch, allowPrivate: config.webhooks?.allowPrivate });
 	const preview = createPreview(db);
 	const references = createReferences(db, config);
 	const redirects = createRedirects(db, config);
@@ -377,7 +377,11 @@ export function createApp({
 	const locks = createLocks(db);
 	const trash = createTrash(db, config.trash);
 	trash.purge();
-	const resolveEmbeds = createEmbeds({ mastodon: config.embeds?.mastodon ?? ['mastodon.social'], fetchFn: embedFetch });
+	const resolveEmbeds = createEmbeds({
+		mastodon: config.embeds?.mastodon ?? ['mastodon.social'],
+		fetchFn: embedFetch,
+		allowPrivate: config.webhooks?.allowPrivate,
+	});
 	const realtime = createRealtime();
 
 	const getRow = db.prepare('SELECT * FROM entries WHERE collection = ? AND id = ?');

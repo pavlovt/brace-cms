@@ -107,6 +107,11 @@ describe('defineConfig', () => {
 		expect(() => defineConfig({ collections: [], audit: { days: 0 } })).toThrow(/audit.days/);
 	});
 
+	it('checks webhooks.allowPrivate', () => {
+		expect(() => defineConfig({ collections: [], webhooks: { allowPrivate: true } })).not.toThrow();
+		expect(() => defineConfig({ collections: [], webhooks: { allowPrivate: 'yes' as unknown as boolean } })).toThrow(/webhooks.allowPrivate/);
+	});
+
 	it('checks workflows', () => {
 		const withWorkflow = (workflow: Workflow) => () =>
 			defineConfig({ collections: [{ slug: 'a', workflow, fields: [] }], roles: { reviewer: { collections: {} } } });

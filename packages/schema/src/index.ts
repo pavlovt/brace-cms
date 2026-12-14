@@ -652,6 +652,13 @@ export interface Config {
 	/** The Mastodon servers whose posts can be embedded. */
 	embeds?: { mastodon?: string[] };
 	/**
+	 * Calls to addresses that admins, editors or an import file give: webhooks, automations' calls, oEmbed
+	 * lookups and the WordPress image download. They go to public addresses only, refusing loopback, private,
+	 * link-local and cloud metadata ones, also after a redirect. `allowPrivate: true` lets them reach those,
+	 * for an intranet. Default: false.
+	 */
+	webhooks?: { allowPrivate?: boolean };
+	/**
 	 * Outside logins. `resolveUser` says who a request is from, as a login proxy or the app
 	 * brace-cms is mounted in knows it, or null. A user with the same email as one in the admin is
 	 * that user; another needs a `role`. It must trust only what that proxy or app alone can send.
@@ -1038,6 +1045,8 @@ export function defineConfig(config: Config): Config {
 	for (const host of config.embeds?.mastodon ?? []) {
 		if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host)) throw new Error(`embeds.mastodon: "${host}" must be a host name such as mastodon.social`);
 	}
+	const allowPrivate = config.webhooks?.allowPrivate;
+	if (allowPrivate !== undefined && typeof allowPrivate !== 'boolean') throw new Error('webhooks.allowPrivate must be true or false');
 	const { resolveUser, passwordLogin } = config.auth ?? {};
 	if (resolveUser !== undefined && typeof resolveUser !== 'function') throw new Error('auth.resolveUser must be a function');
 	if (passwordLogin === false && !resolveUser) throw new Error('auth.passwordLogin: false needs auth.resolveUser, or nobody could sign in');

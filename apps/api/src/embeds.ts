@@ -10,6 +10,7 @@ import {
 	type Field,
 	type Issues,
 } from '@brace-cms/schema';
+import { safeFetch, type SafeInit } from './safe-fetch.ts';
 
 const timeout = 5000;
 const maxAnswer = 200_000;
@@ -70,15 +71,20 @@ async function eachEmbed(fields: Field[], doc: Record<string, unknown>, onEmbed:
 	await visit(fields, doc, '');
 }
 
-export function createEmbeds({ mastodon, fetchFn = fetch }: { mastodon: string[]; fetchFn?: typeof fetch }) {
+/** `allowPrivate` lets a Mastodon server be at a private address, as `webhooks.allowPrivate` says. */
+export function createEmbeds({ mastodon, fetchFn, allowPrivate = false }: { mastodon: string[]; fetchFn?: typeof fetch; allowPrivate?: boolean }) {
+	const send = fetchFn ?? ((url: string, init: SafeInit) => safeFetch(url, { ...init, allowPrivate, maxBytes: maxAnswer }));
 	async function lookUp(url: string, provider: EmbedProvider): Promise<Embed> {
 		const endpoint = provider === 'mastodon' ? `https://${new URL(url).hostname}/api/oembed` : endpoints[provider];
-		const res = await fetchFn(`${endpoint}?format=json&url=${encodeURIComponent(url)}`, {
+		const res = await send(`${endpoint}?format=json&url=${encodeURIComponent(url)}`, {
 			signal: AbortSignal.timeout(timeout),
 			redirect: 'error',
 			headers: { accept: 'application/json' },
 		});
-		if (!res.ok) throw new Error(`it answered ${res.status}`);
+		if (!res.ok) {
+			await res.body?.cancel(); // or the socket stays open until the timeout
+			throw new Error(`it answered ${res.status}`);
+		}
 		const text = await res.text();
 		if (text.length > maxAnswer) throw new Error('its answer is too large');
 		const answer = JSON.parse(text) as Record<string, unknown>;

@@ -52,6 +52,28 @@ const ok = signature.length === expected.length && timingSafeEqual(Buffer.from(s
 [Automations](automations.md) can call other addresses too. Those calls are listed and retried the same way,
 and are not signed.
 
+## Private addresses
+
+Webhooks and automations call public addresses only. A URL whose host is, or resolves to, a loopback,
+private (`10.x`, `172.16–31.x`, `192.168.x`, `fc00::/7`), link-local (`169.254.x`, `fe80::/10`, the cloud
+metadata address `169.254.169.254`), carrier-grade NAT or reserved address is refused, and the try is logged
+with the reason. A redirect isn't followed: a `3xx` answer counts as a failure. The call goes to the address
+that was checked, so a name can't resolve to a public address for the check and to a private one for the call.
+These calls don't use `HTTP_PROXY` or `NODE_USE_ENV_PROXY`, since a proxy would resolve the name itself: a
+server that reaches the internet only through an egress proxy can't send them.
+
+For an intranet, where the receiver is on your own network, allow them in the config:
+
+```ts
+export default defineConfig({
+  webhooks: { allowPrivate: true },
+  // …
+});
+```
+
+The same switch applies to oEmbed lookups of [embeds](content-model.md#embeds) and the images of a
+WordPress import.
+
 ## Retries
 
 A call that doesn't get a `2xx` answer within 10 seconds is tried again after 1 minute, 5

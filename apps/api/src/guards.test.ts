@@ -20,22 +20,30 @@ const server = [...sources(join(root, 'apps/api/src')), ...sources(join(root, 'p
 const named = (files: string[]) => files.map((f) => relative(root, f).replaceAll('\\', '/')).sort();
 
 describe('outbound requests', () => {
-	// Every place that can call another server. Each takes an injectable `fetchFn`, and each must answer for
-	// where it may connect (private addresses, redirects) before it is added here. When `safeFetch` exists
-	// (docs/audit-plan.md, WP-08) these files use it and this list stops growing.
+	// Every place that calls another server with `fetch`, `node:http(s)` or a socket. An address that comes
+	// from stored data or a person (webhooks, automations, oEmbed, an import file) goes through `safeFetch`,
+	// which refuses private addresses and checks redirects; only fixed or operator-set endpoints are listed.
 	const allowed = [
-		'apps/api/src/embeds.ts', // oEmbed providers
+		'apps/api/src/email.ts', // the SMTP server from the config
 		'apps/api/src/forms.ts', // the captcha provider's verify URL
-		'apps/api/src/hooks.ts', // `ctx.fetch` for modules, limited to the hosts they declare
+		'apps/api/src/hooks.ts', // `ctx.fetch` for the config's code, and for modules limited to the hosts they declare
+		'apps/api/src/safe-fetch.ts', // the helper itself
 		'apps/api/src/storage.ts', // the S3 endpoint from the config
 		'apps/api/src/translate.ts', // the translation provider
-		'apps/api/src/webhooks.ts', // URLs entered by admins
-		'apps/api/src/wordpress.ts', // images in an import file
 	];
 
 	it('are made only from the files that were reviewed for it', () => {
-		const calling = server.filter((file) => /(?:=\s*fetch\b|globalThis\.fetch|(?<![.\w])fetch\()/.test(readFileSync(file, 'utf8')));
+		const calling = server.filter((file) =>
+			/(?:=\s*fetch\b|globalThis\.fetch|(?<![.\w])fetch\(|import (?:\w+|\{[^}]*\b(?:request|get|connect)\b[^}]*\}) from 'node:(?:https?|net|tls)')/.test(
+				readFileSync(file, 'utf8'),
+			),
+		);
 		expect(named(calling).filter((file) => !allowed.includes(file))).toEqual([]);
+	});
+
+	it('to addresses from stored data or an import go through safeFetch', () => {
+		const callers = ['apps/api/src/embeds.ts', 'apps/api/src/webhooks.ts', 'apps/api/src/wordpress.ts'];
+		expect(callers.filter((file) => !/import \{[^}]*\bsafeFetch\b[^}]*\} from '\.\/safe-fetch\.ts'/.test(readFileSync(join(root, file), 'utf8')))).toEqual([]);
 	});
 });
 

@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.8.0
+
+### Minor Changes
+
+- API: webhooks, automations' calls, oEmbed lookups and the WordPress image download refuse loopback, private, link-local and cloud metadata addresses (also after a redirect and against DNS rebinding). A webhook to an intranet address now fails unless the new config option `webhooks.allowPrivate: true` is set.
+
 ## 0.7.2
 
 ### Patch Changes

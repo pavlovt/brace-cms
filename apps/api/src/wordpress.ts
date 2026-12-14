@@ -6,6 +6,7 @@ import { embedProvider, localeInfo, richTextToText, slugify, type Collection, ty
 import { createEmbeds } from './embeds.ts';
 import { defaultMaxSize, imageInfo, safeFilename } from './media.ts';
 import { diskStorage, type Storage } from './storage.ts';
+import { safeFetch, type SafeInit } from './safe-fetch.ts';
 import { importData, type ExportedEntry, type ImportResult } from './transfer.ts';
 import { decodeEntities, htmlToRichText } from './wordpress-html.ts';
 
@@ -113,7 +114,7 @@ export async function importWordpress(
 		uploadsDir,
 		storage = diskStorage(uploadsDir),
 		dryRun = false,
-		fetchFn = fetch,
+		fetchFn,
 	}: { uploadsDir: string; /** Where files go instead of `uploadsDir`. */ storage?: Storage; dryRun?: boolean; fetchFn?: typeof fetch },
 ): Promise<WordpressResult> {
 	const empty = { created: 0, updated: 0, notes: [] as string[], images: 0 };
@@ -137,7 +138,11 @@ export async function importWordpress(
 	const notes: string[] = [];
 	const locale = localeInfo(config)?.defaultLocale;
 	const mastodon = config.embeds?.mastodon ?? ['mastodon.social'];
-	const resolveEmbed = createEmbeds({ mastodon, fetchFn });
+	const allowPrivate = config.webhooks?.allowPrivate ?? false;
+	const resolveEmbed = createEmbeds({ mastodon, fetchFn, allowPrivate });
+	const maxSize = config.media?.maxSize ?? defaultMaxSize;
+	// the file's image addresses are called like a webhook's: public ones only, unless allowPrivate
+	const download = fetchFn ?? ((url: string, init: SafeInit) => safeFetch(url, { ...init, allowPrivate, maxBytes: maxSize }));
 	const attachments = new Map(wxr.items.filter((i) => i.type === 'attachment').map((i) => [i.id, i]));
 	/** Ids come from WordPress's, so running the import again updates instead of adding copies. */
 	const idOf = (part: string, key: string) => `wp-${part}-${/^\d+$/.test(key) ? key : createHash('sha256').update(key).digest('hex').slice(0, 12)}`;
@@ -150,10 +155,13 @@ export async function importWordpress(
 			media.set(src, null);
 			try {
 				if (!/^https?:\/\//.test(src)) throw new Error('not a web address');
-				const res = await fetchFn(src, { signal: AbortSignal.timeout(30_000) });
-				if (!res.ok) throw new Error(`the server answered ${res.status}`);
+				const res = await download(src, { signal: AbortSignal.timeout(30_000) });
+				if (!res.ok) {
+					await res.body?.cancel(); // or the socket stays open until the timeout
+					throw new Error(`the server answered ${res.status}`);
+				}
 				const bytes = Buffer.from(await res.arrayBuffer());
-				if (bytes.length > (config.media?.maxSize ?? defaultMaxSize)) throw new Error('it is larger than media.maxSize');
+				if (bytes.length > maxSize) throw new Error('it is larger than media.maxSize');
 				const info = imageInfo(bytes);
 				if (!info) throw new Error('it is not an image');
 				const filename = safeFilename(decodeURIComponent(new URL(src).pathname));
