@@ -41,7 +41,7 @@
 
 	let pages = $derived(Math.max(1, Math.ceil(data.list.total / data.list.limit)));
 	const pageHref = (n: number) => {
-		const params = new URLSearchParams(page.url.searchParams);
+		const params = new URLSearchParams(page.url.searchParams.toString());
 		params.set('page', String(n));
 		return `?${params}`;
 	};
@@ -50,7 +50,7 @@
 		await navigator.clipboard.writeText(text);
 		toast.success(m.copied());
 	}
-	const fullUrl = (item: MediaItem) => new URL(item.url, page.url).href;
+	const fullUrl = (item: MediaItem) => new URL(item.url, page.url.href).href;
 	let sheetForm = $state<HTMLFormElement | null>(null);
 	let guard: ReturnType<typeof UnsavedGuard>;
 	// the guard must not read data.permissions itself: a reload would count the changes as saved

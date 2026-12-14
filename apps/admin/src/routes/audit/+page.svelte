@@ -27,7 +27,7 @@
 
 	/** The current URL with some query values replaced; null removes one. */
 	function withQuery(changes: Record<string, string | null>) {
-		const params = new URLSearchParams(page.url.searchParams);
+		const params = new URLSearchParams(page.url.searchParams.toString());
 		for (const [key, value] of Object.entries(changes)) {
 			if (value === null) params.delete(key);
 			else params.set(key, value);

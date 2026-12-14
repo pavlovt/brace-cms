@@ -41,7 +41,7 @@
 	let created = $derived(form && 'created' in form ? form.created : null);
 	// The checkboxes don't clear on form reset, so the template remounts them after each submit,
 	// ticked again only when the submit failed.
-	let picked = $derived((form && 'values' in form ? form.values.collections : null) ?? []);
+	let picked = $derived((form && 'values' in form ? form.values?.collections : null) ?? []);
 	let access = $state('read');
 	let busy = $state(false);
 	let pendingRevoke = $state<ApiKeyInfo | null>(null);

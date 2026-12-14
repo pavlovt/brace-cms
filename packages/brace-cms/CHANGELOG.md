@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.7.2
+
+### Patch Changes
+
+- Admin: the rich embed field keeps its stored link reactive, and `ActionResult`, `SubmitFunction` and the search parameters are typed as SvelteKit 3 has them, so `braceml check` finds no errors in the admin's templates.
+
 ## 0.7.1
 
 ### Patch Changes

@@ -39,7 +39,7 @@
 	let pages = $derived(Math.max(Math.ceil(data.list.total / data.list.limit), 1));
 	const date = (iso: string) => iso.slice(0, 16).replace('T', ' ') + ' UTC';
 	const pageLink = (number: number) => {
-		const query = new URLSearchParams(page.url.searchParams);
+		const query = new URLSearchParams(page.url.searchParams.toString());
 		query.set('page', String(number));
 		return `?${query}`;
 	};

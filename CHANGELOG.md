@@ -47,6 +47,7 @@ versions has a git tag or a GitHub release.
 
 ### Infrastructure
 
+- The admin's templates type-check clean with `braceml check` (BraceML's own type check, which runs `svelte-check` on the compiled templates): `ActionResult` and `SubmitFunction` come from `$app/forms` as in SvelteKit 3, `page.url.searchParams` is copied as text, the textarea binds through a function, and the embed field's stored link is `$state`. Found by trying BraceML's unreleased changes. (admin)
 - Type-check the admin app (`svelte-kit sync && tsc --noEmit`) in `pnpm check`, and fix unnarrowed `ApiResult` checks and SvelteKit 3 `Handle` import in the admin server code. (admin)
 - End-to-end tests of the admin with Playwright, in `apps/admin/e2e`: `pnpm build && pnpm e2e` runs them in Chromium against the built package, with a content model that turns on every part of the admin, a fresh database and a mail server of their own. CI runs them too. (admin)
 - Hono 5 and brace-auth 0.1.1, which supports it. Nothing changes for users. (API)

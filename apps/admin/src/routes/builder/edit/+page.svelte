@@ -4,7 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
 	import { untrack } from 'svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import SchemaFields from '#lib/components/SchemaFields.svelte';
 	import type { FieldDraft, Preview } from '#lib/builder.js';
 	import { Button } from '#lib/components/ui/button/index.js';

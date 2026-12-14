@@ -78,9 +78,10 @@
 
 	// embed: what the API stored for the link, which stays while the link is unchanged
 	const storedEmbed = () => cleanEmbed(value);
-	let embedded = storedEmbed();
+	let embedded = $state(storedEmbed());
 	$effect.pre(() => {
-		embedded = cleanEmbed(value) ?? embedded;
+		const next = cleanEmbed(value);
+		if (next) embedded = next;
 	});
 	let embedUrl = $derived(typeof value === 'string' ? value : (cleanEmbed(value)?.url ?? ''));
 
@@ -322,7 +323,7 @@
 				if field.type === 'textarea' {
 					Textarea(
 						id={inputId}
-						bind:value
+						bind:value={() => (value as string | null) ?? '', (v) => (value = v)}
 						rows={6}
 						required={field.required}
 						aria-invalid={invalid || undefined}
