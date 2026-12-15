@@ -407,6 +407,36 @@ where the host keeps them; the CMS only checks and reports.
 Not in the first version: editing environment variables from the admin, which would need the host's
 API, and syncing content between environments (see not planned).
 
+## After 1.0: AI assistance
+
+**Goal:** editors get help from an AI model while they write, without anyone hosting a central
+service. Each site brings its own model: a cloud provider with the operator's key, or a local one
+(Ollama, LM Studio, vLLM) so content never leaves the server. Outside assistants already work
+through the MCP server (0.6); this puts the help inside the admin.
+
+Every answer is a suggestion in the form. Nothing is saved or published until the editor saves
+through the usual path, so `access.create`, `update`, validation and relation checks apply as they
+do today.
+
+| Feature | Taken from | Notes |
+|---|---|---|
+| Your own model | Strapi AI, Directus AI, WordPress AI plugins | `ai: { provider: 'openai-compatible' \| 'anthropic', model, baseUrl, apiKey, roles, limits, timeout }` in the config. The key comes from the environment and never reaches the browser. Without `ai`, the AI buttons are hidden and the endpoints answer 404. Calls refuse redirects and time out. |
+| What the model sees | | Only what the editor posted from the form, never stored entries. Fields the editor can't read (`access.read`, `hideFields`) and fields marked `ai: false` are left out at any depth. Entry text is passed as data, not instructions. |
+| What comes back | | Checked against the collection's fields like any save: unknown keys, `__proto__` and `constructor` are ignored, rich text arrives as HTML and is cleaned into the stored tree, and values that fail validation are dropped and listed. |
+| Suggest SEO | Yoast, EmDash SEO plugins | A button in the `seoFields()` group fills the title and description from the entry's text, within their length hints. |
+| Alt text | WordPress AI alt text plugins | A "Suggest" button next to the alt text in the media library. Images are scaled down first, under the same pixel and byte limits as image variants (0.3). |
+| Draft new entries | Sanity AI Assist, Strapi AI | On a new entry, the editor describes what they want and the model fills the empty fields. What the editor typed is kept. Relations, uploads and slugs are left to the editor (slugs are made from the title on save, as now). |
+| Who may use it | | Signed-in users only, optionally narrowed by `ai.roles`. Not API keys: scripts and outside assistants use the MCP server with their own model, and a leaked key can't run up the operator's bill. |
+| Usage limits | | Requests per user per minute and per day, counted in memory (they reset on restart). The defaults are 10 a minute and 200 a day, or `ai.limits` from the config. |
+| General settings page | Directus project settings, WordPress Settings | A new Settings page in the admin, for admins, for site-wide values stored in the database. It starts with the AI defaults (per minute, per day), shown with the config's value as the starting point, and can take other global settings later (such as "require two-factor", now on the Users page). |
+| Limits per user | | On the Users page, an admin can set each user's own per-minute and per-day limit, or turn AI off for that user. A user with no values of their own gets the defaults from the Settings page. Each change goes in the audit log. |
+| Audit log | | Each AI call is logged with the user, the feature, the collection and the tokens used, never the content. |
+| Docs | | A guide with examples for OpenAI, Anthropic and Ollama, what is and isn't sent, and the limits. |
+
+Not in the first version: bulk "fill what is missing" (alt text, SEO, translations), a style check
+at the review stage, spam scoring for form submissions, translation drafts, a chat panel in the
+admin built on the MCP tools, and search by meaning (embeddings).
+
 ## Bugs found by the end-to-end tests
 
 The Playwright tests of the admin (`apps/admin/e2e`, run with `pnpm build` then `pnpm e2e`) found five
