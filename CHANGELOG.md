@@ -24,7 +24,7 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
-- The `ETag` of a draft, and the `If-Match` checked against it, is now the draft's revision (`"7"`). Each write of the draft raises it (save, autosave, translation, restored version, trash restore, import); publishing, unpublishing and stage moves leave it as it is. Two writes in one millisecond no longer share a tag. The `updatedAt` tags of 0.17 and before are accepted until 0.19.0. A `revision` column is added to `entries` and `trash` when the database opens; older versions ignore it. The admin reads the new tag. (API, admin)
+- The `ETag` of a draft, and the `If-Match` checked against it, is now the draft's revision (`"7"`). Each write of the draft raises it (save, autosave, translation, restored version, trash restore, import); publishing, unpublishing and stage moves leave it as it is. Two writes in one millisecond no longer share a tag. The `updatedAt` tags of 0.18 and before are accepted until 0.21.0. A `revision` column is added to `entries` and `trash` when the database opens; older versions ignore it. The admin reads the new tag. (API, admin)
 - The newest 50 publish versions of each entry are kept (`versions.keepPublished`, `false` keeps all); older ones are deleted when the entry is published. Finished webhook deliveries and their tries are deleted after 30 days (`webhooks.keepDays`, `false` keeps all); pending ones never. (API, schema)
 - Payloads of `entry.publish` and of automations' webhooks leave out fields with an `access.read` rule, since a webhook has no reader to check. (API)
 - Backups made with `POST /api/backups` run in a worker thread, so the server keeps answering during a long copy, and a failed backup leaves no file behind. (API)

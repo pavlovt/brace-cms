@@ -397,7 +397,7 @@ it as it is. Send it as `If-Match` when you change, publish, unpublish, move, re
 if the draft changed meanwhile, the answer is `412 { error: 'stale', updatedAt }` and nothing is
 written. Without `If-Match` a write goes through as before, unless the entry changed while the request's
 own checks ran (access rules, hooks, validation): then the answer is `409 { error: 'conflict' }`, and
-nothing is written either. The `updatedAt` tags of 0.17 and before are still accepted until 0.19.0.
+nothing is written either. The `updatedAt` tags of 0.18 and before are still accepted until 0.21.0.
 
 The admin also shows who has an entry open: `GET`, `POST` (take or keep, for two minutes;
 `?takeover=1`) and `DELETE /api/:collection/:id/lock`, for users who may change it. A lock only

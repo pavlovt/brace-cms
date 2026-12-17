@@ -935,8 +935,8 @@ export function createApp({
 	const publishes = (ch: Change) => ch.operation === 'publish' || (!!ch.publish && (ch.operation === 'create' || ch.operation === 'update'));
 
 	/**
-	 * Whether an If-Match header names the draft of an entry: a tag names the revision; until 0.19.0 also the
-	 * `updatedAt` tags of 0.17 and before.
+	 * Whether an If-Match header names the draft of an entry: a tag names the revision; until 0.21.0 also the
+	 * `updatedAt` tags of 0.18 and before.
 	 */
 	const matches = (header: string, row: Row) =>
 		header.split(',').some((tag) => ['*', String(row.revision), row.updated_at].includes(tag.trim().replace(/^W\//, '').replaceAll('"', '')));

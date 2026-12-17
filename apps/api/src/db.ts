@@ -505,7 +505,7 @@ function migrate(db: DatabaseSync) {
 		const has = db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = 'locale_review'`).get();
 		if (!has) db.exec(`ALTER TABLE ${table} ADD COLUMN locale_review TEXT`);
 	}
-	// 0.17 and before had no revision, which each write of the draft raises; older versions ignore it
+	// 0.18 and before had no revision, which each write of the draft raises; older versions ignore it
 	for (const table of ['entries', 'trash']) {
 		const has = db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = 'revision'`).get();
 		if (!has) db.exec(`ALTER TABLE ${table} ADD COLUMN revision INTEGER NOT NULL DEFAULT 1`);
