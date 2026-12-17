@@ -87,6 +87,7 @@ versions has a git tag or a GitHub release.
 - A `.node-version` file naming Node 24, so fnm and other version managers switch to it in the repo. Older Node lacks the full-text search SQLite module and the server fails to start. (CLI)
 - Guard tests for the audit's recurring mistakes: `field-access.test.ts` checks that a field with `access.read` reaches an anonymous reader through none of the read paths (list, one, `select`, `where`, `sort` and its cursor, `?q=`, relation depth, versions); `guards.test.ts` fails when a file that is not on the reviewed list makes outbound requests, or when a workspace package has no `check` script. (API)
 
+- The benchmark (`pnpm bench`, API) runs on a file-backed WAL database in a temporary folder instead of memory, and times a filter on an unindexed field, publishing, sign-in and session lookup, and reads sent together with writes.
 ## 0.5.0 - 2026-12-07
 
 ### Added

@@ -1,5 +1,9 @@
 // Times the API's common requests on a database of 1,000 to 100,000 posts, and prints a markdown table.
+// The database is a file in a temporary folder (WAL, like a real install), removed afterwards.
 // Run: pnpm bench [-- --sizes=1000,10000]. Not part of the tests: the numbers depend on the machine.
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { defineConfig } from '@brace-cms/schema';
 import { createApp } from '../src/app.ts';
 import { openDb } from '../src/db.ts';
@@ -34,13 +38,20 @@ const allowed: Record<string, string> = {
 	'FROM automations': 'a handful of rows, read on every write to find the automations that match',
 	'entries_search MATCH': 'the matches of a search are sorted, and only the matches',
 	'FROM entry_refs': 'the entries that point to one entry are sorted, and only those',
+	'FROM webhooks ORDER BY': 'a handful of rows, read when an entry is published',
+	'FROM webhook_deliveries WHERE status': 'the deliveries waiting to be sent, sorted, and only those',
+	'DELETE FROM sessions WHERE expires_at': 'sign-in clears expired sessions, so it reads the sessions table (one row per signed-in person)',
 };
+
+/** Requests that read every row on purpose, so the query plan check skips them. */
+const scansOnPurpose = new Set(['where on an unindexed field']);
 
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 const p95 = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(xs.length * 0.95))];
 
 async function bench(size: number) {
-	const db = openDb(':memory:');
+	const folder = mkdtempSync(join(tmpdir(), 'brace-bench-'));
+	const db = openDb(join(folder, 'bench.db'));
 	// remember every statement a request runs, to check its query plan below
 	const ran = new Set<string>();
 	const explain = db.prepare.bind(db);
@@ -97,8 +108,25 @@ async function bench(size: number) {
 		['list with depth=2', () => app.request('/api/posts?limit=20&depth=2')],
 		['where an author is used', () => app.request('/api/authors/a5/references', { headers: as })],
 		['read one', () => app.request(`/api/posts/p${mid}`)],
+		// the one field that has no index: the filter reads every post
+		['where on an unindexed field', () => app.request(`/api/posts?where[title][eq]=${encodeURIComponent(`Post ${mid} about ${words[mid % words.length]}`)}&limit=20`)],
 		['create', () => app.request('/api/posts', { method: 'POST', headers: as, body: JSON.stringify({ title: `New ${created++}` }) })],
 		['patch', () => app.request(`/api/posts/p${mid}`, { method: 'PATCH', headers: as, body: JSON.stringify({ rank: mid }) })],
+		['publish', () => app.request(`/api/posts/p${mid}/publish`, { method: 'POST', headers: as })],
+		['create, then publish', async () => {
+			const made = (await (await app.request('/api/posts', { method: 'POST', headers: as, body: JSON.stringify({ title: `Live ${created++}` }) })).json()) as { id: string };
+			return app.request(`/api/posts/${made.id}/publish`, { method: 'POST', headers: as });
+		}],
+		['sign in', () => app.request('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'bench@example.test', password: 'bench-password-1' }) })],
+		['session lookup', () => app.request('/api/auth/me', { headers: as })],
+		// the app handles a request at a time in this process, so this shows how much a write delays the reads queued behind it
+		['10 reads and 2 patches at once', async () => {
+			const sent = [...Array(10)].map((_, i) => app.request(`/api/posts?sort=-rank&limit=20&page=${i + 1}`));
+			sent.splice(3, 0, app.request(`/api/posts/p${mid}`, { method: 'PATCH', headers: as, body: JSON.stringify({ rank: mid }) }));
+			sent.splice(8, 0, app.request(`/api/posts/p${mid + 1}`, { method: 'PATCH', headers: as, body: JSON.stringify({ rank: mid + 1 }) }));
+			const all = await Promise.all(sent);
+			return all.find((r) => r.status >= 400) ?? all[0];
+		}],
 	];
 	const rows = [];
 	const scans: string[] = [];
@@ -106,7 +134,7 @@ async function bench(size: number) {
 	for (const [name, send] of cases) {
 		ran.clear();
 		await send();
-		for (const sql of ran) {
+		for (const sql of scansOnPurpose.has(name) ? [] : ran) {
 			if (/^\s*(PRAGMA|BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE)/i.test(sql)) continue;
 			let plan: { detail: string }[];
 			try {
@@ -134,6 +162,7 @@ async function bench(size: number) {
 		rows.push({ name, median: median(times), p95: p95(times) });
 	}
 	db.close();
+	rmSync(folder, { recursive: true, force: true });
 	return { rows, scans };
 }
 
