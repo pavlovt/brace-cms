@@ -187,10 +187,10 @@
 	let version = $state('');
 	let ownSave = false;
 	$effect.pre(() => {
-		const updated = String(data.doc?.updatedAt ?? '');
+		const loaded = String(data.version ?? '');
 		values;
 		// kept edits keep their version too, so a change made by someone else is reported, not overwritten
-		if (!keeping || ownSave) version = updated;
+		if (!keeping || ownSave) version = loaded;
 		ownSave = false;
 	});
 
@@ -265,7 +265,7 @@
 			});
 			const body = await res.json();
 			if (body.ok) {
-				version = body.updatedAt;
+				version = body.version;
 				stored = JSON.stringify(doc);
 			}
 			if (res.status === 412) toast.error(m.entry_stale());

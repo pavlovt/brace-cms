@@ -24,6 +24,7 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
+- The `ETag` of a draft, and the `If-Match` checked against it, is now the draft's revision (`"7"`). Each write of the draft raises it (save, autosave, translation, restored version, trash restore, import); publishing, unpublishing and stage moves leave it as it is. Two writes in one millisecond no longer share a tag. The `updatedAt` tags of 0.17 and before are accepted until 0.19.0. A `revision` column is added to `entries` and `trash` when the database opens; older versions ignore it. The admin reads the new tag. (API, admin)
 - The newest 50 publish versions of each entry are kept (`versions.keepPublished`, `false` keeps all); older ones are deleted when the entry is published. Finished webhook deliveries and their tries are deleted after 30 days (`webhooks.keepDays`, `false` keeps all); pending ones never. (API, schema)
 - Payloads of `entry.publish` and of automations' webhooks leave out fields with an `access.read` rule, since a webhook has no reader to check. (API)
 - Backups made with `POST /api/backups` run in a worker thread, so the server keeps answering during a long copy, and a failed backup leaves no file behind. (API)
@@ -42,6 +43,7 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- A write whose entry changed while its rules, hooks or checks ran is refused with `409 conflict` (`412 stale` with `If-Match`) instead of overwriting or publishing an unchecked draft (PATCH, bulk set, release, publish, stage, restore, delete). An automatic slug taken meanwhile gets the next suffix instead of a 400; a relation or file deleted meanwhile is refused with 400. Versions, redirects and webhook deliveries are written in the entry's transaction, and webhooks are sent only after it commits. (API)
 - Autosaves squash for 10 minutes from the first autosave of a run, so a long editing session no longer collapses into one version. (API)
 - The search index and the table of references are rebuilt on start after `brace-cms rename` or a move to a site wrote entries without the server's triggers. (API, CLI)
 - Deleting a trash entry for good, forgetting a visitor, and deleting an automation, webhook or release happen in one transaction, so a crash can't leave half-deleted rows; the admin's unpublish, stage move and version restore send `If-Match`, so a stale page gets a conflict message instead of overwriting. (API, admin)

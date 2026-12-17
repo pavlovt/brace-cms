@@ -16,15 +16,24 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	const collection = findCollection(collections, params.collection);
 	const isNew = !collection.single && params.id === 'new';
 	let doc: Doc | null = null;
+	// the draft's ETag, its revision: the version the form starts from, which a change sends back as If-Match
+	let etag: string | undefined;
 	if (collection.single) {
 		if (params.id !== 'edit') redirect(307, localizeHref(`/${collection.slug}/edit`));
 		// a singleton that was never saved starts empty
 		const found = await api<Doc>(`/api/${collection.slug}?draft=1&locale=all`);
-		if (found.ok) doc = found.data;
-		else if (found.status !== 404) error(found.status, `API error ${found.status}`);
+		if (found.ok) {
+			doc = found.data;
+			etag = found.etag;
+		} else if (found.status !== 404) error(found.status, `API error ${found.status}`);
 	} else if (!isNew) {
-		doc = await apiOrError<Doc>(`/api/${collection.slug}/${params.id}?draft=1&locale=all`);
+		const found = await api<Doc>(`/api/${collection.slug}/${params.id}?draft=1&locale=all`);
+		if (!found.ok && found.status === 401) redirect(303, localizeHref('/login'));
+		if (!found.ok) error(found.status, found.status === 404 ? m.not_found() : `API error ${found.status}`);
+		doc = found.data;
+		etag = found.etag;
 	}
+	const version = etag?.replaceAll('"', '') ?? '';
 
 	// the entries relation fields can point to, at any depth, by collection
 	const targets = new Set<string>();
@@ -88,7 +97,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	const automations = automationsRes?.ok ? automationsRes.data : [];
 	const discussionRes = doc ? await api<Discussion>(`/api/${collection.slug}/${encodeURIComponent(entryId)}/comments`) : null;
 	const discussion = discussionRes?.ok ? discussionRes.data : null;
-	return { discussion, automations, collection, doc, relationOptions, schedules, releases, inReleases, allowed, lockedBy, fields: access.fields, workflow, translations, references };
+	return { discussion, automations, collection, doc, version, relationOptions, schedules, releases, inReleases, allowed, lockedBy, fields: access.fields, workflow, translations, references };
 };
 
 export type Comment = {

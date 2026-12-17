@@ -1977,7 +1977,11 @@ describe('query plans', () => {
 			cfg,
 		);
 		const checks = plans.filter(({ sql }) => sql.startsWith('SELECT 1 FROM entries'));
+		// when the request is checked, and again in the transaction that writes it
 		expect(checks.map(({ plan }) => plan.match(/uniq_posts_slug\.\w+/)?.[0])).toEqual([
+			'uniq_posts_slug.en',
+			'uniq_posts_slug.bg',
+			'uniq_posts_slug.ar',
 			'uniq_posts_slug.en',
 			'uniq_posts_slug.bg',
 			'uniq_posts_slug.ar',

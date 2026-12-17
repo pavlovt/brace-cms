@@ -12,7 +12,8 @@ export type Doc = Record<string, unknown> & { id: string; createdAt: string; upd
 export type ListResult = { docs: Doc[]; total: number; page: number; limit: number };
 
 type ApiResult<T> =
-	| { ok: true; data: T }
+	/** `etag`: the version of a draft that was read or written, to send back as If-Match. */
+	| { ok: true; data: T; etag?: string }
 	| { ok: false; status: number; issues?: Issues; body: Record<string, unknown> };
 
 export const sessionCookie = 'brace_session';
@@ -111,7 +112,7 @@ export async function api<T>(
 	}
 	if (res.status === 204) return { ok: true, data: undefined as T };
 	const body = await res.json();
-	if (res.ok) return { ok: true, data: body as T };
+	if (res.ok) return { ok: true, data: body as T, etag: res.headers.get('etag') ?? undefined };
 	return { ok: false, status: res.status, issues: localizeIssues(body.issues, body.details), body };
 }
 

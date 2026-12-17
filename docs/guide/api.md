@@ -11,9 +11,10 @@ Every endpoint of the REST API. All paths are under the server's address, such a
 - Bodies are JSON, except uploads.
 - `401`: a token is needed, or the one sent is unknown or expired. `403`: the token doesn't allow
   this. `404`: not found. `409`: not possible in this state, such as changing a published release.
-- A [hook](hooks.md) can stop a change to an entry: `422` `cancelled` with its `reason`, `500`
-  `hook_failed` with `saved` (whether the change was kept anyway), or `409` `conflict` when the entry
-  changed while it ran.
+- A [hook](hooks.md) can stop a change to an entry: `422` `cancelled` with its `reason`, or `500`
+  `hook_failed` with `saved` (whether the change was kept anyway). An entry that changed while the hooks or
+  the request's own checks ran gives `409` `conflict` (`412` `stale` with `If-Match`; see
+  [below](#not-overwriting-each-other)), and nothing is written.
 - Invalid input gives `400` with the problems per field:
 
 ```json
@@ -389,10 +390,14 @@ See [automations](automations.md#api).
 
 ## Not overwriting each other
 
-Reading a draft (`draft=1`) and writing an entry answer with `ETag`, the draft's `updatedAt` in
-quotes. Send it as `If-Match` when you change, publish, unpublish, move, restore or delete the entry:
+Reading a draft (`draft=1`) and writing an entry answer with `ETag`, the draft's revision in quotes,
+such as `"7"`. Each write of the draft raises it: a save, an autosave, a translation, a restored version,
+an entry back from the trash and an import. Publishing, unpublishing and moving it to another stage leave
+it as it is. Send it as `If-Match` when you change, publish, unpublish, move, restore or delete the entry:
 if the draft changed meanwhile, the answer is `412 { error: 'stale', updatedAt }` and nothing is
-written. Without `If-Match` a write goes through as before.
+written. Without `If-Match` a write goes through as before, unless the entry changed while the request's
+own checks ran (access rules, hooks, validation): then the answer is `409 { error: 'conflict' }`, and
+nothing is written either. The `updatedAt` tags of 0.17 and before are still accepted until 0.19.0.
 
 The admin also shows who has an entry open: `GET`, `POST` (take or keep, for two minutes;
 `?takeover=1`) and `DELETE /api/:collection/:id/lock`, for users who may change it. A lock only

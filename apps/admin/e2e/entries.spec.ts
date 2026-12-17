@@ -204,6 +204,17 @@ test('history shows earlier versions and restores one', async ({ page, api }) =>
 	await expect(field(page, 'Title')).toHaveValue('First title');
 });
 
+test('a save over a change made since the page was opened is refused', async ({ page, api }) => {
+	const { id } = await newPost(api);
+	await page.goto(`/posts/${id}`);
+	await field(page, 'Title').fill(unique('Mine'));
+	const theirs = unique('Theirs');
+	await api('PATCH', `/api/posts/${id}`, { title: theirs });
+	await page.getByRole('button', { name: 'Save draft' }).click();
+	await expect(page.getByText(/changed since you opened it/).first()).toBeVisible();
+	expect((await api('GET', `/api/posts/${id}?draft=1`)).title).toBe(theirs);
+});
+
 test('publishing can be scheduled and the schedule cancelled', async ({ page, api }) => {
 	const { id } = await newPost(api);
 	await page.goto(`/posts/${id}`);

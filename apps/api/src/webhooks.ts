@@ -197,7 +197,10 @@ export function createWebhooks(
 			const wanted = onlyWebhook ? hook.id === onlyWebhook : hook.enabled && hook.events.includes(event);
 			if (wanted) insertDelivery.run(hook.id, event, payload, now, now, null);
 		}
-		void sendDue();
+		// once the caller's transaction is done, as none spans an await: one that is rolled back sends nothing
+		queueMicrotask(() => {
+			if (db.isOpen) void sendDue();
+		});
 	}
 
 	/** Queues a call to an address of its own, as automations make them, and returns the delivery's number. */

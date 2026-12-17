@@ -106,7 +106,8 @@ export function openDb(path: string, { synchronous = 'normal' }: { synchronous?:
 			locale_changes TEXT,
 			locale_review TEXT,
 			site TEXT,
-			sort_order INTEGER
+			sort_order INTEGER,
+			revision INTEGER NOT NULL DEFAULT 1
 		);
 		CREATE TABLE IF NOT EXISTS users (
 			id TEXT PRIMARY KEY,
@@ -288,7 +289,8 @@ export function openDb(path: string, { synchronous = 'normal' }: { synchronous?:
 			site TEXT,
 			sort_order INTEGER,
 			deleted_at TEXT NOT NULL,
-			deleted_by TEXT
+			deleted_by TEXT,
+			revision INTEGER NOT NULL DEFAULT 1
 		);
 		CREATE INDEX IF NOT EXISTS trash_deleted ON trash (deleted_at);
 		CREATE TABLE IF NOT EXISTS submissions (
@@ -503,6 +505,11 @@ function migrate(db: DatabaseSync) {
 		const has = db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = 'locale_review'`).get();
 		if (!has) db.exec(`ALTER TABLE ${table} ADD COLUMN locale_review TEXT`);
 	}
+	// 0.17 and before had no revision, which each write of the draft raises; older versions ignore it
+	for (const table of ['entries', 'trash']) {
+		const has = db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = 'revision'`).get();
+		if (!has) db.exec(`ALTER TABLE ${table} ADD COLUMN revision INTEGER NOT NULL DEFAULT 1`);
+	}
 	// 0.4.6 and before had no sites: null is the entries of a shared collection, and of every collection without `sites`
 	if (!entryColumns.some((c) => c.name === 'site')) db.exec('ALTER TABLE entries ADD COLUMN site TEXT');
 	// the place of an entry in an orderable collection
@@ -546,6 +553,8 @@ export interface Row {
 	site: string | null;
 	/** The place of an entry in an orderable collection; null in the others. */
 	sort_order: number | null;
+	/** Raised by each write of the draft; the ETag names it. Publishing, unpublishing and stages leave it. */
+	revision: number;
 }
 
 /**

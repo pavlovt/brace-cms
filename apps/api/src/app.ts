@@ -54,7 +54,7 @@ import type { WebAuthn } from './passkeys.ts';
 import { createTokens } from './tokens.ts';
 import { createVisitors, visitorPrefix, visitorRealm, type Visitor } from './visitors.ts';
 import { createForms } from './forms.ts';
-import { jsonPath, singleId, syncLocalizedFields, syncFieldIndexes, syncSites, syncUniqueIndexes, uniqueIndexName, requestWork, type Row, type Work } from './db.ts';
+import { jsonPath, singleId, syncLocalizedFields, syncFieldIndexes, syncSites, syncUniqueIndexes, transaction, uniqueIndexName, requestWork, type Row, type Work } from './db.ts';
 import { Cancel, createContext, runHook } from './hooks.ts';
 import { searchMatch, syncSearch } from './search.ts';
 import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
@@ -411,16 +411,17 @@ export function createApp({
 	const insertRow = db.prepare(
 		'INSERT INTO entries (id, collection, data, created_at, updated_at, created_by, locale_changes, site) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
 	);
+	// a write of the draft raises its revision, which the ETag names
 	const updateRow = db.prepare(
-		'UPDATE entries SET data = ?, updated_at = ?, locale_changes = ? WHERE collection = ? AND id = ?',
+		'UPDATE entries SET data = ?, updated_at = ?, locale_changes = ?, revision = revision + 1 WHERE collection = ? AND id = ?',
 	);
 	const deleteRow = db.prepare('DELETE FROM entries WHERE collection = ? AND id = ?');
 	const setReview = db.prepare('UPDATE entries SET locale_review = ? WHERE collection = ? AND id = ?');
 	const undoUpdate = db.prepare(
-		'UPDATE entries SET data = ?, updated_at = ?, published = ?, published_at = ?, stage = ?, locale_changes = ? WHERE collection = ? AND id = ?',
+		'UPDATE entries SET data = ?, updated_at = ?, published = ?, published_at = ?, stage = ?, locale_changes = ?, revision = ? WHERE collection = ? AND id = ?',
 	);
 	const reinsertRow = db.prepare(
-		'INSERT INTO entries (id, collection, data, created_at, updated_at, published, published_at, created_by, stage, locale_changes, site, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+		'INSERT INTO entries (id, collection, data, created_at, updated_at, published, published_at, created_by, stage, locale_changes, site, sort_order, revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
 	);
 	const setPublished = db.prepare(
 		'UPDATE entries SET published = ?, published_at = ? WHERE collection = ? AND id = ?',
@@ -512,7 +513,7 @@ export function createApp({
 				if (!row) continue;
 				const collection = bySlug.get(item.collection)!;
 				const data = JSON.parse(row.data);
-				changes.push({ collection, id: item.entryId, operation: item.action, data });
+				changes.push({ collection, id: item.entryId, operation: item.action, data, base: row.revision });
 				if (!(await publishRule(principal, collection, row))) {
 					failing.push({ ...item, error: 'forbidden' });
 					continue;
@@ -558,9 +559,11 @@ export function createApp({
 	/**
 	 * Fills in empty slug fields from their source field, adding -2, -3… while the slug is taken.
 	 * An empty string counts as empty, so a client can ask for a new slug by clearing it. A
-	 * localized slug is made per locale from the source field in that locale.
+	 * localized slug is made per locale from the source field in that locale. Returns the paths of the
+	 * slugs it made, `name` or `name.locale`, so the write can make them again.
 	 */
 	const fillSlugs = (collection: Collection, doc: Record<string, unknown>, id: string | null, site: string | null) => {
+		const filled: string[] = [];
 		for (const field of collection.fields) {
 			if (field.type !== 'slug') continue;
 			const from = slugSource(collection, field)!;
@@ -569,15 +572,19 @@ export function createApp({
 				for (const code of loc.locales) {
 					if (map[code] != null && map[code] !== '') continue;
 					const slug = freeSlug(collection, field, inLocale(doc, from, code), id, site, code);
-					if (slug) map[code] = slug;
-					else delete map[code];
+					if (slug) {
+						map[code] = slug;
+						filled.push(`${field.name}.${code}`);
+					} else delete map[code];
 				}
 				doc[field.name] = Object.keys(map).length ? map : null;
 				continue;
 			}
 			if (doc[field.name] != null && doc[field.name] !== '') continue;
 			doc[field.name] = freeSlug(collection, field, doc[from], id, site) || null;
+			if (doc[field.name] !== null) filled.push(field.name);
 		}
+		return filled;
 	};
 
 	/**
@@ -909,6 +916,13 @@ export function createApp({
 		site?: string | null;
 		/** What of `data` a machine translated. */
 		machine?: Machine;
+		/** The revision the caller read before awaiting its checks; a change made since refuses this one. */
+		base?: number;
+		/**
+		 * What the caller checked against other entries, done again in the transaction: the slugs it made
+		 * (`name` or `name.locale`) are made again, and the relations and files in `relations` looked up.
+		 */
+		recheck?: { site: string | null; slugs: string[]; relations: Record<string, unknown> };
 	};
 	type Machine = { locale: string; fields: string[] };
 	/** `ifMatch`: the request's If-Match, which every entry it changes must still meet. */
@@ -920,21 +934,18 @@ export function createApp({
 
 	const publishes = (ch: Change) => ch.operation === 'publish' || (!!ch.publish && (ch.operation === 'create' || ch.operation === 'update'));
 
-	/** Whether an If-Match header names the version of an entry, its `updatedAt` in quotes. */
-	const matches = (header: string, updatedAt: string) =>
-		header.split(',').some((tag) => ['*', updatedAt].includes(tag.trim().replace(/^W\//, '').replaceAll('"', '')));
+	/**
+	 * Whether an If-Match header names the draft of an entry: a tag names the revision; until 0.19.0 also the
+	 * `updatedAt` tags of 0.17 and before.
+	 */
+	const matches = (header: string, row: Row) =>
+		header.split(',').some((tag) => ['*', String(row.revision), row.updated_at].includes(tag.trim().replace(/^W\//, '').replaceAll('"', '')));
 
-	/** One SQLite transaction. node:sqlite is synchronous and `fn` mustn't await, so no other request runs inside it. */
-	const atomically = (fn: () => void) => {
-		db.exec('BEGIN');
-		try {
-			fn();
-			db.exec('COMMIT');
-		} catch (e) {
-			db.exec('ROLLBACK');
-			throw e;
-		}
-	};
+	/**
+	 * One SQLite transaction, or part of the one open already. node:sqlite is synchronous and `fn` mustn't
+	 * await, so no other request runs inside it.
+	 */
+	const atomically = (fn: () => void) => transaction(db, fn);
 
 	const hooks = listHooks(config);
 	const hooksOf = (collection: Collection, kind: HookKind) =>
@@ -979,9 +990,10 @@ export function createApp({
 	 * Every change to entries goes through here, one or several at once, as for a release:
 	 *
 	 * 1. `beforeChange` hooks, which may change the data (then checked like a request) or stop it all.
-	 * 2. The writes, in one transaction.
-	 * 3. `afterChange` and `afterDelete` hooks. One that fails with `abort` puts the rows back.
-	 * 4. Versions and webhooks, only for changes that stayed.
+	 * 2. The writes, in one transaction, with the versions, redirects and webhook deliveries that follow them.
+	 * 3. `afterChange` and `afterDelete` hooks. One that fails with `abort` puts the rows back. When there are
+	 *    any, the versions, redirects and webhook deliveries wait for them, in a transaction of their own.
+	 * 4. Automations and realtime events, only for changes that stayed.
 	 *
 	 * No transaction spans an await, since every request shares one connection.
 	 */
@@ -1036,7 +1048,7 @@ export function createApp({
 				body: { error: 'invalid', issues, hook: changedBy, collection: ch.collection.slug, id: ch.id },
 			});
 			const next = structuredClone(data);
-			fillSlugs(ch.collection, next, ch.operation === 'create' ? null : ch.id, site);
+			const slugs = fillSlugs(ch.collection, next, ch.operation === 'create' ? null : ch.id, site);
 			fillRowIds(ch.collection.fields, next);
 			// against the data before the hooks, so a link they set is looked up
 			const unknown = await resolveEmbeds(ch.collection, next, ch.data);
@@ -1047,6 +1059,7 @@ export function createApp({
 			if (Object.keys(issues).length) return refuse(issues);
 			ch.data = full.data;
 			ch.writesDraft = true;
+			ch.recheck = { site, slugs, relations: full.data };
 		}
 
 		const befores: (Row | undefined)[] = [];
@@ -1055,6 +1068,41 @@ export function createApp({
 		// the entries whose live path may change, and where they are now
 		const moving = changes.filter((ch) => publishes(ch) || ch.operation === 'unpublish');
 		const paths = redirects.snapshot(moving);
+
+		/**
+		 * The rows that follow a change that stays: redirects, versions and webhook deliveries. Written in the
+		 * transaction of the change, so they are there with it or not at all; after hooks come first, though.
+		 */
+		const record = () => {
+			redirects.record(paths, moving);
+			for (const [i, ch] of changes.entries()) {
+				const { slug } = ch.collection;
+				const was = befores[i];
+				const row = afters[i];
+				const event = { collection: slug, id: ch.id, ...siteField(row ?? was) };
+				if (!row) {
+					scheduler.removeEntry(slug, ch.id);
+					releases.removeEntry(slug, ch.id);
+					webhooks.emit('entry.delete', { ...event, entry: null });
+					continue;
+				}
+				if (ch.writesDraft) {
+					const kind: VersionKind = ch.operation === 'restore' ? 'restore' : ch.autosave ? 'autosave' : 'save';
+					versions.record(slug, ch.id, row.data, kind, who.author);
+				}
+				if (publishes(ch)) {
+					versions.record(slug, ch.id, row.published!, 'publish', who.author);
+					webhooks.emit('entry.publish', { ...event, entry: forWebhook(ch.collection, toDoc(row, 'published')) });
+				}
+				if (ch.operation === 'unpublish') webhooks.emit('entry.unpublish', { ...event, entry: null });
+				if (ch.operation === 'stage' && stageOf(was!) !== ch.stage) {
+					webhooks.emit('entry.stage', { ...event, stage: ch.stage, from: stageOf(was!) });
+				}
+			}
+		};
+		/** With after hooks, the rows wait until they pass, in a transaction of their own. */
+		const later = changes.some((ch) => hooksOf(ch.collection, ch.operation === 'delete' ? 'afterDelete' : 'afterChange').length > 0);
+
 		try {
 			atomically(() => {
 				for (const [i, ch] of changes.entries()) {
@@ -1065,13 +1113,34 @@ export function createApp({
 					const stop = (status: 404 | 409, error: string) => {
 						throw { refusal: { ok: false, saved: false, status, body: { error, collection: slug, id: ch.id } } satisfies Refusal };
 					};
-					// the entry may have changed while the before hooks ran; their result is based on what it was
-					if (seen[i] !== undefined && seen[i] !== JSON.stringify(prev ?? null)) stop(409, 'conflict');
+					// the entry may have changed while the before hooks or the caller's own checks ran, which were
+					// about what it was; here, in the transaction, so nothing can be written between the check and the write
+					const moved =
+						(seen[i] !== undefined && seen[i] !== JSON.stringify(prev ?? null)) ||
+						(ch.base !== undefined && prev?.revision !== ch.base) ||
+						(ch.operation === 'create' && prev !== undefined);
+					// a caller that named the draft it read is told so
+					const stale = !!who.ifMatch && !!prev && !matches(who.ifMatch, prev);
+					if (moved && !stale) stop(409, 'conflict');
 					if (!prev && ch.operation !== 'create') stop(404, 'not_found');
-					// here, in the transaction, so nothing can be written between the check and the write
-					if (who.ifMatch && prev && !matches(who.ifMatch, prev.updated_at)) {
-						const body = { error: 'stale', updatedAt: prev.updated_at, collection: slug, id: ch.id };
+					if (stale) {
+						const body = { error: 'stale', updatedAt: prev!.updated_at, collection: slug, id: ch.id };
 						throw { refusal: { ok: false, saved: false, status: 412, body } satisfies Refusal };
+					}
+					// another entry may have taken a slug made for this one, or gone, while the checks ran
+					if (ch.recheck) {
+						const { site, slugs, relations } = ch.recheck;
+						for (const path of slugs) {
+							const [name, locale] = path.split('.');
+							const value = ch.data[name];
+							if (locale === undefined) ch.data[name] = null;
+							else if (isObject(value)) ch.data[name] = { ...value, [locale]: null };
+						}
+						if (slugs.length) fillSlugs(ch.collection, ch.data, ch.operation === 'create' ? null : ch.id, site);
+						const issues = checkRelations(ch.collection, relations, site);
+						if (Object.keys(issues).length) {
+							throw { refusal: { ok: false, saved: false, status: 400, body: { error: 'invalid', issues } } satisfies Refusal };
+						}
 					}
 					const now = new Date().toISOString();
 					if (ch.operation === 'create') {
@@ -1109,6 +1178,7 @@ export function createApp({
 					}
 					afters[i] = getRow.get(slug, ch.id) as Row | undefined;
 				}
+				if (!later) record();
 				transaction.inCommit?.();
 			});
 		} catch (e) {
@@ -1118,22 +1188,29 @@ export function createApp({
 			return { ok: false, saved: false, status: 400, body: { error: 'invalid', issues } };
 		}
 
-		/** Puts the rows back as they were, unless someone has changed one since. */
+		/**
+		 * Puts the rows back as they were, unless someone has changed one since. The revision is left out of
+		 * that: a change a hook made and that was undone again raised it, though nothing else is different.
+		 */
 		const undo = () => {
+			const unchanged = (now: Row | undefined, after: Row | undefined) =>
+				JSON.stringify(now && { ...now, revision: 0 }) === JSON.stringify(after && { ...after, revision: 0 });
 			try {
 				atomically(() => {
 					for (const [i, ch] of changes.entries()) {
 						const { slug } = ch.collection;
 						const now = getRow.get(slug, ch.id) as Row | undefined;
-						if (JSON.stringify(now) !== JSON.stringify(afters[i])) throw new Error(`${slug}/${ch.id} changed meanwhile`);
+						if (!unchanged(now, afters[i])) throw new Error(`${slug}/${ch.id} changed meanwhile`);
 						const was = befores[i];
 						if (!was) deleteRow.run(slug, ch.id);
 						else if (!now) {
 							trash.forget(slug, was.id);
-							reinsertRow.run(was.id, slug, was.data, was.created_at, was.updated_at, was.published, was.published_at, was.created_by, was.stage, was.locale_changes, was.site, was.sort_order);
+							reinsertRow.run(was.id, slug, was.data, was.created_at, was.updated_at, was.published, was.published_at, was.created_by, was.stage, was.locale_changes, was.site, was.sort_order, was.revision);
 							setReview.run(was.locale_review, slug, was.id);
 						} else {
-							undoUpdate.run(was.data, was.updated_at, was.published, was.published_at, was.stage, was.locale_changes, slug, ch.id);
+							// a draft written back is a write too, so a tag read meanwhile doesn't match it again
+							const revision = ch.writesDraft ? now.revision + 1 : now.revision;
+							undoUpdate.run(was.data, was.updated_at, was.published, was.published_at, was.stage, was.locale_changes, revision, slug, ch.id);
 							setReview.run(was.locale_review, slug, ch.id);
 						}
 					}
@@ -1181,17 +1258,14 @@ export function createApp({
 			}
 		};
 
-		/** Versions, webhooks, automations and what else follows a change that stays. */
-		const finish = () => {
-			redirects.record(paths, moving);
+		/** What the automations and the realtime streams are told of a change that stays, once it is in. */
+		const announce = () => {
 			for (const [i, ch] of changes.entries()) {
-				const { slug } = ch.collection;
 				const was = befores[i];
 				const row = afters[i];
-				const event = { collection: slug, id: ch.id, ...siteField(row ?? was) };
 				tell(i);
 				realtime.emit({
-					collection: slug,
+					collection: ch.collection.slug,
 					id: ch.id,
 					site: (row ?? was)?.site ?? null,
 					operation: ch.operation,
@@ -1199,24 +1273,6 @@ export function createApp({
 					published: publishes(ch) || ch.operation === 'unpublish',
 					wasPublished: was !== undefined && was.published !== null,
 				});
-				if (!row) {
-					scheduler.removeEntry(slug, ch.id);
-					releases.removeEntry(slug, ch.id);
-					webhooks.emit('entry.delete', { ...event, entry: null });
-					continue;
-				}
-				if (ch.writesDraft) {
-					const kind: VersionKind = ch.operation === 'restore' ? 'restore' : ch.autosave ? 'autosave' : 'save';
-					versions.record(slug, ch.id, row.data, kind, who.author);
-				}
-				if (publishes(ch)) {
-					versions.record(slug, ch.id, row.published!, 'publish', who.author);
-					webhooks.emit('entry.publish', { ...event, entry: forWebhook(ch.collection, toDoc(row, 'published')) });
-				}
-				if (ch.operation === 'unpublish') webhooks.emit('entry.unpublish', { ...event, entry: null });
-				if (ch.operation === 'stage' && stageOf(was!) !== ch.stage) {
-					webhooks.emit('entry.stage', { ...event, stage: ch.stage, from: stageOf(was!) });
-				}
 			}
 		};
 
@@ -1239,11 +1295,13 @@ export function createApp({
 				console.error(`brace-cms: hook ${hook.name} failed:`, result.error);
 				if (hook.onError === 'continue') continue;
 				if (undo()) return failed(hook, ch, false);
-				finish();
+				atomically(record);
+				announce();
 				return failed(hook, ch, true);
 			}
 		}
-		finish();
+		if (later) atomically(record);
+		announce();
 		return { ok: true };
 	};
 
@@ -2188,10 +2246,10 @@ export function createApp({
 		ifMatch: c.req.header('if-match'),
 	});
 
-	/** The ETag of a draft, for If-Match on the next write. */
+	/** The ETag of a draft, its revision, for If-Match on the next write. */
 	const tagDraft = (c: C, id: string) => {
 		const row = rowOf(c, id);
-		if (row) c.header('etag', `"${row.updated_at}"`);
+		if (row) c.header('etag', `"${row.revision}"`);
 	};
 
 	/**
@@ -2238,8 +2296,9 @@ export function createApp({
 		const input = await c.req.json();
 		await dropLocked(c.get('principal'), collection, input, null);
 		toMaps(collection, input, null, c.get('locale'));
+		let slugs: string[] = [];
 		if (isObject(input)) {
-			fillSlugs(collection, input, null, c.get('principal').site);
+			slugs = fillSlugs(collection, input, null, c.get('principal').site);
 			fillRowIds(collection.fields, input);
 		}
 		const unknown = await resolveEmbeds(collection, input, null);
@@ -2262,6 +2321,7 @@ export function createApp({
 					data: result.data,
 					publish: publishing,
 					site: perSite(collection) ? c.get('principal').site : null,
+					recheck: { site: c.get('principal').site, slugs, relations: result.data },
 				},
 			],
 			whoOf(c),
@@ -2298,7 +2358,7 @@ export function createApp({
 
 		const id = existing.id;
 		const merged = { ...fieldsOf(existing), ...result.data };
-		fillSlugs(collection, merged, id, c.get('principal').site);
+		const slugs = fillSlugs(collection, merged, id, c.get('principal').site);
 		// the merged document must still have every required field
 		const full = validate(collection, merged, { locales: loc });
 		if (!full.ok) return c.json({ error: 'invalid', issues: full.issues }, 400);
@@ -2310,8 +2370,12 @@ export function createApp({
 			(publishing ? await rule(c, 'publish', { doc: { ...existing, ...full.data } }) : undefined);
 		if (refused) return refused;
 
-		// an autosave never publishes
-		const outcome = await change([{ collection, id, operation: 'update', data: full.data, publish: publishing, autosave, machine: given?.machine }], whoOf(c));
+		// an autosave never publishes; only the relations sent are looked up again, as above
+		const recheck = { site: c.get('principal').site, slugs, relations: result.data };
+		const outcome = await change(
+			[{ collection, id, operation: 'update', data: full.data, publish: publishing, autosave, machine: given?.machine, base: row!.revision, recheck }],
+			whoOf(c),
+		);
 		if (!outcome.ok && !outcome.saved) return c.json(outcome.body, outcome.status);
 		// the names of the fields that changed, hooks' changes included; their values are in the history
 		const stored = rowOf(c, id);
@@ -2653,7 +2717,8 @@ export function createApp({
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
 		const refused = await rule(c, 'update', { doc: current, data: full.data });
 		if (refused) return refused;
-		const outcome = await change([{ collection, id, operation: 'restore', data: full.data }], whoOf(c));
+		const recheck = { site: c.get('principal').site, slugs: [], relations: full.data };
+		const outcome = await change([{ collection, id, operation: 'restore', data: full.data, base: row.revision, recheck }], whoOf(c));
 		if (!outcome.ok && !outcome.saved) return c.json(outcome.body, outcome.status);
 		note(c, { action: 'entry.restore', collection: collection.slug, entryId: id, details: { version: version.id }, always: true });
 		return outcome.ok ? written(c, id) : c.json(outcome.body, outcome.status);
@@ -2666,7 +2731,10 @@ export function createApp({
 		const denied =
 			may(c, 'publish', row) ?? (live ? stageBlocks(c, row) : undefined) ?? (await rule(c, 'publish', { doc: toDoc(row, 'draft') }));
 		if (denied) return denied;
-		const outcome = await change([{ collection, id, operation: live ? 'publish' : 'unpublish', data: JSON.parse(row.data) }], whoOf(c));
+		const outcome = await change(
+			[{ collection, id, operation: live ? 'publish' : 'unpublish', data: JSON.parse(row.data), base: row.revision }],
+			whoOf(c),
+		);
 		if (!outcome.ok && !outcome.saved) return c.json(outcome.body, outcome.status);
 		note(c, { action: live ? 'entry.publish' : 'entry.unpublish', collection: collection.slug, entryId: id, always: true });
 		return outcome.ok ? written(c, id) : c.json(outcome.body, outcome.status);
@@ -2713,7 +2781,10 @@ export function createApp({
 			(mayEnter(c.get('principal'), target) ? undefined : deny(c.get('principal')));
 		if (denied) return denied;
 		const from = stageOf(row);
-		const outcome = await change([{ collection, id, operation: 'stage', data: JSON.parse(row.data), stage: target.name }], whoOf(c));
+		const outcome = await change(
+			[{ collection, id, operation: 'stage', data: JSON.parse(row.data), stage: target.name, base: row.revision }],
+			whoOf(c),
+		);
 		if (!outcome.ok && !outcome.saved) return c.json(outcome.body, outcome.status);
 		note(c, { action: 'entry.stage', collection: collection.slug, entryId: id, details: { from, to: target.name }, always: true });
 		return outcome.ok ? written(c, id) : c.json(outcome.body, outcome.status);
@@ -2984,7 +3055,7 @@ export function createApp({
 		const used = references.to(collection.slug, id).length;
 		const forced = c.req.query('force') === '1';
 		if (used && !forced) return c.json({ error: 'referenced', total: used }, 409);
-		const outcome = await change([{ collection, id, operation: 'delete', data: JSON.parse(row.data) }], whoOf(c));
+		const outcome = await change([{ collection, id, operation: 'delete', data: JSON.parse(row.data), base: row.revision }], whoOf(c));
 		if (!outcome.ok && !outcome.saved) return c.json(outcome.body, outcome.status);
 		note(c, {
 			action: 'entry.delete',

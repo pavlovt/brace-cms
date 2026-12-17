@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.19.0
+
+### Minor Changes
+
+- API and admin: entries get a revision counter used for ETag and If-Match, writes that lose a race are refused, versions, redirects and webhook rows commit with the entry
+
 ## 0.18.0
 
 ### Minor Changes

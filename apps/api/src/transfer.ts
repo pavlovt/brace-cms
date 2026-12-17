@@ -242,7 +242,10 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 	const insert = db.prepare(
 		'INSERT INTO entries (id, collection, data, created_at, updated_at, published, published_at, stage, site) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
 	);
-	const update = db.prepare('UPDATE entries SET data = ?, updated_at = ?, published = ?, published_at = ?, stage = ?, site = ? WHERE id = ?');
+	// a write of the draft, so its revision rises, even when the file keeps its updatedAt
+	const update = db.prepare(
+		'UPDATE entries SET data = ?, updated_at = ?, published = ?, published_at = ?, stage = ?, site = ?, revision = revision + 1 WHERE id = ?',
+	);
 	const setOrder = db.prepare('UPDATE entries SET sort_order = ? WHERE id = ?');
 	// an entry the file brings back is no longer deleted
 	const untrash = db.prepare('DELETE FROM trash WHERE id = ?');

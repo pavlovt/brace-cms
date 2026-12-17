@@ -74,7 +74,8 @@ What the caller gets:
 - A hook that fails with `abort`: `500` `{ "error": "hook_failed", "hook": "…", "saved": false }`. The
   error itself goes to the server's log, not to the caller.
 - Data from a hook that doesn't pass the checks: the usual `400` `invalid`, with the `hook`.
-- The entry changed while the `before` hooks ran: `409` `conflict`. Try again.
+- The entry changed while the hooks or the request's own checks ran: `409` `conflict` (`412` `stale` with
+  `If-Match`), and nothing is written. Try again.
 
 A release is all or nothing: one hook that stops one entry stops every entry in it, and the release
 stays open. A scheduled publish that a hook stops is skipped, and the audit log records it as
