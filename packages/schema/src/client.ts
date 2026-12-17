@@ -1,6 +1,7 @@
 // The typed client, published as @brace-cms/cms/client. It runs in browsers and on servers, so it
 // imports nothing at runtime.
 import type { Embed } from './embed.ts';
+import type { IssueDetail } from './issue-detail.ts';
 import type { RichTextNode } from './richtext.ts';
 
 export type { Embed, RichTextNode };
@@ -157,14 +158,20 @@ export class CmsError extends Error {
 	/** Such as `unauthorized`, `forbidden` or `invalid`. */
 	error: string;
 	issues: Record<string, string[]> | null;
+	/** For each message of `issues`, in the same order: its code and parameters, or null when it has none. */
+	details: Record<string, (IssueDetail | null)[]> | null;
 
-	constructor(status: number, body: { error?: unknown; issues?: Record<string, string[]> } | null) {
+	constructor(
+		status: number,
+		body: { error?: unknown; issues?: Record<string, string[]>; details?: Record<string, (IssueDetail | null)[]> } | null,
+	) {
 		const error = typeof body?.error === 'string' ? body.error : 'http_error';
 		super(`brace-cms: ${status} ${error}${body?.issues ? ` ${JSON.stringify(body.issues)}` : ''}`);
 		this.name = 'CmsError';
 		this.status = status;
 		this.error = error;
 		this.issues = body?.issues ?? null;
+		this.details = body?.details ?? null;
 	}
 }
 

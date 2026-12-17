@@ -2064,6 +2064,20 @@ describe('localisation', () => {
 		expect((await get('/api/posts?fallback=fr')).status).toBe(400);
 	});
 
+	it('adds a code for each issue and keeps the messages as they were', async () => {
+		const res = await send('POST', '/api/posts', { title: 'Hi', nope: 1 });
+		expect(res.status).toBe(400);
+		const body = await res.json();
+		expect(body.error).toBe('invalid');
+		expect(body.issues).toEqual({ nope: ['Unknown field'] });
+		expect(body.details).toEqual({ nope: [{ code: 'unknown_field' }] });
+		const missing = await (await send('POST', '/api/posts?locale=bg', { title: 'Здравей' })).json();
+		expect(missing.issues).toEqual({ 'title.en': ['Required'] });
+		expect(missing.details).toEqual({ 'title.en': [{ code: 'required' }] });
+		// an answer with no coded message has no details
+		expect((await (await get('/api/posts?locale=fr')).json()).details).toBeUndefined();
+	});
+
 	it('merges maps with locale=all, and a null clears a locale', async () => {
 		const { id } = await post('Hello');
 		await send('PATCH', `/api/posts/${id}?locale=all`, { title: { bg: 'Здравей', ar: 'مرحبا' } });

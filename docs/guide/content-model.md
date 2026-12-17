@@ -81,6 +81,10 @@ Every field takes these:
 },
 ```
 
+Every built-in message has a code and parameters next to its English text (`detailsOf(issues)` in `@brace-cms/schema`, and
+`details` in the API's `invalid` answer, see [the API](api.md#conventions)), so the admin can show it in the user's
+language. Your own `validate` message is shown as you wrote it.
+
 ### Slugs
 
 A `slug` field is made from another field, `from`, or the collection's `useAsTitle`: "Hello,

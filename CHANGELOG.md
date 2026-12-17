@@ -14,6 +14,7 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Validation issues carry a code and parameters: the API's `invalid` answers add `details` next to `issues` (which is unchanged), `CmsError.details` carries them for clients, and the admin shows them in English, Bulgarian and Arabic; custom `validate` messages stay as written. (schema, API, admin)
 - `--host` / `HOST` for `start` and the single-file build; `start` and the single-file build stop gracefully on SIGINT/SIGTERM (open requests get 10 seconds, then the database is closed, and the `dev` parent forwards the signal). (CLI)
 - Leaving an entry with changes that are not saved (typed in the last two seconds, refused by the autosave, or in a new entry) asks whether to save them, leave without saving or keep editing. Closing or reloading the tab shows the browser's own warning. (admin) ([48fe285])
 - The same question for the automation editor, the content model builder, the forms that add a webhook, API key, user or redirect, and a file's details in the media library, also when they are closed. (admin) ([aa22f90])

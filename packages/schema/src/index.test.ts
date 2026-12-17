@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { conditionMet, defineConfig, fieldLabel, fillRowIds, isEmpty, isPerSite, localeInfo, localize, publishStage, renderRichText, richTextToText, siteInfo, slugify, textDirection, validate, validateCustom, type Collection, type Field, type Workflow, listHooks, seoFields, fromSchema, checkAutomation, themeCss, textOn, type Config } from './index.ts';
+import { conditionMet, defineConfig, fieldLabel, fillRowIds, isEmpty, isPerSite, localeInfo, localize, publishStage, renderRichText, richTextToText, siteInfo, slugify, textDirection, validate, validateCustom, detailsOf, issueDetail, type Collection, type Field, type Workflow, listHooks, seoFields, fromSchema, checkAutomation, themeCss, textOn, type Config } from './index.ts';
 
 const posts: Collection = {
 	slug: 'posts',
@@ -105,6 +105,14 @@ describe('defineConfig', () => {
 	it('checks how long the audit log is kept', () => {
 		expect(() => defineConfig({ collections: [], audit: { days: 30 } })).not.toThrow();
 		expect(() => defineConfig({ collections: [], audit: { days: 0 } })).toThrow(/audit.days/);
+	});
+
+	it('checks how many backups are kept', () => {
+		expect(() => defineConfig({ collections: [], backups: { keep: 7 } })).not.toThrow();
+		expect(() => defineConfig({ collections: [], backups: { keep: false } })).not.toThrow();
+		for (const keep of [0, 1.5, true, '7']) {
+			expect(() => defineConfig({ collections: [], backups: { keep: keep as number } }), String(keep)).toThrow(/backups.keep/);
+		}
 	});
 
 	it('checks webhooks.allowPrivate', () => {
@@ -1086,5 +1094,94 @@ describe('trustProxy', () => {
 		for (const bad of [0, -1, 1.5, NaN, 'true', {}]) {
 			expect(check(bad), String(bad)).toThrow(/trustProxy/);
 		}
+	});
+});
+
+describe('issue details', () => {
+	const collection = (fields: Field[]): Collection => ({ slug: 'things', fields }) as Collection;
+	/** The code and parameters of the first issue of a path. */
+	const detail = (c: Collection, input: unknown, path: string, options?: Parameters<typeof validate>[2]) => {
+		const result = validate(c, input, options);
+		if (result.ok) throw new Error('expected issues');
+		return detailsOf(result.issues)?.[path]?.[0];
+	};
+
+	it('gives every message its code and parameters', () => {
+		const c = collection([
+			{ name: 'title', type: 'text', required: true, maxLength: 5 },
+			{ name: 'body', type: 'textarea' },
+			{ name: 'views', type: 'number', min: 1, max: 9 },
+			{ name: 'on', type: 'boolean' },
+			{ name: 'day', type: 'date' },
+			{ name: 'at', type: 'datetime' },
+			{ name: 'kind', type: 'select', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }] },
+			{ name: 'rows', type: 'array', minRows: 2, maxRows: 3, fields: [{ name: 'x', type: 'text' }] },
+			{ name: 'blocks', type: 'blocks', minRows: 2, maxRows: 3, blocks: [{ slug: 'hero', fields: [] }] },
+			{ name: 'tags', type: 'tags', maxLength: 3, maxTags: 2 },
+			{ name: 'slug', type: 'slug' },
+			{ name: 'mail', type: 'email' },
+			{ name: 'site', type: 'url' },
+			{ name: 'hue', type: 'color' },
+			{ name: 'author', type: 'relation', to: 'authors' },
+			{ name: 'authors', type: 'relation', to: 'authors', many: true },
+			{ name: 'image', type: 'upload' },
+			{ name: 'images', type: 'upload', many: true },
+			{ name: 'embed', type: 'embed' },
+			{ name: 'rich', type: 'richText' },
+			{ name: 'group', type: 'group', fields: [{ name: 'y', type: 'text' }] },
+		] as Field[]);
+		const d = (input: Record<string, unknown>, path: string) => detail(c, { title: 'ok', ...input }, path);
+		expect(detail(c, {}, 'title')).toEqual({ code: 'required' });
+		expect(d({ title: 'too long' }, 'title')).toEqual({ code: 'max_length', max: 5 });
+		expect(d({ body: 1 }, 'body')).toEqual({ code: 'not_text' });
+		expect(d({ extra: 1 }, 'extra')).toEqual({ code: 'unknown_field' });
+		expect(d({ views: 0 }, 'views')).toEqual({ code: 'min_value', min: 1 });
+		expect(d({ views: 10 }, 'views')).toEqual({ code: 'max_value', max: 9 });
+		expect(d({ views: 'x' }, 'views')).toEqual({ code: 'not_number' });
+		expect(d({ on: 'x' }, 'on')).toEqual({ code: 'not_boolean' });
+		expect(d({ day: 1 }, 'day')).toEqual({ code: 'not_date' });
+		expect(d({ day: 'nope' }, 'day')).toEqual({ code: 'invalid_date' });
+		expect(d({ at: 1 }, 'at')).toEqual({ code: 'not_datetime' });
+		expect(d({ at: 'nope' }, 'at')).toEqual({ code: 'invalid_datetime' });
+		expect(d({ kind: 'z' }, 'kind')).toEqual({ code: 'invalid_option', options: 'a, b' });
+		expect(d({ rows: [{}] }, 'rows')).toEqual({ code: 'min_rows', min: 2 });
+		expect(d({ rows: [{}, {}, {}, {}] }, 'rows')).toEqual({ code: 'max_rows', max: 3 });
+		expect(d({ rows: 'x' }, 'rows')).toEqual({ code: 'not_list' });
+		expect(d({ blocks: [{ blockType: 'hero' }] }, 'blocks')).toEqual({ code: 'min_blocks', min: 2 });
+		expect(d({ blocks: Array(4).fill({ blockType: 'hero' }) }, 'blocks')).toEqual({ code: 'max_blocks', max: 3 });
+		expect(d({ blocks: [{ blockType: 'nope' }, { blockType: 'hero' }] }, 'blocks.0.blockType')).toEqual({ code: 'invalid_block', blocks: 'hero' });
+		expect(d({ tags: ['abcd'] }, 'tags.0')).toEqual({ code: 'max_length', max: 3 });
+		expect(d({ tags: ['a', 'b', 'c'] }, 'tags')).toEqual({ code: 'max_tags', max: 2 });
+		expect(d({ tags: 'x' }, 'tags')).toEqual({ code: 'not_tag_list' });
+		expect(d({ slug: 'No Good' }, 'slug')).toEqual({ code: 'invalid_slug' });
+		expect(d({ mail: 'x' }, 'mail')).toEqual({ code: 'invalid_email' });
+		expect(d({ site: 'x' }, 'site')).toEqual({ code: 'invalid_url' });
+		expect(d({ hue: 'x' }, 'hue')).toEqual({ code: 'invalid_color' });
+		expect(d({ author: 1 }, 'author')).toEqual({ code: 'not_entry_id' });
+		expect(d({ authors: 'x' }, 'authors')).toEqual({ code: 'not_entry_ids' });
+		expect(d({ image: 1 }, 'image')).toEqual({ code: 'not_media_id' });
+		expect(d({ images: 'x' }, 'images')).toEqual({ code: 'not_media_ids' });
+		expect(d({ embed: 1 }, 'embed')).toEqual({ code: 'not_embed' });
+		expect(d({ rich: { type: 'nope' } }, 'rich')).toMatchObject({ code: 'invalid_rich_text' });
+		expect(d({ group: 1 }, 'group')).toEqual({ code: 'not_object' });
+	});
+
+	it('keeps required for a condition, a locale and a missing key', () => {
+		const c = collection([
+			{ name: 'a', type: 'boolean' },
+			{ name: 'b', type: 'text', required: true, condition: { field: 'a', equals: true } },
+			{ name: 'l', type: 'text', required: true, localized: true },
+		] as Field[]);
+		const locales = { locales: ['en', 'bg'], defaultLocale: 'en' };
+		expect(detail(c, { a: true, l: { en: 'x' } }, 'b', { locales })).toEqual({ code: 'required' });
+		expect(detail(c, { l: {} }, 'l.en', { locales })).toEqual({ code: 'required' });
+	});
+
+	it('leaves a text without a code out, and keeps the messages as they were', () => {
+		const result = validate(collection([{ name: 'title', type: 'text', required: true }] as Field[]), {});
+		expect(result).toEqual({ ok: false, issues: { title: ['Required'] } });
+		expect(detailsOf({ title: ['Not this one'] })).toBeUndefined();
+		expect(detailsOf({ title: ['Not this one', 'Required'] })).toEqual({ title: [null, { code: 'required' }] });
+		expect(issueDetail('Whatever')).toBeUndefined();
 	});
 });

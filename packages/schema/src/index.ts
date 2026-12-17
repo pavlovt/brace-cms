@@ -1,11 +1,13 @@
 import * as v from 'valibot';
 import { cleanEmbed } from './embed.ts';
+import { coded, issueDetail, type IssueDetail } from './issue-detail.ts';
 import { cleanRichText, isRichTextEmpty, type RichTextNode } from './richtext.ts';
 
 import { checkAutomation, type Automation, type AutomationTargets } from './automations.ts';
 
 export * from './automations.ts';
 export * from './embed.ts';
+export * from './issue-detail.ts';
 export * from './richtext.ts';
 
 /** What a custom validator returns: `true` or nothing when the value is fine, a message when not. */
@@ -753,6 +755,13 @@ export interface Config {
 	};
 	/** Deleted entries stay in the trash this long before they are removed for good. Default: 30 days. */
 	trash?: { days?: number };
+	backups?: {
+		/**
+		 * How many backups to keep in the backups folder, newest first: after each backup made in the
+		 * admin, the oldest beyond it are deleted. `false` keeps them all. Default: 14.
+		 */
+		keep?: number | false;
+	};
 	/** How the admin looks. */
 	admin?: AdminTheme;
 	audit?: {
@@ -1140,6 +1149,10 @@ export function defineConfig(config: Config): Config {
 	}
 	const keep = config.trash?.days;
 	if (keep !== undefined && (!Number.isInteger(keep) || keep < 1)) throw new Error('trash.days must be a whole number of 1 or more');
+	const backups = config.backups?.keep;
+	if (backups !== undefined && backups !== false && (!Number.isInteger(backups) || backups < 1)) {
+		throw new Error('backups.keep must be a whole number of 1 or more, or false to keep them all');
+	}
 	const days = config.audit?.days;
 	if (days !== undefined && (!Number.isInteger(days) || days < 1)) throw new Error('audit.days must be a whole number of 1 or more');
 	if (
@@ -1529,7 +1542,10 @@ export function fillRowIds(fields: Field[], doc: Record<string, unknown>) {
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const required = 'Required';
+const unknownField = coded('Unknown field', { code: 'unknown_field' });
+const notObject = coded('Must be an object', { code: 'not_object' });
+const required = coded('Required', { code: 'required' });
+const notText = coded('Must be text', { code: 'not_text' });
 
 /** The field a slug field is made from. */
 export function slugSource(collection: Collection, field: SlugField): string | undefined {
@@ -1574,6 +1590,8 @@ function isWebUrl(text: string): boolean {
 }
 
 /** A list of ids; an empty one is refused when the field is required. */
+const notList = coded('Must be a list', { code: 'not_list' });
+
 function manyIds(id: v.GenericSchema<string>, message: string, mustHaveOne: boolean): v.GenericSchema {
 	const list = v.array(id, message);
 	return mustHaveOne ? v.pipe(list, v.minLength(1, required)) : list;
@@ -1590,16 +1608,16 @@ function fieldSchema(field: Field, conditional = false): v.GenericSchema {
 		case 'array': {
 			const actions: v.PipeItem<unknown[], unknown[], v.BaseIssue<unknown>>[] = [];
 			const min = Math.max(field.minRows ?? 0, field.required && !conditional ? 1 : 0);
-			if (min > 0) actions.push(v.minLength(min, min === 1 ? required : `At least ${min} rows`));
-			if (field.maxRows !== undefined) actions.push(v.maxLength(field.maxRows, `At most ${field.maxRows} rows`));
+			if (min > 0) actions.push(v.minLength(min, min === 1 ? required : coded(`At least ${min} rows`, { code: 'min_rows', min })));
+			if (field.maxRows !== undefined) actions.push(v.maxLength(field.maxRows, coded(`At most ${field.maxRows} rows`, { code: 'max_rows', max: field.maxRows })));
 			const row = objectSchema(field.fields, { id: v.optional(v.string()) });
-			return v.pipe(v.array(row, 'Must be a list'), ...actions);
+			return v.pipe(v.array(row, notList), ...actions);
 		}
 		case 'blocks': {
 			const actions: v.PipeItem<unknown[], unknown[], v.BaseIssue<unknown>>[] = [];
 			const min = Math.max(field.minRows ?? 0, field.required && !conditional ? 1 : 0);
-			if (min > 0) actions.push(v.minLength(min, min === 1 ? required : `At least ${min} blocks`));
-			if (field.maxRows !== undefined) actions.push(v.maxLength(field.maxRows, `At most ${field.maxRows} blocks`));
+			if (min > 0) actions.push(v.minLength(min, min === 1 ? required : coded(`At least ${min} blocks`, { code: 'min_blocks', min })));
+			if (field.maxRows !== undefined) actions.push(v.maxLength(field.maxRows, coded(`At most ${field.maxRows} blocks`, { code: 'max_blocks', max: field.maxRows })));
 			const kinds = field.blocks.map((block) =>
 				objectSchema(block.fields, { id: v.optional(v.string()), blockType: v.literal(block.slug) }),
 			);
@@ -1609,44 +1627,44 @@ function fieldSchema(field: Field, conditional = false): v.GenericSchema {
 			const block = v.variant(
 				'blockType',
 				kinds as never,
-				`Must be one of these blocks: ${slugs}`,
+				coded(`Must be one of these blocks: ${slugs}`, { code: 'invalid_block', blocks: slugs }),
 			) as unknown as v.GenericSchema;
-			return v.pipe(v.array(block, 'Must be a list'), ...actions);
+			return v.pipe(v.array(block, notList), ...actions);
 		}
 		case 'text':
 		case 'textarea': {
 			const actions: v.PipeItem<string, string, v.BaseIssue<unknown>>[] = [];
 			if (field.required && !conditional) actions.push(v.nonEmpty(required));
 			if (field.type === 'text' && field.maxLength !== undefined) {
-				actions.push(v.maxLength(field.maxLength, `At most ${field.maxLength} characters`));
+				actions.push(v.maxLength(field.maxLength, coded(`At most ${field.maxLength} characters`, { code: 'max_length', max: field.maxLength })));
 			}
-			return v.pipe(v.string('Must be text'), ...actions);
+			return v.pipe(v.string(notText), ...actions);
 		}
 		case 'number': {
 			const actions: v.PipeItem<number, number, v.BaseIssue<unknown>>[] = [];
-			if (field.min !== undefined) actions.push(v.minValue(field.min, `Must be at least ${field.min}`));
-			if (field.max !== undefined) actions.push(v.maxValue(field.max, `Must be at most ${field.max}`));
-			return v.pipe(v.number('Must be a number'), ...actions);
+			if (field.min !== undefined) actions.push(v.minValue(field.min, coded(`Must be at least ${field.min}`, { code: 'min_value', min: field.min })));
+			if (field.max !== undefined) actions.push(v.maxValue(field.max, coded(`Must be at most ${field.max}`, { code: 'max_value', max: field.max })));
+			return v.pipe(v.number(coded('Must be a number', { code: 'not_number' })), ...actions);
 		}
 		case 'boolean':
-			return v.boolean('Must be true or false');
+			return v.boolean(coded('Must be true or false', { code: 'not_boolean' }));
 		case 'date':
-			return v.pipe(v.string('Must be a date'), v.isoDate('Must be a date (YYYY-MM-DD)'));
+			return v.pipe(v.string(coded('Must be a date', { code: 'not_date' })), v.isoDate(coded('Must be a date (YYYY-MM-DD)', { code: 'invalid_date' })));
 		case 'select': {
 			const values = field.options.map((option) => option.value);
-			return v.picklist(values, `Must be one of: ${values.join(', ')}`);
+			return v.picklist(values, coded(`Must be one of: ${values.join(', ')}`, { code: 'invalid_option', options: values.join(', ') }));
 		}
 		case 'relation':
 			return field.many
-				? manyIds(v.string('Must be an entry id'), 'Must be a list of entry ids', !!field.required && !conditional)
-				: v.string('Must be an entry id');
+				? manyIds(v.string(coded('Must be an entry id', { code: 'not_entry_id' })), coded('Must be a list of entry ids', { code: 'not_entry_ids' }), !!field.required && !conditional)
+				: v.string(coded('Must be an entry id', { code: 'not_entry_id' }));
 		case 'richText': {
 			const doc = v.pipe(
 				v.unknown(),
 				v.rawTransform(({ dataset, addIssue, NEVER }) => {
 					const result = cleanRichText(dataset.value);
 					if (result.ok) return result.value;
-					addIssue({ message: result.message });
+					addIssue({ message: coded(result.message, { code: 'invalid_rich_text', reason: result.message }) });
 					return NEVER;
 				}),
 			);
@@ -1658,9 +1676,9 @@ function fieldSchema(field: Field, conditional = false): v.GenericSchema {
 			const max = field.maxLength ?? 100;
 			const clean = (tags: string[]) => [...new Set(tags.map((tag) => tag.trim()).filter(Boolean))];
 			const list = v.pipe(
-				v.array(v.pipe(v.string('Must be text'), v.maxLength(max, `At most ${max} characters`)), 'Must be a list of tags'),
+				v.array(v.pipe(v.string(notText), v.maxLength(max, coded(`At most ${max} characters`, { code: 'max_length', max }))), coded('Must be a list of tags', { code: 'not_tag_list' })),
 				v.transform(clean),
-				v.maxLength(field.maxTags ?? 1000, `At most ${field.maxTags ?? 1000} tags`),
+				v.maxLength(field.maxTags ?? 1000, coded(`At most ${field.maxTags ?? 1000} tags`, { code: 'max_tags', max: field.maxTags ?? 1000 })),
 			);
 			return field.required && !conditional ? v.pipe(list, v.minLength(1, required)) : list;
 		}
@@ -1671,32 +1689,32 @@ function fieldSchema(field: Field, conditional = false): v.GenericSchema {
 				v.rawTransform(({ dataset, addIssue, NEVER }) => {
 					const embed = cleanEmbed(dataset.value);
 					if (embed) return embed;
-					addIssue({ message: 'Must be an embed' });
+					addIssue({ message: coded('Must be an embed', { code: 'not_embed' }) });
 					return NEVER;
 				}),
 			);
 		case 'upload':
 			return field.many
-				? manyIds(v.string('Must be a media id'), 'Must be a list of media ids', !!field.required && !conditional)
-				: v.string('Must be a media id');
+				? manyIds(v.string(coded('Must be a media id', { code: 'not_media_id' })), coded('Must be a list of media ids', { code: 'not_media_ids' }), !!field.required && !conditional)
+				: v.string(coded('Must be a media id', { code: 'not_media_id' }));
 		case 'slug':
 			return v.pipe(
-				v.string('Must be text'),
-				v.regex(slugValue, 'Only lowercase letters, digits and single dashes'),
+				v.string(notText),
+				v.regex(slugValue, coded('Only lowercase letters, digits and single dashes', { code: 'invalid_slug' })),
 			);
 		case 'email':
-			return v.pipe(v.string('Must be text'), v.trim(), v.email('Must be an email address'));
+			return v.pipe(v.string(notText), v.trim(), v.email(coded('Must be an email address', { code: 'invalid_email' })));
 		case 'url':
-			return v.pipe(v.string('Must be text'), v.trim(), v.check(isWebUrl, 'Must be a URL starting with http:// or https://'));
+			return v.pipe(v.string(notText), v.trim(), v.check(isWebUrl, coded('Must be a URL starting with http:// or https://', { code: 'invalid_url' })));
 		case 'json':
 			// optional() lets an undefined key through, so a required value must be checked here
 			return v.custom((value) => value !== undefined && value !== null, required);
 		case 'color':
-			return v.pipe(v.string('Must be text'), v.regex(colorValue, 'Must be a colour like #1a2b3c'), v.toLowerCase());
+			return v.pipe(v.string(notText), v.regex(colorValue, coded('Must be a colour like #1a2b3c', { code: 'invalid_color' })), v.toLowerCase());
 		case 'datetime':
 			return v.pipe(
-				v.string('Must be a date and time'),
-				v.isoTimestamp('Must be an ISO 8601 date and time'),
+				v.string(coded('Must be a date and time', { code: 'not_datetime' })),
+				v.isoTimestamp(coded('Must be an ISO 8601 date and time', { code: 'invalid_datetime' })),
 				v.transform((value) => new Date(value).toISOString()),
 			);
 	}
@@ -1880,6 +1898,20 @@ export function documentSchema(collection: Collection, { partial = false, locale
 
 export type Issues = Record<string, string[]>;
 
+/** The code and parameters of each message of `Issues`, in the same order; null where the message has none. */
+export type IssueDetails = Record<string, (IssueDetail | null)[]>;
+
+/** The details of issues, or undefined when none of the messages has a code. */
+export function detailsOf(issues: Issues): IssueDetails | undefined {
+	const out: IssueDetails = {};
+	let any = false;
+	for (const [path, messages] of Object.entries(issues)) {
+		out[path] = messages.map((message) => issueDetail(message) ?? null);
+		if (out[path].some(Boolean)) any = true;
+	}
+	return any ? out : undefined;
+}
+
 /** Validates a document and returns either the output or the messages per field. */
 export function validate(
 	collection: Collection,
@@ -1895,7 +1927,7 @@ export function validate(
 		// strictObject reports a missing key, an unknown key (expected "never") and a value that
 		// isn't an object
 		if (issue.type === 'strict_object') {
-			message = issue.expected === 'never' ? 'Unknown field' : issue.input == null ? required : 'Must be an object';
+			message = issue.expected === 'never' ? unknownField : issue.input == null ? required : notObject;
 		}
 		// a type error on a missing value, like null for a required text, means it's required
 		else if (issue.kind === 'schema' && issue.input == null) message = required;

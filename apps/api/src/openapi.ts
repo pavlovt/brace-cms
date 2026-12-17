@@ -127,7 +127,7 @@ export function generateOpenApi(config: Config, collections: Collection[]): Reco
 
 	const schemas: Record<string, JsonSchema> = {
 		'brace.Error': object({ error: string }, ['error']),
-		'brace.Invalid': object({ error: { const: 'invalid' }, issues: { type: 'object', additionalProperties: array(string) } }, ['error', 'issues']),
+		'brace.Invalid': object({ error: { const: 'invalid' }, issues: { type: 'object', additionalProperties: array(string) }, details: { type: 'object', additionalProperties: array({ type: ['object', 'null'], required: ['code'], additionalProperties: true }) } }, ['error', 'issues']),
 		'brace.Media': { ...object({ id: string, url: string, filename: string, mimeType: string, alt: string }, ['id']), additionalProperties: true },
 		'brace.RichText': { ...object({ type: string, content: array(ref('brace.RichText')), text: string }, ['type']), additionalProperties: true },
 	};

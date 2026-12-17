@@ -20,6 +20,18 @@ Every endpoint of the REST API. All paths are under the server's address, such a
 { "error": "invalid", "issues": { "title": ["Required"], "links.0.url": ["Must be a URL starting with http:// or https://"] } }
 ```
 
+`issues` is the same for every client. The answer also has `details` when some messages have a code: for each path
+a list in the same order as its messages, with `{ "code": "min_rows", "min": 2 }` (the code and the parameters the
+message was made from) or `null` for a message without one, such as your own `validate` text. A client can show the
+code in another language; the admin does, in English, Bulgarian and Arabic, and falls back to the English text for a
+code it doesn't know. The codes are `required`, `unknown_field`, `not_object`, `not_list`, `not_text`, `not_number`,
+`not_boolean`, `not_date`, `invalid_date`, `not_datetime`, `invalid_datetime`, `invalid_option` (`options`),
+`min_value` (`min`), `max_value` (`max`), `max_length` (`max`), `min_rows`, `min_blocks` (`min`), `max_rows`,
+`max_blocks`, `max_tags` (`max`), `invalid_block` (`blocks`), `not_entry_id`, `not_entry_ids`, `not_media_id`,
+`not_media_ids`, `not_tag_list`, `not_embed`, `invalid_rich_text` (`reason`), `invalid_slug`, `invalid_email`,
+`invalid_url`, `invalid_color`, `not_unique`, `no_file` (`id`), `file_type` (`filename`, `types`), `needs_alt`
+(`filename`) and `no_entry` (`collection`, `id`). `CmsError` of `@brace-cms/schema/client` has them as `details`.
+
 ## Entries
 
 | Request | Does |

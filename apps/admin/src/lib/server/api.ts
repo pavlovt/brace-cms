@@ -2,6 +2,7 @@ import { CMS_API_URL } from '$app/env/private';
 import { getRequestEvent } from '$app/server';
 import { error, redirect, type Cookies } from '@sveltejs/kit';
 import type { Collection, Issues } from '@brace-cms/schema';
+import { localizeIssues } from '#lib/issues.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { localizeHref } from '#lib/paraglide/runtime.js';
 
@@ -111,7 +112,7 @@ export async function api<T>(
 	if (res.status === 204) return { ok: true, data: undefined as T };
 	const body = await res.json();
 	if (res.ok) return { ok: true, data: body as T };
-	return { ok: false, status: res.status, issues: body.issues, body };
+	return { ok: false, status: res.status, issues: localizeIssues(body.issues, body.details), body };
 }
 
 /** What to say when server code of the config stopped a change; undefined for other failures. */

@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.14.0
+
+### Minor Changes
+
+- Schema, API and admin: validation issues carry a code and parameters (details), shown in en, bg and ar
+
 ## 0.13.0
 
 ### Minor Changes

@@ -6,6 +6,8 @@ import * as v from 'valibot';
 import { streamSSE } from 'hono/streaming';
 import { createMiddleware } from 'hono/factory';
 import {
+	coded,
+	detailsOf,
 	fillRowIds,
 	isEmpty,
 	isPerSite,
@@ -652,11 +654,11 @@ export function createApp({
 		for (const field of collection.fields) {
 			for (const locale of field.localized && loc ? loc.locales : [undefined]) {
 				if (message.includes(`'${uniqueIndexName(collection.slug, field.name, locale, perSite(collection))}'`)) {
-					return { [locale ? `${field.name}.${locale}` : field.name]: ['Another entry already has this value'] };
+					return { [locale ? `${field.name}.${locale}` : field.name]: [coded('Another entry already has this value', { code: 'not_unique' })] };
 				}
 			}
 		}
-		return { '': ['Another entry already has this value'] };
+		return { '': [coded('Another entry already has this value', { code: 'not_unique' })] };
 	};
 
 	/** Adds an issue for every relation id, at any depth, that doesn't name an existing entry. */
@@ -672,11 +674,11 @@ export function createApp({
 					const file = media.find(id);
 					// a file of another site isn't there for this one; shared files are
 					const problem = !file || (file.site !== null && file.site !== site)
-						? `No file with id "${id}"`
+						? coded(`No file with id "${id}"`, { code: 'no_file', id })
 						: !typeAllowed(file.mimeType, field.mimeTypes)
-							? `${file.filename} isn't one of: ${field.mimeTypes!.join(', ')}`
+							? coded(`${file.filename} isn't one of: ${field.mimeTypes!.join(', ')}`, { code: 'file_type', filename: file.filename, types: field.mimeTypes!.join(', ') })
 							: file.mimeType.startsWith('image/') && !file.alt
-								? `${file.filename} needs alt text first`
+								? coded(`${file.filename} needs alt text first`, { code: 'needs_alt', filename: file.filename })
 								: undefined;
 					if (problem) (issues[path] ??= []).push(problem);
 				}
@@ -687,7 +689,7 @@ export function createApp({
 				const row = getRow.get(field.to, id) as Row | undefined;
 				// an entry of another site doesn't exist for this one
 				if (!row || (perSite(bySlug.get(field.to)!) && row.site !== site)) {
-					(issues[path] ??= []).push(`No ${field.to} entry with id "${id}"`);
+					(issues[path] ??= []).push(coded(`No ${field.to} entry with id "${id}"`, { code: 'no_entry', collection: field.to, id }));
 				}
 			}
 		};
@@ -1240,6 +1242,21 @@ export function createApp({
 		c.header('referrer-policy', 'same-origin');
 	});
 
+	// an `invalid` answer also names each message by a code and its parameters (`details`), for a
+	// client that shows them in another language; `issues` stays as it is
+	app.use('*', async (c, next) => {
+		await next();
+		if (c.res.status !== 400 && c.res.status !== 422) return;
+		if (!c.res.headers.get('content-type')?.includes('application/json')) return;
+		const body = (await c.res.clone().json().catch(() => null)) as { error?: unknown; issues?: unknown; details?: unknown } | null;
+		if (body?.error !== 'invalid' || !isObject(body.issues) || body.details !== undefined) return;
+		const details = detailsOf(body.issues as Issues);
+		if (!details) return;
+		const headers = new Headers(c.res.headers);
+		headers.delete('content-length');
+		c.res = new Response(JSON.stringify({ ...body, details }), { status: c.res.status, headers });
+	});
+
 	/** 401 when no token was sent, 403 when the token doesn't allow it. */
 	const deny = (p: Principal) =>
 		p.type === 'anonymous'
@@ -1596,7 +1613,7 @@ export function createApp({
 	app.use('/api/automations/*', automationUsers);
 	app.route('/api/automations', automations.routes);
 	app.use('/api/backups/*', adminsOnly);
-	app.route('/api/backups', createBackups(db).routes);
+	app.route('/api/backups', createBackups(db, config.backups).routes);
 
 	// files are public to read; writing them takes a role with media, or a write key for every collection
 	app.use('/api/media/*', async (c, next) => {
