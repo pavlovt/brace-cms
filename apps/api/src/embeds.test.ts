@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { defineConfig, embedProvider, renderRichText } from '@brace-cms/schema';
+import { defineConfig, embedFrame, embedProvider, renderRichText } from '@brace-cms/schema';
 import { createApp } from './app.ts';
 import { openDb } from './db.ts';
 
@@ -103,7 +103,7 @@ describe('embeds', () => {
 	});
 
 	it('builds the embed code itself, so stored provider code can’t run a script', () => {
-		const render = (attrs: Record<string, unknown>) => renderRichText({ type: 'doc', content: [{ type: 'embed', attrs }] }, { embeds: true });
+		const render = (attrs: Record<string, unknown>) => renderRichText({ type: 'doc', content: [{ type: 'embed', attrs }] }, { embeds: true, mastodon: ['social.test'] });
 		const payloads = [
 			'<script>alert(1)</script>',
 			'<img src=x onerror="alert(1)">',
@@ -131,6 +131,11 @@ describe('embeds', () => {
 			}),
 		).toContain('src="https://embed.bsky.app/embed/did:plc:abc123/app.bsky.feed.post/3k"');
 		expect(render({ ...stored, url: 'https://social.test/@ana/109', provider: 'mastodon', html: '' })).toContain('src="https://social.test/@ana/109/embed"');
+		// a Mastodon server the site doesn't list is a link, never a frame
+		const unlisted = { ...stored, url: 'https://evil.test/@ana/109', provider: 'mastodon', html: '' };
+		expect(render(unlisted)).toBe('<p><a href="https://evil.test/@ana/109">A video</a></p>');
+		expect(renderRichText({ type: 'doc', content: [{ type: 'embed', attrs: { ...unlisted, url: 'https://social.test/@ana/109' } }] }, { embeds: true })).not.toContain('<iframe');
+		expect(embedFrame(unlisted)).toBeNull();
 		// a link the code can't be built for is shown as a link
 		expect(render({ ...stored, url: 'https://bsky.app/profile/a.bsky.social/post/3k', provider: 'bluesky', html: '<script>x()</script>' })).toBe(
 			'<p><a href="https://bsky.app/profile/a.bsky.social/post/3k">A video</a></p>',

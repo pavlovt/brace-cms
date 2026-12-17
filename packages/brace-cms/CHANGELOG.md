@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.12.3
+
+### Patch Changes
+
+- Schema: Mastodon embeds are frames only for servers the site lists
+
 ## 0.12.2
 
 ### Patch Changes

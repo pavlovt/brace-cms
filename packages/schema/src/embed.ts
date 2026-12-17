@@ -38,7 +38,7 @@ const escapeAttr = (text: string) =>
 	text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 /** The address of the provider's player or post page for an embed, built from its link, or null. */
-function frameSrc({ url, provider, html }: Embed): string | null {
+function frameSrc({ url, provider, html }: Embed, mastodon: string[]): string | null {
 	if (!URL.canParse(url)) return null;
 	const link = new URL(url);
 	if (link.protocol !== 'https:' || link.username || link.password || link.port) return null;
@@ -65,7 +65,8 @@ function frameSrc({ url, provider, html }: Embed): string | null {
 		}
 		case 'mastodon': {
 			const match = /^\/(@[\w.-]+(?:@[\w.-]+)?)\/(\d+)$/.exec(path);
-			return match ? `https://${link.hostname}/${match[1]}/${match[2]}/embed` : null;
+			// the server is named by the link, so only one the site lists (`embeds.mastodon`) gets a frame
+			return match && mastodon.includes(link.hostname) ? `https://${link.hostname}/${match[1]}/${match[2]}/embed` : null;
 		}
 		default:
 			return null;
@@ -77,10 +78,11 @@ const videoProviders = new Set<EmbedProvider>(['youtube', 'vimeo']);
 /**
  * An `<iframe>` for an embed, or null when one can't be built. brace-cms builds it from the stored
  * link for each provider's own host, with fixed attributes, and never writes the provider's code
- * itself, so stored code can't run a script on the page.
+ * itself, so stored code can't run a script on the page. A Mastodon post gets a frame only when its
+ * server is in `mastodon`, the list of `embeds.mastodon` in the config.
  */
-export function embedFrame(embed: Embed): string | null {
-	const src = frameSrc(embed);
+export function embedFrame(embed: Embed, { mastodon = [] }: { mastodon?: string[] } = {}): string | null {
+	const src = frameSrc(embed, mastodon);
 	if (!src) return null;
 	const size = (name: string, value: number | undefined) =>
 		Number.isInteger(value) && value! > 0 && value! <= 10_000 ? ` ${name}="${value}"` : '';

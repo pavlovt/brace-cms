@@ -33,6 +33,7 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- A Mastodon embed is rendered as a frame only when its server is in `embeds.mastodon`: pass `mastodon` to `renderRichText(doc, { embeds: true, mastodon })` and `embedFrame(embed, { mastodon })`, otherwise it stays a link. (schema)
 - Arabic layout: side panels, close buttons, table headings, select check marks, tooltips and the mobile menu follow the reading direction, and select lists are no longer left-to-right. (admin)
 - Rich text is read-only when the entry is; a failed save, publish or stage keeps the form and shows a message instead of the error page; the autosave shows which field is wrong and retries when you are back online; switching language keeps JSON that is not valid yet; a locked entry is read-only from the first paint. (admin)
 - A config error thrown by `defineConfig` is reported cleanly; empty `CMS_DB`, `PORT` and `CMS_API_URL` count as unset, and a trailing slash of `CMS_API_URL` is stripped; `build --binary` checks `postject` first, creates the output folder, removes a failed copy and finds optional packages in the working directory; `cms.close()` stops the webhook and scheduler timers, which no longer touch a closed database. (CLI, API)

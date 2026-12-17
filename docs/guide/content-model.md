@@ -231,7 +231,7 @@ A server at a private address is refused unless [`webhooks.allowPrivate`](webhoo
 Rich text takes embeds too. `renderRichText` writes them as links, or with `{ embeds: true }` as an
 `<iframe>` of the provider's player that brace-cms builds from the link, on the provider's own host,
 sandboxed and lazy-loaded; the stored `html` is never written. A Bluesky post whose stored code has
-no account id stays a link. For an `embed` field, `embedFrame(embed)` gives the same `<iframe>` (or
+no account id stays a link, and so does a Mastodon post unless you pass its server: `{ embeds: true, mastodon: ['mastodon.social'] }`. For an `embed` field, `embedFrame(embed, { mastodon })` gives the same `<iframe>` (or
 `null`); don't insert `html` into a page yourself.
 A link that stays the same is not looked up again. `brace-cms import` takes stored embeds as they are.
 

@@ -139,9 +139,10 @@ const markTags: Record<string, string> = { bold: 'strong', italic: 'em', underli
  *
  * An embed is a link to it, unless `embeds` is set: then it is an `<iframe>` of the provider's
  * player, built by `embedFrame` from the stored link (never the provider's own code), or the link
- * when no player can be built for it.
+ * when no player can be built for it. A Mastodon post is a frame only when its server is in
+ * `mastodon` (the `embeds.mastodon` list of your config).
  */
-export function renderRichText(doc: unknown, { embeds = false } = {}): string {
+export function renderRichText(doc: unknown, { embeds = false, mastodon = [] }: { embeds?: boolean; mastodon?: string[] } = {}): string {
 	const checked = cleanRichText(doc);
 	if (!checked.ok) return '';
 	const render = (node: RichTextNode): string => {
@@ -171,7 +172,7 @@ export function renderRichText(doc: unknown, { embeds = false } = {}): string {
 				return '<br>';
 			case 'embed': {
 				const embed = node.attrs as Embed;
-				const frame = embeds ? embedFrame(embed) : null;
+				const frame = embeds ? embedFrame(embed, { mastodon }) : null;
 				return frame
 					? `<div class="embed embed-${embed.provider}">${frame}</div>`
 					: `<p><a href="${escape(embed.url)}">${escape(embed.title || embed.url)}</a></p>`;
