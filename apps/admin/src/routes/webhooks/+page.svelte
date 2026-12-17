@@ -42,7 +42,10 @@
 	let log = $derived.by(() => {
 		reload;
 		if (!openLog) return null;
-		return fetch(resolve('/webhooks/[id]/deliveries', { id: openLog })).then((r) => r.json() as Promise<Delivery[]>);
+		return fetch(resolve('/webhooks/[id]/deliveries', { id: openLog })).then((r) => {
+			if (!r.ok) throw new Error(`HTTP ${r.status}`);
+			return r.json() as Promise<Delivery[]>;
+		});
 	});
 
 	let dateFormat = $derived(new Intl.DateTimeFormat(getLocale(), { dateStyle: 'short', timeStyle: 'medium' }));

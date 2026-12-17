@@ -33,10 +33,25 @@
 		confirmDelete = false;
 		focal = item.focalX === null || item.focalY === null ? null : { x: item.focalX, y: item.focalY };
 	}
+	const round = (n: number) => Math.round(Math.min(1, Math.max(0, n)) * 1000) / 1000;
 	function pickFocal(e: MouseEvent & { currentTarget: HTMLElement }) {
+		// Enter and Space click the button with no pointer (and no position): they take the middle, the arrows move from there
+		if (e.detail === 0) {
+			focal ??= { x: 0.5, y: 0.5 };
+			return;
+		}
 		const box = e.currentTarget.getBoundingClientRect();
-		const round = (n: number) => Math.round(Math.min(1, Math.max(0, n)) * 1000) / 1000;
 		focal = { x: round((e.clientX - box.left) / box.width), y: round((e.clientY - box.top) / box.height) };
+	}
+	// the arrow keys move the point in the picture, which is not mirrored in right-to-left languages; Shift moves it further
+	function moveFocal(e: KeyboardEvent) {
+		const dx = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+		const dy = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+		if (!dx && !dy) return;
+		e.preventDefault();
+		const step = e.shiftKey ? 0.1 : 0.02;
+		const from = focal ?? { x: 0.5, y: 0.5 };
+		focal = { x: round(from.x + dx * step), y: round(from.y + dy * step) };
 	}
 
 	let pages = $derived(Math.max(1, Math.ceil(data.list.total / data.list.limit)));
@@ -131,7 +146,7 @@
 	}
 
 	Sheet bind:open={() => selected !== null, (isOpen) => { if (!isOpen) guard.ask(() => (selectedId = null)); }} {
-		SheetContent class="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md" {
+		SheetContent class="overflow-y-auto data-[side=end]:w-full data-[side=end]:sm:max-w-md" {
 			if selected {
 				SheetHeader {
 					SheetTitle class="break-all" dir=ltr '{selected.filename}'
@@ -142,7 +157,7 @@
 				div class="grid gap-5 px-4 pb-6" {
 					if isImage(selected) {
 						div class="grid gap-2" {
-							button type=button onclick={pickFocal} class="relative block cursor-crosshair overflow-hidden rounded-md border" aria-describedby="{id}-focal-hint" {
+							button type=button onclick={pickFocal} onkeydown={moveFocal} aria-label={m.focal_label()} class="relative block cursor-crosshair overflow-hidden rounded-md border" aria-describedby="{id}-focal-hint" {
 								img src={selected.url} alt={selected.alt ?? ''} class="block w-full"
 								if focal {
 									span(
@@ -152,6 +167,11 @@
 								}
 							}
 							p id="{id}-focal-hint" class="text-xs text-muted-foreground" '{m.focal_hint()}'
+							p class="sr-only" aria-live=polite {
+								if focal {
+									'{m.focal_position({ x: Math.round(focal.x * 100), y: Math.round(focal.y * 100) })}'
+								}
+							}
 						}
 					}
 

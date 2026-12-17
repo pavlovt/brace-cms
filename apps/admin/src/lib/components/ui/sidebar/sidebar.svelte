@@ -7,6 +7,7 @@
 
 	let {
 		ref = $bindable(null),
+		// "left" is the start of the line, "right" its end: the other way round in Arabic
 		side = "left",
 		variant = "sidebar",
 		collapsible = "offcanvas",
@@ -45,7 +46,7 @@
 				className
 			)}
 			style="--sidebar-width: {SIDEBAR_WIDTH_MOBILE};"
-			{side}
+			side={side === "left" ? "start" : "end"}
 		>
 			<Sheet.Header class="sr-only">
 				<Sheet.Title>Sidebar</Sheet.Title>

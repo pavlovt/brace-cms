@@ -20,6 +20,7 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
+- The focal point can be set with the arrow keys and Enter no longer pins it to the corner; the rich text toolbar is one tab stop; the builder's field buttons sit outside the `<summary>`; confirmations and the link and embed questions are dialogs, not the browser's; failed requests show a message and buttons wait while a request is sent. (admin)
 - Reading a list with `depth` or a tree path looks up files, related entries and parent pages in a few batched queries instead of one per entry, and a field hidden by `access.read` no longer has its relations or files loaded. (API)
 - `sharp` is an optional peer dependency of `@brace-cms/cms`; new projects use `NodeNext`, guard the S3 storage block with `S3_BUCKET`, and their `cms.config.ts` type-checks. (CLI, scaffold)
 - Lookups of published entries by a unique field or slug, a tree's parent, and descending lists, and the purges of release items, redirects, webhook attempts, visitor sessions and automation runs, now use an index instead of scanning or sorting; the indexes are upgraded when the database is opened. Entries with an equal sort value now come out by descending id in a descending sort. (API)
@@ -32,6 +33,8 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- Arabic layout: side panels, close buttons, table headings, select check marks, tooltips and the mobile menu follow the reading direction, and select lists are no longer left-to-right. (admin)
+- Rich text is read-only when the entry is; a failed save, publish or stage keeps the form and shows a message instead of the error page; the autosave shows which field is wrong and retries when you are back online; switching language keeps JSON that is not valid yet; a locked entry is read-only from the first paint. (admin)
 - A config error thrown by `defineConfig` is reported cleanly; empty `CMS_DB`, `PORT` and `CMS_API_URL` count as unset, and a trailing slash of `CMS_API_URL` is stripped; `build --binary` checks `postject` first, creates the output folder, removes a failed copy and finds optional packages in the working directory; `cms.close()` stops the webhook and scheduler timers, which no longer touch a closed database. (CLI, API)
 - A group, array or blocks field whose `condition` is false is no longer filled with `{}`/`[]` or checked for required subfields and `minRows`; a field's own `validate` skips fields whose condition is false and now also runs inside localized groups, arrays and blocks. (schema, API)
 - Rich text embeds are written as a sandboxed `<iframe>` that brace-cms builds from the link on the provider's own host, never from the stored embed code (a stored `<script>` or `onerror` ran on the site); `embedFrame()` does the same for embed fields. Bluesky and Mastodon posts are now fixed-size frames. (API, schema)

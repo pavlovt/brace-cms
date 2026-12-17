@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getContext } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { cleanEmbed, conditionMet, fieldLabel, rowFields, rowId, type Field } from '@brace-cms/schema';
 	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
@@ -12,7 +13,7 @@
 	import MediaPicker from './MediaPicker.svelte';
 	import RichTextEditor from './RichTextEditor.svelte';
 	import { isImage, listMedia, type MediaItem } from '#lib/media.js';
-	import { blankValue } from '#lib/fields.js';
+	import { blankValue, jsonDrafts } from '#lib/fields.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -35,6 +36,7 @@
 		relationOptions = {},
 		placeholder,
 		seo = false,
+		disabled = false,
 	}: {
 		field: Field;
 		value: unknown;
@@ -45,6 +47,8 @@
 		placeholder?: string;
 		/** A field of `seoFields()`, which gets a length hint. */
 		seo?: boolean;
+		/** The entry or the field can't be changed; the browser already disables controls, but not an editor. */
+		disabled?: boolean;
 	} = $props();
 
 	// what search results usually show
@@ -165,16 +169,25 @@
 
 	// json: the text being edited, which may not parse yet
 	const initialValue = () => value;
-	let jsonText = $state(initialValue() == null ? '' : JSON.stringify(initialValue(), null, 2));
-	let jsonError = $state(false);
+	// the entry keeps a text that doesn't parse, since switching language mounts the fields again
+	const drafts = getContext<Map<string, string> | undefined>(jsonDrafts);
+	const draft = () => drafts?.get(path);
+	let jsonText = $state(draft() ?? (initialValue() == null ? '' : JSON.stringify(initialValue(), null, 2)));
+	let jsonError = $state(draft() !== undefined);
+	$effect(() => {
+		// a mounted-again textarea starts valid, and must stop the save as before
+		if (jsonError) (document.getElementById(inputId) as HTMLTextAreaElement | null)?.setCustomValidity(m.json_invalid());
+	});
 
 	function onJsonInput(e: Event & { currentTarget: HTMLTextAreaElement }) {
 		jsonText = e.currentTarget.value;
 		try {
 			value = jsonText.trim() === '' ? null : JSON.parse(jsonText);
 			jsonError = false;
+			drafts?.delete(path);
 		} catch {
 			jsonError = true;
+			drafts?.set(path, jsonText);
 		}
 		// the page refuses to submit while a JSON field is :invalid
 		e.currentTarget.setCustomValidity(jsonError ? m.json_invalid() : '');
@@ -197,7 +210,7 @@
 	snippet subFields(fields: Field[], values: Record<string, unknown>, prefix: string, forSearch = false) {
 		each fields as sub (sub.name) {
 			if conditionMet(sub.condition, values) {
-				FieldInput field={sub} bind:value={values[sub.name]} path="{prefix}.{sub.name}" issues={issues} relationOptions={relationOptions} seo={forSearch}
+				FieldInput field={sub} bind:value={values[sub.name]} path="{prefix}.{sub.name}" issues={issues} relationOptions={relationOptions} seo={forSearch} disabled={disabled}
 			}
 		}
 	}
@@ -232,6 +245,8 @@
 				div(
 					class="grid gap-4 rounded-md border bg-background p-4 data-[dragging=true]:opacity-50 data-[drop=true]:ring-2 data-[drop=true]:ring-primary"
 					animate:flip={{ duration: 200 }}
+					// dragging is for the mouse; the buttons below move a row for everyone else
+					role=presentation
 					draggable={armed === i}
 					data-dragging={dragFrom === i}
 					data-drop={dropAt === i && dragFrom !== i}
@@ -430,7 +445,7 @@
 						p class="text-xs text-muted-foreground" '{m.embed_hint()}'
 					}
 				} else if field.type === 'richText' {
-					RichTextEditor bind:value id={inputId} label={fieldLabel(field)} invalid={invalid} describedby={invalid ? errorId : undefined}
+					RichTextEditor bind:value id={inputId} label={fieldLabel(field)} invalid={invalid} describedby={invalid ? errorId : undefined} disabled={disabled}
 				} else if field.type === 'upload' {
 					if fileIds.length {
 						ul class="flex flex-wrap gap-3" {

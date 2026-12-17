@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { conditionMet, slugify, slugSource, type Collection } from '@brace-cms/schema';
 	import FieldInput from '#lib/components/FieldInput.svelte';
-	import { blankValue } from '#lib/fields.js';
+	import { setContext } from 'svelte';
+	import { blankValue, jsonDrafts } from '#lib/fields.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 
@@ -24,6 +25,7 @@
 		defaultLocale = null,
 		translations = {},
 		translatable = false,
+		disabled = false,
 		locale = $bindable(''),
 	}: {
 		collection: Collection;
@@ -44,12 +46,17 @@
 		translations?: Record<string, { status: Status; fields: Record<string, Status> }>;
 		/** Whether the empty values of a locale may be machine translated. */
 		translatable?: boolean;
+		/** The whole entry is read only (no right to change it, or locked by someone else). */
+		disabled?: boolean;
 		/** The locale being edited; the localized fields show this locale's value. */
 		locale?: string;
 	} = $props();
 
-	const localized = collection.fields.some((f) => f.localized) && locales.length > 0;
-	const codes = locales.map((l) => l.code);
+	// JSON that doesn't parse yet, kept when a language switch mounts the fields again
+	setContext(jsonDrafts, new Map<string, string>());
+
+	let localized = $derived(collection.fields.some((f) => f.localized) && locales.length > 0);
+	let codes = $derived(locales.map((l) => l.code));
 	const start = () =>
 		Object.fromEntries(
 			collection.fields.map((f) => [f.name, blankValue(f, structuredClone(initial[f.name]), localized ? codes : undefined)]),
@@ -84,6 +91,7 @@
 		return typeof source === 'string' ? slugify(source) || undefined : undefined;
 	}
 
+	const readOnly = (name: string) => disabled || fields[name]?.update === false;
 	const dirOf = (code: string) => locales.find((l) => l.code === code)?.dir ?? 'ltr';
 	const language = (code: string) => {
 		try {
@@ -115,6 +123,7 @@
 					issues={issues}
 					relationOptions={relationOptions}
 					placeholder={slugPlaceholder(field.name)}
+					disabled={readOnly(field.name)}
 				)
 			}
 		} else {
@@ -125,6 +134,7 @@
 				issues={issues}
 				relationOptions={relationOptions}
 				placeholder={slugPlaceholder(field.name)}
+				disabled={readOnly(field.name)}
 			)
 		}
 	}

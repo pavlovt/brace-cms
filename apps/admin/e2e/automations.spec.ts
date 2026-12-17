@@ -103,8 +103,8 @@ test('an automation is turned off and on, exported and deleted', async ({ page }
 	await expect(item.getByText('Off', { exact: true })).toHaveCount(0);
 
 	await page.goto(url);
-	page.once('dialog', (dialog) => dialog.accept());
 	await page.getByRole('button', { name: 'Delete' }).click();
+	await page.getByRole('alertdialog', { name: 'Are you sure?' }).getByRole('button', { name: 'Delete' }).click();
 	await expect(page).toHaveURL(/\/automations$/);
 	await expect(page.getByRole('link', { name })).toHaveCount(0);
 });

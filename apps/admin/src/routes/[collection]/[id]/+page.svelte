@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { beforeNavigate, goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import type { ActionResult } from '@sveltejs/kit';
 	import { toast } from 'svelte-sonner';
 	import { untrack } from 'svelte';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
@@ -50,7 +51,22 @@
 		if (!keeping || !shown) shown = { entry, values: next };
 		return shown.values;
 	});
-	let issues = $derived<Record<string, string[]>>((form && 'issues' in form ? form.issues : null) ?? {});
+	// what the autosave was refused for, until the next one is not
+	let autosaveIssues = $state<Record<string, string[]>>({});
+	let issues = $derived<Record<string, string[]>>({ ...((form && 'issues' in form ? form.issues : null) ?? {}), ...autosaveIssues });
+
+	// the form being sent, so its button waits and one click is one request; the handler of each form ends the wait
+	let sending = $state<'stage' | 'comment' | 'schedule' | 'release' | null>(null);
+	/**
+	 * A request that failed outright (offline, a 500) would replace the page with the error page, and the
+	 * edits on it. When this is true the answer has been dealt with and the form stays as it is.
+	 */
+	function answered(result: ActionResult) {
+		sending = null;
+		if (result.type !== 'error') return false;
+		toast.error(m.request_failed());
+		return true;
+	}
 	let heading = $derived(
 		collection.single
 			? collectionLabel(collection, false)
@@ -78,28 +94,46 @@
 
 	async function previewLink() {
 		const query = hasLocalized && locale ? `?locale=${encodeURIComponent(locale)}` : '';
-		const res = await fetch(`${page.url.pathname.replace(/\/$/, '')}/preview${query}`, { method: 'POST' });
-		const body = await res.json();
-		if (!res.ok) {
-			toast.error(body.error ?? m.load_failed());
+		try {
+			const res = await fetch(`${page.url.pathname.replace(/\/$/, '')}/preview${query}`, { method: 'POST' });
+			const body = await res.json().catch(() => ({}));
+			if (!res.ok) {
+				toast.error(body.error ?? m.request_failed());
+				return null;
+			}
+			return body.url as string;
+		} catch {
+			toast.error(m.request_failed());
 			return null;
 		}
-		return body.url as string;
 	}
+	// a link being asked for: the buttons wait, so a second click doesn't open a second tab
+	let previewing = $state(false);
 	async function openPreview() {
+		if (previewing) return;
+		previewing = true;
 		// opened first, so the browser doesn't block it as a pop-up
 		const tab = window.open('', '_blank');
-		const url = await previewLink();
-		if (url && tab) tab.location.href = url;
-		else tab?.close();
+		try {
+			const url = await previewLink();
+			if (url && tab) tab.location.href = url;
+			else tab?.close();
+		} finally {
+			previewing = false;
+		}
 	}
 	async function toggleLive() {
 		if (live) {
 			live = false;
 			return;
 		}
-		previewUrl = await previewLink();
-		live = previewUrl !== null;
+		previewing = true;
+		try {
+			previewUrl = await previewLink();
+			live = previewUrl !== null;
+		} finally {
+			previewing = false;
+		}
 	}
 	function sendPreview() {
 		if (!live || !previewUrl || !frame?.contentWindow || !latest) return;
@@ -117,7 +151,7 @@
 		sendPreview();
 	}
 	// another language has another page, and its own link
-	let linkedLocale = locale;
+	let linkedLocale = untrack(() => locale);
 	$effect(() => {
 		if (!live || locale === linkedLocale) return;
 		linkedLocale = locale;
@@ -147,6 +181,7 @@
 		// a page load or an explicit save starts over
 		data.doc;
 		autosave = { state: 'idle' };
+		autosaveIssues = {};
 	});
 	// the version the form started from, moved on by each autosave
 	let version = $state('');
@@ -168,23 +203,40 @@
 	}
 
 	// While someone else has the entry open, it is read-only here
-	let lockedBy = $state<string | null>(null);
+	// The server says who has it when the page is sent; the page then keeps asking while it is open.
+	let lockedBy = $state<string | null>(untrack(() => data.lockedBy));
+	let lockedEntry = untrack(() => data.doc?.id);
+	$effect.pre(() => {
+		// another entry in the same page component
+		const id = data.doc?.id;
+		if (id === lockedEntry) return;
+		lockedEntry = id;
+		lockedBy = data.lockedBy;
+	});
 	let lockUrl = $derived(data.doc && data.allowed.save ? `${page.url.pathname.replace(/\/$/, '')}/lock?entry=${encodeURIComponent(data.doc.id)}` : null);
 	async function takeLock(url: string, takeover = false) {
 		try {
 			const res = await fetch(takeover ? `${url}&takeover=1` : url, { method: 'POST' });
+			// a refusal of the request itself says nothing about who has the entry
+			if (!res.ok) return;
 			const body = await res.json();
 			lockedBy = body.mine ? null : (body.lockedBy?.email ?? null);
 		} catch {
 			// offline: the save will say what is wrong
 		}
 	}
+	let takingOver = $state(false);
 	async function takeOver() {
-		if (!lockUrl) return;
-		await takeLock(lockUrl, true);
-		// what the other one saved meanwhile
-		replaceForm = true;
-		await invalidateAll();
+		if (!lockUrl || takingOver) return;
+		takingOver = true;
+		try {
+			await takeLock(lockUrl, true);
+			// what the other one saved meanwhile
+			replaceForm = true;
+			await invalidateAll();
+		} finally {
+			takingOver = false;
+		}
 	}
 	$effect(() => {
 		const url = lockUrl;
@@ -217,11 +269,32 @@
 				stored = JSON.stringify(doc);
 			}
 			if (res.status === 412) toast.error(m.entry_stale());
+			// the fields the API refused, shown next to them as a save shows them
+			autosaveIssues = !body.ok && body.issues && typeof body.issues === 'object' ? body.issues : {};
+			retryAutosave = !body.ok && res.status >= 500;
 			autosave = body.ok ? { state: 'saved', at: new Date(body.updatedAt), status: body.status } : { state: res.status === 400 ? 'invalid' : 'failed' };
 		} catch {
+			retryAutosave = true;
 			autosave = { state: 'failed' };
 		}
 	}
+
+	// A draft that could not be sent (offline, a server error) is sent again when the browser is back
+	// online or the tab is looked at again, without waiting for another keystroke.
+	let retryAutosave = false;
+	$effect(() => {
+		const retry = () => {
+			if (!retryAutosave || !latest) return;
+			retryAutosave = false;
+			queueAutosave(latest);
+		};
+		window.addEventListener('online', retry);
+		window.addEventListener('focus', retry);
+		return () => {
+			window.removeEventListener('online', retry);
+			window.removeEventListener('focus', retry);
+		};
+	});
 
 	// Leaving with changes that are not stored (typed in the last moments, refused by the
 	// autosave, or in a new entry) asks first. The entry as the form holds it, and as stored.
@@ -304,8 +377,10 @@
 				form(
 					method=POST
 					action="?/stage"
+					onsubmit={() => (sending = 'stage')}
 					class="flex items-center gap-1"
 					use:enhance={() => async ({ result, update }) => {
+						if (answered(result)) return;
 						if (result.type === 'success') toast.success(m.moved());
 						else if (result.type === 'failure') toast.error(String(result.data?.message ?? m.load_failed()));
 						await update({ reset: false });
@@ -316,17 +391,17 @@
 							option value={stage} '{stageText(collection, stage)}'
 						}
 					}
-					Button type=submit variant=outline size=sm '{m.move()}'
+					Button type=submit variant=outline size=sm disabled={sending === 'stage'} '{m.move()}'
 				}
 			}
 			div class="ms-auto flex gap-1" {
 				if collection.preview {
-					Button variant=ghost size=sm onclick={openPreview} {
+					Button variant=ghost size=sm disabled={previewing} onclick={openPreview} {
 						ExternalLinkIcon class="size-4"
 						'{m.open_preview()}'
 					}
-					Button variant=ghost size=sm onclick={toggleLive} aria-pressed={live} class="hidden lg:inline-flex" {
-						PanelRightIcon class="size-4"
+					Button variant=ghost size=sm disabled={previewing} onclick={toggleLive} aria-pressed={live} class="hidden lg:inline-flex" {
+						PanelRightIcon class="size-4 rtl:-scale-x-100"
 						'{m.live_preview()}'
 					}
 				}
@@ -362,6 +437,7 @@
 					return;
 				}
 				saving = true;
+				autosaveIssues = {};
 				// an autosave on its way moves the version this save starts from
 				await pending;
 				formData.set('_version', version);
@@ -369,6 +445,11 @@
 					saving = false;
 					const to = saveThenLeave;
 					saveThenLeave = null;
+					// the form stays as it is, and so does the question about leaving
+					if (answered(result)) {
+						leavingTo = to;
+						return;
+					}
 					// stored now; a new entry also redirects to itself, which must not ask
 					if (!unpublishing && (result.type === 'success' || result.type === 'redirect')) {
 						stored = String(formData.get('doc'));
@@ -395,7 +476,7 @@
 			if lockedBy !== null {
 				div role=alert class="flex flex-wrap items-center gap-3 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm" {
 					span '{m.entry_locked({ user: lockedBy })}'
-					Button type=button variant=outline size=sm onclick={takeOver} '{m.entry_take_over()}'
+					Button type=button variant=outline size=sm disabled={takingOver} onclick={takeOver} '{m.entry_take_over()}'
 				}
 			}
 			input type=hidden name=_version value={version}
@@ -406,7 +487,7 @@
 
 			fieldset disabled={!data.allowed.save || lockedBy !== null} class="contents" {
 				key values {
-					EntryFields collection={collection} initial={values} issues={issues} relationOptions={data.relationOptions} fields={data.fields} locales={hasLocalized ? data.contentLocales.locales : []} defaultLocale={data.contentLocales.defaultLocale} translations={data.translations} translatable={!!data.doc && data.allowed.save && data.allowed.translate && lockedBy === null} bind:locale={locale} onpause={data.doc && data.allowed.save ? queueAutosave : undefined} onchange={onChange}
+					EntryFields collection={collection} initial={values} issues={issues} relationOptions={data.relationOptions} fields={data.fields} locales={hasLocalized ? data.contentLocales.locales : []} defaultLocale={data.contentLocales.defaultLocale} translations={data.translations} translatable={!!data.doc && data.allowed.save && data.allowed.translate && lockedBy === null} disabled={!data.allowed.save || lockedBy !== null} bind:locale={locale} onpause={data.doc && data.allowed.save ? queueAutosave : undefined} onchange={onChange}
 				}
 			}
 
@@ -496,14 +577,14 @@
 								div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground" {
 									if comment.task {
 										span '{comment.assignee ? m.comment_task_for({ user: comment.assignee.email ?? "?" }) : m.comment_task()}'
-										form method=POST action="?/commentDone" use:enhance={() => async ({ result, update }) => { if (result.type === 'failure') toast.error(m.comment_failed()); await update({ reset: false }); }} {
+										form method=POST action="?/commentDone" use:enhance={() => async ({ result, update }) => { if (answered(result)) return; if (result.type === 'failure') toast.error(m.comment_failed()); await update({ reset: false }); }} {
 											input type=hidden name=comment value={comment.id}
 											input type=hidden name=done value={String(comment.doneAt === null)}
 											Button type=submit variant=outline size=sm '{comment.doneAt === null ? m.comment_done() : m.comment_reopen()}'
 										}
 									}
 									if comment.author.id === data.user?.id || data.permissions?.admin {
-										form method=POST action="?/commentDelete" class="ms-auto" use:enhance={() => async ({ update }) => { await update({ reset: false }); }} {
+										form method=POST action="?/commentDelete" class="ms-auto" use:enhance={() => async ({ result, update }) => { if (answered(result)) return; await update({ reset: false }); }} {
 											input type=hidden name=comment value={comment.id}
 											Button type=submit variant=ghost size=sm class="text-destructive" '{m.delete()}'
 										}
@@ -513,7 +594,7 @@
 						}
 					}
 				}
-				form method=POST action="?/comment" class="mt-3 grid gap-2" use:enhance={() => async ({ result, update }) => { if (result.type === 'failure') toast.error(String(result.data?.message ?? m.comment_failed())); await update(); }} {
+				form method=POST action="?/comment" class="mt-3 grid gap-2" onsubmit={() => (sending = 'comment')} use:enhance={() => async ({ result, update }) => { if (answered(result)) return; if (result.type === 'failure') toast.error(String(result.data?.message ?? m.comment_failed())); await update(); }} {
 					Label for="comment-body" class="sr-only" '{m.comment_write()}'
 					Textarea id="comment-body" name=body rows={2} placeholder={m.comment_write()} maxlength={5000}
 					div class="flex flex-wrap items-center gap-3 text-sm" {
@@ -532,7 +613,7 @@
 								}
 							}
 						}
-						Button type=submit variant=outline size=sm class="ms-auto" '{m.comment_add()}'
+						Button type=submit variant=outline size=sm class="ms-auto" disabled={sending === 'comment'} '{m.comment_add()}'
 					}
 				}
 			}
@@ -543,7 +624,7 @@
 				h2 id="automations-heading" class="text-sm font-medium" '{m.nav_automations()}'
 				div class="mt-2 flex flex-wrap gap-2" {
 					each data.automations as item (item.id) {
-						form method=POST action="?/automation" use:enhance={() => async ({ result, update }) => { if (result.type === 'success') toast.success(m.automation_started()); else if (result.type === 'failure') toast.error(String(result.data?.message ?? m.automation_not_started())); await update({ reset: false }); }} {
+						form method=POST action="?/automation" use:enhance={() => async ({ result, update }) => { if (answered(result)) return; if (result.type === 'success') toast.success(m.automation_started()); else if (result.type === 'failure') toast.error(String(result.data?.message ?? m.automation_not_started())); await update({ reset: false }); }} {
 							input type=hidden name=automation value={item.id}
 							Button type=submit variant=outline size=sm '{item.name}'
 						}
@@ -563,7 +644,7 @@
 								span class="text-xs text-muted-foreground" '{item.author}'
 							}
 							if data.allowed.publish {
-								form method=POST action="?/unschedule" use:enhance={() => async ({ update }) => { toast.success(m.schedule_cancelled()); await update({ reset: false }); }} {
+								form method=POST action="?/unschedule" use:enhance={() => async ({ result, update }) => { if (answered(result)) return; toast.success(m.schedule_cancelled()); await update({ reset: false }); }} {
 									input type=hidden name=schedule value={item.id}
 									Button type=submit variant=ghost size=sm '{m.cancel()}'
 								}
@@ -578,13 +659,15 @@
 				form(
 					method=POST
 					action="?/schedule"
+					onsubmit={() => (sending = 'schedule')}
 					class="mt-3 flex flex-wrap items-end gap-2"
 					use:enhance={({ formData }) => {
 						// the browser knows the time zone the time was picked in
 						const local = String(formData.get('local') ?? '');
 						formData.set('at', local ? new Date(local).toISOString() : '');
 						return async ({ result, update }) => {
-							if (result.type === 'success') toast.success(m.scheduled());
+							if (answered(result)) return;
+								if (result.type === 'success') toast.success(m.scheduled());
 							await update({ reset: result.type === 'success' });
 						};
 					}}
@@ -600,7 +683,7 @@
 						Label for="schedule-at" class="text-xs" '{m.schedule_when()}'
 						Input id="schedule-at" name=local type=datetime-local required class="w-auto" aria-invalid={scheduleIssues.at ? true : undefined} aria-describedby={scheduleIssues.at ? 'schedule-error' : undefined}
 					}
-					Button type=submit variant=outline '{m.schedule_submit()}'
+					Button type=submit variant=outline disabled={sending === 'schedule'} '{m.schedule_submit()}'
 					if scheduleIssues.at {
 						p id="schedule-error" class="basis-full text-sm text-destructive" '{scheduleIssues.at.join(" ")}'
 					}
@@ -623,9 +706,11 @@
 					form(
 						method=POST
 						action="?/addToRelease"
+						onsubmit={() => (sending = 'release')}
 						class="mt-3 flex flex-wrap items-end gap-2"
 						use:enhance={() => async ({ result, update }) => {
-							if (result.type === 'success') toast.success(m.added_to_release());
+							if (answered(result)) return;
+								if (result.type === 'success') toast.success(m.added_to_release());
 							else if (result.type === 'failure') toast.error(m.release_add_failed());
 							await update({ reset: false });
 						}}
@@ -645,7 +730,7 @@
 								}
 							}
 						}
-						Button type=submit variant=outline '{m.add_to_release()}'
+						Button type=submit variant=outline disabled={sending === 'release'} '{m.add_to_release()}'
 					}
 				} else {
 					p class="mt-2 text-sm text-muted-foreground" {

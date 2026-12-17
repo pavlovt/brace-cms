@@ -14,8 +14,12 @@
 	let busy = $state(false);
 
 	const load = async () => {
-		const res = await fetch('/auth-api/passkeys');
-		if (res.ok) passkeys = await res.json();
+		try {
+			const res = await fetch('/auth-api/passkeys');
+			if (res.ok) passkeys = await res.json();
+		} catch {
+			// offline: the list stays as it was
+		}
 	};
 	onMount(load);
 
@@ -23,7 +27,12 @@
 		problem = '';
 		busy = true;
 		try {
-			const options = await (await fetch('/auth-api/passkeys/options', { method: 'POST' })).json();
+			const start = await fetch('/auth-api/passkeys/options', { method: 'POST' });
+			if (!start.ok) {
+				problem = await refusal(start);
+				return;
+			}
+			const options = await start.json();
 			const credential = (await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options) })) as PublicKeyCredential | null;
 			if (!credential) return;
 			const res = await fetch('/auth-api/passkeys', {
@@ -56,14 +65,21 @@
 
 	async function remove(id: string) {
 		problem = '';
-		const res = await fetch(`/auth-api/passkeys/${encodeURIComponent(id)}`, {
-			method: 'DELETE',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ password }),
-		});
-		if (res.ok) password = '';
-		else problem = await refusal(res);
-		await load();
+		busy = true;
+		try {
+			const res = await fetch(`/auth-api/passkeys/${encodeURIComponent(id)}`, {
+				method: 'DELETE',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ password }),
+			});
+			if (res.ok) password = '';
+			else problem = await refusal(res);
+			await load();
+		} catch {
+			problem = m.passkey_failed();
+		} finally {
+			busy = false;
+		}
 	}
 </script>
 
@@ -80,7 +96,7 @@
 					each passkeys as passkey (passkey.credential_id) {
 						li class="flex items-center justify-between gap-2 text-sm" {
 							span '{passkey.name}'
-							Button type=button variant=ghost size=sm onclick={() => remove(passkey.credential_id)} '{m.passkey_remove()}'
+							Button type=button variant=ghost size=sm disabled={busy} onclick={() => remove(passkey.credential_id)} '{m.passkey_remove()}'
 						}
 					}
 				}

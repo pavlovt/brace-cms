@@ -1,5 +1,14 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import {
+		AlertDialog,
+		AlertDialogContent,
+		AlertDialogHeader,
+		AlertDialogTitle,
+		AlertDialogDescription,
+		AlertDialogFooter,
+		AlertDialogCancel,
+	} from '#lib/components/ui/alert-dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '#lib/components/ui/table/index.js';
@@ -10,9 +19,8 @@
 	let { data }: PageProps = $props();
 
 	let dateFormat = $derived(new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium' }));
-	const sure = (message: string) => ({ cancel }: { cancel: () => void }) => {
-		if (!confirm(message)) cancel();
-	};
+	// the visitor and what is to be done to them, until that is confirmed
+	let asking = $state<{ action: 'resetTwoFactor' | 'delete'; id: string; email: string } | null>(null);
 </script>
 
 <template lang="braceml">
@@ -45,15 +53,9 @@
 								Button type=submit variant=outline size=sm '{visitor.disabled ? m.visitors_enable() : m.visitors_disable()}'
 							}
 							if visitor.twoFactor {
-								form method=POST action="?/resetTwoFactor" use:enhance={sure(m.visitors_two_factor_sure({ email: visitor.email }))} {
-									input type=hidden name=id value={visitor.id}
-									Button type=submit variant=outline size=sm '{m.visitors_two_factor_off()}'
-								}
+								Button type=button variant=outline size=sm onclick={() => (asking = { action: 'resetTwoFactor', id: visitor.id, email: visitor.email })} '{m.visitors_two_factor_off()}'
 							}
-							form method=POST action="?/delete" use:enhance={sure(m.visitors_delete_sure({ email: visitor.email }))} {
-								input type=hidden name=id value={visitor.id}
-								Button type=submit variant=destructive size=sm '{m.visitors_delete()}'
-							}
+							Button type=button variant=destructive size=sm onclick={() => (asking = { action: 'delete', id: visitor.id, email: visitor.email })} '{m.visitors_delete()}'
 						}
 					}
 				}
@@ -61,6 +63,22 @@
 		}
 		if !data.visitors.length {
 			p class="text-sm text-muted-foreground" '{m.visitors_none()}'
+		}
+	}
+
+	AlertDialog open={asking !== null} onOpenChange={(open) => { if (!open) asking = null; }} {
+		AlertDialogContent {
+			AlertDialogHeader {
+				AlertDialogTitle '{m.confirm_title()}'
+				AlertDialogDescription '{asking?.action === "delete" ? m.visitors_delete_sure({ email: asking.email }) : m.visitors_two_factor_sure({ email: asking?.email ?? "" })}'
+			}
+			form method=POST action={`?/${asking?.action ?? 'delete'}`} use:enhance={() => async ({ update }) => { asking = null; await update(); }} {
+				input type=hidden name=id value={asking?.id}
+				AlertDialogFooter {
+					AlertDialogCancel type=button '{m.cancel()}'
+					Button type=submit variant={asking?.action === 'delete' ? 'destructive' : 'default'} '{asking?.action === "delete" ? m.visitors_delete() : m.visitors_two_factor_off()}'
+				}
+			}
 		}
 	}
 </template>

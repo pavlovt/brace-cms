@@ -21,6 +21,17 @@
 	import Undo2Icon from '@lucide/svelte/icons/undo-2';
 	import { embedProvider, headingLevels, isSafeHref } from '@brace-cms/schema';
 	import type { Component } from 'svelte';
+	import {
+		AlertDialog,
+		AlertDialogContent,
+		AlertDialogHeader,
+		AlertDialogTitle,
+		AlertDialogFooter,
+		AlertDialogCancel,
+	} from '#lib/components/ui/alert-dialog/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** A Tiptap editor for a rich text field. The value is the document tree, or null when empty. */
@@ -30,9 +41,15 @@
 		label,
 		invalid = false,
 		describedby,
-	}: { value: unknown; id: string; label: string; invalid?: boolean; describedby?: string } = $props();
+		disabled = false,
+	}: { value: unknown; id: string; label: string; invalid?: boolean; describedby?: string; disabled?: boolean } = $props();
 
 	let editor = $state<Editor | null>(null);
+	// a `fieldset disabled` does not stop contenteditable, so the editor is told
+	$effect(() => {
+		// no update event: this is not a change of the content
+		editor?.setEditable(!disabled, false);
+	});
 	// bumped on every change, so the toolbar shows what is active at the cursor
 	let version = $state(0);
 
@@ -56,11 +73,33 @@
 		],
 	});
 
+	// A link or an embed asks for its address in a dialog; the selection stays in the editor meanwhile.
+	let asking = $state<{ kind: 'link' | 'embed'; address: string } | null>(null);
+	// what the dialog still shows while it fades out
+	let askingKind = $state<'link' | 'embed'>('link');
+	$effect(() => {
+		if (asking) askingKind = asking.kind;
+	});
+
 	function addEmbed() {
-		const url = prompt(m.embed_prompt())?.trim();
-		if (!url) return;
-		if (embedProvider(url, [new URL(url, 'https://x.invalid').hostname])) editor!.chain().focus().insertContent({ type: 'embed', attrs: { url } }).run();
-		else toast.error(m.embed_hint());
+		asking = { kind: 'embed', address: '' };
+	}
+
+	function answer() {
+		const given = asking;
+		asking = null;
+		if (!given || !editor) return;
+		const address = given.address.trim();
+		if (given.kind === 'embed') {
+			if (!address) return;
+			if (embedProvider(address, [new URL(address, 'https://x.invalid').hostname])) editor.chain().focus().insertContent({ type: 'embed', attrs: { url: address } }).run();
+			else toast.error(m.embed_hint());
+			return;
+		}
+		const chain = editor.chain().focus().extendMarkRange('link');
+		if (address === '') chain.unsetLink().run();
+		else if (isSafeHref(address)) chain.setLink({ href: address }).run();
+		else toast.error(m.link_unsafe());
 	}
 
 	function mount(element: HTMLElement) {
@@ -102,14 +141,25 @@
 	};
 
 	function editLink() {
-		if (!editor) return;
-		const current = editor.getAttributes('link').href ?? '';
-		const href = prompt(m.link_prompt(), current);
-		if (href === null) return;
-		const chain = editor.chain().focus().extendMarkRange('link');
-		if (href.trim() === '') chain.unsetLink().run();
-		else if (isSafeHref(href.trim())) chain.setLink({ href: href.trim() }).run();
-		else toast.error(m.link_unsafe());
+		if (editor) asking = { kind: 'link', address: editor.getAttributes('link').href ?? '' };
+	}
+
+	// One tab stop for the whole toolbar, the arrow keys move between its buttons (the tool that
+	// last had the focus is the one Tab comes back to).
+	let toolbar = $state<HTMLElement | null>(null);
+	let focused = $state<string | null>(null);
+	function toolbarKey(e: KeyboardEvent) {
+		if (!toolbar) return;
+		const buttons = [...toolbar.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
+		const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+		if (at < 0) return;
+		// the arrows point the way the line is read
+		const rtl = getComputedStyle(toolbar).direction === 'rtl';
+		const step = e.key === 'ArrowRight' ? (rtl ? -1 : 1) : e.key === 'ArrowLeft' ? (rtl ? 1 : -1) : 0;
+		const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 : step ? (at + step + buttons.length) % buttons.length : -1;
+		if (next < 0) return;
+		e.preventDefault();
+		buttons[next].focus();
 	}
 
 	type Tool = { label: string; icon: Component; active?: () => boolean; run: () => void };
@@ -148,7 +198,7 @@
 
 <template lang="braceml">
 	div class="rounded-md border focus-within:ring-3 focus-within:ring-ring/50 aria-invalid:border-destructive" aria-invalid={invalid || undefined} {
-		div role=toolbar aria-label={m.rt_toolbar({ field: label })} aria-controls={id} class="flex flex-wrap gap-0.5 border-b p-1" {
+		div role=toolbar aria-label={m.rt_toolbar({ field: label })} aria-controls={id} class="flex flex-wrap gap-0.5 border-b p-1" bind:this={toolbar} tabindex=-1 onkeydown={toolbarKey} onmousedown={(e) => { if (e.target === e.currentTarget) e.preventDefault(); }} {
 			each tools as group, g (g) {
 				if g > 0 {
 					span class="mx-1 my-1 w-px bg-border" aria-hidden=true
@@ -161,6 +211,8 @@
 						aria-label={tool.label}
 						title={tool.label}
 						aria-pressed={tool.active ? tool.active() : undefined}
+						tabindex={(focused ?? tools[0][0].label) === tool.label ? 0 : -1}
+						onfocus={() => (focused = tool.label)}
 						onmousedown={(e) => e.preventDefault()}
 						onclick={tool.run}
 					) {
@@ -171,6 +223,28 @@
 		}
 		// an action, since BraceML has no {@attach} yet (BUGS.md)
 		div use:mount
+
+		AlertDialog open={asking !== null} onOpenChange={(open) => { if (!open) asking = null; }} {
+			AlertDialogContent {
+				AlertDialogHeader {
+					AlertDialogTitle '{askingKind === "embed" ? m.rt_embed() : m.rt_link()}'
+				}
+				div class="grid gap-2" {
+					Label for="{id}-address" '{askingKind === "embed" ? m.embed_prompt() : m.link_prompt()}'
+					Input(
+						id="{id}-address"
+						dir=ltr
+						value={asking?.address ?? ''}
+						oninput={(e) => { if (asking) asking.address = e.currentTarget.value; }}
+						onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); answer(); } }}
+					)
+				}
+				AlertDialogFooter {
+					AlertDialogCancel type=button '{m.cancel()}'
+					Button type=button onclick={answer} '{m.apply()}'
+				}
+			}
+		}
 	}
 </template>
 

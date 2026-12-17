@@ -94,3 +94,6 @@ export function blankValue(field: Field, value: unknown, locales?: string[]): un
 /** The admin path a collection opens at: its list, or the editor for a singleton. */
 export const collectionPath = (collection: Collection) =>
 	collection.single ? `/${collection.slug}/edit` : `/${collection.slug}`;
+
+/** The context key of the entry's JSON texts that do not parse yet, by field path; see FieldInput. */
+export const jsonDrafts = Symbol('json drafts');

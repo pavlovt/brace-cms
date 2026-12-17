@@ -124,14 +124,14 @@ test.describe('bulk actions', () => {
 		await page.getByRole('checkbox', { name: 'Select', exact: true }).check();
 		await page.getByRole('combobox', { name: 'Actions' }).selectOption('trash');
 		// saying no keeps them
-		page.once('dialog', (dialog) => dialog.dismiss());
 		await page.getByRole('button', { name: 'Apply' }).click();
+		const dialog = page.getByRole('alertdialog', { name: 'Are you sure?' });
+		await expect(dialog).toContainText('Move to trash: 2?');
+		await dialog.getByRole('button', { name: 'Cancel' }).click();
+		await expect(dialog).toHaveCount(0);
 		await expect(rows(page)).toHaveCount(2);
-		page.once('dialog', (dialog) => {
-			expect(dialog.message()).toBe('Move to trash: 2?');
-			dialog.accept();
-		});
 		await page.getByRole('button', { name: 'Apply' }).click();
+		await dialog.getByRole('button', { name: 'Move to trash' }).click();
 		await expect(toast(page, 'Done: 2')).toBeVisible();
 		await expect(page.getByText(`Nothing matches "${word}".`)).toBeVisible();
 	});

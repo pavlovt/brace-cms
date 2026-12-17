@@ -3,6 +3,15 @@
 	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
+	import {
+		AlertDialog,
+		AlertDialogContent,
+		AlertDialogHeader,
+		AlertDialogTitle,
+		AlertDialogDescription,
+		AlertDialogFooter,
+		AlertDialogCancel,
+	} from '#lib/components/ui/alert-dialog/index.js';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -26,6 +35,7 @@
 	let name = $derived(data.automation?.definition.name ?? m.automation_add());
 	let definitionForm = $state<HTMLFormElement | null>(null);
 	let guard: ReturnType<typeof UnsavedGuard>;
+	let deleting = $state(false);
 </script>
 
 <template lang="braceml">
@@ -117,8 +127,20 @@
 	}
 
 	if data.automation && !readOnly {
-		form method=POST action="?/delete" class="mt-4" use:enhance={({ cancel }) => { if (!confirm(m.automation_delete_confirm())) cancel(); return async ({ result, update }) => guard.done(result, () => update()); }} {
-			Button type=submit variant=ghost class="text-destructive" '{m.delete()}'
+		Button type=button variant=ghost class="mt-4 text-destructive" onclick={() => (deleting = true)} '{m.delete()}'
+		AlertDialog open={deleting} onOpenChange={(open) => (deleting = open)} {
+			AlertDialogContent {
+				AlertDialogHeader {
+					AlertDialogTitle '{m.confirm_title()}'
+					AlertDialogDescription '{m.automation_delete_confirm()}'
+				}
+				form method=POST action="?/delete" use:enhance={() => async ({ result, update }) => { deleting = false; await guard.done(result, () => update()); }} {
+					AlertDialogFooter {
+						AlertDialogCancel type=button '{m.cancel()}'
+						Button type=submit variant=destructive '{m.delete()}'
+					}
+				}
+			}
 		}
 	}
 

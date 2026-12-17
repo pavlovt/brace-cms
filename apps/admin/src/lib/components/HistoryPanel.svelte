@@ -36,6 +36,8 @@
 	};
 
 	let version = $state(0);
+	// a restore on its way: the button waits, so one click is one restore
+	let restoring = $state(false);
 	let list = $derived.by(() => {
 		version;
 		return open ? load<VersionInfo[]>(endpoint()) : null;
@@ -50,7 +52,7 @@
 
 <template lang="braceml">
 	Sheet bind:open onOpenChange={(isOpen) => { if (!isOpen) selectedId = null; }} {
-		SheetContent class="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl" {
+		SheetContent class="overflow-y-auto data-[side=end]:w-full data-[side=end]:sm:max-w-2xl" {
 			SheetHeader {
 				SheetTitle '{m.history()}'
 				SheetDescription '{m.history_intro()}'
@@ -116,7 +118,13 @@
 								form(
 									method=POST
 									action="?/restore"
+									onsubmit={() => (restoring = true)}
 									use:enhance={() => async ({ result, update }) => {
+										restoring = false;
+										if (result.type === 'error') {
+											toast.error(m.request_failed());
+											return;
+										}
 										if (result.type === 'success') {
 											toast.success(m.restored());
 											onrestore?.();
@@ -130,7 +138,7 @@
 									}}
 								) {
 									input type=hidden name=version value={chosen.id}
-									Button type=submit variant=outline disabled={!changes.length} '{m.restore_version()}'
+									Button type=submit variant=outline disabled={!changes.length || restoring} '{m.restore_version()}'
 								}
 							}
 						} catch {

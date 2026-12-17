@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.12.2
+
+### Patch Changes
+
+- Admin: editing data-loss fixes, Arabic layout with logical CSS, keyboard and dialog improvements
+
 ## 0.12.1
 
 ### Patch Changes

@@ -70,6 +70,10 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		releases: withReleases,
 		translate: !!access.translate,
 	};
+	// who else has the entry open, so a locked entry is read only from the first paint; the page keeps asking
+	const lockRes = doc && allowed.save ? await api<{ lockedBy: { id: string; email: string } | null }>(`/api/${collection.slug}/${encodeURIComponent(entryId)}/lock`) : null;
+	const holder = lockRes?.ok ? lockRes.data.lockedBy : null;
+	const lockedBy = holder && holder.id !== user?.id ? holder.email : null;
 	// a workflow lets an entry be published only at its publish stage
 	const needs = collection.workflow ? publishStage(collection.workflow) : null;
 	const workflow = {
@@ -84,7 +88,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	const automations = automationsRes?.ok ? automationsRes.data : [];
 	const discussionRes = doc ? await api<Discussion>(`/api/${collection.slug}/${encodeURIComponent(entryId)}/comments`) : null;
 	const discussion = discussionRes?.ok ? discussionRes.data : null;
-	return { discussion, automations, collection, doc, relationOptions, schedules, releases, inReleases, allowed, fields: access.fields, workflow, translations, references };
+	return { discussion, automations, collection, doc, relationOptions, schedules, releases, inReleases, allowed, lockedBy, fields: access.fields, workflow, translations, references };
 };
 
 export type Comment = {

@@ -50,7 +50,7 @@
 
 <template lang="braceml">
 	Sheet bind:open {
-		SheetContent class="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl" {
+		SheetContent class="overflow-y-auto data-[side=end]:w-full data-[side=end]:sm:max-w-2xl" {
 			SheetHeader > SheetTitle '{many ? m.choose_files_title() : m.choose_file()}'
 			div class="grid gap-4 px-4" {
 				UploadDrop(

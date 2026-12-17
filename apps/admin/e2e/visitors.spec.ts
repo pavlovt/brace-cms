@@ -56,8 +56,8 @@ test('a visitor is deleted after asking', async ({ page }) => {
 	const email = await signUp();
 	await page.goto(`/visitors?search=${encodeURIComponent(email)}`);
 	const row = page.getByRole('row').filter({ hasText: email });
-	page.once('dialog', (dialog) => dialog.accept());
 	await row.getByRole('button', { name: 'Delete' }).click();
+	await page.getByRole('alertdialog', { name: 'Are you sure?' }).getByRole('button', { name: 'Delete' }).click();
 	await expect(page.getByRole('row').filter({ hasText: email })).toHaveCount(0);
 });
 
@@ -65,13 +65,11 @@ test('saying no to deleting a visitor keeps them', async ({ page }) => {
 	const email = await signUp();
 	await page.goto(`/visitors?search=${encodeURIComponent(email)}`);
 	const row = page.getByRole('row').filter({ hasText: email });
-	let asked = '';
-	page.once('dialog', (dialog) => {
-		asked = dialog.message();
-		dialog.dismiss();
-	});
 	await row.getByRole('button', { name: 'Delete' }).click();
-	await expect.poll(() => asked).toContain(email);
+	const dialog = page.getByRole('alertdialog', { name: 'Are you sure?' });
+	await expect(dialog).toContainText(email);
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await expect(dialog).toHaveCount(0);
 	await page.waitForTimeout(1000);
 	await page.reload();
 	await expect(page.getByRole('row').filter({ hasText: email })).toHaveCount(1);

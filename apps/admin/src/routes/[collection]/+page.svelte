@@ -74,6 +74,9 @@
 	const toggle = (id: string, on: boolean) => (selected = on ? [...selected, id] : selected.filter((other) => other !== id));
 	let allSelected = $derived(data.list.docs.length > 0 && data.list.docs.every((d) => selected.includes(d.id)));
 	let bulkAction = $state('publish');
+	let bulkForm = $state<HTMLFormElement | null>(null);
+	let confirmingTrash = $state(false);
+	let trashConfirmed = false;
 	let settable = $derived(
 		collection.fields.filter((f) => ['text', 'textarea', 'number', 'boolean', 'select'].includes(f.type) && !f.unique && !f.localized),
 	);
@@ -129,8 +132,13 @@
 		body.set('id', doc.id);
 		body.set('other', other.id);
 		body.set('where', where);
-		const result = deserialize(await (await fetch('?/move', { method: 'POST', body, headers: { 'x-sveltekit-action': 'true' } })).text());
-		if (result.type === 'failure' && result.data?.message) toast.error(String(result.data.message));
+		try {
+			const result = deserialize(await (await fetch('?/move', { method: 'POST', body, headers: { 'x-sveltekit-action': 'true' } })).text());
+			if (result.type === 'failure' && result.data?.message) toast.error(String(result.data.message));
+			else if (result.type === 'error') toast.error(m.request_failed());
+		} catch {
+			toast.error(m.request_failed());
+		}
 		await invalidateAll();
 	}
 
@@ -247,8 +255,15 @@
 			method=POST
 			action={actionUrl('bulk')}
 			class="mt-3 flex flex-wrap items-center gap-2 rounded-md border bg-muted p-2 text-sm"
+			bind:this={bulkForm}
 			use:enhance={({ cancel }) => {
-				if (bulkAction === 'trash' && !confirm(m.bulk_trash_confirm({ count: selected.length }))) cancel();
+				// moving to the trash asks first; the answer submits the form again
+				if (bulkAction === 'trash' && !trashConfirmed) {
+					cancel();
+					confirmingTrash = true;
+					return;
+				}
+				trashConfirmed = false;
 				return async ({ result, update }) => {
 					if (result.type === 'success') {
 						const { done, failed } = result.data!.bulk as { done: number; failed: number };
@@ -419,6 +434,19 @@
 			}
 			if data.list.page < pages {
 				a href={withQuery({ page: String(data.list.page + 1) })} class={buttonVariants({ variant: 'outline', size: 'sm' })} '{m.next()}'
+			}
+		}
+	}
+
+	AlertDialog open={confirmingTrash} onOpenChange={(open) => (confirmingTrash = open)} {
+		AlertDialogContent {
+			AlertDialogHeader {
+				AlertDialogTitle '{m.confirm_title()}'
+				AlertDialogDescription '{m.bulk_trash_confirm({ count: selected.length })}'
+			}
+			AlertDialogFooter {
+				AlertDialogCancel type=button '{m.cancel()}'
+				Button type=button variant=destructive onclick={() => { trashConfirmed = true; confirmingTrash = false; bulkForm?.requestSubmit(); }} '{m.move_to_trash()}'
 			}
 		}
 	}

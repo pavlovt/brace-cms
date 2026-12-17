@@ -16,7 +16,9 @@
 		problem = '';
 		busy = true;
 		try {
-			const options = await (await fetch(`${base}/options`, { method: 'POST' })).json();
+			const start = await fetch(`${base}/options`, { method: 'POST' });
+			if (!start.ok) throw new Error(`HTTP ${start.status}`);
+			const options = await start.json();
 			const credential = (await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options) })) as PublicKeyCredential | null;
 			if (!credential) return;
 			const res = await fetch(second ? base : `${base}/login`, {
