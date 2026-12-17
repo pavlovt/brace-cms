@@ -425,7 +425,7 @@ current `ETag`, and nothing is written. Without `If-Match` a write goes through 
 own checks ran (access rules, hooks, validation): then the answer is `409 { error: 'conflict' }`, and
 nothing is written either. A publish of an entry that was moved to another stage meanwhile is refused as
 well (`409 { error: 'stage' }`). The `ETag` of a write is the revision that write made, even when another write came in
-before the answer was sent. The `updatedAt` tags of 0.18 and before are still accepted until 0.21.0.
+before the answer was sent. The `updatedAt` tags of 0.18 and before are not accepted any more (since 0.21.0): they answer `412`.
 
 The admin also shows who has an entry open: `GET`, `POST` (take or keep, for two minutes;
 `?takeover=1`) and `DELETE /api/:collection/:id/lock`, for users who may change it. A lock only

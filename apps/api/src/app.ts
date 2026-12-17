@@ -1097,14 +1097,14 @@ export function createApp({
 		ch.operation === 'publish' || (!!ch.publish && (ch.operation === 'create' || ch.operation === 'update'));
 
 	/**
-	 * Whether an If-Match header names the draft of an entry: a tag names the revision; until 0.21.0 also the
-	 * `updatedAt` tags of 0.18 and before.
+	 * Whether an If-Match header names the draft of an entry: a tag names the revision. The `updatedAt` tags of
+	 * 0.18 and before are not accepted any more (since 0.21.0).
 	 */
 	const matches = (header: string, row: Row) =>
 		header
 			.split(',')
 			.some((tag) =>
-				['*', String(row.revision), row.updated_at].includes(tag.trim().replace(/^W\//, '').replaceAll('"', '')),
+				['*', String(row.revision)].includes(tag.trim().replace(/^W\//, '').replaceAll('"', '')),
 			);
 
 	/**

@@ -346,7 +346,7 @@ currencies at once, marketplaces, our own invoice numbering, and providers other
 Mollie, PayPal and others can come later behind a small adapter. Each site stays responsible for
 its legal duties, such as consumer withdrawal rights, invoices and keeping order records.
 
-## After 1.0: Cache invalidation
+## After 1.0: Cache invalidation (done, 0.22)
 
 **Goal:** a CDN or reverse proxy in front of a public collection (the `cache` setting from the
 performance phase) never serves a stale entry after an editor publishes. Today a published change

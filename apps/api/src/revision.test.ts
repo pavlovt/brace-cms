@@ -234,14 +234,13 @@ describe('the revision', () => {
 		expect((await send('PATCH', path, { title: 'x' }, { 'if-match': e1 })).status).toBe(412);
 	});
 
-	it('accepts the updatedAt tag of earlier versions until the draft is written again', async () => {
+	it('refuses the updatedAt tag of 0.18 and before', async () => {
 		await start();
 		const id = await post({ title: 't0' });
 		const path = `/api/posts/${id}`;
 		const legacy = `"${(await draftOf(id)).updatedAt}"`;
-		await wait(5);
-		expect((await send('PATCH', path, { title: 'one' }, { 'if-match': legacy })).status).toBe(200);
-		expect((await send('PATCH', path, { title: 'two' }, { 'if-match': legacy })).status).toBe(412);
+		expect((await send('PATCH', path, { title: 'one' }, { 'if-match': legacy })).status).toBe(412);
+		expect((await draftOf(id)).title).toBe('t0');
 	});
 
 	it('stays when the entry is published on schedule', async () => {

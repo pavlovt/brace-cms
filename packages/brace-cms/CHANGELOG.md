@@ -12,6 +12,8 @@
 
 - Environment variables can be declared with `env` and are checked at boot; `flags` in the config is validated (feature flags, first part).
 
+- API: `If-Match` no longer accepts the `updatedAt` tags of 0.18 and before; such a request gets `412`.
+
 ## 0.20.0
 
 ### Minor Changes
