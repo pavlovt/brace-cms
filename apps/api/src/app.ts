@@ -62,7 +62,7 @@ import { generateOpenApi } from './openapi.ts';
 import { createOutside } from './outside.ts';
 import { forwardedHop, trustedHops } from './proxy.ts';
 import { createRealtime, type ChangeEvent } from './realtime.ts';
-import { createReferences, relationsIn, syncReferences } from './references.ts';
+import { createReferences, relationsIn, syncReferences, uploadsIn } from './references.ts';
 import { handleMcp } from './mcp.ts';
 import { createRedirects } from './redirects.ts';
 import { textsOf, translate, TranslationFailed, type Text } from './translate.ts';
@@ -71,7 +71,7 @@ import { createLocks } from './locks.ts';
 import { commentChange, createComments, newComment } from './comments.ts';
 import { createViews } from './views.ts';
 import { checkRenames } from './renames.ts';
-import { inCycle, move, placeLast, syncOrder, treePath } from './order.ts';
+import { inCycle, loadTree, move, pathIn, placeLast, syncOrder, treePath, type TreeRows } from './order.ts';
 import { createReleases } from './releases.ts';
 import { allows, createRoles } from './roles.ts';
 import { createScheduler } from './schedules.ts';
@@ -705,41 +705,57 @@ export function createApp({
 	};
 
 	const rowsByIds = db.prepare('SELECT * FROM entries WHERE collection = ? AND id IN (SELECT value FROM json_each(?))');
-	/** The rows a `depth` request will look up, by `collection
-id`; null for an id with no entry. */
-	type Fetched = Map<string, Row | null>;
+	/**
+	 * What a `depth` request will look up: `rows` by `collection\nid`, null for an id with no entry, and
+	 * `files` by id, null for an id with no file.
+	 */
+	type Fetched = { rows: Map<string, Row | null>; files: Map<string, ReturnType<typeof media.find> | null> };
 
 	/**
-	 * Looks up the entries that relations point to, one query per collection for each level of `depth`
-	 * instead of one per id. Nothing is checked here: access, sites and the view are still decided by
-	 * `populate`, so a row the caller can't see is only held in the map and never returned.
+	 * Looks up the entries and files that relations and uploads point to, one query per collection for each
+	 * level of `depth` (and one for all the files) instead of one per id. `docs` are what the caller may see
+	 * of the entries: a field hidden from the caller is gone from them, so what it points to is never looked
+	 * up, and neither is anything in a collection the caller can't read. Sites and the view are still decided
+	 * by `populate`, which also returns nothing the caller may not see.
 	 */
-	const prefetch = (collection: Collection, docs: Doc[], view: View, depth: number, select: Set<string> | null): Fetched => {
-		const fetched: Fetched = new Map();
+	const prefetch = async (
+		collection: Collection,
+		docs: Doc[],
+		principal: Principal,
+		view: View,
+		depth: number,
+		select: Set<string> | null,
+	): Promise<Fetched> => {
+		const rows: Fetched['rows'] = new Map();
+		const wantedFiles = new Set<string>();
+		const readable = new Map<string, boolean>();
 		let level = [{ fields: select ? collection.fields.filter((f) => select.has(f.name)) : collection.fields, docs: docs as Record<string, unknown>[] }];
 		for (let d = 0; d < depth && level.length; d++) {
 			const wanted = new Map<string, Set<string>>();
 			for (const { fields, docs } of level) {
 				for (const doc of docs) {
+					for (const id of uploadsIn(fields, doc)) wantedFiles.add(id);
 					for (const [to, id] of relationsIn(fields, doc)) {
-						if (!fetched.has(`${to}
-${id}`) && bySlug.has(to)) wanted.set(to, (wanted.get(to) ?? new Set()).add(id));
+						if (rows.has(`${to}\n${id}`) || !bySlug.has(to)) continue;
+						if (!readable.has(to)) readable.set(to, await canRead(principal, bySlug.get(to)!));
+						if (readable.get(to)) wanted.set(to, (wanted.get(to) ?? new Set()).add(id));
 					}
 				}
 			}
 			level = [];
 			for (const [to, ids] of wanted) {
-				for (const id of ids) fetched.set(`${to}
-${id}`, null);
+				const target = bySlug.get(to)!;
+				for (const id of ids) rows.set(`${to}\n${id}`, null);
 				for (const row of rowsByIds.all(to, JSON.stringify([...ids])) as unknown as Row[]) {
-					fetched.set(`${to}
-${row.id}`, row);
-					const copy = view === 'draft' ? row.data : row.published;
-					if (copy !== null) level.push({ fields: bySlug.get(to)!.fields, docs: [JSON.parse(copy)] });
+					rows.set(`${to}\n${row.id}`, row);
+					// what `populate` goes on with: an entry of this site, in this view
+					if ((perSite(target) && row.site !== principal.site) || (view === 'published' ? row.published : row.data) === null) continue;
+					level.push({ fields: target.fields, docs: [await hideFields(principal, target, toDoc(row, view))] });
 				}
 			}
 		}
-		return fetched;
+		const found = media.findMany(wantedFiles);
+		return { rows, files: new Map([...wantedFiles].map((id) => [id, found.get(id) ?? null])) };
 	};
 
 	/**
@@ -755,19 +771,20 @@ ${row.id}`, row);
 		locale: Loc,
 		depth: number,
 		select: Set<string> | null = null,
-		fetched: Fetched = prefetch(collection, [doc], view, depth, select),
+		fetched?: Fetched,
 	): Promise<Doc> => {
+		const got = fetched ?? (await prefetch(collection, [doc], principal, view, depth, select));
 		const related = async (to: string, id: string) => {
 			const target = bySlug.get(to)!;
 			const key = `${to}\n${id}`;
-			const row = fetched.has(key) ? fetched.get(key) : (getRow.get(to, id) as Row | undefined);
+			const row = got.rows.has(key) ? got.rows.get(key) : (getRow.get(to, id) as Row | undefined);
 			// an entry of another site isn't related to this one
 			if (row && perSite(target) && row.site !== principal.site) return null;
 			if (!row || (view === 'published' && row.published === null)) return null;
 			const found = toDoc(row, view);
 			// hidden fields go first, so what they point to is never looked up
 			const visible = await hideFields(principal, target, found);
-			return flatten(target, depth > 1 ? await populate(target, visible, principal, view, locale, depth - 1, null, fetched) : visible, locale);
+			return flatten(target, depth > 1 ? await populate(target, visible, principal, view, locale, depth - 1, null, got) : visible, locale);
 		};
 		const fillField = async (field: Field, value: unknown): Promise<unknown> => {
 			if (field.type === 'group') return fill(field.fields, value as Record<string, unknown>);
@@ -776,7 +793,8 @@ ${row.id}`, row);
 			}
 			// files are public, so they are always filled in
 			if (field.type === 'upload') {
-				return field.many ? (value as string[]).map((id) => media.find(id) ?? null) : (media.find(value as string) ?? null);
+				const file = (id: string) => (got.files.has(id) ? got.files.get(id) : media.find(id)) ?? null;
+				return field.many ? (value as string[]).map(file) : file(value as string);
 			}
 			if (field.type !== 'relation' || !(await canRead(principal, bySlug.get(field.to)!))) return value;
 			return field.many
@@ -800,7 +818,13 @@ ${row.id}`, row);
 	};
 
 	/** An entry as the caller may see it: relations filled in with `depth`, hidden fields left out. */
-	const present = async (c: C, doc: Doc, fetched?: Fetched) => {
+	const present = async (c: C, doc: Doc) => presentVisible(c, await hideFields(c.get('principal'), c.get('collection'), doc));
+
+	/**
+	 * `present` for an entry whose hidden fields are already left out. They go first, so that what they point
+	 * to is never looked up. `fetched` and `tree` are what a list looked up for all its entries at once.
+	 */
+	const presentVisible = async (c: C, visible: Doc, fetched?: Fetched, tree?: TreeRows) => {
 		const p = c.get('principal');
 		const collection = c.get('collection');
 		const locale = c.get('locale');
@@ -808,10 +832,9 @@ ${row.id}`, row);
 		const select = c.get('select');
 		// a preview token may only see published data (never drafts) for related entries
 		const filled =
-			depth > 0 ? await populate(collection, doc, p, p.type === 'preview' ? 'published' : c.get('view'), locale, depth, select, fetched) : doc;
-		const visible = await hideFields(p, collection, filled);
-		const out = flatten(collection, visible, locale);
-		await addPath(c, visible, out);
+			depth > 0 ? await populate(collection, visible, p, p.type === 'preview' ? 'published' : c.get('view'), locale, depth, select, fetched) : visible;
+		const out = flatten(collection, filled, locale);
+		await addPath(c, visible, out, tree);
 		return select ? (Object.fromEntries(Object.entries(out).filter(([key]) => key === 'id' || select.has(key))) as Doc) : out;
 	};
 
@@ -819,7 +842,7 @@ ${row.id}`, row);
 	 * The `path` of an entry of a tree, in the locale asked for (an object per locale with
 	 * `locale=all`). None when the caller can't see the slug it ends with.
 	 */
-	const addPath = async (c: C, doc: Doc, out: Doc) => {
+	const addPath = async (c: C, doc: Doc, out: Doc, tree?: TreeRows) => {
 		const collection = c.get('collection');
 		if (!collection.tree) return;
 		const slugField = collection.fields.find((f) => f.type === 'slug')!;
@@ -829,7 +852,7 @@ ${row.id}`, row);
 		const view = c.get('view');
 		const ancestorView =
 			p.type === 'preview' && view === 'draft' ? ((await canRead(p, collection)) ? 'published' : 'none') : view;
-		const of = (codes: (string | null)[]) => treePath(db, collection, doc.id, view, codes, ancestorView);
+		const of = (codes: (string | null)[]) => (tree ? pathIn(tree, collection, doc.id, codes) : treePath(db, collection, doc.id, view, codes, ancestorView));
 		out.path =
 			locale?.code === 'all' && slugField.localized
 				? Object.fromEntries(siteLocales(p.site).map((code) => [code, of([code])]))
@@ -2033,10 +2056,16 @@ ${row.id}`, row);
 		const last = shown.at(-1);
 		const next = more && last && !ranked ? Buffer.from(JSON.stringify([last.cursor_key, last.id])).toString('base64url') : null;
 
-		const listed = shown.map((row) => toDoc(row, view));
+		// hidden fields go first, so what they point to is never looked up
+		const listed = await Promise.all(shown.map((row) => hideFields(p, collection, toDoc(row, view))));
 		const depth = c.get('depth');
-		const fetched = depth > 0 ? prefetch(collection, listed, view, depth, c.get('select')) : undefined;
-		const docs = await Promise.all(listed.map((doc) => present(c, doc, fetched)));
+		const fetched = depth > 0 ? await prefetch(collection, listed, p, view, depth, c.get('select')) : undefined;
+		// the parents of every entry with a slug to show, a level at a time (a preview token never lists drafts)
+		const slugName = collection.tree ? collection.fields.find((f) => f.type === 'slug')!.name : undefined;
+		const tree = slugName
+			? loadTree(db, collection, listed.filter((doc) => slugName in doc).map((doc) => doc.id), view)
+			: undefined;
+		const docs = await Promise.all(listed.map((doc) => presentVisible(c, doc, fetched, tree)));
 		return reading(c, { docs, total, page, limit, next });
 	});
 

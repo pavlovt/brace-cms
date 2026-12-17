@@ -28,10 +28,35 @@ const config = defineConfig({
 				{ name: 'vault', type: 'relation', to: 'vault' },
 			],
 		},
+		{
+			slug: 'letters',
+			useAsTitle: 'title',
+			access: { read: 'public' },
+			fields: [
+				{ name: 'title', type: 'text', required: true },
+				{ name: 'box', type: 'relation', to: 'vault', access: { read: ({ user }) => user !== null } },
+			],
+		},
 	],
 });
 
-const app = createApp({ config, db: openDb(':memory:') });
+const db = openDb(':memory:');
+// the queries made while `watching`, with the values bound to them
+const queries: string[] = [];
+let watching = false;
+const prepare = db.prepare.bind(db);
+db.prepare = (sql: string) => {
+	const statement = prepare(sql);
+	for (const method of ['get', 'all'] as const) {
+		const original = statement[method].bind(statement);
+		(statement[method] as unknown) = (...args: unknown[]) => {
+			if (watching) queries.push(`${sql} ${JSON.stringify(args)}`);
+			return (original as (...a: unknown[]) => unknown)(...args);
+		};
+	}
+	return statement;
+};
+const app = createApp({ config, db });
 const send = (method: string, path: string, body?: unknown, token?: string) =>
 	app.request(path, {
 		method,
@@ -41,6 +66,7 @@ const send = (method: string, path: string, body?: unknown, token?: string) =>
 
 let token: string;
 let vaultId: string;
+let letterId: string;
 
 beforeAll(async () => {
 	token = ((await (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).json()) as { token: string }).token;
@@ -49,6 +75,7 @@ beforeAll(async () => {
 	// a second entry, so that `limit=1` has a next page and so a cursor
 	await made('vault', { name: 'w', secret: `${SECRET}-2` });
 	await made('notes', { title: 'n', vault: vaultId });
+	letterId = await made('letters', { title: 'l', box: vaultId });
 });
 
 describe('a field with access.read', () => {
@@ -88,5 +115,28 @@ describe('a field with access.read', () => {
 			}
 		})();
 		if (next) expect(Buffer.from(next, 'base64url').toString(), `${path} cursor`).not.toContain(SECRET);
+	});
+});
+
+describe('a relation field with access.read', () => {
+	it.each(['/api/letters?depth=3', '/api/letters/:id?depth=3', '/api/letters?depth=2&sort=title', '/api/letters?select=box&depth=1'])(
+		'is not loaded for a reader who fails the rule, through %s',
+		async (template) => {
+			queries.length = 0;
+			watching = true;
+			const res = await send('GET', template.replace(':id', letterId));
+			watching = false;
+			const body = await res.text();
+			expect(res.status).toBe(200);
+			expect(body).not.toContain(vaultId);
+			expect(body).not.toContain('"name":"v"');
+			// the entry it points to is never looked up
+			expect(queries.filter((q) => q.includes(vaultId))).toEqual([]);
+		},
+	);
+
+	it('is filled in for a reader who passes the rule', async () => {
+		const res = await send('GET', `/api/letters/${letterId}?depth=1`, undefined, token);
+		expect(await res.json()).toMatchObject({ box: { id: vaultId, name: 'v' } });
 	});
 });

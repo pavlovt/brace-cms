@@ -37,10 +37,19 @@ export function pathsTo(fields: Field[], doc: Record<string, unknown>, to: strin
 
 /** Every `[collection, id]` a stored document points to, in relation fields at any depth and in any locale. */
 export function relationsIn(fields: Field[], doc: Record<string, unknown>): [string, string][] {
-	const found: [string, string][] = [];
+	return pointersIn(fields, doc, 'relation').map(([field, id]) => [(field as Field & { type: 'relation' }).to, id]);
+}
+
+/** Every file id a stored document holds, in upload fields at any depth and in any locale. */
+export function uploadsIn(fields: Field[], doc: Record<string, unknown>): string[] {
+	return pointersIn(fields, doc, 'upload').map(([, id]) => id);
+}
+
+function pointersIn(fields: Field[], doc: Record<string, unknown>, type: 'relation' | 'upload'): [Field, string][] {
+	const found: [Field, string][] = [];
 	const walk = (field: Field, value: unknown) => {
-		if (field.type === 'relation') {
-			for (const id of Array.isArray(value) ? value : [value]) if (typeof id === 'string') found.push([field.to, id]);
+		if (field.type === type) {
+			for (const id of Array.isArray(value) ? value : [value]) if (typeof id === 'string') found.push([field, id]);
 		} else if (field.type === 'group') {
 			if (isObject(value)) visit(field.fields, value);
 		} else if ((field.type === 'array' || field.type === 'blocks') && Array.isArray(value)) {

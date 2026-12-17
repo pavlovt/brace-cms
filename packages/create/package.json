@@ -1,6 +1,6 @@
 {
   "name": "@brace-cms/create",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "description": "Start a new brace-cms project: npm create @brace-cms@latest",
   "keywords": [
     "cms",

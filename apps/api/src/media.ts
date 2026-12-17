@@ -172,6 +172,18 @@ export function createMedia(
 		return row ? toMedia(row) : undefined;
 	};
 
+	/** The files with these ids, by id, a chunk of ids at a time to stay below SQLite's limit on variables. */
+	const findMany = (ids: Iterable<string>) => {
+		const all = [...new Set(ids)];
+		const found = new Map<string, Media>();
+		for (let at = 0; at < all.length; at += 500) {
+			const chunk = all.slice(at, at + 500);
+			const rows = db.prepare(`SELECT * FROM media WHERE id IN (${chunk.map(() => '?').join(', ')})`).all(...chunk) as MediaRow[];
+			for (const row of rows) found.set(row.id, toMedia(row));
+		}
+		return found;
+	};
+
 	const routes = new Hono();
 
 	/** The file, if the request's site may see it: its own files and the shared ones. */
@@ -432,5 +444,5 @@ export function createMedia(
 		}
 	});
 
-	return { routes, serve, find };
+	return { routes, serve, find, findMany };
 }

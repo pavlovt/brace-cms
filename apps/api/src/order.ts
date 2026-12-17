@@ -51,10 +51,77 @@ export function inCycle(db: DatabaseSync, collection: string, id: string) {
 	return false;
 }
 
+/** The stored documents of some entries and of their ancestors, in one view each, as `loadTree` found them. */
+export type TreeRows = { self: Map<string, string | null>; ancestors: Map<string, string | null> | null };
+
 /**
- * `/about/team`: the slugs of the entry's parents and its own, in one view and locale. Null when a
- * parent isn't there in that view (such as an unpublished one) or has no slug.
+ * Loads the entries `ids` in `view` and, in `ancestorView`, their parents and theirs: one query for the
+ * entries and one for each level of parents, however many entries there are. `none` loads no ancestors.
  */
+export function loadTree(
+	db: DatabaseSync,
+	collection: Collection,
+	ids: string[],
+	view: 'draft' | 'published',
+	ancestorView: 'draft' | 'published' | 'none' = view,
+): TreeRows {
+	const load = (column: 'data' | 'published', wanted: string[], into: Map<string, string | null>) => {
+		for (let at = 0; at < wanted.length; at += 500) {
+			const chunk = wanted.slice(at, at + 500);
+			const rows = db
+				.prepare(`SELECT id, ${column} AS data FROM entries WHERE collection = ? AND id IN (SELECT value FROM json_each(?))`)
+				.all(collection.slug, JSON.stringify(chunk)) as { id: string; data: string | null }[];
+			for (const id of chunk) into.set(id, null);
+			for (const row of rows) into.set(row.id, row.data);
+		}
+	};
+	const parentOf = (data: string | null | undefined) => {
+		const parent = data ? (JSON.parse(data) as Record<string, unknown>).parent : null;
+		return typeof parent === 'string' ? parent : null;
+	};
+	const self = new Map<string, string | null>();
+	load(view === 'draft' ? 'data' : 'published', [...new Set(ids)], self);
+	if (ancestorView === 'none') return { self, ancestors: null };
+	const ancestors = ancestorView === view ? self : new Map<string, string | null>();
+	const column = ancestorView === 'draft' ? 'data' : 'published';
+	let level = [...self.values()].map(parentOf);
+	while (true) {
+		const wanted = [...new Set(level.filter((id): id is string => id !== null && !ancestors.has(id)))];
+		if (!wanted.length) break;
+		load(column, wanted, ancestors);
+		level = wanted.map((id) => parentOf(ancestors.get(id)));
+	}
+	return { self, ancestors };
+}
+
+/**
+ * `/about/team`: the slugs of the entry's parents and its own, in one locale, from rows `loadTree` loaded.
+ * Null when a parent isn't there in that view (such as an unpublished one) or has no slug.
+ */
+export function pathIn(rows: TreeRows, collection: Collection, id: string, locales: (string | null)[]): string | null {
+	const slugField = collection.fields.find((f) => f.type === 'slug')!;
+	const segments: string[] = [];
+	const seen = new Set<string>();
+	for (let next: string | null = id; next; ) {
+		const isSelf = next === id;
+		if (!isSelf && !rows.ancestors) return null;
+		const data = (isSelf ? rows.self : rows.ancestors!).get(next);
+		if (!data || seen.has(next)) return null;
+		seen.add(next);
+		const doc = JSON.parse(data) as Record<string, unknown>;
+		const value = doc[slugField.name];
+		// the first of the locales that has a slug
+		const slug = slugField.localized
+			? locales.map((code) => (value as Record<string, unknown> | undefined)?.[code!]).find((v) => v)
+			: value;
+		if (typeof slug !== 'string' || !slug) return null;
+		segments.unshift(slug);
+		next = typeof doc.parent === 'string' ? doc.parent : null;
+	}
+	return `/${segments.join('/')}`;
+}
+
+/** The path of one entry: `pathIn` over the rows `loadTree` finds for it. */
 export function treePath(
 	db: DatabaseSync,
 	collection: Collection,
@@ -63,31 +130,5 @@ export function treePath(
 	locales: (string | null)[],
 	ancestorView: 'draft' | 'published' | 'none' = view,
 ): string | null {
-	const slugField = collection.fields.find((f) => f.type === 'slug')!;
-	const findSelf = db.prepare(`SELECT ${view === 'draft' ? 'data' : 'published'} AS data FROM entries WHERE collection = ? AND id = ?`);
-	const findAncestor =
-		ancestorView === 'none'
-			? null
-			: ancestorView === view
-				? findSelf
-				: db.prepare(`SELECT ${ancestorView === 'draft' ? 'data' : 'published'} AS data FROM entries WHERE collection = ? AND id = ?`);
-	const segments: string[] = [];
-	const seen = new Set<string>();
-	for (let next: string | null = id; next; ) {
-		const isSelf = next === id;
-		if (!isSelf && !findAncestor) return null;
-		const row = (isSelf ? findSelf : findAncestor!).get(collection.slug, next) as { data: string | null } | undefined;
-		if (!row?.data || seen.has(next)) return null;
-		seen.add(next);
-		const data = JSON.parse(row.data) as Record<string, unknown>;
-		const value = data[slugField.name];
-		// the first of the locales that has a slug
-		const slug = slugField.localized
-			? locales.map((code) => (value as Record<string, unknown> | undefined)?.[code!]).find((v) => v)
-			: value;
-		if (typeof slug !== 'string' || !slug) return null;
-		segments.unshift(slug);
-		next = typeof data.parent === 'string' ? data.parent : null;
-	}
-	return `/${segments.join('/')}`;
+	return pathIn(loadTree(db, collection, [id], view, ancestorView), collection, id, locales);
 }

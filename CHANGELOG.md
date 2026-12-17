@@ -20,6 +20,7 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
+- Reading a list with `depth` or a tree path looks up files, related entries and parent pages in a few batched queries instead of one per entry, and a field hidden by `access.read` no longer has its relations or files loaded. (API)
 - `sharp` is an optional peer dependency of `@brace-cms/cms`; new projects use `NodeNext`, guard the S3 storage block with `S3_BUCKET`, and their `cms.config.ts` type-checks. (CLI, scaffold)
 - Lookups of published entries by a unique field or slug, a tree's parent, and descending lists, and the purges of release items, redirects, webhook attempts, visitor sessions and automation runs, now use an index instead of scanning or sorting; the indexes are upgraded when the database is opened. Entries with an equal sort value now come out by descending id in a descending sort. (API)
 - A required `many` relation or upload now refuses `[]` (`422`), and a validation error for a `null` or non-object group, row or body reads `Required` or `Must be an object` instead of `Unknown field`. (schema, API)

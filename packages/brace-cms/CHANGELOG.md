@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.12.1
+
+### Patch Changes
+
+- API: batched populate and tree paths, hidden fields are removed before relations are loaded
+
 ## 0.12.0
 
 ### Minor Changes
