@@ -208,11 +208,34 @@ npx brace-cms backup site.db      # or a file you name
 ```
 
 The admin has the same under **Backups**, with downloads. A backup is a full copy of the database
-made with SQLite's `VACUUM INTO`, so it is consistent even while the server is writing. It
-doesn't include `uploads`: copy that folder too, unless the files are in a [bucket](media.md#object-storage).
+made with SQLite's `VACUUM INTO`, so it is consistent even while the server is writing; the server
+makes it in a thread of its own, so it keeps answering meanwhile. It doesn't include `uploads`:
+copy that folder too, unless the files are in a [bucket](media.md#object-storage).
+
+After each backup made in the admin (or with `POST /api/backups`), the oldest in the backups folder
+are deleted, so that 14 are left. Set how many in the config, or `false` to keep them all:
+
+```ts
+export default defineConfig({
+	backups: { keep: 30 },
+	// ...
+});
+```
+
+That counts every `brace-<time>.db` in the folder, those of `brace-cms backup` too, though that
+command never deletes any itself. An admin can also delete one with `DELETE /api/backups/:name`.
 
 To restore, stop brace-cms, delete `cms.db-wal` and `cms.db-shm` if they are there, copy the
 backup over `cms.db`, put `uploads` back, and start it again.
+
+The search index and the table of which entry points to which are kept up to date by the server
+itself. After writing entries some other way, such as with the `sqlite3` shell, run this too, as
+`brace-cms rename` does; the server then rebuilds both when it next starts:
+
+```sql
+INSERT INTO settings (key, value) VALUES ('entries_stamp', '1')
+  ON CONFLICT (key) DO UPDATE SET value = CAST(value AS INTEGER) + 1;
+```
 
 ## Two-factor recovery
 

@@ -34,7 +34,7 @@ export default defineConfig({
 | `fields` | The fields, below. |
 
 The config also takes `media: { maxSize }` (see [media](media.md)), `versions: { max }`
-(see [publishing](publishing.md#history)), `roles`, `audit: { days }`, `cors` (see [deployment](deployment.md#calling-the-api-from-other-sites)) and `endpoints` and `modules` (see [hooks](hooks.md#custom-endpoints)), `trustProxy` (see
+(see [publishing](publishing.md#history)), `roles`, `audit: { days }`, `backups: { keep }` (see [deployment](deployment.md#backups)), `cors` (see [deployment](deployment.md#calling-the-api-from-other-sites)) and `endpoints` and `modules` (see [hooks](hooks.md#custom-endpoints)), `trustProxy` (see
 [access](access.md)), `webhooks: { allowPrivate }` (see [webhooks](webhooks.md#private-addresses)), and a collection's `workflow` (see [publishing](publishing.md#review-workflow)).
 
 ## Fields

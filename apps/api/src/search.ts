@@ -1,6 +1,7 @@
 // Full-text search: an FTS5 index over the text of every entry, kept current by triggers.
 import type { DatabaseSync } from 'node:sqlite';
 import { isEmpty, localeInfo, richTextToText, type Config, type Field } from '@brace-cms/schema';
+import { entriesStamp } from './db.ts';
 
 /** Trigrams match any part of a word, and so also Arabic with its attached articles. */
 const tokenizer = 'trigram remove_diacritics 1';
@@ -42,7 +43,8 @@ function textOf(field: Field, value: unknown): string[] {
  * locale. Fields with a read rule are never in it.
  *
  * The triggers call a function of this process, so they are TEMP: other connections, such as the
- * sqlite3 shell, can still write, and what they write isn't indexed until the next rebuild.
+ * sqlite3 shell, can still write, and what they write isn't indexed until the next rebuild. One that
+ * calls `markEntriesChanged` gets that rebuild when the server next starts.
  */
 export function syncSearch(db: DatabaseSync, config: Config) {
 	const info = localeInfo(config);
@@ -83,6 +85,8 @@ export function syncSearch(db: DatabaseSync, config: Config) {
 	const wanted = JSON.stringify(
 		{
 			version: 2,
+			// so that what was written without the triggers is indexed too
+			entries: entriesStamp(db),
 			tokenizer,
 			locales,
 			defaultLocale: info?.defaultLocale ?? null,

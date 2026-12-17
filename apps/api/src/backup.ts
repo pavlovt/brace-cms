@@ -1,6 +1,7 @@
-import { createReadStream, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
+import { Worker } from 'node:worker_threads';
 import type { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
 import { note } from './audit.ts';
@@ -17,17 +18,68 @@ export function backupDir(db: DatabaseSync): string | undefined {
 }
 
 /**
- * Writes a consistent copy of the database to `file` with `VACUUM INTO`, which works while the
- * server is running and writing. Refuses to overwrite a file.
+ * Makes `file` empty, so that two backups can't write to one file, or says it already exists.
+ * `VACUUM INTO` writes into an empty file.
  */
-export function backup(db: DatabaseSync, file: string) {
-	if (existsSync(file)) throw new Error(`${file} already exists`);
+function claim(file: string) {
 	mkdirSync(dirname(file), { recursive: true });
-	db.prepare('VACUUM INTO ?').run(file);
+	try {
+		writeFileSync(file, '', { flag: 'wx' });
+	} catch (e) {
+		if ((e as NodeJS.ErrnoException).code === 'EEXIST') throw new Error(`${file} already exists`);
+		throw e;
+	}
 }
 
-/** Making, listing and downloading backups; the caller only mounts these for logged-in users. */
-export function createBackups(db: DatabaseSync) {
+/**
+ * Writes a consistent copy of the database to `file` with `VACUUM INTO`, which works while the
+ * server is running and writing. Refuses to overwrite a file. Removes what it wrote when it fails.
+ */
+export function backup(db: DatabaseSync, file: string) {
+	claim(file);
+	try {
+		db.prepare('VACUUM INTO ?').run(file);
+	} catch (e) {
+		rmSync(file, { force: true });
+		throw e;
+	}
+}
+
+/**
+ * The copy of `backupInWorker`, with a connection of its own. Plain JavaScript run from a string, so
+ * that it needs no file of its own next to a bundled app.
+ */
+const copier = `
+const { workerData } = require('node:worker_threads');
+const { DatabaseSync } = require('node:sqlite');
+const db = new DatabaseSync(workerData.database);
+try {
+	db.exec('PRAGMA busy_timeout = 5000');
+	db.prepare('VACUUM INTO ?').run(workerData.file);
+} finally {
+	db.close();
+}`;
+
+/** Like `backup`, in a worker thread, so that copying a big database doesn't stop the server meanwhile. */
+export async function backupInWorker(db: DatabaseSync, file: string) {
+	const database = db.location();
+	// another connection can't see an in-memory database
+	if (!database) return backup(db, file);
+	claim(file);
+	try {
+		await new Promise<void>((resolve, reject) => {
+			const worker = new Worker(copier, { eval: true, workerData: { database, file } });
+			worker.once('error', reject);
+			worker.once('exit', (code) => (code === 0 ? resolve() : reject(new Error(`the backup stopped with code ${code}`))));
+		});
+	} catch (e) {
+		rmSync(file, { force: true });
+		throw e;
+	}
+}
+
+/** Making, listing, downloading and deleting backups; the caller only mounts these for admins. */
+export function createBackups(db: DatabaseSync, { keep = 14 }: { keep?: number | false } = {}) {
 	const dir = backupDir(db);
 	const routes = new Hono();
 
@@ -49,17 +101,40 @@ export function createBackups(db: DatabaseSync) {
 
 	routes.get('/', (c) => c.json(list()));
 
-	routes.post('/', (c) => {
+	routes.post('/', async (c) => {
 		const name = backupName();
-		backup(db, join(dir!, name));
+		await backupInWorker(db, join(dir!, name));
 		note(c, { action: 'backup.create', collection: 'backups', details: { name } });
-		return c.json(list().find((b) => b.name === name), 201);
+		const made = list();
+		// the oldest beyond backups.keep; the names sort by time
+		if (keep !== false) {
+			for (const old of made.slice(keep)) {
+				try {
+					rmSync(join(dir!, old.name), { force: true });
+				} catch (e) {
+					console.error(`brace-cms: could not remove the old backup ${old.name}:`, e);
+				}
+			}
+		}
+		return c.json(made.find((b) => b.name === name), 201);
+	});
+
+	/** The file of a backup named in the path; undefined for any other name, so a name can't leave the folder. */
+	const fileOf = (name: string) => (namePattern.test(name) && existsSync(join(dir!, name)) ? join(dir!, name) : undefined);
+
+	routes.delete('/:name', (c) => {
+		const name = c.req.param('name');
+		const file = fileOf(name);
+		if (!file) return c.json({ error: 'not_found' }, 404);
+		rmSync(file);
+		note(c, { action: 'backup.delete', collection: 'backups', details: { name } });
+		return c.body(null, 204);
 	});
 
 	routes.get('/:name', (c) => {
 		const name = c.req.param('name');
-		const file = join(dir!, name);
-		if (!namePattern.test(name) || !existsSync(file)) return c.json({ error: 'not_found' }, 404);
+		const file = fileOf(name);
+		if (!file) return c.json({ error: 'not_found' }, 404);
 		// a backup holds every secret in the database, so who took one is logged, though it is a GET
 		note(c, { action: 'backup.download', collection: 'backups', details: { name }, always: true });
 		return c.body(Readable.toWeb(createReadStream(file)) as ReadableStream, 200, {

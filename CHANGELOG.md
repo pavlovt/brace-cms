@@ -14,6 +14,7 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- `DELETE /api/backups/:name` for admins (logged as `backup.delete`) and a `backups.keep` option (default 14, `false` keeps all) that deletes the oldest backups after each new one. (API, schema)
 - Validation issues carry a code and parameters: the API's `invalid` answers add `details` next to `issues` (which is unchanged), `CmsError.details` carries them for clients, and the admin shows them in English, Bulgarian and Arabic; custom `validate` messages stay as written. (schema, API, admin)
 - `--host` / `HOST` for `start` and the single-file build; `start` and the single-file build stop gracefully on SIGINT/SIGTERM (open requests get 10 seconds, then the database is closed, and the `dev` parent forwards the signal). (CLI)
 - Leaving an entry with changes that are not saved (typed in the last two seconds, refused by the autosave, or in a new entry) asks whether to save them, leave without saving or keep editing. Closing or reloading the tab shows the browser's own warning. (admin) ([48fe285])
@@ -21,6 +22,7 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
+- Backups made with `POST /api/backups` run in a worker thread, so the server keeps answering during a long copy, and a failed backup leaves no file behind. (API)
 - A field's `access.read` rule always receives the stored document, with relations and uploads as ids, also when the read has `depth`; a hidden relation or upload field is never loaded, and each related row's rules run once per read. (API)
 - Deleting a media file that entries still use (in drafts, published copies or the trash, at any depth) is refused with `409` and the list of those entries, which the media library shows. (API, admin)
 - The focal point can be set with the arrow keys and Enter no longer pins it to the corner; the rich text toolbar is one tab stop; the builder's field buttons sit outside the `<summary>`; confirmations and the link and embed questions are dialogs, not the browser's; failed requests show a message and buttons wait while a request is sent. (admin)
@@ -36,6 +38,7 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- The search index and the table of references are rebuilt on start after `brace-cms rename` or a move to a site wrote entries without the server's triggers. (API, CLI)
 - Deleting a trash entry for good, forgetting a visitor, and deleting an automation, webhook or release happen in one transaction, so a crash can't leave half-deleted rows; the admin's unpublish, stage move and version restore send `If-Match`, so a stale page gets a conflict message instead of overwriting. (API, admin)
 - A Mastodon embed is rendered as a frame only when its server is in `embeds.mastodon`: pass `mastodon` to `renderRichText(doc, { embeds: true, mastodon })` and `embedFrame(embed, { mastodon })`, otherwise it stays a link. (schema)
 - Arabic layout: side panels, close buttons, table headings, select check marks, tooltips and the mobile menu follow the reading direction, and select lists are no longer left-to-right. (admin)

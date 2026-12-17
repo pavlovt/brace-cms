@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { eachFieldDeep, rowFields, type Config, type Field } from '@brace-cms/schema';
-import type { Row } from './db.ts';
+import { entriesStamp, type Row } from './db.ts';
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -80,7 +80,8 @@ export type Reference ={ collection: string; row: Row; fields: string[] };
  * Keeps `entry_refs` up to date: one row for each entry that points to another, in its draft or its published
  * copy, so that asking what points to an entry reads a few rows instead of every entry's JSON. It is rebuilt when
  * the fields change, and kept by triggers afterwards. Like the search index, the triggers call a function of this
- * process, so they are TEMP: what another connection writes isn't tracked until the next rebuild.
+ * process, so they are TEMP: what another connection writes isn't tracked until the next rebuild, which a
+ * `markEntriesChanged` of that connection brings about when the server next starts.
  */
 export function syncReferences(db: DatabaseSync, config: Config) {
 	const bySlug = new Map(config.collections.map((c) => [c.slug, c]));
@@ -107,7 +108,8 @@ export function syncReferences(db: DatabaseSync, config: Config) {
 	});
 
 	const wanted = JSON.stringify(
-		{ version: 2, collections: config.collections.map((c) => [c.slug, c.fields]) },
+		// entries: so that what was written without the triggers is counted too
+		{ version: 2, entries: entriesStamp(db), collections: config.collections.map((c) => [c.slug, c.fields]) },
 		(_, value) => (typeof value === 'function' ? 'function' : value),
 	);
 	const insertFor = (row: 'new' | 'e') =>

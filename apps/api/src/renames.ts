@@ -1,6 +1,7 @@
 // A field renamed in the config (`renamedFrom`): its stored values move with `brace-cms rename`.
 import type { DatabaseSync } from 'node:sqlite';
 import type { Config } from '@brace-cms/schema';
+import { markEntriesChanged } from './db.ts';
 
 export type Rename = { collection: string; from: string; to: string; entries: number; versions: number };
 
@@ -84,6 +85,8 @@ export function applyRenames(db: DatabaseSync, config: Config): Rename[] {
 			}
 			renameLocalized(db, rename);
 		}
+		// brace-cms rename runs without the server's triggers
+		markEntriesChanged(db);
 		db.exec('COMMIT');
 	} catch (e) {
 		db.exec('ROLLBACK');

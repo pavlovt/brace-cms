@@ -63,6 +63,25 @@ function warnWhenSlow(db: DatabaseSync) {
 }
 
 /**
+ * Says that entries were written without the server's triggers, which keep the search index and
+ * `entry_refs` and live only in the server's own connection: by another process, such as
+ * `brace-cms rename`, or before the triggers exist. The next `syncSearch` and `syncReferences`, at the
+ * latest when the server starts, rebuild both. Call it in the transaction that writes.
+ */
+export function markEntriesChanged(db: DatabaseSync) {
+	db.prepare(
+		`INSERT INTO settings (key, value) VALUES ('entries_stamp', '1')
+		 ON CONFLICT (key) DO UPDATE SET value = CAST(value AS INTEGER) + 1`,
+	).run();
+}
+
+/** Changes with each `markEntriesChanged`; the search index and `entry_refs` record the one they were built at. */
+export function entriesStamp(db: DatabaseSync): string {
+	const row = db.prepare(`SELECT value FROM settings WHERE key = 'entries_stamp'`).get() as { value: string } | undefined;
+	return String(row?.value ?? '0');
+}
+
+/**
  * Every collection shares one table: the fields live in the `data` JSON column,
  * so adding a collection or a field needs no migration.
  */
@@ -788,6 +807,8 @@ export function syncSites(db: DatabaseSync, config: Config) {
 			for (const table of ['versions', 'schedules', 'release_items']) {
 				db.prepare(`UPDATE ${table} SET entry_id = ? WHERE collection = ? AND entry_id = ?`).run(to, slug, from);
 			}
+			// this runs before the triggers that keep entry_refs exist
+			markEntriesChanged(db);
 		};
 		for (const collection of perSite) {
 			if (before.perSite.includes(collection.slug)) continue;

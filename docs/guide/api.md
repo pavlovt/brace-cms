@@ -415,5 +415,6 @@ Admins only. See [deployment](deployment.md#backups).
 | Request | Does |
 |---|---|
 | `GET /api/backups` | The backups: `name`, `size`, `createdAt`. |
-| `POST /api/backups` | Makes a backup. |
+| `POST /api/backups` | Makes a backup, then deletes the oldest beyond `backups.keep` (14 by default). |
 | `GET /api/backups/:name` | Downloads one. |
+| `DELETE /api/backups/:name` | Deletes one. |

@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.15.0
+
+### Minor Changes
+
+- API: backups in a worker thread, DELETE /api/backups/:name and backups.keep, derived tables rebuild after writes made without triggers
+
 ## 0.14.0
 
 ### Minor Changes
