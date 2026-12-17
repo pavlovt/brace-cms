@@ -2546,7 +2546,7 @@ describe('two-factor login', () => {
 	const wrong = () => String((Number(code()) + 500_000) % 1_000_000).padStart(6, '0');
 	const enable = async (email = admin.email, as = token) => {
 		await json(send('POST', '/api/auth/two-factor/setup', undefined, as));
-		return (await json(send('POST', '/api/auth/two-factor/enable', { code: code(email) }, as))).backupCodes as string[];
+		return (await json(send('POST', '/api/auth/two-factor/enable', { code: code(email), password: email === admin.email ? admin.password : 'editor password' }, as))).backupCodes as string[];
 	};
 	const password = () => json(send('POST', '/api/auth/login', admin, ''));
 	const withCode = (ticket: string, value: string) => send('POST', '/api/auth/login/code', { ticket, code: value }, '');
@@ -2559,12 +2559,25 @@ describe('two-factor login', () => {
 		expect(setup.uri).toContain(`secret=${setup.secret}&issuer=brace-cms`);
 		expect((await json(get('/api/auth/two-factor'))).setup.qr).toMatch(/^<svg/);
 
-		await json(send('POST', '/api/auth/two-factor/enable', { code: wrong() }), 400);
-		const { backupCodes } = await json(send('POST', '/api/auth/two-factor/enable', { code: code() }));
+		await json(send('POST', '/api/auth/two-factor/enable', { code: wrong(), password: admin.password }), 400);
+		const { backupCodes } = await json(send('POST', '/api/auth/two-factor/enable', { code: code(), password: admin.password }));
 		expect(backupCodes).toHaveLength(10);
 		for (const backup of backupCodes) expect(backup).toMatch(/^\d{5}-\d{5}$/);
 		expect(await json(get('/api/auth/two-factor'))).toMatchObject({ enabled: true, backupCodes: 10, setup: null });
 		await json(send('POST', '/api/auth/two-factor/setup'), 409);
+	});
+
+	it('is turned on and off only with the password, which also ends the other sessions', async () => {
+		const second = (await password()).token as string;
+		await json(send('POST', '/api/auth/two-factor/setup'));
+		await json(send('POST', '/api/auth/two-factor/enable', { code: code() }), 401);
+		await json(send('POST', '/api/auth/two-factor/enable', { code: code(), password: 'wrong password' }), 401);
+		expect((await send('GET', '/api/auth/me', undefined, second)).status).toBe(200);
+		const { backupCodes } = await json(send('POST', '/api/auth/two-factor/enable', { code: code(), password: admin.password }));
+		expect((await send('GET', '/api/auth/me', undefined, second)).status).toBe(401);
+		expect((await send('GET', '/api/auth/me')).status).toBe(200);
+		expect((await send('POST', '/api/auth/two-factor/disable', { code: backupCodes[0] })).status).toBe(401);
+		expect((await send('POST', '/api/auth/two-factor/disable', { code: backupCodes[0], password: admin.password })).status).toBe(204);
 	});
 
 	it('replaces backup codes and turns off only with a code', async () => {
@@ -2574,8 +2587,8 @@ describe('two-factor login', () => {
 		expect(fresh).not.toEqual(old);
 		expect((await withCode((await password()).ticket, old[0])).status).toBe(401);
 
-		expect((await send('POST', '/api/auth/two-factor/disable', { code: wrong() })).status).toBe(400);
-		expect((await send('POST', '/api/auth/two-factor/disable', { code: fresh[0] })).status).toBe(204);
+		expect((await send('POST', '/api/auth/two-factor/disable', { code: wrong(), password: admin.password })).status).toBe(400);
+		expect((await send('POST', '/api/auth/two-factor/disable', { code: fresh[0], password: admin.password })).status).toBe(204);
 		expect((await password()).token).toBeTypeOf('string');
 	});
 
@@ -2655,7 +2668,7 @@ describe('two-factor login', () => {
 		const [backup] = await enable('ed@example.com', editor);
 		expect((await send('GET', '/api/posts', undefined, editor)).status).toBe(200);
 		expect((await send('DELETE', `/api/users/${joined.user.id}/two-factor`, undefined, editor)).status).toBe(403);
-		expect((await send('POST', '/api/auth/two-factor/disable', { code: backup }, editor)).status).toBe(204);
+		expect((await send('POST', '/api/auth/two-factor/disable', { code: backup, password: 'editor password' }, editor)).status).toBe(204);
 		expect((await send('GET', '/api/posts', undefined, editor)).status).toBe(403);
 
 		await enable('ed@example.com', editor);

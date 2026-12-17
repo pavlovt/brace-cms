@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.9.0
+
+### Minor Changes
+
+- API and admin: turning two-factor on or off, removing a passkey and unlinking a provider ask for the password again and end the account's other sessions and pending code steps, for admin users and for site visitors (brace-auth 0.2.0). Calls without a `password` now get `401`.
+
 ## 0.8.0
 
 ### Minor Changes

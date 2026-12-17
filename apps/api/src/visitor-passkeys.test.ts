@@ -67,7 +67,7 @@ describe('passkeys for visitors', () => {
 		expect(fake.seen[0]).toMatchObject({ rpId: 'example.test' });
 		const list = (await (await app.request('/api/visitors/passkeys', { headers: as })).json()) as { credential_id: string }[];
 		expect(list).toMatchObject([{ credential_id: 'cred-1' }]);
-		expect((await app.request('/api/visitors/passkeys/cred-1', { method: 'DELETE', headers: as })).status).toBe(204);
+		expect((await app.request('/api/visitors/passkeys/cred-1', { method: 'DELETE', headers: { ...as, 'content-type': 'application/json' }, body: JSON.stringify({ password: 'visitor-pass-1' }) })).status).toBe(204);
 		expect(await (await app.request('/api/visitors/passkeys', { headers: as })).json()).toEqual([]);
 	});
 

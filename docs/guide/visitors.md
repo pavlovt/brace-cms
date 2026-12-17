@@ -60,8 +60,8 @@ can. Your page calls, with the visitor's `bv_` token:
 
 - `GET /api/visitors/two-factor` for the state, and `POST /api/visitors/two-factor/setup` for the secret, its
   `otpauth://` address and a QR code (shown in the authenticator app under the host of `links.verify`);
-- `POST /api/visitors/two-factor/enable` with `{ "code" }` from the app, which returns the backup codes once;
-- `POST /api/visitors/two-factor/backup-codes` and `POST /api/visitors/two-factor/disable`, which also take a code.
+- `POST /api/visitors/two-factor/enable` with `{ "code", "password" }` from the app, which returns the backup codes once and ends the visitor's other sessions (a visitor without a password needs a session under 10 minutes old);
+- `POST /api/visitors/two-factor/backup-codes` and `POST /api/visitors/two-factor/disable`, which also take a code (`disable` takes the password too, and ends the other sessions).
 
 Once it is on, `POST /api/visitors/login`, a sign-in link (`/magic-link/confirm`) and a provider (`/oauth/exchange`)
 answer `{ "twoFactor": true, "ticket": "…" }` instead of a session. Send the ticket with a code to
@@ -87,7 +87,7 @@ the `origins`) and calls the API with the visitor's token, the way the admin doe
 
 - `POST /api/visitors/passkeys/options`, then `POST /api/visitors/passkeys` with `{ response, name }` to add one while
   signed in (send the visitor's `password` too, or, for someone with none, the session must be under 10 minutes old);
-  `GET /api/visitors/passkeys` lists them and `DELETE /api/visitors/passkeys/:id` removes one.
+  `GET /api/visitors/passkeys` lists them and `DELETE /api/visitors/passkeys/:id` with `{ password }` (same rule) removes one and ends the visitor's other sessions.
 - `POST /api/visitors/passkey/options`, then `POST /api/visitors/passkey/login` with `{ response }` to sign in, with no
   email to type. A passkey is both factors, so it skips the code of [two-factor login](#two-factor-login).
 - `POST /api/visitors/passkey/second/options` and `/passkey/second` with `{ ticket, response }` answer the code step

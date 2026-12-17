@@ -69,6 +69,22 @@ describe('passkeys and the password', () => {
 	});
 });
 
+describe('removing a passkey', () => {
+	it('needs the password, and ends the account\'s other sessions', async () => {
+		const { app, post, as, register } = await setup();
+		expect((await register()).status).toBe(201);
+		const second = { authorization: `Bearer ${((await (await post('/api/auth/login', { email: 'a@example.test', password: 'password123' })).json()) as { token: string }).token}` };
+		const remove = (password?: string) =>
+			app.request('/api/auth/passkeys/cred-1', { method: 'DELETE', headers: { ...as, 'content-type': 'application/json' }, body: JSON.stringify({ password }) });
+		expect((await remove()).status).toBe(401);
+		expect((await remove('wrong-password')).status).toBe(401);
+		expect((await app.request('/api/auth/me', { headers: second })).status).toBe(200);
+		expect((await remove('password123')).status).toBe(204);
+		expect((await app.request('/api/auth/me', { headers: second })).status).toBe(401);
+		expect((await app.request('/api/auth/me', { headers: as })).status).toBe(200);
+	});
+});
+
 describe('passkeys', () => {
 	it('registers one, lists it and removes it, and takes the rp from the config', async () => {
 		const { app, as, register, fake } = await setup();
@@ -76,7 +92,7 @@ describe('passkeys', () => {
 		expect(fake.seen[0]).toMatchObject({ rpId: 'cms.example.test' });
 		const list = (await (await app.request('/api/auth/passkeys', { headers: as })).json()) as { credential_id: string; name: string }[];
 		expect(list).toMatchObject([{ credential_id: 'cred-1', name: 'Laptop' }]);
-		expect((await app.request('/api/auth/passkeys/cred-1', { method: 'DELETE', headers: as })).status).toBe(204);
+		expect((await app.request('/api/auth/passkeys/cred-1', { method: 'DELETE', headers: { ...as, 'content-type': 'application/json' }, body: JSON.stringify({ password: 'password123' }) })).status).toBe(204);
 		expect(await (await app.request('/api/auth/passkeys', { headers: as })).json()).toEqual([]);
 	});
 

@@ -171,6 +171,10 @@ export function createVisitors(
 		tickets.set(hashToken(ticket), { id, until: now + 5 * 60_000 });
 		return ticket;
 	};
+	/** Drops the pending code steps of a visitor, as when something that lets someone sign in changes. */
+	const revokeTickets = (id: string) => {
+		for (const [key, old] of tickets) if (old.id === id) tickets.delete(key);
+	};
 	/** What a sign-in gives: a session, or a ticket for the code step when the visitor has two-factor login on. */
 	const signedIn = (row: Row, verified = row.email_verified_at !== null) =>
 		twoFactor.enabled(row.id) ? { twoFactor: true, ticket: newTicket(row.id) } : { token: startSession(row.id), visitor: { ...toVisitor(row), verified } };
@@ -248,7 +252,7 @@ export function createVisitors(
 		return age > 10 * 60_000 ? c.json({ error: 'sign_in_again' }, 403) : null;
 	};
 
-	if (!settings) return { routes, forToken, enabled: false, forget, signInWith, sessionFor, personById, directSession, signInDirect, ticketVisitor, finishTicket, confirm };
+	if (!settings) return { routes, forToken, enabled: false, forget, signInWith, sessionFor, personById, directSession, signInDirect, ticketVisitor, finishTicket, confirm, revokeTickets };
 
 	/** Checks the profile fields; the issues are keyed by field. */
 	const checkProfile = (input: unknown, partial: boolean) => {
@@ -375,6 +379,7 @@ export function createVisitors(
 		setPassword.run(await hashPassword(parsed.output.password), visitor.id);
 		// every other device is signed out
 		deleteOtherSessions.run(visitor.id, hashToken(tokenOf(c)));
+		revokeTickets(visitor.id);
 		note(c, { action: 'visitor.password_changed', actor: visitor.email, collection: 'visitors', entryId: visitor.id });
 		return c.json({ ok: true });
 	});
@@ -451,8 +456,11 @@ export function createVisitors(
 		note(c, { action: 'visitor.two_factor_setup', actor: visitor.email, collection: 'visitors', entryId: visitor.id });
 		return c.json(setup);
 	});
-	/** A route that changes two-factor login and takes a code, under the same limit as logging in. */
-	const withCode = (path: string, action: string, wanted: 'on' | 'off', run: (c: Context, visitor: Visitor) => Response) =>
+	/**
+	 * A route that changes two-factor login and takes a code, under the same limit as logging in. Turning it on or off
+	 * also asks for the password, and ends the visitor's other sessions and pending code steps.
+	 */
+	const withCode = (path: string, action: string, wanted: 'on' | 'off', run: (c: Context, visitor: Visitor) => Response, sensitive = true) =>
 		routes.post(path, async (c) => {
 			const visitor = visitorOf(c);
 			if (!visitor) return c.json({ error: 'unauthorized' }, 401);
@@ -462,19 +470,28 @@ export function createVisitors(
 			if (!row.totp_secret) return c.json({ error: 'no_setup' }, 409);
 			const wait = failures.blocked(`email:${visitor.email}`);
 			if (wait) return tooMany(c, wait);
-			if (!twoFactor.useCode(visitor.id, (await asked(c)).code)) {
+			const body = await asked(c);
+			if (sensitive) {
+				const denied = await confirm(c, visitor, body.password);
+				if (denied) return denied;
+			}
+			if (!twoFactor.useCode(visitor.id, body.code)) {
 				failures.hit(`email:${visitor.email}`);
 				note(c, { action: 'visitor.two_factor_failed', actor: visitor.email, collection: 'visitors', entryId: visitor.id, always: true });
 				return c.json({ error: 'invalid_code' }, 400);
 			}
 			note(c, { action, actor: visitor.email, collection: 'visitors', entryId: visitor.id });
+			if (sensitive) {
+				deleteOtherSessions.run(visitor.id, hashToken(tokenOf(c)));
+				revokeTickets(visitor.id);
+			}
 			return run(c, visitor);
 		});
 	withCode('/two-factor/enable', 'visitor.two_factor_enable', 'off', (c, visitor) => {
 		twoFactor.turnOn(visitor.id);
 		return c.json({ backupCodes: twoFactor.newBackupCodes(visitor.id) });
 	});
-	withCode('/two-factor/backup-codes', 'visitor.backup_codes', 'on', (c, visitor) => c.json({ backupCodes: twoFactor.newBackupCodes(visitor.id) }));
+	withCode('/two-factor/backup-codes', 'visitor.backup_codes', 'on', (c, visitor) => c.json({ backupCodes: twoFactor.newBackupCodes(visitor.id) }), false);
 	withCode('/two-factor/disable', 'visitor.two_factor_disable', 'on', (c, visitor) => {
 		twoFactor.reset(visitor.id);
 		return c.body(null, 204);
@@ -544,5 +561,5 @@ export function createVisitors(
 		return c.body(null, 204);
 	});
 
-	return { routes, forToken, enabled: true, forget, signInWith, sessionFor, personById, directSession, signInDirect, ticketVisitor, finishTicket, confirm };
+	return { routes, forToken, enabled: true, forget, signInWith, sessionFor, personById, directSession, signInDirect, ticketVisitor, finishTicket, confirm, revokeTickets };
 }

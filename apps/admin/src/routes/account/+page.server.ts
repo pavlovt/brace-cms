@@ -24,17 +24,30 @@ export const load: PageServerLoad = async () => {
 	};
 };
 
-/** Calls one of the two-factor routes with the code from the form. */
+/** The message for a refused sensitive change: the password is asked for again, or a recent sign-in. */
+const refused = (status: number, body: Record<string, unknown>) =>
+	status === 401 && body.error === 'invalid_credentials'
+		? m.passkey_wrong_password()
+		: status === 403
+			? m.sign_in_again()
+			: status === 429
+				? m.login_locked({ minutes: Math.ceil(Number(body.retryAfter) / 60) })
+				: null;
+
+/** Calls one of the two-factor routes with the code and password from the form. */
 async function send(request: Request, path: string) {
-	const code = String((await request.formData()).get('code') ?? '');
-	const result = await api<{ backupCodes?: string[] } | undefined>(`/api/auth/two-factor/${path}`, { method: 'POST', body: { code } });
+	const form = await request.formData();
+	const code = String(form.get('code') ?? '');
+	const password = String(form.get('password') ?? '');
+	const result = await api<{ backupCodes?: string[] } | undefined>(`/api/auth/two-factor/${path}`, { method: 'POST', body: { code, password } });
 	if (result.ok) return { ok: true as const, data: result.data };
 	const message =
-		result.status === 400
+		refused(result.status, result.body) ??
+		(result.status === 400
 			? m.code_wrong()
 			: result.status === 429
 				? m.login_locked({ minutes: Math.ceil(Number(result.body.retryAfter) / 60) })
-				: m.something_wrong();
+				: m.something_wrong());
 	return { ok: false as const, failure: fail(result.status, { message }) };
 }
 
@@ -52,9 +65,11 @@ export const actions: Actions = {
 		redirect(303, started.data.url, { external: true });
 	},
 	unlink: async ({ request }) => {
-		const provider = String((await request.formData()).get('provider') ?? '');
-		const result = await api(`/api/auth/identities/${encodeURIComponent(provider)}`, { method: 'DELETE' });
-		if (!result.ok) return fail(result.status, { message: result.status === 409 ? m.provider_last() : m.something_wrong() });
+		const form = await request.formData();
+		const provider = String(form.get('provider') ?? '');
+		const password = String(form.get('password') ?? '');
+		const result = await api(`/api/auth/identities/${encodeURIComponent(provider)}`, { method: 'DELETE', body: { password } });
+		if (!result.ok) return fail(result.status, { message: result.status === 409 ? m.provider_last() : (refused(result.status, result.body) ?? m.something_wrong()) });
 	},
 	setup: async () => {
 		const result = await api('/api/auth/two-factor/setup', { method: 'POST' });

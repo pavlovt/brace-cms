@@ -358,9 +358,9 @@ permissions.
 | `POST /api/auth/login/code` | `{ ticket, code }`, with a code from the app or a backup code, returns `{ token, user }`. The ticket lasts 5 minutes: `401` `login_expired` after that, `invalid_code` for a wrong code. |
 | `GET /api/auth/two-factor` | `{ enabled, enabledAt, backupCodes, required, setup }` for the session's user; `backupCodes` is how many are left, `setup` an unfinished setup. |
 | `POST /api/auth/two-factor/setup` | Starts a setup: `{ secret, uri, qr }` (`qr` is an SVG, or `null` for a very long email). `409` when it is on. |
-| `POST /api/auth/two-factor/enable` | `{ code }` turns it on and returns `{ backupCodes }`. A wrong code is a `400` `invalid_code`. |
+| `POST /api/auth/two-factor/enable` | `{ code, password }` turns it on and returns `{ backupCodes }`, and ends the account's other sessions. A wrong password is a `401` `invalid_credentials` (counted toward the login limit, then `429`); an account without a password needs a session under 10 minutes old, else `403` `sign_in_again`. A wrong code is a `400` `invalid_code`. |
 | `POST /api/auth/two-factor/backup-codes` | `{ code }` replaces the backup codes. |
-| `POST /api/auth/two-factor/disable` | `{ code }` turns it off (`204`). |
+| `POST /api/auth/two-factor/disable` | `{ code, password }` turns it off (`204`) and ends the account's other sessions. |
 | `POST /api/auth/logout` | Ends the session in the header. |
 | `GET /api/auth/me` | `{ user, permissions, twoFactor }`: the current user with their `role`, what the role may do, and `{ enabled, required }`. |
 | `GET /api/auth/invite/:token` | `{ email, role, reset }` for an open invite or reset link; `404` once used, revoked or expired. |

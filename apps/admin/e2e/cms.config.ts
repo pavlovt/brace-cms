@@ -12,6 +12,8 @@ export default defineConfig({
 	email: { from: 'cms@example.com', smtp: { host: '127.0.0.1', port: smtpPort } },
 	// a provider with fixed addresses, so starting a sign-in needs no network; the tests stop the browser at GitHub
 	auth: { magicLinks: true, providers: { github: { type: 'github', clientId: 'e2e-client', clientSecret: 'e2e-secret' } } },
+	// the webhook tests listen on this machine, which safeFetch refuses unless told
+	webhooks: { allowPrivate: true },
 	localization: { locales: ['en', 'bg'] },
 	roles: {
 		reviewer: { label: 'Reviewer', collections: { posts: ['read'], authors: ['read'] } },

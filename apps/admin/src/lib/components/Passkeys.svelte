@@ -31,9 +31,8 @@
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({ response: credential.toJSON(), name, password }),
 			});
-			if (res.status === 401) problem = m.passkey_wrong_password();
-			else if (res.status === 403) problem = m.passkey_sign_in_again();
-			else if (!res.ok) problem = m.passkey_failed();
+			if (res.status === 403) problem = m.passkey_sign_in_again();
+			else if (!res.ok) problem = await refusal(res);
 			else {
 				name = '';
 				password = '';
@@ -46,8 +45,24 @@
 		}
 	}
 
+	/** What to tell about a refused call: a wrong password, a lockout, or a failure. */
+	async function refusal(res: Response) {
+		const body = await res.json().catch(() => ({}));
+		if (res.status === 401 && body.error === 'invalid_credentials') return m.passkey_wrong_password();
+		if (res.status === 403) return m.sign_in_again();
+		if (res.status === 429) return m.login_locked({ minutes: Math.ceil(Number(body.retryAfter) / 60) });
+		return m.passkey_failed();
+	}
+
 	async function remove(id: string) {
-		await fetch(`/auth-api/passkeys/${encodeURIComponent(id)}`, { method: 'DELETE' });
+		problem = '';
+		const res = await fetch(`/auth-api/passkeys/${encodeURIComponent(id)}`, {
+			method: 'DELETE',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ password }),
+		});
+		if (res.ok) password = '';
+		else problem = await refusal(res);
 		await load();
 	}
 </script>

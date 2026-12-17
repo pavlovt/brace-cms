@@ -73,7 +73,7 @@ nothing until its users get another one.
 A user can add a second step to their password: a 6-digit code from an authenticator app (TOTP,
 RFC 6238), such as Google Authenticator, Microsoft Authenticator, Apple Passwords, 1Password or
 Bitwarden. Under **Account**, choose **Set up**, scan the QR code (or type the key) and enter the code
-the app shows. Logging in then asks for the code after the password. A code is accepted for 30
+the app shows, and their password again. Logging in then asks for the code after the password. Turning it off also asks for the password. Both end the user's other sessions. A code is accepted for 30
 seconds either side of its time, and only once.
 
 Turning it on gives 10 **backup codes** for when the app isn't at hand. Each works once, they are
@@ -154,7 +154,7 @@ Who signs in is matched to a user:
 
 [Two-factor login](#two-factor-login) still applies to a user who has turned it on. A user can link a provider to
 their own account while signed in, and unlink it, on the Account page of the admin, or with `POST /api/auth/oauth/<name>/start` (`{ "link": true }`) and
-`DELETE /api/auth/identities/<name>`; `GET /api/auth/identities` lists them. Only SSO through OIDC is built in; SAML isn't.
+`DELETE /api/auth/identities/<name>` with `{ password }` (which also ends the account's other sessions); `GET /api/auth/identities` lists them. Only SSO through OIDC is built in; SAML isn't.
 
 ## Passkeys
 
@@ -171,7 +171,7 @@ the addresses it is reached at; a passkey made for one domain doesn't work on an
 being phished. Passkeys need https, except on `localhost`.
 
 Users add passkeys on their Account page, where they type their password again to confirm (a user with no password needs
-a session started in the last 10 minutes), and a password reset removes them, so a passkey added from a stolen session
+a session started in the last 10 minutes; removing one asks the same, and ends the user's other sessions), and a password reset removes them, so a passkey added from a stolen session
 doesn't stay. The login page then offers "Sign in with a passkey", with no email to type.
 A passkey asks for the person's fingerprint, face or device PIN, so it counts as two factors: signing in with one
 doesn't ask for the code of [two-factor login](#two-factor-login). The password still works unless

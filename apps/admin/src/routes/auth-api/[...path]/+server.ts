@@ -12,7 +12,7 @@ const needsTicket = /^passkey\/second/;
 
 const relay: RequestHandler = async ({ params, request, cookies, url }) => {
 	if (!allowed.test(params.path)) return json({ error: 'not_found' }, { status: 404 });
-	let body = request.method === 'POST' ? await request.json().catch(() => ({})) : undefined;
+	let body = request.method !== 'GET' ? await request.json().catch(() => ({})) : undefined;
 	if (needsTicket.test(params.path)) body = { ...body, ticket: cookies.get(loginCookie) ?? '' };
 	const result = await api<Record<string, unknown> | undefined>(`/api/auth/${params.path}`, { method: request.method, body });
 	if (!result.ok) return json(result.body, { status: result.status });

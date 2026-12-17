@@ -137,7 +137,7 @@ describe('sign in through a provider', () => {
 		expect((await (await run('google', { link: token })).json())).toEqual({ linked: true });
 		const as = { headers: { authorization: `Bearer ${token}` } };
 		expect(((await (await app.request('/api/auth/identities', as)).json()) as { provider: string }[]).map((i) => i.provider)).toEqual(['google']);
-		expect((await app.request('/api/auth/identities/google', { ...as, method: 'DELETE' })).status).toBe(204);
+		expect((await app.request('/api/auth/identities/google', { method: 'DELETE', headers: { ...as.headers, 'content-type': 'application/json' }, body: JSON.stringify({ password: 'password123' }) })).status).toBe(204);
 		expect(await (await app.request('/api/auth/identities', as)).json()).toEqual([]);
 	});
 

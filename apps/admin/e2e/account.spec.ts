@@ -43,9 +43,11 @@ test('a backup code logs in once, and turns two-factor login off', async ({ brow
 	await expect(page.getByText(`Backup codes left: ${backup.length - 1}`)).toBeVisible();
 	// used up
 	await page.getByLabel('Code', { exact: true }).fill(backup[0]);
+	await page.locator('input[name=password]').first().fill(user.password);
 	await page.getByRole('button', { name: 'Turn off' }).click();
 	await expect(page.getByRole('alert')).toBeVisible();
 	await page.getByLabel('Code', { exact: true }).fill(backup[1]);
+	await page.locator('input[name=password]').first().fill(user.password);
 	await page.getByRole('button', { name: 'Turn off' }).click();
 	await expect(page.getByRole('button', { name: 'Set up' })).toBeVisible();
 	await page.context().close();

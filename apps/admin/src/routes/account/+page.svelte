@@ -40,6 +40,13 @@
 		}
 	}
 
+	snippet passwordInput() {
+		div class="grid gap-2" {
+			Label for="{id}-password" '{m.passkey_password()}'
+			Input id="{id}-password" name=password type=password autocomplete=current-password class="max-w-64"
+		}
+	}
+
 	div class="w-full max-w-2xl" {
 		h1 class="text-2xl font-semibold tracking-tight" '{m.account()}'
 		p class="mt-1 text-muted-foreground" '{data.user?.email}'
@@ -75,6 +82,7 @@
 					p class="text-sm text-muted-foreground" '{m.two_factor_codes_left({ count: twoFactor.backupCodes })}'
 					form method=POST class="grid gap-4" use:enhance {
 						@render codeInput()
+						@render passwordInput()
 						div class="flex flex-wrap gap-2" {
 							Button type=submit variant=outline formaction="?/codes" '{m.two_factor_new_codes()}'
 							Button type=submit variant=destructive formaction="?/disable" '{m.two_factor_turn_off()}'
@@ -98,6 +106,7 @@
 					a href={twoFactor.setup.uri} class="text-sm underline" '{m.two_factor_open_app()}'
 					form method=POST action="?/enable" class="grid gap-4" use:enhance {
 						@render codeInput()
+						@render passwordInput()
 						Button type=submit class="w-fit" '{m.two_factor_turn_on()}'
 					}
 				} else {
@@ -126,6 +135,7 @@
 							input type=hidden name=provider value="{provider.name}"
 							span class="text-sm" '{provider.label}{linked(provider.name)?.email ? ` · ${linked(provider.name)?.email}` : ''}'
 							if linked(provider.name) {
+								Input name=password type=password autocomplete=current-password placeholder={m.passkey_password()} aria-label={m.passkey_password()} class="max-w-48"
 								Button type=submit formaction="?/unlink" variant=outline size=sm '{m.provider_unlink()}'
 							} else {
 								Button type=submit formaction="?/link" variant=outline size=sm '{m.provider_link()}'
