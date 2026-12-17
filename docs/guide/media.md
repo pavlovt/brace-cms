@@ -44,6 +44,8 @@ Resized images use it.
   content, whatever their name; a file that claims to be an image and isn't is refused.
 - **Files can't run scripts on your domain.** Images, video and audio are shown in the browser
   under a `sandbox` Content-Security-Policy, so an SVG opened on its own can't run scripts.
+  An SVG is sent inline only when the browser asks for it as an image (`Sec-Fetch-Dest: image`,
+  as for `<img>` and CSS); opened on its own, it is a download.
   Everything else is sent as a download, and every file gets `X-Content-Type-Options: nosniff`.
 - **Size limit:** 20 MB by default; set `media: { maxSize }`, in bytes, in the config.
 - Deleting a file doesn't change the entries that use it; `depth=1` then gives `null` for it.

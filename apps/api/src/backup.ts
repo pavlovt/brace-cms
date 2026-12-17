@@ -60,6 +60,8 @@ export function createBackups(db: DatabaseSync) {
 		const name = c.req.param('name');
 		const file = join(dir!, name);
 		if (!namePattern.test(name) || !existsSync(file)) return c.json({ error: 'not_found' }, 404);
+		// a backup holds every secret in the database, so who took one is logged, though it is a GET
+		note(c, { action: 'backup.download', collection: 'backups', details: { name }, always: true });
 		return c.body(Readable.toWeb(createReadStream(file)) as ReadableStream, 200, {
 			'content-type': 'application/vnd.sqlite3',
 			'content-disposition': `attachment; filename="${name}"`,

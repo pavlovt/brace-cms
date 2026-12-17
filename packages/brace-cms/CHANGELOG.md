@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.10.0
+
+### Minor Changes
+
+- API, schema and admin: embeds render as a sandboxed iframe built by brace-cms, SVG uploads download unless asked for as an image, baseline security headers, backup downloads are audited
+
 ## 0.9.0
 
 ### Minor Changes

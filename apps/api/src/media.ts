@@ -383,8 +383,12 @@ export function createMedia(
 	serve.get('/:id/:filename', async (c) => {
 		const media = find(c.req.param('id'));
 		if ((!dir && !storage.remote) || !media || media.filename !== c.req.param('filename')) return c.json({ error: 'not_found' }, 404);
-		const inline = inlineTypes.test(media.mimeType);
+		// an SVG is a document that can hold scripts: inline only for an <img> (or CSS) asking for it,
+		// a download when it is opened on its own
+		const svg = media.mimeType === 'image/svg+xml';
+		const inline = inlineTypes.test(media.mimeType) && (!svg || c.req.header('sec-fetch-dest') === 'image');
 		const headers = (type: string, disposition = inline ? 'inline' : 'attachment') => ({
+			...(svg ? { vary: 'Sec-Fetch-Dest' } : {}),
 			'content-type': type,
 			'content-disposition': `${disposition}; filename="${media.filename}"`,
 			'x-content-type-options': 'nosniff',
@@ -419,7 +423,7 @@ export function createMedia(
 			const body = await storage.get(keyOf(media));
 			if (!body) return c.json({ error: 'not_found' }, 404);
 			return c.body(body, 200, {
-				...headers(inline ? media.mimeType : 'application/octet-stream'),
+				...headers(inline || svg ? media.mimeType : 'application/octet-stream'),
 				'content-length': String(media.size),
 			});
 		} catch (e) {

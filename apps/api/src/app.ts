@@ -1202,6 +1202,13 @@ ${row.id}`, row);
 		}
 	});
 
+	// no answer is read as another type than it says, and no address is sent to another site
+	app.use('*', async (c, next) => {
+		await next();
+		c.header('x-content-type-options', 'nosniff');
+		c.header('referrer-policy', 'same-origin');
+	});
+
 	/** 401 when no token was sent, 403 when the token doesn't allow it. */
 	const deny = (p: Principal) =>
 		p.type === 'anonymous'

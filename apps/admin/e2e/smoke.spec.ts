@@ -42,6 +42,15 @@ test('an unknown page says it is not found', async ({ page }) => {
 	expect(res?.status()).toBe(404);
 });
 
+test('a page is sent with the security headers', async ({ page }) => {
+	for (const path of ['/posts', '/no-such-collection']) {
+		const headers = (await page.goto(path))!.headers();
+		expect(headers['x-frame-options'], path).toBe('SAMEORIGIN');
+		expect(headers['x-content-type-options'], path).toBe('nosniff');
+		expect(headers['referrer-policy'], path).toBe('same-origin');
+	}
+});
+
 test('a page has one main landmark', async ({ page }) => {
 	await page.goto('/posts');
 	await expect(page.getByRole('main')).toHaveCount(1, { timeout: 1000 });

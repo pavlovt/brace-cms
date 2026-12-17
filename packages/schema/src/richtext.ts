@@ -1,4 +1,4 @@
-import { cleanEmbed, type Embed } from './embed.ts';
+import { cleanEmbed, embedFrame, type Embed } from './embed.ts';
 
 /**
  * Rich text is stored as a document tree in the shape Tiptap and ProseMirror use, not as HTML:
@@ -137,8 +137,9 @@ const markTags: Record<string, string> = { bold: 'strong', italic: 'em', underli
  * HTML for a rich text document. Text is escaped and only known elements are written, so the
  * result is safe to insert into a page even if the document came from somewhere else.
  *
- * An embed is a link to it, unless `embeds` is set: then it is the provider's own code, which the
- * API took from the provider. Set it only for documents that come from your brace-cms.
+ * An embed is a link to it, unless `embeds` is set: then it is an `<iframe>` of the provider's
+ * player, built by `embedFrame` from the stored link (never the provider's own code), or the link
+ * when no player can be built for it.
  */
 export function renderRichText(doc: unknown, { embeds = false } = {}): string {
 	const checked = cleanRichText(doc);
@@ -170,8 +171,9 @@ export function renderRichText(doc: unknown, { embeds = false } = {}): string {
 				return '<br>';
 			case 'embed': {
 				const embed = node.attrs as Embed;
-				return embeds
-					? `<div class="embed embed-${embed.provider}">${embed.html}</div>`
+				const frame = embeds ? embedFrame(embed) : null;
+				return frame
+					? `<div class="embed embed-${embed.provider}">${frame}</div>`
 					: `<p><a href="${escape(embed.url)}">${escape(embed.title || embed.url)}</a></p>`;
 			}
 			case 'text': {

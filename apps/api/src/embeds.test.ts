@@ -94,6 +94,46 @@ describe('embeds', () => {
 	it('renders the provider’s code only when asked to', () => {
 		const doc = { type: 'doc', content: [{ type: 'embed', attrs: stored }] };
 		expect(renderRichText(doc)).toBe(`<p><a href="${video}">A video</a></p>`);
-		expect(renderRichText(doc, { embeds: true })).toBe(`<div class="embed embed-youtube">${answer.html}</div>`);
+		expect(renderRichText(doc, { embeds: true })).toBe(
+			'<div class="embed embed-youtube"><iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ" title="A video" width="200"' +
+				' loading="lazy" referrerpolicy="strict-origin-when-cross-origin"' +
+				' sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation"' +
+				' allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe></div>',
+		);
+	});
+
+	it('builds the embed code itself, so stored provider code can’t run a script', () => {
+		const render = (attrs: Record<string, unknown>) => renderRichText({ type: 'doc', content: [{ type: 'embed', attrs }] }, { embeds: true });
+		const payloads = [
+			'<script>alert(1)</script>',
+			'<img src=x onerror="alert(1)">',
+			'<iframe src="javascript:alert(1)"></iframe>',
+			'<iframe src="https://evil.test/embed/x" onload="alert(1)"></iframe>',
+			'<iframe srcdoc="<script>alert(1)</script>"></iframe>',
+		];
+		for (const html of payloads) {
+			for (const provider of ['youtube', 'vimeo', 'bluesky', 'mastodon']) {
+				const url = { youtube: video, vimeo: 'https://vimeo.com/123', bluesky: 'https://bsky.app/profile/a.bsky.social/post/3k', mastodon: 'https://social.test/@ana/109' }[provider];
+				const out = render({ ...stored, url, provider, title: '"><script>t()</script>', html });
+				expect(out, `${provider} ${html}`).not.toMatch(/<script|onerror|onload|javascript:|srcdoc|evil\.test|<img/i);
+			}
+		}
+		// each provider's iframe comes from its own host, whatever the stored code says
+		expect(render({ ...stored, url: 'https://vimeo.com/123', provider: 'vimeo', html: '<iframe src="https://player.vimeo.com/video/123?h=abc12&amp;app_id=1"></iframe>' })).toContain(
+			'src="https://player.vimeo.com/video/123?h=abc12"',
+		);
+		expect(
+			render({
+				...stored,
+				url: 'https://bsky.app/profile/a.bsky.social/post/3k',
+				provider: 'bluesky',
+				html: '<blockquote class="bluesky-embed" data-bluesky-uri="at://did:plc:abc123/app.bsky.feed.post/3k"><p>Hi</p></blockquote><script async src="https://embed.bsky.app/static/embed.js"></script>',
+			}),
+		).toContain('src="https://embed.bsky.app/embed/did:plc:abc123/app.bsky.feed.post/3k"');
+		expect(render({ ...stored, url: 'https://social.test/@ana/109', provider: 'mastodon', html: '' })).toContain('src="https://social.test/@ana/109/embed"');
+		// a link the code can't be built for is shown as a link
+		expect(render({ ...stored, url: 'https://bsky.app/profile/a.bsky.social/post/3k', provider: 'bluesky', html: '<script>x()</script>' })).toBe(
+			'<p><a href="https://bsky.app/profile/a.bsky.social/post/3k">A video</a></p>',
+		);
 	});
 });

@@ -48,8 +48,14 @@ or mail servers were tried for real. Report a problem you find with a way to rep
 - The admin's cookies are `httpOnly` and `SameSite=Lax`, and `Secure` on https. The API reads a bearer token, not a cookie,
   so other sites can't ride on a login. Visitor tokens are kept by your own pages and server; a page on another origin can call the API only if it is in `cors.origins`.
 
+**Headers**
+- Every answer of the API and the admin has `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin`. The
+  admin's pages also have `X-Frame-Options: SAMEORIGIN`, so another site can't frame them; live preview, which frames
+  your site from the admin, is not affected.
+
 **Logs**
-- The audit log keeps who and what, never a password, token or code. Failed logins are logged.
+- The audit log keeps who and what, never a password, token or code. Failed logins are logged, and so is every
+  backup download (`backup.download`), as a backup holds every secret in the database.
 
 ## Found and fixed in the review
 

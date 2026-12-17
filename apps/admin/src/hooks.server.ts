@@ -85,4 +85,21 @@ const handleAuth: Handle = async ({ event, resolve }) => {
   });
 };
 
-export const handle: Handle = sequence(handleParaglide, handleAuth);
+/**
+ * The admin is never framed by another site, sends no address to one, and no answer is read as
+ * another type. Live preview frames the site from the admin, which these don't limit.
+ */
+const securityHeaders = { "x-frame-options": "SAMEORIGIN", "x-content-type-options": "nosniff", "referrer-policy": "same-origin" };
+const handleHeaders: Handle = async ({ event, resolve }) => {
+  let response = await resolve(event);
+  // an answer passed on from fetch() has headers that can't be changed
+  try {
+    for (const [name, value] of Object.entries(securityHeaders)) response.headers.set(name, value);
+  } catch {
+    response = new Response(response.body, response);
+    for (const [name, value] of Object.entries(securityHeaders)) response.headers.set(name, value);
+  }
+  return response;
+};
+
+export const handle: Handle = sequence(handleHeaders, handleParaglide, handleAuth);

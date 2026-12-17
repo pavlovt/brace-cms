@@ -228,8 +228,11 @@ asks the provider (oEmbed) and stores `{ url, provider, title, html }` with `aut
 `width` and `height` when given, so your site renders it without calling out. Only these providers
 are called; list your Mastodon servers in `embeds: { mastodon: ['mastodon.social'] }` (the default).
 A server at a private address is refused unless [`webhooks.allowPrivate`](webhooks.md#private-addresses).
-Rich text takes embeds too. `renderRichText` writes them as links, or with `{ embeds: true }` as the
-provider's own code: that is third-party HTML, so use it only on documents from your brace-cms.
+Rich text takes embeds too. `renderRichText` writes them as links, or with `{ embeds: true }` as an
+`<iframe>` of the provider's player that brace-cms builds from the link, on the provider's own host,
+sandboxed and lazy-loaded; the stored `html` is never written. A Bluesky post whose stored code has
+no account id stays a link. For an `embed` field, `embedFrame(embed)` gives the same `<iframe>` (or
+`null`); don't insert `html` into a page yourself.
 A link that stays the same is not looked up again. `brace-cms import` takes stored embeds as they are.
 
 ## Groups and arrays

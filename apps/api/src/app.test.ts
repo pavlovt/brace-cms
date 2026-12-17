@@ -375,6 +375,10 @@ describe('backups', () => {
 			expect(download.headers.get('content-disposition')).toContain(made.name);
 			const bytes = Buffer.from(await download.arrayBuffer());
 			expect(bytes.subarray(0, 15).toString()).toBe('SQLite format 3');
+			// a download is in the audit log, as it holds every secret in the database
+			const downloads = (await (await get('/api/audit?action=backup.download')).json()).docs;
+			expect(downloads).toEqual([expect.objectContaining({ action: 'backup.download', collection: 'backups', details: { name: made.name } })]);
+			expect(downloads[0].actor).toMatchObject({ type: 'user', name: admin.email });
 
 			// the backup is a working database with the entry in it
 			const copy = new DatabaseSync(join(dir, 'backups', made.name));
@@ -653,6 +657,35 @@ describe('media library', () => {
 		// a JPEG sent as application/octet-stream is still an image
 		const photo = await (await upload(jpeg(10, 20), 'photo.bin', 'application/octet-stream')).json();
 		expect(photo).toMatchObject({ mimeType: 'image/jpeg', width: 10, height: 20 });
+	});
+
+	it('sends an SVG inline only to an <img>, and sandboxed', async () => {
+		const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+		const file = await (await upload(svg, 'logo.svg', 'image/svg+xml')).json();
+		expect(file.mimeType).toBe('image/svg+xml');
+		// opened on its own, as a page, it is a download
+		const opened = await app.request(file.url, { headers: { 'sec-fetch-dest': 'document' } });
+		expect(opened.headers.get('content-disposition')).toMatch(/^attachment/);
+		expect((await app.request(file.url)).headers.get('content-disposition')).toMatch(/^attachment/);
+		for (const res of [opened, await app.request(file.url, { headers: { 'sec-fetch-dest': 'image' } })]) {
+			expect(res.headers.get('content-type')).toBe('image/svg+xml');
+			expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+			expect(res.headers.get('content-security-policy')).toMatch(/default-src 'none'.*sandbox/);
+			expect(res.headers.get('vary')).toMatch(/sec-fetch-dest/i);
+		}
+		const image = await app.request(file.url, { headers: { 'sec-fetch-dest': 'image' } });
+		expect(image.headers.get('content-disposition')).toMatch(/^inline/);
+		// other images stay inline either way
+		const photo = await (await upload(png(4, 4), 'p.png', 'image/png')).json();
+		expect((await app.request(photo.url, { headers: { 'sec-fetch-dest': 'document' } })).headers.get('content-disposition')).toMatch(/^inline/);
+	});
+
+	it('sends baseline security headers on every answer', async () => {
+		const photo = await (await upload(png(4, 4), 'p.png', 'image/png')).json();
+		for (const res of [await get('/api/media'), await app.request('/api/auth/status'), await app.request('/api/nothing'), await app.request(photo.url)]) {
+			expect(res.headers.get('x-content-type-options'), res.url).toBe('nosniff');
+			expect(res.headers.get('referrer-policy'), res.url).toBe('same-origin');
+		}
 	});
 
 	it('refuses files over the size limit', async () => {
