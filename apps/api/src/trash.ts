@@ -1,6 +1,6 @@
 // The trash: where deleted entries wait, 30 days by default, to be restored or removed for good.
 import type { DatabaseSync } from 'node:sqlite';
-import { batchSize, inBatches, type Row } from './db.ts';
+import { batchSize, inBatches, transaction, type Row } from './db.ts';
 
 export type TrashRow = Row & { deleted_at: string; deleted_by: string | null };
 
@@ -19,10 +19,12 @@ export function createTrash(db: DatabaseSync, { days = 30 } = {}) {
 
 	/** Removes an entry for good, with its history and the redirects to it. */
 	const drop = (collection: string, id: string) => {
-		forget.run(collection, id);
-		db.prepare('DELETE FROM versions WHERE collection = ? AND entry_id = ?').run(collection, id);
-		db.prepare('DELETE FROM redirects WHERE collection = ? AND entry_id = ?').run(collection, id);
-		db.prepare('DELETE FROM comments WHERE collection = ? AND entry_id = ?').run(collection, id);
+		transaction(db, () => {
+			forget.run(collection, id);
+			db.prepare('DELETE FROM versions WHERE collection = ? AND entry_id = ?').run(collection, id);
+			db.prepare('DELETE FROM redirects WHERE collection = ? AND entry_id = ?').run(collection, id);
+			db.prepare('DELETE FROM comments WHERE collection = ? AND entry_id = ?').run(collection, id);
+		});
 	};
 
 	return {

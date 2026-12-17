@@ -131,6 +131,12 @@ function refused(result: { status: number; body: Record<string, unknown> }) {
 	return fail(result.status, { values: null, issues: (message ? { '': [message] } : {}) as Issues, message });
 }
 
+/** The If-Match header for what the page loaded: the entry is changed only while it is still that version. */
+function ifMatch(form: FormData): Record<string, string> {
+	const version = String(form.get('_version') ?? '');
+	return version ? { 'if-match': `"${version}"` } : {};
+}
+
 /** The API path of the entry an action is for. */
 async function entryPath(params: { collection: string; id: string }) {
 	const collections = await apiOrError<Collection[]>('/api/collections');
@@ -228,11 +234,12 @@ export const actions: Actions = {
 		return fail(result.status, { values: null, issues: { '': [message] } as Issues, message });
 	},
 	restore: async ({ params, request }) => {
-		const version = String((await request.formData()).get('version') ?? '');
+		const form = await request.formData();
+		const version = String(form.get('version') ?? '');
 		const collections = await apiOrError<Collection[]>('/api/collections');
 		const single = findCollection(collections, params.collection).single;
 		const entry = single ? `/api/${params.collection}` : `/api/${params.collection}/${encodeURIComponent(params.id)}`;
-		const result = await api(`${entry}/versions/${encodeURIComponent(version)}/restore`, { method: 'POST' });
+		const result = await api(`${entry}/versions/${encodeURIComponent(version)}/restore`, { method: 'POST', headers: ifMatch(form) });
 		if (!result.ok) {
 			const message = serverMessage(result.body);
 			return fail(result.status, { values: null, issues: {} as Issues, restoreIssues: result.issues ?? {}, message });
@@ -262,8 +269,9 @@ export const actions: Actions = {
 		return result.ok ? { addedToRelease: true } : fail(result.status, { values: null, issues: {} as Issues });
 	},
 	stage: async ({ params, request }) => {
-		const stage = String((await request.formData()).get('stage') ?? '');
-		const result = await api(`${await entryPath(params)}/stage`, { method: 'POST', body: { stage } });
+		const form = await request.formData();
+		const stage = String(form.get('stage') ?? '');
+		const result = await api(`${await entryPath(params)}/stage`, { method: 'POST', body: { stage }, headers: ifMatch(form) });
 		return result.ok ? { moved: true } : refused(result);
 	},
 	unschedule: async ({ params, request }) => {
@@ -283,11 +291,12 @@ export const actions: Actions = {
 		const message = result.body.error === 'conditions' ? m.automation_conditions({ conditions: failing }) : m.automation_not_started();
 		return fail(result.status, { values: null, issues: {} as Issues, message });
 	},
-	unpublish: async ({ params }) => {
+	unpublish: async ({ params, request }) => {
+		const form = await request.formData();
 		const collections = await apiOrError<Collection[]>('/api/collections');
 		const single = findCollection(collections, params.collection).single;
 		const path = single ? `/api/${params.collection}` : `/api/${params.collection}/${encodeURIComponent(params.id)}`;
-		const result = await api(`${path}/unpublish`, { method: 'POST' });
+		const result = await api(`${path}/unpublish`, { method: 'POST', headers: ifMatch(form) });
 		if (!result.ok) return refused(result);
 		return { unpublished: true };
 	},

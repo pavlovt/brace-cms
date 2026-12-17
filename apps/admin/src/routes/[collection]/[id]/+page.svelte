@@ -381,11 +381,15 @@
 					class="flex items-center gap-1"
 					use:enhance={() => async ({ result, update }) => {
 						if (answered(result)) return;
-						if (result.type === 'success') toast.success(m.moved());
-						else if (result.type === 'failure') toast.error(String(result.data?.message ?? m.load_failed()));
+						if (result.type === 'success') {
+							toast.success(m.moved());
+							// the move was this editor's own write, so the form goes on from the version it made
+							ownSave = true;
+						} else if (result.type === 'failure') toast.error(String(result.data?.message ?? m.load_failed()));
 						await update({ reset: false });
 					}}
 				) {
+					input type=hidden name=_version value={version}
 					select name=stage aria-label={m.move_to()} class="h-8 rounded-md border bg-transparent px-2 text-sm" {
 						each data.workflow.stages as stage (stage) {
 							option value={stage} '{stageText(collection, stage)}'
@@ -539,7 +543,7 @@
 	}
 
 	if data.doc {
-		HistoryPanel bind:open={showHistory} collection={collection} current={data.doc} canRestore={data.allowed.save} onrestore={() => (replaceForm = true)}
+		HistoryPanel bind:open={showHistory} collection={collection} current={data.doc} canRestore={data.allowed.save} etag={version} onrestore={() => (replaceForm = true)}
 
 		if data.references {
 			section class="mt-8 max-w-3xl rounded-md border p-4" aria-labelledby="used-in-heading" {

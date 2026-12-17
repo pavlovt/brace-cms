@@ -16,6 +16,23 @@ export function inBatches(db: DatabaseSync, step: () => number): void {
 	setImmediate(() => inBatches(db, step));
 }
 
+/**
+ * Runs `fn`, which mustn't await, as one SQLite transaction: all of its writes happen or none. Inside a
+ * transaction already open (the caller's) it just runs, so callers may nest it.
+ */
+export function transaction<T>(db: DatabaseSync, fn: () => T): T {
+	if (db.isTransaction) return fn();
+	db.exec('BEGIN');
+	try {
+		const result = fn();
+		db.exec('COMMIT');
+		return result;
+	} catch (e) {
+		if (db.isTransaction) db.exec('ROLLBACK');
+		throw e;
+	}
+}
+
 const slowStatementMs = 50;
 
 /** The slowest statement of a request so far; `parent` is the request that called this one in process. */

@@ -8,6 +8,7 @@ import * as v from 'valibot';
 import { note } from './audit.ts';
 import { bearer, emailSchema, hashPassword, hashToken, verifyPassword } from './auth.ts';
 import { createTwoFactor, type Realm } from 'brace-auth';
+import { transaction } from './db.ts';
 import { createLimiter } from './limits.ts';
 import type { createTokens } from './tokens.ts';
 
@@ -64,9 +65,11 @@ export function createVisitors(
 	// person who proves they own the email another way (a provider, a sign-in link) gets it without that password.
 	const claim = (row: Row) => {
 		if (row.email_verified_at) return;
-		db.prepare("UPDATE visitors SET password_hash = '' WHERE id = ?").run(row.id);
-		db.prepare('DELETE FROM visitor_sessions WHERE visitor_id = ?').run(row.id);
-		db.prepare('DELETE FROM visitor_passkeys WHERE visitor_id = ?').run(row.id);
+		transaction(db, () => {
+			db.prepare("UPDATE visitors SET password_hash = '' WHERE id = ?").run(row.id);
+			db.prepare('DELETE FROM visitor_sessions WHERE visitor_id = ?').run(row.id);
+			db.prepare('DELETE FROM visitor_passkeys WHERE visitor_id = ?').run(row.id);
+		});
 	};
 	const setPassword = db.prepare('UPDATE visitors SET password_hash = ? WHERE id = ?');
 	const setProfile = db.prepare('UPDATE visitors SET profile = ? WHERE id = ?');
@@ -121,13 +124,15 @@ export function createVisitors(
 
 	/** Removes a visitor and everything kept about them, their submissions included. */
 	const forget = (id: string) => {
-		const row = byId.get(id) as Row | undefined;
-		if (row) for (const s of submissionsOf(id, row.email)) db.prepare('DELETE FROM submissions WHERE id = ?').run(s.id);
-		db.prepare('DELETE FROM visitor_sessions WHERE visitor_id = ?').run(id);
-		db.prepare("DELETE FROM auth_tokens WHERE subject = 'visitor' AND subject_id = ?").run(id);
-		db.prepare("DELETE FROM identities WHERE owner = 'visitor' AND owner_id = ?").run(id);
-		db.prepare('DELETE FROM visitor_passkeys WHERE visitor_id = ?').run(id);
-		db.prepare('DELETE FROM visitors WHERE id = ?').run(id);
+		transaction(db, () => {
+			const row = byId.get(id) as Row | undefined;
+			if (row) for (const s of submissionsOf(id, row.email)) db.prepare('DELETE FROM submissions WHERE id = ?').run(s.id);
+			db.prepare('DELETE FROM visitor_sessions WHERE visitor_id = ?').run(id);
+			db.prepare("DELETE FROM auth_tokens WHERE subject = 'visitor' AND subject_id = ?").run(id);
+			db.prepare("DELETE FROM identities WHERE owner = 'visitor' AND owner_id = ?").run(id);
+			db.prepare('DELETE FROM visitor_passkeys WHERE visitor_id = ?').run(id);
+			db.prepare('DELETE FROM visitors WHERE id = ?').run(id);
+		});
 	};
 
 	/**

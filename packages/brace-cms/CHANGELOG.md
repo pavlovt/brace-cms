@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.12.4
+
+### Patch Changes
+
+- API and admin: multi-table deletes run in one transaction, unpublish, stage and version restore send If-Match
+
 ## 0.12.3
 
 ### Patch Changes

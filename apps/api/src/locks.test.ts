@@ -48,6 +48,24 @@ describe('If-Match', () => {
 		expect((await send('POST', `${path}/publish`, undefined, admin, { 'if-match': second })).status).toBe(200);
 		expect((await send('PATCH', path, { title: 'd' }, admin)).status).toBe(200);
 	});
+
+	it('refuses to unpublish or restore a version on a stale tag', async () => {
+		const admin = await setup();
+		const id = (await send('POST', '/api/posts?publish=1', { title: 'a' }, admin)).body.id;
+		const path = `/api/posts/${id}`;
+		const first = (await send('GET', `${path}?draft=1`, undefined, admin)).etag!;
+		await new Promise((r) => setTimeout(r, 5));
+		const second = (await send('PATCH', path, { title: 'b' }, admin)).etag!;
+		const versions = (await send('GET', `${path}/versions`, undefined, admin)).body as { id: number }[];
+		const restore = `${path}/versions/${versions.at(-1)!.id}/restore`;
+		const old = { 'if-match': first };
+		for (const url of [`${path}/unpublish`, restore]) {
+			const result = await send('POST', url, undefined, admin, old);
+			expect([url, result.status, result.body.error]).toEqual([url, 412, 'stale']);
+		}
+		expect((await send('GET', `${path}?draft=1`, undefined, admin)).body.title).toBe('b');
+		expect((await send('POST', `${path}/unpublish`, undefined, admin, { 'if-match': second })).status).toBe(200);
+	});
 });
 
 describe('locks', () => {

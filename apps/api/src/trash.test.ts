@@ -103,6 +103,24 @@ describe('trash', () => {
 		expect([of('redirects', b.id), of('comments', b.id)]).toEqual([1, 1]);
 	});
 
+	it('removes nothing of an entry when its removal for good fails half way', async () => {
+		const a = await make();
+		await send('PATCH', `/api/posts/${a.id}?publish=1`, { slug: `${a.slug}-moved` });
+		await send('POST', `/api/posts/${a.id}/comments`, { body: 'Looks good' });
+		await send('DELETE', `/api/posts/${a.id}`);
+		const before = ['trash', 'versions', 'redirects', 'comments'].map(count);
+		expect(before.every((n) => n > 0)).toBe(true);
+		// the last statement of the removal fails
+		db.exec("CREATE TRIGGER boom BEFORE DELETE ON comments BEGIN SELECT RAISE(ABORT, 'boom'); END");
+		expect(() => createTrash(db).purge(Date.now() + 31 * 86_400_000)).toThrow('boom');
+		expect(['trash', 'versions', 'redirects', 'comments'].map(count)).toEqual(before);
+		expect(() => createTrash(db).drop('posts', a.id)).toThrow('boom');
+		expect(['trash', 'versions', 'redirects', 'comments'].map(count)).toEqual(before);
+		db.exec('DROP TRIGGER boom');
+		createTrash(db).purge(Date.now() + 31 * 86_400_000);
+		expect(['trash', 'versions', 'redirects', 'comments'].map(count)).toEqual([0, 0, 0, 0]);
+	});
+
 	it('purges at most once an hour', async () => {
 		const trash = createTrash(db);
 		const later = Date.now() + 31 * 86_400_000;

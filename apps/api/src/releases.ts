@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { Hono, type Context } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
+import { transaction } from './db.ts';
 
 export type ReleaseItem = {
 	collection: string;
@@ -197,8 +198,10 @@ export function createReleases(
 		const row = find(c.req.param('id'));
 		if (!row) return c.json({ error: 'not_found' }, 404);
 		if (row.status !== 'open') return c.json({ error: 'published', message: 'A published release is kept as a record' }, 409);
-		db.prepare('DELETE FROM release_items WHERE release_id = ?').run(row.id);
-		db.prepare('DELETE FROM releases WHERE id = ?').run(row.id);
+		transaction(db, () => {
+			db.prepare('DELETE FROM release_items WHERE release_id = ?').run(row.id);
+			db.prepare('DELETE FROM releases WHERE id = ?').run(row.id);
+		});
 		note(c, { action: 'release.delete', collection: 'releases', entryId: row.id, details: { name: row.name } });
 		onScheduleChange();
 		return c.body(null, 204);

@@ -166,4 +166,22 @@ describe('visitor accounts', () => {
 		expect(() => defineConfig({ collections: [], email, visitors: { links: { ...links, reset: 'https://s.test/r' } } })).toThrow('containing {token}');
 		expect(() => defineConfig({ collections: [{ slug: 'visitors', fields: [{ name: 't', type: 'text' }] }] })).toThrow();
 	});
+
+	it('forgets a visitor completely or not at all', async () => {
+		const { db, member } = await setup();
+		await member();
+		const { createVisitors } = await import('./visitors.ts');
+		const { createTokens } = await import('./tokens.ts');
+		const visitors = createVisitors(db, { config, tokens: createTokens(db), send: () => {}, isAdmin: () => false });
+		const id = (db.prepare('SELECT id FROM visitors').get() as { id: string }).id;
+		const rows = () => ['visitors', 'visitor_sessions'].map((t) => (db.prepare(`SELECT count(*) AS n FROM ${t}`).get() as { n: number }).n);
+		expect(rows()).toEqual([1, 1]);
+		// the last statement fails, so the sessions must stay
+		db.exec("CREATE TRIGGER boom BEFORE DELETE ON visitors BEGIN SELECT RAISE(ABORT, 'boom'); END");
+		expect(() => visitors.forget(id)).toThrow('boom');
+		expect(rows()).toEqual([1, 1]);
+		db.exec('DROP TRIGGER boom');
+		visitors.forget(id);
+		expect(rows()).toEqual([0, 0]);
+	});
 });

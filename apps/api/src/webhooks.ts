@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
+import { transaction } from './db.ts';
 import { safeFetch, type SafeInit } from './safe-fetch.ts';
 
 export const webhookEvents = ['entry.publish', 'entry.unpublish', 'entry.delete', 'entry.stage', 'release.publish', 'form.submit'] as const;
@@ -217,9 +218,11 @@ export function createWebhooks(
 		const id = c.req.param('id');
 		const found = getRow.get(id) as WebhookRow | undefined;
 		note(c, { action: 'webhook.delete', collection: 'webhooks', entryId: id, details: { name: found?.name, url: found?.url } });
-		db.prepare('DELETE FROM webhook_attempts WHERE delivery_id IN (SELECT id FROM webhook_deliveries WHERE webhook_id = ?)').run(id);
-		db.prepare('DELETE FROM webhook_deliveries WHERE webhook_id = ?').run(id);
-		const { changes } = db.prepare('DELETE FROM webhooks WHERE id = ?').run(id);
+		const { changes } = transaction(db, () => {
+			db.prepare('DELETE FROM webhook_attempts WHERE delivery_id IN (SELECT id FROM webhook_deliveries WHERE webhook_id = ?)').run(id);
+			db.prepare('DELETE FROM webhook_deliveries WHERE webhook_id = ?').run(id);
+			return db.prepare('DELETE FROM webhooks WHERE id = ?').run(id);
+		});
 		return changes ? c.body(null, 204) : c.json({ error: 'not_found' }, 404);
 	});
 

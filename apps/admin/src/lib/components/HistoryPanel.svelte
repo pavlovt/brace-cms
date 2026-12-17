@@ -18,12 +18,15 @@
 		collection,
 		current,
 		canRestore = true,
+		etag = '',
 		onrestore,
 	}: {
 		open?: boolean;
 		collection: Collection;
 		current: Record<string, unknown>;
 		canRestore?: boolean;
+		/** The version of the entry the page started from: restoring is refused when the entry has changed since. */
+		etag?: string;
 		/** Called once a version is restored, before the page loads it. */
 		onrestore?: () => void;
 	} = $props();
@@ -138,6 +141,7 @@
 									}}
 								) {
 									input type=hidden name=version value={chosen.id}
+									input type=hidden name=_version value={etag}
 									Button type=submit variant=outline disabled={!changes.length || restoring} '{m.restore_version()}'
 								}
 							}

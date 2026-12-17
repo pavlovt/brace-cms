@@ -17,7 +17,7 @@ import {
 	type FilterKind,
 } from '@brace-cms/schema';
 import { note } from './audit.ts';
-import { batchSize, inBatches } from './db.ts';
+import { batchSize, inBatches, transaction } from './db.ts';
 import type { User } from './auth.ts';
 
 /** An automation never starts one more than this many in a row. */
@@ -536,11 +536,13 @@ export function createAutomations(
 		if (!found) return c.json({ error: 'not_found' }, 404);
 		if (found.source === 'config') return c.json({ error: 'read_only' }, 409);
 		const owner = `automation:${found.id}`;
-		db.prepare('DELETE FROM webhook_attempts WHERE delivery_id IN (SELECT id FROM webhook_deliveries WHERE webhook_id = ?)').run(owner);
-		db.prepare('DELETE FROM webhook_deliveries WHERE webhook_id = ?').run(owner);
-		db.prepare('DELETE FROM automation_runs WHERE automation_id = ?').run(found.id);
-		db.prepare('DELETE FROM automation_schedules WHERE automation_id = ?').run(found.id);
-		db.prepare('DELETE FROM automations WHERE id = ?').run(found.id);
+		transaction(db, () => {
+			db.prepare('DELETE FROM webhook_attempts WHERE delivery_id IN (SELECT id FROM webhook_deliveries WHERE webhook_id = ?)').run(owner);
+			db.prepare('DELETE FROM webhook_deliveries WHERE webhook_id = ?').run(owner);
+			db.prepare('DELETE FROM automation_runs WHERE automation_id = ?').run(found.id);
+			db.prepare('DELETE FROM automation_schedules WHERE automation_id = ?').run(found.id);
+			db.prepare('DELETE FROM automations WHERE id = ?').run(found.id);
+		});
 		note(c, { action: 'automation.delete', collection: 'automations', entryId: found.id, details: { name: found.definition.name } });
 		return c.body(null, 204);
 	});
