@@ -14,11 +14,13 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- `--host` / `HOST` for `start` and the single-file build; `start` and the single-file build stop gracefully on SIGINT/SIGTERM (open requests get 10 seconds, then the database is closed, and the `dev` parent forwards the signal). (CLI)
 - Leaving an entry with changes that are not saved (typed in the last two seconds, refused by the autosave, or in a new entry) asks whether to save them, leave without saving or keep editing. Closing or reloading the tab shows the browser's own warning. (admin) ([48fe285])
 - The same question for the automation editor, the content model builder, the forms that add a webhook, API key, user or redirect, and a file's details in the media library, also when they are closed. (admin) ([aa22f90])
 
 ### Changed
 
+- `sharp` is an optional peer dependency of `@brace-cms/cms`; new projects use `NodeNext`, guard the S3 storage block with `S3_BUCKET`, and their `cms.config.ts` type-checks. (CLI, scaffold)
 - Lookups of published entries by a unique field or slug, a tree's parent, and descending lists, and the purges of release items, redirects, webhook attempts, visitor sessions and automation runs, now use an index instead of scanning or sorting; the indexes are upgraded when the database is opened. Entries with an equal sort value now come out by descending id in a descending sort. (API)
 - A required `many` relation or upload now refuses `[]` (`422`), and a validation error for a `null` or non-object group, row or body reads `Required` or `Must be an object` instead of `Unknown field`. (schema, API)
 - SVG uploads are a download unless asked for as an image (`Sec-Fetch-Dest: image`); the API and the admin send `nosniff` and `Referrer-Policy: same-origin`, and the admin `X-Frame-Options: SAMEORIGIN`; backup downloads are written to the audit log. (API, admin)
@@ -29,6 +31,7 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- A config error thrown by `defineConfig` is reported cleanly; empty `CMS_DB`, `PORT` and `CMS_API_URL` count as unset, and a trailing slash of `CMS_API_URL` is stripped; `build --binary` checks `postject` first, creates the output folder, removes a failed copy and finds optional packages in the working directory; `cms.close()` stops the webhook and scheduler timers, which no longer touch a closed database. (CLI, API)
 - A group, array or blocks field whose `condition` is false is no longer filled with `{}`/`[]` or checked for required subfields and `minRows`; a field's own `validate` skips fields whose condition is false and now also runs inside localized groups, arrays and blocks. (schema, API)
 - Rich text embeds are written as a sandboxed `<iframe>` that brace-cms builds from the link on the provider's own host, never from the stored embed code (a stored `<script>` or `onerror` ran on the site); `embedFrame()` does the same for embed fields. Bluesky and Mastodon posts are now fixed-size frames. (API, schema)
 - Server-side request forgery: webhooks, automations' calls, oEmbed lookups and the WordPress image download now go through one `safeFetch` helper that refuses loopback, private, link-local, carrier-grade NAT, cloud metadata (`169.254.169.254`) and reserved addresses, in every spelling (`2130706433`, `[::ffff:127.0.0.1]`, NAT64, 6to4), connects to the very address it checked (no DNS rebinding), checks every redirect by the same rules and drops credentials on a redirect to another site. This changes behaviour: a webhook or automation aimed at an intranet address now fails with "… is a private address" unless the new config option `webhooks.allowPrivate: true` is set, which also covers oEmbed and the import. These calls don't use `HTTP_PROXY`, so a server that reaches the internet only through a proxy can't make them. (API, schema)

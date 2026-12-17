@@ -2906,5 +2906,7 @@ ${row.id}`, row);
 	// last, as the actions are requests to the routes above
 	automations.start();
 	app.notFound((c) => c.json({ error: 'not_found' }, 404));
-	return app;
+	// what `close()` stops before the database is closed: the timers that would touch it
+	const onClose = [webhooks.stop, scheduler.stop];
+	return Object.assign(app, { close: () => onClose.forEach((stop) => stop()) });
 }

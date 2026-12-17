@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.12.0
+
+### Minor Changes
+
+- CLI: --host, graceful shutdown, empty env vars count as unset, build --binary fixes, sharp as an optional peer, scaffold type-checks
+
 ## 0.11.1
 
 ### Patch Changes

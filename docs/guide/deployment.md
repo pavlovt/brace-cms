@@ -6,7 +6,9 @@ Running brace-cms on a server, keeping backups, and upgrading.
 
 - Node 24 or later. SQLite is Node's own `node:sqlite`, so there is nothing native to build.
 - One process and one folder: the database, `uploads` and `backups` live next to each other.
-- Optionally [sharp](media.md#resized-images), for resized images.
+- Optionally [sharp](media.md#resized-images), for resized images. It is an optional peer dependency of
+  `@brace-cms/cms`: install it in your project (`npm install sharp`) and pnpm finds it too. Without it the original
+  image is sent and brace-cms says so once.
 
 ## Options
 
@@ -18,11 +20,22 @@ npx brace-cms --port 8080 --db /var/lib/cms/cms.db
 |---|---|---|
 | `-c, --config <file>` | | `cms.config.ts`, `.mts`, `.js` or `.mjs` |
 | `-p, --port <port>` | `PORT` | `4000` |
+| `--host <address>` | `HOST` | every address. `dev` always listens on this computer only. |
 | `--db <file>` | `CMS_DB` | `data/cms.db` |
+| | `CMS_API_URL` | `http://127.0.0.1:<port>`. A trailing slash is removed. |
 | | `ORIGIN` | Taken from the request. Set it if a proxy changes the host. |
 
 The admin and the API share one port: the API under `/api`, files under `/uploads`, the admin
-everywhere else.
+everywhere else. An environment variable that is set but empty counts as unset.
+
+## Stopping
+
+On `SIGINT` (Ctrl+C) and `SIGTERM` (what `docker stop` and most hosts send) the server stops taking new
+connections, lets the requests under way finish for up to 10 seconds, ends what is still open, then closes the
+database, which folds the write-ahead log back into `cms.db`, and exits. A second signal changes nothing. On
+Windows only Ctrl+C reaches the program; `taskkill` ends it at once. `brace-cms dev` passes the signal on to the
+server it started and waits for it. The commands that run once (`seed`, `import`, `export`, `backup`, `rename`) close
+the database before they exit.
 
 ## Docker
 
@@ -80,9 +93,10 @@ npx brace-cms build            # app.mjs
 node app.mjs --port 8080       # on a server that has Node 24, and nothing else
 ```
 
-The server reads `--port` or `PORT`, and `--db` or `CMS_DB`. The database, `uploads` and `backups` stay files next
+The server reads `--port` or `PORT`, `--host` or `HOST`, and `--db` or `CMS_DB`, and stops as described under
+[Stopping](#stopping). The database, `uploads` and `backups` stay files next
 to where it runs, so copy `app.mjs` and keep the `data` folder. `sharp`, if you use it, is not in the file:
-install it where the file runs. `build` takes `--out <file>` and the usual `--config`.
+install it where the file runs (`node app.mjs` looks in the `node_modules` next to it, as any file does). `build` takes `--out <file>` and the usual `--config`.
 
 With `--binary` the result is one executable that needs no Node install:
 
@@ -95,8 +109,14 @@ npx brace-cms build --binary   # brace-cms-app (brace-cms-app.exe on Windows)
 It is a copy of the Node that runs `build`, with `app.mjs` written into it using Node's
 [single executable applications](https://nodejs.org/api/single-executable-applications.html), so it is about
 100 MB and runs on the operating system and processor that built it. Build for each system on that system.
-Single executable applications are still experimental in Node 24. On macOS the build signs the result ad hoc;
+Single executable applications are still experimental. A program built with Node 26 stops at start with
+`No such built-in module: data:`, so build it with Node 24. On macOS the build signs the result ad hoc;
 to ship one to other Macs, or one for Windows without a SmartScreen warning, sign it yourself.
+
+The program looks for `sharp`, `@simplewebauthn/server` and `oauth4webapi` in the `node_modules` of the folder it
+is started in, and `build --binary` warns for each of them that it can not find from where it runs. `build` makes the
+folder of `--out` if it is missing, and removes the half-made copy of Node if it fails; it checks for postject
+before it copies anything.
 
 esbuild and postject are optional: `brace-cms build` asks for them only when it runs, and `npx brace-cms`
 doesn't need them. A content model that reads files at run time (`readFileSync('./x.json')`) needs them

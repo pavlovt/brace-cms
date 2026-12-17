@@ -5,7 +5,9 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { Config } from '../../schema/src/index.ts';
+import { apiUrlOf, fromEnv, portOf } from './env.ts';
 import { createCms, type Cms } from './server.ts';
+import { shutdownOn } from './shutdown.ts';
 
 /** A file of the admin that went into the bundle: its URL path, type and base64 content. */
 export type EmbeddedAsset = { path: string; type: string; data: string };
@@ -67,27 +69,31 @@ export type RunOptions = {
 export async function run({ config, assets, loadAdmin, version }: RunOptions) {
 	const { values } = parseArgs({
 		args: process.argv.slice(2),
-		options: { port: { type: 'string', short: 'p' }, db: { type: 'string' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } },
+		options: { port: { type: 'string', short: 'p' }, host: { type: 'string' }, db: { type: 'string' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } },
 	});
 	if (values.version) return console.log(version);
-	if (values.help) return console.log('Usage: app.mjs [-p, --port <port>] [--db <file>]\nThe port is $PORT or 4000; the database is $CMS_DB or data/cms.db.');
-	const port = Number(values.port ?? process.env.PORT ?? 4000);
+	if (values.help) return console.log('Usage: app.mjs [-p, --port <port>] [--host <address>] [--db <file>]\nThe port is $PORT or 4000; the address is $HOST or every address; the database is $CMS_DB or data/cms.db.');
+	const port = portOf(values.port);
 	if (!Number.isInteger(port) || port <= 0) {
-		console.error(`brace-cms: invalid port "${values.port ?? process.env.PORT}"`);
+		console.error(`brace-cms: invalid port "${values.port || fromEnv('PORT')}"`);
 		process.exit(1);
 	}
-	const db = resolve(values.db ?? process.env.CMS_DB ?? 'data/cms.db');
-	const cms = await createCms({ config, db, apiUrl: process.env.CMS_API_URL ?? `http://127.0.0.1:${port}`, loadAdmin });
+	const db = resolve(values.db || fromEnv('CMS_DB') || 'data/cms.db');
+	const host = values.host || fromEnv('HOST');
+	const cms = await createCms({ config, db, apiUrl: apiUrlOf(fromEnv('CMS_API_URL'), port), loadAdmin });
 	const files = assetsHandler(assets);
-	createServer((req, res) => {
+	const server = createServer((req, res) => {
 		if (!files(req, res)) cms.handler(req, res);
 	})
 		.on('error', (e) => {
 			console.error(`brace-cms: ${e.message}`);
+			cms.close();
 			process.exit(1);
 		})
-		.listen(port, () => {
-			console.log(`brace-cms on http://localhost:${port}`);
+		.listen({ port, host }, () => {
+			console.log(`brace-cms on http://${host?.includes(':') ? `[${host}]` : (host ?? 'localhost')}:${port}`);
 			console.log(`  database: ${db}`);
 		});
+	// SIGINT and SIGTERM: finish the requests under way, then close the database
+	shutdownOn(server, cms);
 }

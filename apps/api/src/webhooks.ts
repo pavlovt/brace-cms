@@ -120,6 +120,8 @@ export function createWebhooks(
 		} catch (e) {
 			error = (e as Error).name === 'TimeoutError' ? `No answer within ${timeoutMs / 1000} s` : (e as Error).message;
 		}
+		// the database may have been closed while the call was under way
+		if (!db.isOpen) return;
 		const now = new Date();
 		insertAttempt.run(delivery.id, now.toISOString(), statusCode, error, now.getTime() - started);
 		const attempts = delivery.attempts + 1;
@@ -130,6 +132,7 @@ export function createWebhooks(
 
 	/** Sends every delivery that is due. Returns when they have all been tried. */
 	async function sendDue(now = new Date()) {
+		if (!db.isOpen) return;
 		const due = (dueRows.all(now.toISOString()) as unknown as DeliveryRow[]).filter((d) => !sending.has(d.id));
 		await Promise.all(
 			due.map(async (delivery) => {
@@ -265,5 +268,8 @@ export function createWebhooks(
 		return c.json({ ok: true }, 202);
 	});
 
-	return { routes, emit, enqueue, sendDue };
+	/** Stops the timer that sends what waits for a retry. */
+	const stop = () => clearInterval(timer);
+
+	return { routes, emit, enqueue, sendDue, stop };
 }

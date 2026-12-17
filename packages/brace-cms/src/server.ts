@@ -6,6 +6,7 @@ import { getRequestListener } from '@hono/node-server';
 import type { Hono } from 'hono';
 import { createApp, defaultMaxSize, openDb } from '@brace-cms/api';
 import { defineConfig, type Config } from '../../schema/src/index.ts';
+import { apiUrlOf, fromEnv } from './env.ts';
 
 export type CmsOptions = {
 	config: Config;
@@ -45,7 +46,7 @@ const hop = (header: string | string[] | undefined, depth: number): string | und
 
 export async function createCms({ config, db: file, uploadsDir, admin = true, apiUrl, schemaFile, loadAdmin }: CmsOptions): Promise<Cms> {
 	const checked = defineConfig(config);
-	const path = file ?? process.env.CMS_DB ?? 'data/cms.db';
+	const path = file || fromEnv('CMS_DB') || 'data/cms.db';
 	const db = openDb(path === ':memory:' ? path : resolve(path), checked.database);
 	const app = createApp({ config: checked, db, uploadsDir, schemaFile });
 	const api = getRequestListener(app.fetch);
@@ -56,7 +57,7 @@ export async function createCms({ config, db: file, uploadsDir, admin = true, ap
 		// the admin's server-side code calls the API's handler in process; the address is only for building URLs,
 		// and for a call that finds no handler
 		(globalThis as Record<symbol, unknown>)[apiHandler] = (req: Request) => app.fetch(req, { braceAdmin: true });
-		process.env.CMS_API_URL = apiUrl ?? process.env.CMS_API_URL ?? `http://127.0.0.1:${process.env.PORT ?? 4000}`;
+		process.env.CMS_API_URL = apiUrlOf(apiUrl || fromEnv('CMS_API_URL'), fromEnv('PORT') ?? 4000);
 		if (trustProxy) {
 			process.env.PROTOCOL_HEADER ??= 'x-forwarded-proto';
 			// the origin comes from Host: proxies often pass a client's X-Forwarded-Host through unchanged
@@ -99,6 +100,8 @@ export async function createCms({ config, db: file, uploadsDir, admin = true, ap
 		},
 		close() {
 			delete (globalThis as Record<symbol, unknown>)[apiHandler];
+			// the timers first, as they read the database
+			app.close();
 			db.close();
 		},
 	};

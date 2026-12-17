@@ -50,7 +50,7 @@ export const featureHints: Record<Feature, string> = {
 const templatesDir = new URL('../templates/', import.meta.url);
 const read = (file: string) => readFileSync(new URL(file, templatesDir), 'utf8');
 
-const seo = `const seo = {
+const seo = `const seo: Field = {
 	name: 'seo',
 	label: 'SEO',
 	type: 'group',
@@ -58,7 +58,7 @@ const seo = `const seo = {
 		{ name: 'title', type: 'text', maxLength: 70 },
 		{ name: 'description', type: 'textarea' },
 	],
-} as const;
+};
 `;
 
 /** The content model of each collection, as the source that goes into cms.config.ts. */
@@ -142,7 +142,7 @@ const collectionSource: Record<string, string> = {
 function configSource(o: Options): string {
 	const has = (f: Feature) => o.features.includes(f);
 	const lines: string[] = [];
-	lines.push(has('builder') ? "import { defineConfig, fromSchema } from '@brace-cms/cms';\nimport schema from './cms.schema.json' with { type: 'json' };" : "import { defineConfig } from '@brace-cms/cms';");
+	lines.push(has('builder') ? "import { defineConfig, fromSchema, type Field } from '@brace-cms/cms';\nimport schema from './cms.schema.json' with { type: 'json' };" : "import { defineConfig, type Field } from '@brace-cms/cms';");
 	lines.push('', seo, 'export default defineConfig({');
 	if (has('passkeys')) {
 		lines.push(
@@ -152,15 +152,18 @@ function configSource(o: Options): string {
 	}
 	if (has('s3')) {
 		lines.push(
-			"\t// set these four variables where the site runs; the endpoint is for Cloudflare R2, leave it out for AWS",
+			"\t// set these variables where the site runs; the endpoint is for Cloudflare R2, leave it out for AWS.",
+			'\t// Until S3_BUCKET is set, uploads stay on the disk of the server.',
 			'\tmedia: {',
-			'\t\tstorage: {',
-			"\t\t\ttype: 's3',",
-			'\t\t\tbucket: process.env.S3_BUCKET!,',
-			'\t\t\tendpoint: process.env.S3_ENDPOINT,',
-			'\t\t\taccessKeyId: process.env.S3_KEY_ID!,',
-			'\t\t\tsecretAccessKey: process.env.S3_SECRET!,',
-			'\t\t},',
+			'\t\tstorage: process.env.S3_BUCKET',
+			'\t\t\t? {',
+			"\t\t\t\t\ttype: 's3',",
+			'\t\t\t\t\tbucket: process.env.S3_BUCKET,',
+			'\t\t\t\t\tendpoint: process.env.S3_ENDPOINT,',
+			'\t\t\t\t\taccessKeyId: process.env.S3_KEY_ID!,',
+			'\t\t\t\t\tsecretAccessKey: process.env.S3_SECRET!,',
+			'\t\t\t\t}',
+			'\t\t\t: undefined,',
 			'\t},',
 		);
 	}
@@ -238,7 +241,7 @@ export function scaffold(o: Options): Record<string, string> {
 	const files: Record<string, string> = {
 		'package.json': packageJson(o),
 		'cms.config.ts': configSource(o),
-		'tsconfig.json': JSON.stringify({ compilerOptions: { target: 'ES2023', module: 'ESNext', moduleResolution: 'Bundler', strict: true, skipLibCheck: true, noEmit: true, allowImportingTsExtensions: true, resolveJsonModule: true, types: ['node'] }, include: ['*.ts'] }, null, '\t') + '\n',
+		'tsconfig.json': JSON.stringify({ compilerOptions: { target: 'ES2023', module: 'NodeNext', moduleResolution: 'NodeNext', strict: true, skipLibCheck: true, noEmit: true, allowImportingTsExtensions: true, resolveJsonModule: true, types: ['node'] }, include: ['*.ts'] }, null, '\t') + '\n',
 		'.gitignore': 'node_modules\ndata\ndist\napp.mjs\n.env\n.env.*\n',
 		'README.md': readme(o),
 	};

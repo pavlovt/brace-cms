@@ -8,7 +8,9 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { defineConfig, type Config } from '@brace-cms/schema';
 import { applyRenames, backup, backupDir, backupName, createAudit, createStorage, exportData, generateTypes, importData, importWordpress, isEmptyDatabase, openDb, pendingRenames, resetTwoFactor, sendSmtp } from '@brace-cms/api';
+import { apiUrlOf, fromEnv, portOf } from './env.ts';
 import { createCms } from './server.ts';
+import { shutdownOn } from './shutdown.ts';
 
 const help = `Usage: brace-cms [start] [options]
        brace-cms dev [options]
@@ -30,7 +32,8 @@ Commands:
   types          Write the TypeScript types of the content model, for @brace-cms/cms/client
   build          Write app.mjs: the content model, the API and the admin in one file, run with node app.mjs.
                  Needs esbuild (npm install --save-dev esbuild). With --binary, one executable that
-                 needs no Node install, for this operating system; it also needs postject.
+                 needs no Node install, for this operating system; it also needs postject. It loads
+                 sharp and the other optional packages from the node_modules of the folder it runs in.
   backup [file]  Copy the database to file, safely even while the server runs
                  (default: backups/brace-<time>.db next to the database)
   export [file]  Write the content as JSON (default: cms-export.json). Uploaded files aren't in it.
@@ -47,6 +50,7 @@ Commands:
 Options:
   -c, --config <file>  Content model (default: cms.config.ts, .mts, .js or .mjs)
   -p, --port <port>    Port (default: $PORT or 4000)
+      --host <address> Address to listen on (default: $HOST, or every address). dev always uses this computer only.
       --db <file>      SQLite database (default: $CMS_DB or data/cms.db)
   -o, --out <file>     Where the types command writes (default: cms-types.ts)
       --binary         build: make an executable instead of app.mjs (default name: brace-cms-app)
@@ -64,6 +68,17 @@ function fail(message: string): never {
 	process.exit(1);
 }
 
+/** The databases the command opened. The commands leave with process.exit, so they are closed when it runs. */
+const opened: ReturnType<typeof openDb>[] = [];
+process.on('exit', () => {
+	for (const db of opened) if (db.isOpen) db.close();
+});
+const open = (path: string) => {
+	const db = openDb(path);
+	opened.push(db);
+	return db;
+};
+
 const { values, positionals } = (() => {
 	try {
 		return parseArgs({
@@ -71,6 +86,7 @@ const { values, positionals } = (() => {
 			options: {
 				config: { type: 'string', short: 'c' },
 				port: { type: 'string', short: 'p' },
+				host: { type: 'string' },
 				db: { type: 'string' },
 				out: { type: 'string', short: 'o' },
 				help: { type: 'boolean', short: 'h' },
@@ -97,12 +113,12 @@ if (values.version) {
 	process.exit(0);
 }
 const command = positionals[0] ?? 'start';
-const dbPath = resolve(values.db ?? process.env.CMS_DB ?? 'data/cms.db');
+const dbPath = resolve(values.db || fromEnv('CMS_DB') || 'data/cms.db');
 
 if (command === 'backup' && positionals.length <= 2) {
 	// openDb would create a new, empty database
 	if (!existsSync(dbPath)) fail(`no database at ${dbPath}. Pass --db or set CMS_DB.`);
-	const db = openDb(dbPath);
+	const db = open(dbPath);
 	const file = positionals[1] ? resolve(positionals[1]) : join(backupDir(db)!, backupName());
 	try {
 		backup(db, file);
@@ -114,7 +130,7 @@ if (command === 'backup' && positionals.length <= 2) {
 }
 if (command === 'reset-two-factor' && positionals.length === 2) {
 	if (!existsSync(dbPath)) fail(`no database at ${dbPath}. Pass --db or set CMS_DB.`);
-	const db = openDb(dbPath);
+	const db = open(dbPath);
 	const email = positionals[1].trim().toLowerCase();
 	if (!resetTwoFactor(db, email)) fail(`no user with the email ${email}`);
 	const actor = { type: 'system' as const, name: 'brace-cms reset-two-factor', id: null };
@@ -139,18 +155,23 @@ if ((command === 'dev' || development) && process.env.NODE_ENV === 'production')
 	fail('dev is for your own computer: it lets the admin change the content model. Use start in production.');
 }
 const schemaFile = join(dirname(configPath), 'cms.schema.json');
-const port = Number(values.port ?? process.env.PORT ?? 4000);
-if ((command === 'start' || command === 'dev') && (!Number.isInteger(port) || port <= 0)) fail(`invalid port "${values.port ?? process.env.PORT}"`);
+const port = portOf(values.port);
+if ((command === 'start' || command === 'dev') && (!Number.isInteger(port) || port <= 0)) fail(`invalid port "${values.port || fromEnv('PORT')}"`);
+// dev and what it starts listen on this computer only, as they let the admin change the content model
+const host = values.host || (development ? undefined : fromEnv('HOST'));
+if (values.host && (command === 'dev' || development)) fail('--host is not for dev: it listens on this computer only. Use start to listen elsewhere.');
 
 // dev doesn't load the config itself: it runs start in a process of its own, again after each change
 if (command === 'dev') {
 	const args = [...process.execArgv, process.argv[1], 'start', '--config', configPath, '--db', dbPath, '--port', String(port)];
 	let child: ChildProcess;
 	let restarting = false;
+	let stopping = false;
 	const run = () => {
 		restarting = false;
 		child = spawn(process.execPath, args, { stdio: 'inherit', env: { ...process.env, BRACE_CMS_DEV: '1' } });
-		child.on('exit', () => {
+		child.on('exit', (code) => {
+			if (stopping) process.exit(code ?? 0);
 			if (restarting) run();
 			else console.log('brace-cms: stopped; waiting for a change to the content model');
 		});
@@ -169,9 +190,12 @@ if (command === 'dev') {
 		}, 300);
 	});
 	for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+		// the server stops itself on the signal; this waits for it, and leaves when it has
 		process.on(signal, () => {
-			child.kill();
-			process.exit(0);
+			stopping = true;
+			clearTimeout(timer);
+			if (child.exitCode !== null || child.signalCode !== null) process.exit(0);
+			child.kill(signal);
 		});
 	}
 	run();
@@ -195,10 +219,13 @@ if (command === 'build') {
 }
 
 // Node 24 runs a .ts config directly by stripping its types
-const config: Config = await import(pathToFileURL(configPath).href).then(
-	(module) => defineConfig(module.default),
-	(e) => fail(`could not load ${configPath}: ${(e as Error).message}`),
-);
+// (the checks of defineConfig throw too, so they are inside the try)
+let config: Config;
+try {
+	config = defineConfig((await import(pathToFileURL(configPath).href)).default);
+} catch (e) {
+	fail(`could not load ${configPath}: ${(e as Error).message}`);
+}
 
 if (command === 'types') {
 	const file = resolve(values.out ?? 'cms-types.ts');
@@ -226,7 +253,7 @@ if (command === 'send-test-email') {
 
 if (command === 'rename') {
 	if (!existsSync(dbPath)) fail(`no database at ${dbPath}. Pass --db or set CMS_DB.`);
-	const db = openDb(dbPath);
+	const db = open(dbPath);
 	const renames = pendingRenames(db, config);
 	if (!renames.length) {
 		console.log('No values are stored under an old field name.');
@@ -252,7 +279,7 @@ if (command === 'export') {
 	const file = resolve(positionals[1] ?? 'cms-export.json');
 	let data;
 	try {
-		data = exportData(openDb(dbPath), config);
+		data = exportData(open(dbPath), config);
 	} catch (e) {
 		fail((e as Error).message);
 	}
@@ -274,7 +301,7 @@ if (command === 'import' && values.from !== undefined) {
 	let result;
 	try {
 		const uploadsDir = join(dirname(dbPath), 'uploads');
-		result = await importWordpress(openDb(dbPath), config, read(positionals[1]), JSON.parse(read(values.map)), { uploadsDir, storage: createStorage(config.media?.storage, uploadsDir), dryRun });
+		result = await importWordpress(open(dbPath), config, read(positionals[1]), JSON.parse(read(values.map)), { uploadsDir, storage: createStorage(config.media?.storage, uploadsDir), dryRun });
 	} catch (e) {
 		fail((e as Error).message);
 	}
@@ -294,7 +321,7 @@ if (command === 'import' || command === 'seed') {
 	} catch (e) {
 		fail(`could not read ${file}: ${(e as Error).message}`);
 	}
-	const db = openDb(dbPath);
+	const db = open(dbPath);
 	if (command === 'seed' && !isEmptyDatabase(db)) {
 		console.log(`${dbPath} already has content, so it is not seeded.`);
 		process.exit(0);
@@ -314,16 +341,22 @@ if (command === 'import' || command === 'seed') {
 const cms = await createCms({
 	config,
 	db: dbPath,
-	apiUrl: process.env.CMS_API_URL ?? `http://127.0.0.1:${port}`,
+	apiUrl: apiUrlOf(fromEnv('CMS_API_URL'), port),
 	schemaFile: development ? schemaFile : undefined,
 });
 
-createServer(cms.handler)
-	.on('error', (e) => fail(e.message))
+const server = createServer(cms.handler)
+	.on('error', (e) => {
+		cms.close();
+		fail(e.message);
+	})
 	// in development the content model can be changed, so only this computer may reach it
-	.listen({ port, host: development ? '127.0.0.1' : undefined }, () => {
-		console.log(`brace-cms on http://localhost:${port}`);
+	.listen({ port, host: development ? '127.0.0.1' : host }, () => {
+		console.log(`brace-cms on http://${host?.includes(':') ? `[${host}]` : (host ?? 'localhost')}:${port}`);
 		console.log(`  content model: ${configPath}`);
 		console.log(`  database:      ${dbPath}`);
 		if (development) console.log('  development mode: admins can change cms.schema.json in the admin');
 	});
+
+// SIGINT and SIGTERM: finish the requests under way, then close the database
+shutdownOn(server, cms);

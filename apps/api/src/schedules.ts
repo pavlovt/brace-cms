@@ -67,11 +67,12 @@ export function createScheduler(
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	let running = false;
+	let stopped = false;
 
 	/** Runs everything due, then sleeps until the next item. */
 	async function tick() {
 		// hooks can make a run take a while; the one under way arms the timer when it is done
-		if (running) return;
+		if (running || stopped || !db.isOpen) return;
 		running = true;
 		try {
 			const now = new Date().toISOString();
@@ -101,6 +102,8 @@ export function createScheduler(
 
 	function arm() {
 		clearTimeout(timer);
+		// closed by cms.close(), possibly while a run was under way
+		if (stopped || !db.isOpen) return;
 		const soonest = next.get() as { at: string | null } | undefined;
 		const wait = soonest?.at ? Math.min(Math.max(Date.parse(soonest.at) - Date.now(), 0), maxSleepMs) : maxSleepMs;
 		timer = setTimeout(() => void tick(), wait);
@@ -113,6 +116,11 @@ export function createScheduler(
 	return {
 		/** Looks again for the next item, after times changed elsewhere. */
 		arm,
+		/** Cancels the timer for good, as `cms.close()` does. */
+		stop() {
+			stopped = true;
+			clearTimeout(timer);
+		},
 		/** Sets when to publish or unpublish an entry, replacing an earlier time for the same action. */
 		add(collection: string, entryId: string, action: ScheduledAction, at: Date, author: string | null): Schedule {
 			removeSame.run(collection, entryId, action);

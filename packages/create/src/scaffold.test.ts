@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { importData, openDb } from '@brace-cms/api';
@@ -80,6 +81,39 @@ describe('scaffold', () => {
 		const config = await load(files, 'all-features');
 		expect(config.collections.map((c: { slug: string }) => c.slug)).toEqual(collectionsOf.site);
 	});
+
+	it('s3: the config loads before the bucket is set, as when the scaffold seeds the database', async () => {
+		const names = ['S3_BUCKET', 'S3_ENDPOINT', 'S3_KEY_ID', 'S3_SECRET'];
+		const saved = names.map((name) => process.env[name]);
+		names.forEach((name) => delete process.env[name]);
+		try {
+			const files = scaffold(base('blank', { features: ['s3'] }));
+			const config = await load(files, 's3-unset');
+			expect(config.media?.storage).toBeUndefined();
+			process.env.S3_BUCKET = 'bucket';
+			process.env.S3_KEY_ID = 'key';
+			process.env.S3_SECRET = 'secret';
+			expect((await load(files, 's3-set')).media.storage).toMatchObject({ type: 's3', bucket: 'bucket' });
+		} finally {
+			names.forEach((name, i) => (saved[i] === undefined ? delete process.env[name] : (process.env[name] = saved[i])));
+		}
+	});
+
+	it('type-checks as a project of its own, under the module rules of Node', () => {
+		const dir = join(tmp, 'typecheck');
+		mkdirSync(join(dir, 'node_modules', '@brace-cms', 'cms'), { recursive: true });
+		// the published package, as far as the config uses it: what the workspace's schema package exports
+		writeFileSync(join(dir, 'node_modules', '@brace-cms', 'cms', 'package.json'), JSON.stringify({ name: '@brace-cms/cms', type: 'module', exports: { '.': { types: './index.d.ts', import: './index.js' } } }));
+		writeFileSync(join(dir, 'node_modules', '@brace-cms', 'cms', 'index.d.ts'), "export * from '@brace-cms/schema';\nexport declare function fromSchema(schema: unknown): import('@brace-cms/schema').Config['collections'];\n");
+		for (const [path, text] of Object.entries(scaffold(base('site', { features: [...features] })))) {
+			mkdirSync(join(dir, path, '..'), { recursive: true });
+			writeFileSync(join(dir, path), text);
+		}
+		const tsc = join(import.meta.dirname, '..', 'node_modules', 'typescript', 'bin', 'tsc');
+		const result = spawnSync(process.execPath, [tsc, '-p', dir], { encoding: 'utf8' });
+		expect(result.stdout + result.stderr).toBe('');
+		expect(result.status).toBe(0);
+	}, 60_000);
 
 	it('adds nothing for a feature that was not chosen', () => {
 		const files = scaffold(base('site'));
