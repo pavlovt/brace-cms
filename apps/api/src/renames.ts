@@ -67,7 +67,7 @@ export function applyRenames(db: DatabaseSync, config: Config): Rename[] {
 					locale_changes: string | null;
 					locale_review: string | null;
 				}[];
-				const update = db.prepare(`UPDATE ${table} SET data = ?, published = ?, locale_changes = ?, locale_review = ? WHERE id = ?`);
+				const update = db.prepare(`UPDATE ${table} SET data = ?, published = ?, locale_changes = ?, locale_review = ?, revision = revision + 1 WHERE id = ?`);
 				for (const row of rows) {
 					const data = moved(row.data, rename);
 					const published = moved(row.published, rename);

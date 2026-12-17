@@ -3,48 +3,67 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defineConfig } from '@brace-cms/schema';
+import { defineConfig, type CollectionHooks } from '@brace-cms/schema';
 import { createApp } from './app.ts';
 import { openDb } from './db.ts';
 import { importData } from './transfer.ts';
 
-/** Set by `gate()`: the next rule that sees a note "wait" stops there until the test lets it go. */
-let hold: { reached: () => void; done: Promise<void> } | null = null;
-const gated = async ({ data, doc }: { data?: Record<string, unknown>; doc?: Record<string, unknown> }) => {
+/** Set by `gate()`: the next rule, or after hook, that sees a note `word` stops there until the test lets it go. */
+let hold: { word: string; place: 'rule' | 'hook'; reached: () => void; done: Promise<void> } | null = null;
+const stop = async (note: unknown, place: 'rule' | 'hook') => {
 	const h = hold;
-	if (h && (data ?? doc)?.note === 'wait') {
+	if (h && h.place === place && note === h.word) {
 		hold = null;
 		h.reached();
 		await h.done;
 	}
+};
+const gated = async ({ data, doc }: { data?: Record<string, unknown>; doc?: Record<string, unknown> }) => {
+	await stop((data ?? doc)?.note, 'rule');
 	return true;
 };
-/** Holds the next request whose rule sees a note "wait": `at` when it is there, `release` lets it go on. */
-const gate = () => {
+/** Holds the next request whose rule sees a note "wait" (or `word`): `at` when it is there, `release` lets it go on. */
+const gate = (word = 'wait', place: 'rule' | 'hook' = 'rule') => {
 	let reached!: () => void;
 	let release!: () => void;
 	const at = new Promise<void>((resolve) => (reached = resolve));
 	const done = new Promise<void>((resolve) => (release = resolve));
-	hold = { reached, done };
+	hold = { word, place, reached, done };
 	return { at, release };
 };
 
-const config = defineConfig({
-	collections: [
-		{ slug: 'authors', fields: [{ name: 'name', type: 'text' }] },
-		{
-			slug: 'posts',
-			useAsTitle: 'title',
-			access: { create: gated, update: gated, publish: gated },
-			fields: [
-				{ name: 'title', type: 'text' },
-				{ name: 'slug', type: 'slug' },
-				{ name: 'body', type: 'text' },
-				{ name: 'note', type: 'text' },
-				{ name: 'author', type: 'relation', to: 'authors' },
-			],
-		},
-	],
+const collections = (hooks?: CollectionHooks) => [
+	{ slug: 'authors', fields: [{ name: 'name', type: 'text' as const }] },
+	{
+		slug: 'posts',
+		useAsTitle: 'title',
+		access: { create: gated, update: gated, publish: gated },
+		hooks,
+		fields: [
+			{ name: 'title', type: 'text' as const },
+			{ name: 'slug', type: 'slug' as const },
+			{ name: 'body', type: 'text' as const },
+			{ name: 'note', type: 'text' as const },
+			{ name: 'author', type: 'relation' as const, to: 'authors' },
+		],
+	},
+	{
+		slug: 'articles',
+		access: { publish: gated },
+		workflow: { stages: [{ name: 'draft' }, { name: 'approved' }] },
+		fields: [
+			{ name: 'title', type: 'text' as const },
+			{ name: 'note', type: 'text' as const },
+		],
+	},
+];
+const config = defineConfig({ collections: collections() });
+/** The same, with hooks that wait for a note: an after hook, as a search index or a sync is, and a before hook that rewrites. */
+const hooked = defineConfig({
+	collections: collections({
+		afterChange: [async ({ doc }) => void (await stop(doc.note, 'hook'))],
+		beforeChange: [({ data, operation }) => (operation === 'create' && data.note === 'rewrite' ? { ...data, body: 'rewritten' } : undefined)],
+	}),
 });
 
 let app: ReturnType<typeof createApp>;
@@ -63,14 +82,14 @@ const send = async (method: string, path: string, body?: unknown, headers: Recor
 };
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const start = async (database = openDb(':memory:')) => {
+const start = async (database = openDb(':memory:'), using = config) => {
 	db = database;
 	sent = [];
 	const webhookFetch = (async (_url: string, init: RequestInit) => {
 		sent.push(JSON.parse(String(init.body)).event);
 		return new Response(null, { status: 200 });
 	}) as unknown as typeof fetch;
-	app = createApp({ config, db, webhookFetch });
+	app = createApp({ config: using, db, webhookFetch });
 	token = '';
 	token = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body.token;
 };
@@ -193,6 +212,18 @@ describe('the revision', () => {
 		expect((await send('PATCH', '/api/posts/p1', { title: 'x' }, { 'if-match': e1 })).status).toBe(412);
 	});
 
+	it('doesn’t go back to the one of its first life when an import brings a deleted entry back', async () => {
+		await start();
+		const id = await post({ title: 't0' });
+		const path = `/api/posts/${id}`;
+		const e1 = (await send('GET', `${path}?draft=1`)).etag!;
+		expect((await send('DELETE', path)).status).toBe(204);
+		const file = { format: 'brace-cms', version: 1, entries: [{ collection: 'posts', id, data: { title: 'Imported' } }] };
+		expect(importData(db, config, file)).toMatchObject({ created: 1, problems: [] });
+		expect((await send('GET', `${path}?draft=1`)).etag).not.toBe(e1);
+		expect((await send('PATCH', path, { title: 'x' }, { 'if-match': e1 })).status).toBe(412);
+	});
+
 	it('accepts the updatedAt tag of earlier versions until the draft is written again', async () => {
 		await start();
 		const id = await post({ title: 't0' });
@@ -301,3 +332,115 @@ describe('a write whose entry changed while its checks ran', () => {
 		expect((await draftOf(id)).author).toBeUndefined();
 	});
 });
+
+describe('a write whose answer names it', () => {
+	it('tags the answer with its own revision, though another write came in while an after hook ran', async () => {
+		await start(openDb(':memory:'), hooked);
+		const id = await post({ title: 't0' });
+		const path = `/api/posts/${id}`;
+		const e0 = (await send('GET', `${path}?draft=1`)).etag!;
+		const { at, release } = gate('after', 'hook');
+		const a = send('PATCH', path, { title: 'A', note: 'after' }, { 'if-match': e0 });
+		await at;
+		const b = await send('PATCH', path, { body: 'B' });
+		expect(b.status).toBe(200);
+		release();
+		const res = await a;
+		expect(res.status).toBe(200);
+		// A wrote revision 2 and B revision 3: A's answer must not claim B's
+		expect([e0, res.etag, b.etag]).toEqual(['"1"', '"2"', '"3"']);
+		// so A's next save, made on what A knows, doesn't overwrite B's body
+		expect((await send('PATCH', path, { title: 'A2' }, { 'if-match': res.etag! })).status).toBe(412);
+		expect(await draftOf(id)).toMatchObject({ title: 'A', body: 'B' });
+	});
+
+	it('tags a created entry and a restored one with their own revision', async () => {
+		await start(openDb(':memory:'), hooked);
+		const created = await send('POST', '/api/posts', { title: 'x' });
+		expect([created.status, created.etag]).toEqual([201, '"1"']);
+		expect((await send('GET', `/api/posts/${created.body.id}?draft=1`)).etag).toBe(created.etag);
+	});
+});
+
+describe('the rows after a hook has passed', () => {
+	it('keep the entry when a version can’t be written, answer 500 and tell nobody', async () => {
+		await start(openDb(':memory:'), hooked);
+		const id = await post({ title: 'a' });
+		const stream = await app.request('/api/posts/events?draft=1', { headers: { authorization: `Bearer ${token}` } });
+		const reader = stream.body!.getReader();
+		const decoder = new TextDecoder();
+		let text = '';
+		db.exec(`CREATE TEMP TRIGGER r BEFORE INSERT ON versions BEGIN SELECT RAISE(ABORT, 'no'); END`);
+		expect((await send('PATCH', `/api/posts/${id}`, { title: 'b' })).status).toBe(500);
+		db.exec('DROP TRIGGER r');
+		// the entry stays, as the after hooks had passed and saw it
+		expect((await draftOf(id)).title).toBe('b');
+		// the first event the stream carries is of the next change, not of that one
+		expect((await send('PATCH', `/api/posts/${id}`, { title: 'c' })).status).toBe(200);
+		while (!text.includes('\n\n', text.indexOf('event: '))) text += decoder.decode((await reader.read()).value);
+		expect(text).toContain('"title":"c"');
+		expect(text).not.toContain('"title":"b"');
+		await reader.cancel();
+	});
+});
+
+describe('a publish whose entry moved to another stage while its checks ran', () => {
+	it('is refused, rather than publish an entry that isn’t ready', async () => {
+		await start();
+		const id = (await send('POST', '/api/articles', { title: 'x', note: 'wait' })).body.id as string;
+		const path = `/api/articles/${id}`;
+		expect((await send('POST', `${path}/stage`, { stage: 'approved' })).status).toBe(200);
+		const { at, release } = gate();
+		const a = send('POST', `${path}/publish`);
+		await at;
+		expect((await send('POST', `${path}/stage`, { stage: 'draft' })).status).toBe(200);
+		release();
+		const res = await a;
+		expect([res.status, res.body.error, res.body.stage]).toEqual([409, 'stage', 'approved']);
+		expect((await send('GET', `${path}?draft=1`)).body.status).toBe('draft');
+	});
+
+	it('stops a release, which stays open, as well', async () => {
+		await start();
+		const id = (await send('POST', '/api/articles', { title: 'x', note: 'wait' })).body.id as string;
+		await send('POST', `/api/articles/${id}/stage`, { stage: 'approved' });
+		const release = (await send('POST', '/api/releases', { name: 'R' })).body.id;
+		await send('POST', `/api/releases/${release}/items`, { collection: 'articles', id, action: 'publish' });
+		const { at, release: go } = gate();
+		const a = send('POST', `/api/releases/${release}/publish`);
+		await at;
+		expect((await send('POST', `/api/articles/${id}/stage`, { stage: 'draft' })).status).toBe(200);
+		go();
+		const res = await a;
+		expect(res.status).toBe(409);
+		expect((await send('GET', `/api/releases/${release}`)).body.status).toBe('open');
+		expect((await send('GET', `/api/articles/${id}?draft=1`)).body.status).toBe('draft');
+	});
+});
+
+describe('a slug made for a create', () => {
+	it('is made again when a before hook changed the data too', async () => {
+		await start(openDb(':memory:'), hooked);
+		const { at, release } = gate('rewrite');
+		const a = send('POST', '/api/posts', { title: 'Hello', note: 'rewrite' });
+		await at;
+		const b = await send('POST', '/api/posts', { title: 'Hello' });
+		expect([b.status, b.body.slug]).toEqual([201, 'hello']);
+		release();
+		const res = await a;
+		expect([res.status, res.body.slug, res.body.body]).toEqual([201, 'hello-2', 'rewritten']);
+	});
+});
+
+describe('a refusal as stale', () => {
+	it('names the current revision, in the body and as the ETag', async () => {
+		await start();
+		const id = await post({ title: 't0' });
+		const path = `/api/posts/${id}`;
+		const e1 = (await send('GET', `${path}?draft=1`)).etag!;
+		const first = await send('PATCH', path, { title: 'one' }, { 'if-match': e1 });
+		const res = await send('PATCH', path, { title: 'two' }, { 'if-match': e1 });
+		expect([res.status, res.body.error, res.body.revision, res.etag]).toEqual([412, 'stale', 2, first.etag]);
+	});
+});
+

@@ -928,7 +928,8 @@ export function createApp({
 	/** `ifMatch`: the request's If-Match, which every entry it changes must still meet. */
 	type Who = { principal: Principal | null; author: string | null; ifMatch?: string };
 	type Refusal = { ok: false; saved: boolean; status: 400 | 404 | 409 | 412 | 422 | 500; body: Record<string, unknown> };
-	type Outcome = { ok: true } | Refusal;
+	/** `rows`: the rows as the changes wrote them, in order; none for a delete. */
+	type Outcome = { ok: true; rows: (Row | undefined)[] } | Refusal;
 	/** What else belongs in the transaction that writes the changes, or undoes them. */
 	type Transaction = { inCommit?: () => void; onUndo?: () => void };
 
@@ -1049,6 +1050,13 @@ export function createApp({
 			});
 			const next = structuredClone(data);
 			const slugs = fillSlugs(ch.collection, next, ch.operation === 'create' ? null : ch.id, site);
+			// the caller's own slugs stay to be made again, unless a hook set them
+			const valueAt = (doc: Record<string, unknown>, path: string) => {
+				const [name, locale] = path.split('.');
+				const value = doc[name];
+				return JSON.stringify(locale === undefined ? value : isObject(value) ? value[locale] : undefined);
+			};
+			const kept = (ch.recheck?.slugs ?? []).filter((path) => valueAt(ch.data, path) === valueAt(data, path));
 			fillRowIds(ch.collection.fields, next);
 			// against the data before the hooks, so a link they set is looked up
 			const unknown = await resolveEmbeds(ch.collection, next, ch.data);
@@ -1059,7 +1067,7 @@ export function createApp({
 			if (Object.keys(issues).length) return refuse(issues);
 			ch.data = full.data;
 			ch.writesDraft = true;
-			ch.recheck = { site, slugs, relations: full.data };
+			ch.recheck = { site, slugs: [...new Set([...kept, ...slugs])], relations: full.data };
 		}
 
 		const befores: (Row | undefined)[] = [];
@@ -1124,8 +1132,15 @@ export function createApp({
 					if (moved && !stale) stop(409, 'conflict');
 					if (!prev && ch.operation !== 'create') stop(404, 'not_found');
 					if (stale) {
-						const body = { error: 'stale', updatedAt: prev!.updated_at, collection: slug, id: ch.id };
+						const body = { error: 'stale', updatedAt: prev!.updated_at, revision: prev!.revision, collection: slug, id: ch.id };
 						throw { refusal: { ok: false, saved: false, status: 412, body } satisfies Refusal };
+					}
+					// a publish was checked against the stage the entry was at; it may have been moved since
+					if (prev && publishes(ch) && ch.operation !== 'create') {
+						const needed = notReady(prev);
+						if (needed !== null) {
+							throw { refusal: { ok: false, saved: false, status: 409, body: { error: 'stage', stage: needed, collection: slug, id: ch.id } } satisfies Refusal };
+						}
 					}
 					// another entry may have taken a slug made for this one, or gone, while the checks ran
 					if (ch.recheck) {
@@ -1302,7 +1317,7 @@ export function createApp({
 		}
 		if (later) atomically(record);
 		announce();
-		return { ok: true };
+		return { ok: true, rows: afters };
 	};
 
 	const app = new Hono<Env>();
@@ -2221,16 +2236,25 @@ export function createApp({
 		return reading(c, await present(c, doc));
 	};
 
-	/** The draft as a write returns it, without the fields the caller can't read. */
-	const written = async (c: C, id: string, status?: 201) => {
+	/**
+	 * The draft as a write returns it, without the fields the caller can't read. `row`: what the write wrote,
+	 * which names the ETag; the entry itself may have been written again since, while an after hook ran.
+	 */
+	const written = async (c: C, id: string, row: Row | undefined, status?: 201) => {
 		const collection = c.get('collection');
-		tagDraft(c, id);
+		tagDraft(c, id, row);
 		const doc = await hideFields(c.get('principal'), collection, findDoc(collection.slug, id, 'draft')!);
 		const out = flatten(collection, doc, c.get('locale'));
 		// the path of the draft just written, whatever view the request named
 		c.set('view', 'draft');
 		addPath(c, doc, out);
 		return c.json(out, status ?? 200);
+	};
+
+	/** A refused change as the answer; a stale one carries the tag that is current. */
+	const refusal = (c: C, refused: Refusal) => {
+		if (refused.status === 412 && typeof refused.body.revision === 'number') c.header('etag', `"${refused.body.revision}"`);
+		return c.json(refused.body, refused.status);
 	};
 
 	/** Who made a change, for the history: a user's email or an API key's name. */
@@ -2247,8 +2271,7 @@ export function createApp({
 	});
 
 	/** The ETag of a draft, its revision, for If-Match on the next write. */
-	const tagDraft = (c: C, id: string) => {
-		const row = rowOf(c, id);
+	const tagDraft = (c: C, id: string, row = rowOf(c, id)) => {
 		if (row) c.header('etag', `"${row.revision}"`);
 	};
 
@@ -2326,10 +2349,10 @@ export function createApp({
 			],
 			whoOf(c),
 		);
-		if (!outcome.ok && !outcome.saved) return c.json(outcome.body, outcome.status);
+		if (!outcome.ok && !outcome.saved) return refusal(c, outcome);
 		// always: it is logged even when an after hook failed but the change was kept
 		note(c, { action: 'entry.create', collection: collection.slug, entryId: id, details: publishing ? { published: true } : null, always: true });
-		return outcome.ok ? written(c, id, 201) : c.json(outcome.body, outcome.status);
+		return outcome.ok ? written(c, id, outcome.rows[0], 201) : c.json(outcome.body, outcome.status);
 	};
 
 	/** `given`: values the server made itself, in place of the request's body. */
@@ -2376,7 +2399,7 @@ export function createApp({
 			[{ collection, id, operation: 'update', data: full.data, publish: publishing, autosave, machine: given?.machine, base: row!.revision, recheck }],
 			whoOf(c),
 		);
-		if (!outcome.ok && !outcome.saved) return c.json(outcome.body, outcome.status);
+		if (!outcome.ok && !outcome.saved) return refusal(c, outcome);
 		// the names of the fields that changed, hooks' changes included; their values are in the history
 		const stored = rowOf(c, id);
 		const fields = changedFields(collection, existing, stored ? JSON.parse(stored.data) : full.data);
@@ -2387,7 +2410,7 @@ export function createApp({
 			details: publishing ? { fields, published: true } : { fields },
 			always: true,
 		});
-		return outcome.ok ? written(c, id) : c.json(outcome.body, outcome.status);
+		return outcome.ok ? written(c, id, outcome.rows[0]) : c.json(outcome.body, outcome.status);
 	};
 
 	// History reads drafts, so for a key it takes the rights to write, as ?draft=1 does; for a
@@ -2719,9 +2742,9 @@ export function createApp({
 		if (refused) return refused;
 		const recheck = { site: c.get('principal').site, slugs: [], relations: full.data };
 		const outcome = await change([{ collection, id, operation: 'restore', data: full.data, base: row.revision, recheck }], whoOf(c));
-		if (!outcome.ok && !outcome.saved) return c.json(outcome.body, outcome.status);
+		if (!outcome.ok && !outcome.saved) return refusal(c, outcome);
 		note(c, { action: 'entry.restore', collection: collection.slug, entryId: id, details: { version: version.id }, always: true });
-		return outcome.ok ? written(c, id) : c.json(outcome.body, outcome.status);
+		return outcome.ok ? written(c, id, outcome.rows[0]) : c.json(outcome.body, outcome.status);
 	};
 
 	const setLive = async (c: C, id: string, live: boolean) => {
@@ -2735,9 +2758,9 @@ export function createApp({
 			[{ collection, id, operation: live ? 'publish' : 'unpublish', data: JSON.parse(row.data), base: row.revision }],
 			whoOf(c),
 		);
-		if (!outcome.ok && !outcome.saved) return c.json(outcome.body, outcome.status);
+		if (!outcome.ok && !outcome.saved) return refusal(c, outcome);
 		note(c, { action: live ? 'entry.publish' : 'entry.unpublish', collection: collection.slug, entryId: id, always: true });
-		return outcome.ok ? written(c, id) : c.json(outcome.body, outcome.status);
+		return outcome.ok ? written(c, id, outcome.rows[0]) : c.json(outcome.body, outcome.status);
 	};
 
 	// a singleton is used through its collection's path; its item paths don't exist
@@ -2785,9 +2808,9 @@ export function createApp({
 			[{ collection, id, operation: 'stage', data: JSON.parse(row.data), stage: target.name, base: row.revision }],
 			whoOf(c),
 		);
-		if (!outcome.ok && !outcome.saved) return c.json(outcome.body, outcome.status);
+		if (!outcome.ok && !outcome.saved) return refusal(c, outcome);
 		note(c, { action: 'entry.stage', collection: collection.slug, entryId: id, details: { from, to: target.name }, always: true });
-		return outcome.ok ? written(c, id) : c.json(outcome.body, outcome.status);
+		return outcome.ok ? written(c, id, outcome.rows[0]) : c.json(outcome.body, outcome.status);
 	};
 
 	/**
@@ -2812,7 +2835,7 @@ export function createApp({
 		}
 		atomically(() => move(db, row, key === 'before' ? { before: target as string } : { after: target as string | null }));
 		note(c, { action: 'entry.move', collection: collection.slug, entryId: id, details: { [key]: target, ...siteField(row) }, always: true });
-		return written(c, id);
+		return written(c, id, rowOf(c, id));
 	};
 
 	/**
@@ -3056,7 +3079,7 @@ export function createApp({
 		const forced = c.req.query('force') === '1';
 		if (used && !forced) return c.json({ error: 'referenced', total: used }, 409);
 		const outcome = await change([{ collection, id, operation: 'delete', data: JSON.parse(row.data), base: row.revision }], whoOf(c));
-		if (!outcome.ok && !outcome.saved) return c.json(outcome.body, outcome.status);
+		if (!outcome.ok && !outcome.saved) return refusal(c, outcome);
 		note(c, {
 			action: 'entry.delete',
 			collection: collection.slug,

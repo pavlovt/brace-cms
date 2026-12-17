@@ -240,14 +240,15 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 	}
 
 	const insert = db.prepare(
-		'INSERT INTO entries (id, collection, data, created_at, updated_at, published, published_at, stage, site) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+		`INSERT INTO entries (id, collection, data, created_at, updated_at, published, published_at, stage, site, revision)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, coalesce((SELECT revision FROM trash WHERE id = ?), 0) + 1)`,
 	);
 	// a write of the draft, so its revision rises, even when the file keeps its updatedAt
 	const update = db.prepare(
 		'UPDATE entries SET data = ?, updated_at = ?, published = ?, published_at = ?, stage = ?, site = ?, revision = revision + 1 WHERE id = ?',
 	);
 	const setOrder = db.prepare('UPDATE entries SET sort_order = ? WHERE id = ?');
-	// an entry the file brings back is no longer deleted
+	// an entry the file brings back is no longer deleted; it comes back with a revision no tag of its first life names
 	const untrash = db.prepare('DELETE FROM trash WHERE id = ?');
 	const upsertMedia = db.prepare(
 		`INSERT INTO media (${mediaColumns.join(', ')}) VALUES (${mediaColumns.map(() => '?').join(', ')})
@@ -276,7 +277,7 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 			const liveText = published ? JSON.stringify(published) : null;
 			try {
 				if (existing) update.run(text, updatedAt, liveText, publishedAt, stage, entry.site, entry.id);
-				else insert.run(entry.id, collection.slug, text, entry.createdAt ?? now, updatedAt, liveText, publishedAt, stage, entry.site);
+				else insert.run(entry.id, collection.slug, text, entry.createdAt ?? now, updatedAt, liveText, publishedAt, stage, entry.site, entry.id);
 			} catch (e) {
 				if (!String((e as Error).message).includes('UNIQUE')) throw e;
 				problem(where, 'a value that must be unique is taken');

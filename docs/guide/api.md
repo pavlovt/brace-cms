@@ -392,16 +392,19 @@ See [automations](automations.md#api).
 
 Reading a draft (`draft=1`) and writing an entry answer with `ETag`, the draft's revision in quotes,
 such as `"7"`. Each write of the draft raises it: a save, an autosave, a translation, a restored version,
-an entry back from the trash and an import. Publishing, unpublishing and moving it to another stage leave
+an entry back from the trash, an import and a field rename or removal. Publishing, unpublishing and moving it to another stage leave
 it as it is. Send it as `If-Match` when you change, publish, unpublish, move, restore or delete the entry:
-if the draft changed meanwhile, the answer is `412 { error: 'stale', updatedAt }` and nothing is
-written. Without `If-Match` a write goes through as before, unless the entry changed while the request's
+if the draft changed meanwhile, the answer is `412 { error: 'stale', updatedAt, revision }`, with the
+current `ETag`, and nothing is written. Without `If-Match` a write goes through as before, unless the entry changed while the request's
 own checks ran (access rules, hooks, validation): then the answer is `409 { error: 'conflict' }`, and
-nothing is written either. The `updatedAt` tags of 0.18 and before are still accepted until 0.21.0.
+nothing is written either. A publish of an entry that was moved to another stage meanwhile is refused as
+well (`409 { error: 'stage' }`). The `ETag` of a write is the revision that write made, even when another write came in
+before the answer was sent. The `updatedAt` tags of 0.18 and before are still accepted until 0.21.0.
 
 The admin also shows who has an entry open: `GET`, `POST` (take or keep, for two minutes;
 `?takeover=1`) and `DELETE /api/:collection/:id/lock`, for users who may change it. A lock only
-informs; it refuses no writes.
+informs; it refuses no writes. The admin makes the entry read-only in the browser, which no other client does, so
+`If-Match` is the only protection against two people overwriting each other.
 
 ## Comments
 

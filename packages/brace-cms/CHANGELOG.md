@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.19.1
+
+### Patch Changes
+
+- API: the `ETag` a write returns names that write's revision, also when another write came in while an after hook ran; a publish is refused with `409 stage` when the entry was moved to another stage while its checks ran; a slug made by the request is made again when a `beforeChange` hook changed the data; a `412 stale` carries the current `revision` and `ETag`; an import that brings a deleted entry back, and a field rename or removal, raise the revision.
+
 ## 0.19.0
 
 ### Minor Changes

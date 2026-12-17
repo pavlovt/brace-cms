@@ -119,6 +119,15 @@ describe('the content-type builder', () => {
 		expect(doc.links).toEqual([{ id: expect.any(String), label: 'a' }]);
 	});
 
+	it('raises the revision of the entries whose values it moved or deleted', async () => {
+		const id = await create({ title: 'One', summary: 'Short' });
+		const other = await create({ title: 'Two' });
+		const revision = (of: string) => (db.prepare('SELECT revision FROM entries WHERE id = ?').get(of) as { revision: number }).revision;
+		const [was, otherWas] = [revision(id), revision(other)];
+		expect((await change((c) => (c[0].fields = c[0].fields.filter((f: any) => f.name !== 'summary')))).status).toBe(200);
+		expect([revision(id), revision(other)]).toEqual([was + 1, otherWas]);
+	});
+
 	it('counts the entries that would no longer be valid', async () => {
 		await create({ title: 'One', summary: 'Short' });
 		const result = await change((c) => (c[0].fields[1] = { name: 'summary', type: 'number' }), {}, 'POST');

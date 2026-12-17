@@ -166,7 +166,7 @@ function removeValues(db: DatabaseSync, removals: Removal[], localized: Set<stri
 				published: string | null;
 				locale_changes: string | null;
 			}[];
-			const update = db.prepare(`UPDATE ${table} SET data = ?, published = ?, locale_changes = ? WHERE id = ?`);
+			const update = db.prepare(`UPDATE ${table} SET data = ?, published = ?, locale_changes = ?, revision = revision + 1 WHERE id = ?`);
 			for (const row of rows) {
 				const data = JSON.parse(row.data) as Record<string, unknown>;
 				const published = row.published === null ? null : (JSON.parse(row.published) as Record<string, unknown>);

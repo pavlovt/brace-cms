@@ -44,6 +44,18 @@ describe('field renames', () => {
 		expect(pendingRenames(db, after)).toEqual([]);
 	});
 
+	it('raises the revision of the entries it writes, and leaves the others', () => {
+		const db = seeded();
+		importData(db, before, { entries: [{ collection: 'pages', id: 'q', data: { note: 'only' } }] });
+		const revisions = () => db.prepare('SELECT id, revision FROM entries ORDER BY id').all();
+		const was = revisions();
+		applyRenames(db, after);
+		expect(revisions()).toEqual([
+			{ id: 'p', revision: (was[0] as { revision: number }).revision + 1 },
+			{ id: 'q', revision: (was[1] as { revision: number }).revision },
+		]);
+	});
+
 	it('moves nothing when an entry has both names', () => {
 		const db = seeded();
 		db.exec(`UPDATE entries SET data = json_set(data, '$.heading', 'x')`);
