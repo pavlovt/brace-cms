@@ -148,6 +148,8 @@ export default defineConfig({
 				{ name: 'accent', type: 'color' },
 				{ name: 'opensAt', label: 'Opens at', type: 'datetime' },
 				{ name: 'data', type: 'json' },
+				{ name: 'notes', type: 'json', localized: true },
+				{ name: 'rows', type: 'array', fields: [{ name: 'payload', type: 'json' }] },
 				{ name: 'gallery', type: 'upload', many: true },
 				{ name: 'related', type: 'relation', to: 'posts', many: true },
 				{ name: 'video', type: 'embed' },

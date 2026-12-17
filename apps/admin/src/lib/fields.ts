@@ -95,5 +95,13 @@ export function blankValue(field: Field, value: unknown, locales?: string[]): un
 export const collectionPath = (collection: Collection) =>
 	collection.single ? `/${collection.slug}/edit` : `/${collection.slug}`;
 
-/** The context key of the entry's JSON texts that do not parse yet, by field path; see FieldInput. */
+/**
+ * The context key of the entry's JSON texts that do not parse yet, a map from the field's draft key to its text.
+ * The page owns the map, so a language switch, a remount or a save cannot drop a draft; see FieldInput.
+ */
 export const jsonDrafts = Symbol('json drafts');
+
+/** Whether a path or draft key (`notes.bg`, `blocks.bg.3.text`) is inside a localized field's value in that locale. */
+export function inLocale(collection: Collection, path: string, code: string): boolean {
+	return collection.fields.some((f) => f.localized && (path === `${f.name}.${code}` || path.startsWith(`${f.name}.${code}.`)));
+}

@@ -4,7 +4,8 @@
 	import { resolve } from '$app/paths';
 	import type { ActionResult } from '@sveltejs/kit';
 	import { toast } from 'svelte-sonner';
-	import { untrack } from 'svelte';
+	import { setContext, tick, untrack } from 'svelte';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import { collectionLabel, localize } from '@brace-cms/schema';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
@@ -27,16 +28,20 @@
 	import HistoryPanel from '#lib/components/HistoryPanel.svelte';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
-	import { entryTitle, stageText } from '#lib/fields.js';
+	import { entryTitle, inLocale, jsonDrafts, stageText } from '#lib/fields.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { page } from '$app/state';
-	import { getLocale, localizeHref } from '#lib/paraglide/runtime.js';
+	import { deLocalizeUrl, getLocale, localizeHref } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
 	let collection = $derived(data.collection);
+	// JSON that doesn't parse yet, by field: only the fields of the language on show are in the page, so the page
+	// keeps them all, and a save, an autosave and leaving all wait for them. See FieldInput.
+	const drafts = new SvelteMap<string, string>();
+	setContext(jsonDrafts, drafts);
 	// What the form starts from: the stored entry, or after a failed save what was sent. Other things
 	// on the page (comments, schedules, stages) reload the data too, and must not replace edits that
 	// are not stored yet; restoring a version and taking over an entry do.
@@ -55,14 +60,24 @@
 	let autosaveIssues = $state<Record<string, string[]>>({});
 	let issues = $derived<Record<string, string[]>>({ ...((form && 'issues' in form ? form.issues : null) ?? {}), ...autosaveIssues });
 
-	// the form being sent, so its button waits and one click is one request; the handler of each form ends the wait
-	let sending = $state<'stage' | 'comment' | 'schedule' | 'release' | null>(null);
+	// the forms being sent, so each button waits and one click is one request; the handler of each form ends its wait
+	const sending = new SvelteSet<'stage' | 'comment' | 'schedule' | 'release'>();
+	// the session ended while the form was open: the edits stay, and say so until they are saved
+	let signedOut = $state(false);
 	/**
 	 * A request that failed outright (offline, a 500) would replace the page with the error page, and the
-	 * edits on it. When this is true the answer has been dealt with and the form stays as it is.
+	 * edits on it. So would a session that has ended: it is answered with a redirect to the login page.
+	 * When this is true the answer has been dealt with and the form stays as it is. `redirects` is for the
+	 * form of a new entry, which is sent to the entry it made.
 	 */
-	function answered(result: ActionResult) {
-		sending = null;
+	function answered(result: ActionResult, name?: 'stage' | 'comment' | 'schedule' | 'release', redirects = false) {
+		if (name) sending.delete(name);
+		if (result.type === 'redirect') {
+			const to = deLocalizeUrl(new URL(result.location, page.url)).pathname;
+			if (redirects && to.startsWith(`/${collection.slug}/`)) return false;
+			signedOut = true;
+			return true;
+		}
 		if (result.type !== 'error') return false;
 		toast.error(m.request_failed());
 		return true;
@@ -177,12 +192,6 @@
 	type Autosave = { state: 'idle' | 'saving' | 'invalid' | 'failed' } | { state: 'saved'; at: Date; status: string };
 	let autosave = $state<Autosave>({ state: 'idle' });
 	let liveStatus = $derived(autosave.state === 'saved' ? autosave.status : data.doc?.status);
-	$effect(() => {
-		// a page load or an explicit save starts over
-		data.doc;
-		autosave = { state: 'idle' };
-		autosaveIssues = {};
-	});
 	// the version the form started from, moved on by each autosave
 	let version = $state('');
 	let ownSave = false;
@@ -230,9 +239,11 @@
 		if (!lockUrl || takingOver) return;
 		takingOver = true;
 		try {
+			// what was typed before the lock was seen stays, and is saved only if the entry has not changed since
+			const typed = stored !== null && current !== stored;
 			await takeLock(lockUrl, true);
 			// what the other one saved meanwhile
-			replaceForm = true;
+			replaceForm = !typed;
 			await invalidateAll();
 		} finally {
 			takingOver = false;
@@ -255,7 +266,8 @@
 	let timeFormat = $derived(new Intl.DateTimeFormat(getLocale(), { timeStyle: 'short' }));
 
 	async function autosaveNow(doc: Record<string, unknown>) {
-		if (!data.doc || lockedBy !== null || document.querySelector('[data-json]:invalid')) return;
+		// JSON that doesn't parse is not in the doc: the last text that did would be stored in its place
+		if (!data.doc || lockedBy !== null || drafts.size) return;
 		autosave = { state: 'saving' };
 		try {
 			const res = await fetch(`${page.url.pathname.replace(/\/$/, '')}/autosave`, {
@@ -263,10 +275,18 @@
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({ doc, version }),
 			});
+			// the login page answered: the session has ended, and trying again would not change that
+			if (res.redirected) {
+				signedOut = true;
+				retryAutosave = false;
+				autosave = { state: 'failed' };
+				return;
+			}
 			const body = await res.json();
 			if (body.ok) {
 				version = body.version;
 				stored = JSON.stringify(doc);
+				signedOut = false;
 			}
 			if (res.status === 412) toast.error(m.entry_stale());
 			// the fields the API refused, shown next to them as a save shows them
@@ -284,7 +304,8 @@
 	let retryAutosave = false;
 	$effect(() => {
 		const retry = () => {
-			if (!retryAutosave || !latest) return;
+			// not for an entry that was left, a save on its way (it sends everything), or one that can't be changed
+			if (!retryAutosave || !latest || saving || !data.doc || !data.allowed.save || lockedBy !== null) return;
 			retryAutosave = false;
 			queueAutosave(latest);
 		};
@@ -303,21 +324,42 @@
 	// an autosave that waits for the answer, and whether the answer was to drop it
 	let discarding = false;
 	let held: Record<string, unknown> | null = null;
+	let startedWith: unknown = null;
 	$effect.pre(() => {
-		values;
+		const now = values;
 		replaceForm = false;
 		discarding = false;
 		held = null;
 		// after a failed save the form shows what was sent, which is still not stored
 		if (!(form && 'values' in form && form.values)) stored = null;
-	});
+		// A form that starts over (a load, a save, another entry) starts over in all it was keeping. Other
+		// answers of the page, a comment or a schedule, change `form` and `data` but keep the edits.
+		if (now === startedWith) return;
+		startedWith = now;
+		autosave = { state: 'idle' };
+		autosaveIssues = {};
+		retryAutosave = false;
+		untrack(() => drafts.clear());
+		});
 	type Destination = { url: URL; reload: boolean; delta?: number };
 	let leavingTo = $state<Destination | null>(null);
 	let saveThenLeave: Destination | null = null;
 	let allowLeave = false;
 	let entryForm = $state<HTMLFormElement | null>(null);
-	const unsaved = () =>
-		data.allowed.save && lockedBy === null && ((stored !== null && current !== stored) || !!entryForm?.querySelector('[data-json]:invalid'));
+	const unsaved = () => data.allowed.save && lockedBy === null && ((stored !== null && current !== stored) || drafts.size > 0);
+
+	/** Shows the JSON that doesn't parse: in its language, with the cursor in it. */
+	async function showDraft(formElement: HTMLElement) {
+		const where = (name: string) => data.contentLocales.locales.find((l) => inLocale(collection, name, l.code))?.code;
+		const names = [...drafts.keys()];
+		// one on show already first
+		const code = where(names.find((name) => !where(name) || where(name) === locale) ?? names[0] ?? '');
+		if (code && code !== locale) {
+			locale = code;
+			await tick();
+		}
+		formElement.querySelector<HTMLElement>('[data-json][aria-invalid="true"]')?.focus();
+	}
 
 	beforeNavigate((navigation) => {
 		if (allowLeave) {
@@ -377,16 +419,21 @@
 				form(
 					method=POST
 					action="?/stage"
-					onsubmit={() => (sending = 'stage')}
+					onsubmit={() => sending.add('stage')}
 					class="flex items-center gap-1"
-					use:enhance={() => async ({ result, update }) => {
-						if (answered(result)) return;
-						if (result.type === 'success') {
-							toast.success(m.moved());
-							// the move was this editor's own write, so the form goes on from the version it made
-							ownSave = true;
-						} else if (result.type === 'failure') toast.error(String(result.data?.message ?? m.load_failed()));
-						await update({ reset: false });
+					use:enhance={async ({ formData }) => {
+						// an autosave on its way moves the version this starts from
+						await pending;
+						formData.set('_version', version);
+						return async ({ result, update }) => {
+							if (answered(result, 'stage')) return;
+							if (result.type === 'success') {
+								toast.success(m.moved());
+								// the move was this editor's own write, so the form goes on from the version it made
+								ownSave = true;
+							} else if (result.type === 'failure') toast.error(String(result.data?.message ?? m.load_failed()));
+							await update({ reset: false });
+						};
 					}}
 				) {
 					input type=hidden name=_version value={version}
@@ -395,7 +442,7 @@
 							option value={stage} '{stageText(collection, stage)}'
 						}
 					}
-					Button type=submit variant=outline size=sm disabled={sending === 'stage'} '{m.move()}'
+					Button type=submit variant=outline size=sm disabled={sending.has('stage')} '{m.move()}'
 				}
 			}
 			div class="ms-auto flex gap-1" {
@@ -432,15 +479,15 @@
 			novalidate
 			use:enhance={async ({ formElement, formData, submitter, cancel }) => {
 				const unpublishing = submitter?.getAttribute('formaction') === '?/unpublish';
-				const broken = formElement.querySelector<HTMLElement>('[data-json]:invalid');
-				if (broken && !unpublishing) {
+				if (drafts.size && !unpublishing) {
 					cancel();
 					saveThenLeave = null;
-					broken.focus();
 					toast.error(m.fix_errors());
+					await showDraft(formElement);
 					return;
 				}
 				saving = true;
+				signedOut = false;
 				autosaveIssues = {};
 				// an autosave on its way moves the version this save starts from
 				await pending;
@@ -450,7 +497,7 @@
 					const to = saveThenLeave;
 					saveThenLeave = null;
 					// the form stays as it is, and so does the question about leaving
-					if (answered(result)) {
+					if (answered(result, undefined, !data.doc)) {
 						leavingTo = to;
 						return;
 					}
@@ -458,6 +505,7 @@
 					if (!unpublishing && (result.type === 'success' || result.type === 'redirect')) {
 						stored = String(formData.get('doc'));
 						ownSave = true;
+						retryAutosave = false;
 						if (to) {
 							toast.success(m.saved());
 							leave(to);
@@ -473,6 +521,12 @@
 				};
 			}}
 		) {
+			if signedOut {
+				p role=alert class="text-sm text-destructive" {
+					'{m.session_ended()} '
+					a href={localizeHref('/login')} target=_blank rel=noopener class="underline" '{m.login_title()}'
+				}
+			}
 			if issues[''] {
 				p role=alert class="text-sm text-destructive" '{issues[""].join(" ")}'
 			}
@@ -543,7 +597,7 @@
 	}
 
 	if data.doc {
-		HistoryPanel bind:open={showHistory} collection={collection} current={data.doc} canRestore={data.allowed.save} etag={version} onrestore={() => (replaceForm = true)}
+		HistoryPanel bind:open={showHistory} collection={collection} current={data.doc} canRestore={data.allowed.save} etag={version} settled={() => pending} onrestore={() => (replaceForm = true)}
 
 		if data.references {
 			section class="mt-8 max-w-3xl rounded-md border p-4" aria-labelledby="used-in-heading" {
@@ -598,7 +652,7 @@
 						}
 					}
 				}
-				form method=POST action="?/comment" class="mt-3 grid gap-2" onsubmit={() => (sending = 'comment')} use:enhance={() => async ({ result, update }) => { if (answered(result)) return; if (result.type === 'failure') toast.error(String(result.data?.message ?? m.comment_failed())); await update(); }} {
+				form method=POST action="?/comment" class="mt-3 grid gap-2" onsubmit={() => sending.add('comment')} use:enhance={() => async ({ result, update }) => { if (answered(result, 'comment')) return; if (result.type === 'failure') toast.error(String(result.data?.message ?? m.comment_failed())); await update(); }} {
 					Label for="comment-body" class="sr-only" '{m.comment_write()}'
 					Textarea id="comment-body" name=body rows={2} placeholder={m.comment_write()} maxlength={5000}
 					div class="flex flex-wrap items-center gap-3 text-sm" {
@@ -617,7 +671,7 @@
 								}
 							}
 						}
-						Button type=submit variant=outline size=sm class="ms-auto" disabled={sending === 'comment'} '{m.comment_add()}'
+						Button type=submit variant=outline size=sm class="ms-auto" disabled={sending.has('comment')} '{m.comment_add()}'
 					}
 				}
 			}
@@ -663,14 +717,14 @@
 				form(
 					method=POST
 					action="?/schedule"
-					onsubmit={() => (sending = 'schedule')}
+					onsubmit={() => sending.add('schedule')}
 					class="mt-3 flex flex-wrap items-end gap-2"
 					use:enhance={({ formData }) => {
 						// the browser knows the time zone the time was picked in
 						const local = String(formData.get('local') ?? '');
 						formData.set('at', local ? new Date(local).toISOString() : '');
 						return async ({ result, update }) => {
-							if (answered(result)) return;
+							if (answered(result, 'schedule')) return;
 								if (result.type === 'success') toast.success(m.scheduled());
 							await update({ reset: result.type === 'success' });
 						};
@@ -687,7 +741,7 @@
 						Label for="schedule-at" class="text-xs" '{m.schedule_when()}'
 						Input id="schedule-at" name=local type=datetime-local required class="w-auto" aria-invalid={scheduleIssues.at ? true : undefined} aria-describedby={scheduleIssues.at ? 'schedule-error' : undefined}
 					}
-					Button type=submit variant=outline disabled={sending === 'schedule'} '{m.schedule_submit()}'
+					Button type=submit variant=outline disabled={sending.has('schedule')} '{m.schedule_submit()}'
 					if scheduleIssues.at {
 						p id="schedule-error" class="basis-full text-sm text-destructive" '{scheduleIssues.at.join(" ")}'
 					}
@@ -710,10 +764,10 @@
 					form(
 						method=POST
 						action="?/addToRelease"
-						onsubmit={() => (sending = 'release')}
+						onsubmit={() => sending.add('release')}
 						class="mt-3 flex flex-wrap items-end gap-2"
 						use:enhance={() => async ({ result, update }) => {
-							if (answered(result)) return;
+							if (answered(result, 'release')) return;
 								if (result.type === 'success') toast.success(m.added_to_release());
 							else if (result.type === 'failure') toast.error(m.release_add_failed());
 							await update({ reset: false });
@@ -734,7 +788,7 @@
 								}
 							}
 						}
-						Button type=submit variant=outline disabled={sending === 'release'} '{m.add_to_release()}'
+						Button type=submit variant=outline disabled={sending.has('release')} '{m.add_to_release()}'
 					}
 				} else {
 					p class="mt-2 text-sm text-muted-foreground" {

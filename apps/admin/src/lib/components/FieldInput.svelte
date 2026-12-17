@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { getContext } from 'svelte';
+	import { getContext, untrack } from 'svelte';
+	import type { SvelteMap } from 'svelte/reactivity';
 	import { flip } from 'svelte/animate';
 	import { cleanEmbed, conditionMet, fieldLabel, rowFields, rowId, type Field } from '@brace-cms/schema';
 	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
@@ -32,6 +33,7 @@
 		field,
 		value = $bindable(),
 		path,
+		draftKey,
 		issues = {},
 		relationOptions = {},
 		placeholder,
@@ -41,6 +43,8 @@
 		field: Field;
 		value: unknown;
 		path: string;
+		/** Names the field's unparsed JSON text; unlike `path` it holds a row's id, not its place in the list. Defaults to `path`. */
+		draftKey?: string;
 		issues?: Record<string, string[]>;
 		/** Entries to pick from, by collection slug. */
 		relationOptions?: Record<string, Option[]>;
@@ -58,6 +62,7 @@
 	const id = $props.id();
 	let inputId = $derived(`${id}-${field.name}`);
 	let errorId = $derived(`${inputId}-error`);
+	let draftId = $derived(draftKey ?? path);
 	let errors = $derived(issues[path] ?? []);
 	let invalid = $derived(errors.length > 0);
 
@@ -108,6 +113,13 @@
 		if (blockType) row.blockType = blockType;
 		for (const f of rowFields(field, row) ?? []) row[f.name] = blankValue(f, undefined);
 		rows.push(row);
+	}
+
+	/** Removes an array row, and the JSON texts of the fields in it that do not parse yet. */
+	function removeRow(i: number) {
+		const prefix = `${draftId}.${rows[i].id}.`;
+		for (const draftName of [...(drafts?.keys() ?? [])]) if (draftName.startsWith(prefix)) drafts?.delete(draftName);
+		rows.splice(i, 1);
 	}
 
 	const blockLabel = (row: Record<string, unknown>) => {
@@ -169,11 +181,12 @@
 
 	// json: the text being edited, which may not parse yet
 	const initialValue = () => value;
-	// the entry keeps a text that doesn't parse, since switching language mounts the fields again
-	const drafts = getContext<Map<string, string> | undefined>(jsonDrafts);
-	const draft = () => drafts?.get(path);
-	let jsonText = $state(draft() ?? (initialValue() == null ? '' : JSON.stringify(initialValue(), null, 2)));
-	let jsonError = $state(draft() !== undefined);
+	// the page keeps a text that doesn't parse, since switching language mounts the fields again, and
+	// since a field in another language is not in the page to be asked whether it is valid
+	const drafts = getContext<SvelteMap<string, string> | undefined>(jsonDrafts);
+	const draft = untrack(() => drafts?.get(draftId));
+	let jsonText = $state(draft ?? (initialValue() == null ? '' : JSON.stringify(initialValue(), null, 2)));
+	let jsonError = $state(draft !== undefined);
 	$effect(() => {
 		// a mounted-again textarea starts valid, and must stop the save as before
 		if (jsonError) (document.getElementById(inputId) as HTMLTextAreaElement | null)?.setCustomValidity(m.json_invalid());
@@ -184,10 +197,10 @@
 		try {
 			value = jsonText.trim() === '' ? null : JSON.parse(jsonText);
 			jsonError = false;
-			drafts?.delete(path);
+			drafts?.delete(draftId);
 		} catch {
 			jsonError = true;
-			drafts?.set(path, jsonText);
+			drafts?.set(draftId, jsonText);
 		}
 		// the page refuses to submit while a JSON field is :invalid
 		e.currentTarget.setCustomValidity(jsonError ? m.json_invalid() : '');
@@ -207,10 +220,10 @@
 </script>
 
 <template lang="braceml">
-	snippet subFields(fields: Field[], values: Record<string, unknown>, prefix: string, forSearch = false) {
+	snippet subFields(fields: Field[], values: Record<string, unknown>, prefix: string, draftPrefix: string, forSearch = false) {
 		each fields as sub (sub.name) {
 			if conditionMet(sub.condition, values) {
-				FieldInput field={sub} bind:value={values[sub.name]} path="{prefix}.{sub.name}" issues={issues} relationOptions={relationOptions} seo={forSearch} disabled={disabled}
+				FieldInput field={sub} bind:value={values[sub.name]} path="{prefix}.{sub.name}" draftKey="{draftPrefix}.{sub.name}" issues={issues} relationOptions={relationOptions} seo={forSearch} disabled={disabled}
 			}
 		}
 	}
@@ -218,7 +231,7 @@
 	if field.type === 'group' {
 		fieldset class="grid gap-4 rounded-md border p-4" {
 			legend class="px-1 text-sm font-medium" '{fieldLabel(field)}'
-			@render subFields(field.fields, group, path, field.seo)
+			@render subFields(field.fields, group, path, draftId, field.seo)
 			if field.seo {
 				figure class="grid max-w-md gap-0.5 rounded-md border p-3" {
 					figcaption class="mb-1 text-xs text-muted-foreground" '{m.seo_preview()}'
@@ -247,11 +260,15 @@
 					animate:flip={{ duration: 200 }}
 					// dragging is for the mouse; the buttons below move a row for everyone else
 					role=presentation
-					draggable={armed === i}
+					draggable={armed === i && !disabled}
 					data-dragging={dragFrom === i}
 					data-drop={dropAt === i && dragFrom !== i}
 					ondragstart={(e) => {
 						e.stopPropagation();
+						if (disabled) {
+							e.preventDefault();
+							return;
+						}
 						dragFrom = i;
 						e.dataTransfer?.setData('text/plain', String(row.id));
 						if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
@@ -275,7 +292,10 @@
 						span(
 							class="-ms-2 cursor-grab touch-none p-1 text-muted-foreground active:cursor-grabbing"
 							aria-hidden=true
-							onpointerdown={() => (armed = i)}
+							onpointerdown={() => {
+									// a span ignores the fieldset's disabled, so a read-only entry is told here
+									if (!disabled) armed = i;
+								}}
 							onpointerup={() => (armed = null)}
 						) {
 							GripVerticalIcon class="size-4"
@@ -294,11 +314,11 @@
 						Button type=button variant=ghost size=icon disabled={i === rows.length - 1} onclick={() => moveRow(i, i + 1)} aria-label={m.move_down()} {
 							ArrowDownIcon class="size-4"
 						}
-						Button type=button variant=ghost size=icon onclick={() => rows.splice(i, 1)} aria-label={m.remove_row({ n: i + 1 })} {
+						Button type=button variant=ghost size=icon onclick={() => removeRow(i)} aria-label={m.remove_row({ n: i + 1 })} {
 							Trash2Icon class="size-4"
 						}
 					}
-					@render subFields(rowFields(field, row) ?? [], row, `${path}.${i}`)
+					@render subFields(rowFields(field, row) ?? [], row, `${path}.${i}`, `${draftId}.${row.id}`)
 				}
 			}
 			div class="flex flex-wrap gap-2" {

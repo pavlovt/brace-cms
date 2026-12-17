@@ -36,6 +36,8 @@
 	let definitionForm = $state<HTMLFormElement | null>(null);
 	let guard: ReturnType<typeof UnsavedGuard>;
 	let deleting = $state(false);
+	// the delete on its way: the button waits, so one click is one request
+	let busy = $state(false);
 </script>
 
 <template lang="braceml">
@@ -134,10 +136,10 @@
 					AlertDialogTitle '{m.confirm_title()}'
 					AlertDialogDescription '{m.automation_delete_confirm()}'
 				}
-				form method=POST action="?/delete" use:enhance={() => async ({ result, update }) => { deleting = false; await guard.done(result, () => update()); }} {
+				form method=POST action="?/delete" use:enhance={() => { busy = true; return async ({ result, update }) => { busy = false; deleting = false; await guard.done(result, () => update()); }; }} {
 					AlertDialogFooter {
 						AlertDialogCancel type=button '{m.cancel()}'
-						Button type=submit variant=destructive '{m.delete()}'
+						Button type=submit variant=destructive disabled={busy} '{m.delete()}'
 					}
 				}
 			}

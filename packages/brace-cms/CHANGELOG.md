@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.19.2
+
+### Patch Changes
+
+- Admin: JSON that is not valid in another language, or in a removed row, can no longer be lost or stored as its last valid text; a save after the session ended keeps the form; a failed autosave is not sent again after a manual save or for another entry; a locked entry's rows can't be dragged; moving the stage and restoring a version wait for an autosave on its way; taking over an entry keeps what was typed.
+
 ## 0.19.1
 
 ### Patch Changes

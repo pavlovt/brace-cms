@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { conditionMet, slugify, slugSource, type Collection } from '@brace-cms/schema';
 	import FieldInput from '#lib/components/FieldInput.svelte';
-	import { setContext } from 'svelte';
-	import { blankValue, jsonDrafts } from '#lib/fields.js';
+	import { getContext } from 'svelte';
+	import type { SvelteMap } from 'svelte/reactivity';
+	import { blankValue, inLocale, jsonDrafts } from '#lib/fields.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 
@@ -52,8 +53,8 @@
 		locale?: string;
 	} = $props();
 
-	// JSON that doesn't parse yet, kept when a language switch mounts the fields again
-	setContext(jsonDrafts, new Map<string, string>());
+	// JSON that doesn't parse yet, kept by the page: the fields are mounted again by a language switch or a load
+	const drafts = getContext<SvelteMap<string, string> | undefined>(jsonDrafts);
 
 	let localized = $derived(collection.fields.some((f) => f.localized) && locales.length > 0);
 	let codes = $derived(locales.map((l) => l.code));
@@ -102,11 +103,9 @@
 	};
 	const statusText = (status: Status | undefined) =>
 		status === 'missing' ? m.locale_missing() : status === 'outdated' ? m.locale_outdated() : status === 'review' ? m.locale_review() : m.locale_ok();
-	/** Whether a localized field has an issue in this locale. */
+	/** Whether a localized field has an issue in this locale, or JSON in it that is not valid yet. */
 	const hasIssues = (code: string) =>
-		collection.fields.some((f) =>
-			f.localized && Object.keys(issues).some((key) => key === `${f.name}.${code}` || key.startsWith(`${f.name}.${code}.`)),
-		);
+		Object.keys(issues).some((path) => inLocale(collection, path, code)) || [...(drafts?.keys() ?? [])].some((path) => inLocale(collection, path, code));
 </script>
 
 <template lang="braceml">

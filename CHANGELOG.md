@@ -68,12 +68,14 @@ versions has a git tag or a GitHub release.
 - Every admin page has one `main` landmark instead of two nested ones. (admin)
 - Deleting a form submission returns to the list with its filter and page, and creating an automation says "Saved". (admin)
 - Buttons in the lists of webhooks, API keys and redirects (test, turn off, delete, revoke) no longer reset the ticked boxes of the form above, or empty it after a failed save. A new key stays on screen after another one is revoked. (admin)
+- Editing without losing work, second round: JSON that is not valid in a language that is not on show (or in a row that was removed) no longer slips past the save, the autosave and the leave question, and a language tab with such JSON is marked; a save after the session ended keeps the form and says to sign in again instead of treating the login redirect as stored; a failed autosave is not sent again after a manual save, a reload or for another entry, nor while a save is on its way; the rows of a locked or read-only entry can't be dragged; moving the stage and restoring a version wait for an autosave on its way instead of getting a conflict; taking over an entry keeps what was typed before the lock was seen; the delete buttons of visitors and automations wait for the answer, and the forms of the entry page wait one by one. (admin)
 
 ### Docs
 
 - `AGENTS.md` has security rules for new read and write paths, request values used as object keys, scoped tokens, outbound requests, proxy headers and limits on what strangers can spend. (repo)
 - The roadmap plans three more features after 1.0: cache invalidation (tags and purging for a CDN in front of public collections), feature flags and non-secret settings, and environment checks (declared variables, a boot check, `brace-cms doctor`). Secrets stay out of the database. (roadmap)
 - The docs site has a `sitemap.xml`, a canonical link on every page and, for each guide, a description taken from its intro, so search engines index it. The packages' `homepage` is the docs site. (site)
+- The guide says the entry lock is enforced only in the admin's browser, so `If-Match` is the only protection against overwriting. (API, admin)
 
 ### Infrastructure
 

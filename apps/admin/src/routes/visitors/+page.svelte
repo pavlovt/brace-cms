@@ -21,6 +21,8 @@
 	let dateFormat = $derived(new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium' }));
 	// the visitor and what is to be done to them, until that is confirmed
 	let asking = $state<{ action: 'resetTwoFactor' | 'delete'; id: string; email: string } | null>(null);
+	// the confirmed action on its way: the button waits, so one click is one request
+	let busy = $state(false);
 </script>
 
 <template lang="braceml">
@@ -72,11 +74,11 @@
 				AlertDialogTitle '{m.confirm_title()}'
 				AlertDialogDescription '{asking?.action === "delete" ? m.visitors_delete_sure({ email: asking.email }) : m.visitors_two_factor_sure({ email: asking?.email ?? "" })}'
 			}
-			form method=POST action={`?/${asking?.action ?? 'delete'}`} use:enhance={() => async ({ update }) => { asking = null; await update(); }} {
+			form method=POST action={`?/${asking?.action ?? 'delete'}`} use:enhance={() => { busy = true; return async ({ update }) => { busy = false; asking = null; await update(); }; }} {
 				input type=hidden name=id value={asking?.id}
 				AlertDialogFooter {
 					AlertDialogCancel type=button '{m.cancel()}'
-					Button type=submit variant={asking?.action === 'delete' ? 'destructive' : 'default'} '{asking?.action === "delete" ? m.visitors_delete() : m.visitors_two_factor_off()}'
+					Button type=submit variant={asking?.action === 'delete' ? 'destructive' : 'default'} disabled={busy} '{asking?.action === "delete" ? m.visitors_delete() : m.visitors_two_factor_off()}'
 				}
 			}
 		}

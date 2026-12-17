@@ -556,6 +556,7 @@
 	"passkey_wrong_password": "That password is wrong.",
 	"passkey_sign_in_again": "Sign in again, then add the passkey.",
 	"sign_in_again": "Sign in again, then repeat the change.",
+	"session_ended": "Your session has ended. Your changes are still here; sign in again in a new tab, then save.",
 	"nav_visitors": "Visitors",
 	"visitors_intro": "People who signed up on your site. They are kept apart from the users of this admin and can’t edit anything.",
 	"visitors_search": "Search by email",

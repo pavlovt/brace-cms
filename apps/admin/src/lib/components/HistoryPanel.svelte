@@ -19,6 +19,7 @@
 		current,
 		canRestore = true,
 		etag = '',
+		settled,
 		onrestore,
 	}: {
 		open?: boolean;
@@ -27,6 +28,8 @@
 		canRestore?: boolean;
 		/** The version of the entry the page started from: restoring is refused when the entry has changed since. */
 		etag?: string;
+		/** Resolves once the saves the page has on its way are done, so `etag` is the version they made. */
+		settled?: () => Promise<unknown>;
 		/** Called once a version is restored, before the page loads it. */
 		onrestore?: () => void;
 	} = $props();
@@ -122,22 +125,26 @@
 									method=POST
 									action="?/restore"
 									onsubmit={() => (restoring = true)}
-									use:enhance={() => async ({ result, update }) => {
-										restoring = false;
-										if (result.type === 'error') {
-											toast.error(m.request_failed());
-											return;
-										}
-										if (result.type === 'success') {
-											toast.success(m.restored());
-											onrestore?.();
-											open = false;
-											version++;
-										} else if (result.type === 'failure') {
-											const fields = Object.keys((result.data?.restoreIssues as object) ?? {}).join(', ');
-											toast.error(String(result.data?.message ?? m.version_invalid({ fields })));
-										}
-										await update({ reset: false });
+									use:enhance={async ({ formData }) => {
+										await settled?.();
+										formData.set('_version', etag);
+										return async ({ result, update }) => {
+											restoring = false;
+											if (result.type === 'error') {
+												toast.error(m.request_failed());
+												return;
+											}
+											if (result.type === 'success') {
+												toast.success(m.restored());
+												onrestore?.();
+												open = false;
+												version++;
+											} else if (result.type === 'failure') {
+												const fields = Object.keys((result.data?.restoreIssues as object) ?? {}).join(', ');
+												toast.error(String(result.data?.message ?? m.version_invalid({ fields })));
+											}
+											await update({ reset: false });
+										};
 									}}
 								) {
 									input type=hidden name=version value={chosen.id}
