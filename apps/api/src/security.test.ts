@@ -8,7 +8,13 @@ import { createBoundedLru, createLimiter, createSlidingLimiter } from './limits.
 
 const config = defineConfig({
 	email: { from: 'cms@example.test', smtp: { host: 'smtp.example.test', port: 587 } },
-	visitors: { links: { verify: 'https://site.example.test/verify?t={token}', reset: 'https://site.example.test/reset?t={token}', magic: 'https://site.example.test/in?t={token}' } },
+	visitors: {
+		links: {
+			verify: 'https://site.example.test/verify?t={token}',
+			reset: 'https://site.example.test/reset?t={token}',
+			magic: 'https://site.example.test/in?t={token}',
+		},
+	},
 	collections: [],
 });
 
@@ -17,7 +23,11 @@ async function setup() {
 	const db = openDb(':memory:');
 	const app = createApp({ config, db, sendEmail: async (_s, message) => void sent.push(message.text) });
 	const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
-		app.request(path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+		app.request(path, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', ...headers },
+			body: JSON.stringify(body),
+		});
 	const lastToken = async () => {
 		await new Promise((resolve) => setImmediate(resolve));
 		return decodeURIComponent(sent.at(-1)!.match(/t=([\w%-]+)/)![1]);
@@ -30,12 +40,18 @@ describe('the login limits count failures, not logins', () => {
 		const { post, lastToken } = await setup();
 		await post('/api/visitors/signup', { email: 'v@example.test', password: 'visitor-pass-1' });
 		await post('/api/visitors/verify/confirm', { token: await lastToken() });
-		for (let i = 0; i < 12; i++) expect((await post('/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' })).status).toBe(200);
+		for (let i = 0; i < 12; i++)
+			expect((await post('/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' })).status).toBe(
+				200,
+			);
 		const bad = [];
-		for (let i = 0; i < 6; i++) bad.push((await post('/api/visitors/login', { email: 'v@example.test', password: 'wrong-pass-1' })).status);
+		for (let i = 0; i < 6; i++)
+			bad.push((await post('/api/visitors/login', { email: 'v@example.test', password: 'wrong-pass-1' })).status);
 		expect(bad).toEqual([401, 401, 401, 401, 401, 429]);
 		// even the right password waits
-		expect((await post('/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' })).status).toBe(429);
+		expect((await post('/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' })).status).toBe(
+			429,
+		);
 	});
 
 	it('has a limiter that counts only what it is told to', () => {
@@ -164,7 +180,7 @@ describe('bounded LRU rate limiter', () => {
 	});
 });
 
-describe('someone who signs up with another person\'s email', () => {
+describe("someone who signs up with another person's email", () => {
 	it("doesn't keep the account when the owner proves the email by a sign-in link", async () => {
 		const { post, lastToken } = await setup();
 		// the attacker signs up with the victim's address and a password they know
@@ -174,7 +190,9 @@ describe('someone who signs up with another person\'s email', () => {
 		const link = await lastToken();
 		expect((await post('/api/visitors/magic-link/confirm', { token: link })).status).toBe(200);
 		// the attacker's password no longer works
-		expect((await post('/api/visitors/login', { email: 'victim@example.test', password: 'attackers-pass-1' })).status).toBe(401);
+		expect(
+			(await post('/api/visitors/login', { email: 'victim@example.test', password: 'attackers-pass-1' })).status,
+		).toBe(401);
 	});
 
 	it("doesn't keep the account when the owner proves the email through a provider", async () => {
@@ -182,9 +200,13 @@ describe('someone who signs up with another person\'s email', () => {
 		const { createVisitors } = await import('./visitors.ts');
 		const { createTokens } = await import('./tokens.ts');
 		const visitors = createVisitors(db, { config, tokens: createTokens(db), send: () => {}, isAdmin: () => false });
-		db.prepare("INSERT INTO visitors (id, email, password_hash, created_at) VALUES ('v1', 'victim@example.test', 'scrypt$x$y', ?)").run(new Date().toISOString());
+		db.prepare(
+			"INSERT INTO visitors (id, email, password_hash, created_at) VALUES ('v1', 'victim@example.test', 'scrypt$x$y', ?)",
+		).run(new Date().toISOString());
 		expect(visitors.signInWith('google', { subject: 'g', email: 'victim@example.test' }, true)).toBe('v1');
-		expect(db.prepare("SELECT password_hash, email_verified_at IS NOT NULL AS verified FROM visitors WHERE id = 'v1'").get()).toEqual({ password_hash: '', verified: 1 });
+		expect(
+			db.prepare("SELECT password_hash, email_verified_at IS NOT NULL AS verified FROM visitors WHERE id = 'v1'").get(),
+		).toEqual({ password_hash: '', verified: 1 });
 	});
 
 	it('keeps the password of an account whose email was already proved', async () => {
@@ -192,9 +214,13 @@ describe('someone who signs up with another person\'s email', () => {
 		const { createVisitors } = await import('./visitors.ts');
 		const { createTokens } = await import('./tokens.ts');
 		const visitors = createVisitors(db, { config, tokens: createTokens(db), send: () => {}, isAdmin: () => false });
-		db.prepare("INSERT INTO visitors (id, email, password_hash, email_verified_at, created_at) VALUES ('v1', 'a@example.test', 'scrypt$x$y', ?, ?)").run(new Date().toISOString(), new Date().toISOString());
+		db.prepare(
+			"INSERT INTO visitors (id, email, password_hash, email_verified_at, created_at) VALUES ('v1', 'a@example.test', 'scrypt$x$y', ?, ?)",
+		).run(new Date().toISOString(), new Date().toISOString());
 		visitors.signInWith('google', { subject: 'g', email: 'a@example.test' }, true);
-		expect((db.prepare('SELECT password_hash FROM visitors').get() as { password_hash: string }).password_hash).toBe('scrypt$x$y');
+		expect((db.prepare('SELECT password_hash FROM visitors').get() as { password_hash: string }).password_hash).toBe(
+			'scrypt$x$y',
+		);
 	});
 });
 

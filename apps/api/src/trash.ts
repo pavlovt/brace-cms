@@ -4,10 +4,13 @@ import { batchSize, inBatches, transaction, type Row } from './db.ts';
 
 export type TrashRow = Row & { deleted_at: string; deleted_by: string | null };
 
-const columns = 'id, collection, data, created_at, updated_at, published, published_at, created_by, stage, locale_changes, locale_review, site, sort_order, revision';
+const columns =
+	'id, collection, data, created_at, updated_at, published, published_at, created_by, stage, locale_changes, locale_review, site, sort_order, revision';
 
 export function createTrash(db: DatabaseSync, { days = 30 } = {}) {
-	const copy = db.prepare(`INSERT OR REPLACE INTO trash (${columns}, deleted_at, deleted_by) SELECT ${columns}, ?, ? FROM entries WHERE collection = ? AND id = ?`);
+	const copy = db.prepare(
+		`INSERT OR REPLACE INTO trash (${columns}, deleted_at, deleted_by) SELECT ${columns}, ?, ? FROM entries WHERE collection = ? AND id = ?`,
+	);
 	const find = db.prepare('SELECT * FROM trash WHERE collection = ? AND id = ?');
 	const forget = db.prepare('DELETE FROM trash WHERE collection = ? AND id = ?');
 	// as a draft: going live again is a publish, which hooks, webhooks and the workflow see; a tag read
@@ -33,7 +36,8 @@ export function createTrash(db: DatabaseSync, { days = 30 } = {}) {
 		drop,
 		forget: (collection: string, id: string) => void forget.run(collection, id),
 		/** Copies an entry here; the caller removes it from the entries in the same transaction. */
-		put: (collection: string, id: string, by: string | null) => void copy.run(new Date().toISOString(), by, collection, id),
+		put: (collection: string, id: string, by: string | null) =>
+			void copy.run(new Date().toISOString(), by, collection, id),
 		find: (collection: string, id: string) => find.get(collection, id) as TrashRow | undefined,
 		all: () => db.prepare('SELECT * FROM trash ORDER BY deleted_at DESC, id').all() as unknown as TrashRow[],
 		/** Puts an entry back as a draft. Throws when a unique value has been taken meanwhile. */

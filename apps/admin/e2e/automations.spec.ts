@@ -18,7 +18,12 @@ async function create(page: Page, definition: object) {
 
 test('a manual automation runs from an entry’s page and logs the run', async ({ page, api }) => {
 	const name = unique('Feature it');
-	const url = await create(page, { name, as: 'admin', on: { event: 'manual', collection: 'posts' }, do: [{ set: { featured: true } }] });
+	const url = await create(page, {
+		name,
+		as: 'admin',
+		on: { event: 'manual', collection: 'posts' },
+		do: [{ set: { featured: true } }],
+	});
 	await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
 	await expect(page.getByText('It has not run yet.')).toBeVisible();
 
@@ -30,7 +35,10 @@ test('a manual automation runs from an entry’s page and logs the run', async (
 	await expect.poll(async () => (await api('GET', `/api/posts/${post.id}?draft=1`)).featured).toBe(true);
 
 	await page.goto(url);
-	const run = page.getByRole('region', { name: 'Runs' }).or(page.locator('section', { has: page.getByRole('heading', { name: 'Runs' }) })).first();
+	const run = page
+		.getByRole('region', { name: 'Runs' })
+		.or(page.locator('section', { has: page.getByRole('heading', { name: 'Runs' }) }))
+		.first();
 	await expect(run.getByText('Succeeded')).toBeVisible();
 	await expect(run.getByRole('link', { name: `posts/${post.id}` })).toBeVisible();
 });
@@ -43,7 +51,12 @@ test('broken JSON and a wrong definition are refused, and the text stays', async
 	await expect(page.getByLabel('Definition (JSON)')).toHaveValue('{ "name": ');
 	await expect(page.getByRole('alert')).toBeVisible();
 
-	const wrong = JSON.stringify({ name: unique('Wrong'), as: 'admin', on: { event: 'entry.published', collection: 'nope' }, do: [] });
+	const wrong = JSON.stringify({
+		name: unique('Wrong'),
+		as: 'admin',
+		on: { event: 'entry.published', collection: 'nope' },
+		do: [],
+	});
 	await page.getByLabel('Definition (JSON)').fill(wrong);
 	await page.getByRole('button', { name: 'Save' }).click();
 	await expect(page).toHaveURL(/\/automations\/new$/);
@@ -81,13 +94,20 @@ test('an automation on publishing emails the admins', async ({ page, api }) => {
 	});
 	await api('POST', '/api/posts?publish=1', { title: `Post ${word}` });
 	await expect
-		.poll(async () => (await mailsTo(admin.email)).find((m) => m.subject === `Published ${word}`)?.text, { timeout: 10_000 })
+		.poll(async () => (await mailsTo(admin.email)).find((m) => m.subject === `Published ${word}`)?.text, {
+			timeout: 10_000,
+		})
 		.toContain(`Post ${word}`);
 });
 
 test('an automation is turned off and on, exported and deleted', async ({ page }) => {
 	const name = unique('Toggle me');
-	const url = await create(page, { name, as: 'admin', on: { event: 'manual', collection: 'authors' }, do: [{ publish: true }] });
+	const url = await create(page, {
+		name,
+		as: 'admin',
+		on: { event: 'manual', collection: 'authors' },
+		do: [{ publish: true }],
+	});
 
 	const download = page.waitForEvent('download');
 	await page.getByRole('link', { name: 'Export' }).click();

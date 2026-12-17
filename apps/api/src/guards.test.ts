@@ -43,7 +43,12 @@ describe('outbound requests', () => {
 
 	it('to addresses from stored data or an import go through safeFetch', () => {
 		const callers = ['apps/api/src/embeds.ts', 'apps/api/src/webhooks.ts', 'apps/api/src/wordpress.ts'];
-		expect(callers.filter((file) => !/import \{[^}]*\bsafeFetch\b[^}]*\} from '\.\/safe-fetch\.ts'/.test(readFileSync(join(root, file), 'utf8')))).toEqual([]);
+		expect(
+			callers.filter(
+				(file) =>
+					!/import \{[^}]*\bsafeFetch\b[^}]*\} from '\.\/safe-fetch\.ts'/.test(readFileSync(join(root, file), 'utf8')),
+			),
+		).toEqual([]);
 	});
 });
 
@@ -60,7 +65,9 @@ describe('type-checking', () => {
 				.filter((dir) => !unchecked.includes(dir))
 				.filter((dir) => {
 					try {
-						return !(JSON.parse(readFileSync(join(root, dir, 'package.json'), 'utf8')) as { scripts?: Record<string, string> }).scripts?.check;
+						return !(
+							JSON.parse(readFileSync(join(root, dir, 'package.json'), 'utf8')) as { scripts?: Record<string, string> }
+						).scripts?.check;
 					} catch {
 						return false; // not a package
 					}

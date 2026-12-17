@@ -14,7 +14,11 @@ export type ShutdownOptions = {
  * open, then close the cms (its timers and the database, which checkpoints the write-ahead log) and exit.
  * Returns what a signal calls, which tests can call too. Asking again while it runs changes nothing.
  */
-export function shutdownOn(server: Server, cms: { close: () => void }, { graceMs = 10_000, signals = ['SIGINT', 'SIGTERM'], exit = (code) => process.exit(code) }: ShutdownOptions = {}) {
+export function shutdownOn(
+	server: Server,
+	cms: { close: () => void },
+	{ graceMs = 10_000, signals = ['SIGINT', 'SIGTERM'], exit = (code) => process.exit(code) }: ShutdownOptions = {},
+) {
 	let stopping: Promise<void> | undefined;
 	const stop = () =>
 		(stopping ??= new Promise<void>((done) => {

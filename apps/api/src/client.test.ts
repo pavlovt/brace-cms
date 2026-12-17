@@ -97,7 +97,9 @@ describe('client', () => {
 		const [block] = post.content;
 		if (block.blockType === 'hero') expectTypeOf(block.heading).toEqualTypeOf<string>();
 
-		expect((await cms['blog-posts'].list({ limit: 1, page: 2, sort: 'views' })).docs.map((d) => d.id)).toEqual([ids.second]);
+		expect((await cms['blog-posts'].list({ limit: 1, page: 2, sort: 'views' })).docs.map((d) => d.id)).toEqual([
+			ids.second,
+		]);
 		expect(await found(cms['blog-posts'].list({ q: 'Second' }))).toEqual([ids.second]);
 		expect(await found(cms['blog-posts'].list({ search: 'second' }))).toEqual([ids.second]);
 		expect(await cms['blog-posts'].get('missing')).toBeNull();
@@ -124,7 +126,17 @@ describe('client', () => {
 		const samples = {
 			text: { ...equality, contains: '' } satisfies Required<TextFilter>,
 			select: equality satisfies Required<SelectFilter<string>>,
-			number: { eq: 0, ne: 0, in: [], nin: [], exists: true, lt: 0, lte: 0, gt: 0, gte: 0 } satisfies Required<NumberFilter>,
+			number: {
+				eq: 0,
+				ne: 0,
+				in: [],
+				nin: [],
+				exists: true,
+				lt: 0,
+				lte: 0,
+				gt: 0,
+				gte: 0,
+			} satisfies Required<NumberFilter>,
 			date: ordered satisfies Required<DateFilter>,
 			datetime: ordered satisfies Required<DatetimeFilter>,
 			boolean: { eq: true, ne: true, exists: true } satisfies Required<BooleanFilter>,
@@ -153,7 +165,10 @@ describe('client', () => {
 
 	it('reads one language, falling back to the default', async () => {
 		const bulgarian = createClient<Schema>({ url, token, locale: 'bg', fetch: through });
-		for (const post of [await cms['blog-posts'].get(ids.first, { locale: 'bg' }), await bulgarian['blog-posts'].get(ids.first)]) {
+		for (const post of [
+			await cms['blog-posts'].get(ids.first, { locale: 'bg' }),
+			await bulgarian['blog-posts'].get(ids.first),
+		]) {
 			expect(post!.title).toBe('Първа');
 		}
 		expect((await bulgarian['blog-posts'].get(ids.second))!.title).toBe('Second post');

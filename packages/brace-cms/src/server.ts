@@ -36,7 +36,12 @@ const apiHandler = Symbol.for('brace-cms.api');
 
 const splitHeader = (header: string | string[] | undefined): string[] => {
 	const raw = Array.isArray(header) ? header.join(',') : header;
-	return raw ? raw.split(',').map((s) => s.trim()).filter(Boolean) : [];
+	return raw
+		? raw
+				.split(',')
+				.map((s) => s.trim())
+				.filter(Boolean)
+		: [];
 };
 
 const hop = (header: string | string[] | undefined, depth: number): string | undefined => {
@@ -44,7 +49,15 @@ const hop = (header: string | string[] | undefined, depth: number): string | und
 	return parts.length ? parts[Math.max(0, parts.length - depth)] : undefined;
 };
 
-export async function createCms({ config, db: file, uploadsDir, admin = true, apiUrl, schemaFile, loadAdmin }: CmsOptions): Promise<Cms> {
+export async function createCms({
+	config,
+	db: file,
+	uploadsDir,
+	admin = true,
+	apiUrl,
+	schemaFile,
+	loadAdmin,
+}: CmsOptions): Promise<Cms> {
 	const checked = defineConfig(config);
 	const path = file || fromEnv('CMS_DB') || 'data/cms.db';
 	const db = openDb(path === ':memory:' ? path : resolve(path), checked.database);
@@ -73,7 +86,9 @@ export async function createCms({ config, db: file, uploadsDir, admin = true, ap
 		// the admin passes uploads on to the API, so it must accept bodies as large as the API does
 		process.env.BODY_SIZE_LIMIT ??= String((checked.media?.maxSize ?? defaultMaxSize) + 1024 * 1024);
 		// loaded only now, since adapter-node reads those variables when it loads
-		({ handler: pages } = (await (loadAdmin?.() ?? import(new URL('./admin/handler.js', import.meta.url).href))) as { handler: typeof pages & {} });
+		({ handler: pages } = (await (loadAdmin?.() ?? import(new URL('./admin/handler.js', import.meta.url).href))) as {
+			handler: typeof pages & {};
+		});
 	}
 
 	return {
@@ -90,7 +105,8 @@ export async function createCms({ config, db: file, uploadsDir, admin = true, ap
 					if (xff.length) req.headers['x-forwarded-for'] = xff.join(', ');
 					else delete req.headers['x-forwarded-for'];
 					const forwardedProto = hop(req.headers['x-forwarded-proto'], depth)?.toLowerCase();
-					req.headers['x-forwarded-proto'] = forwardedProto === 'http' || forwardedProto === 'https' ? forwardedProto : proto;
+					req.headers['x-forwarded-proto'] =
+						forwardedProto === 'http' || forwardedProto === 'https' ? forwardedProto : proto;
 				} else {
 					req.headers['x-brace-proto'] = proto;
 				}

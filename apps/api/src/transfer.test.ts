@@ -37,7 +37,11 @@ describe('import and export', () => {
 	it('writes a hand-written seed file, in any order', async () => {
 		const db = openDb(':memory:');
 		expect(importData(db, config, seed)).toEqual({ created: 3, updated: 0, problems: [] });
-		const post = db.prepare("SELECT * FROM entries WHERE collection = 'posts'").get() as { data: string; published: string; site: string };
+		const post = db.prepare("SELECT * FROM entries WHERE collection = 'posts'").get() as {
+			data: string;
+			published: string;
+			site: string;
+		};
 		expect(JSON.parse(post.published)).toEqual({ title: 'Hello there', slug: 'hello-there', author: 'ana' });
 		expect(post.site).toBe('main');
 		expect(db.prepare("SELECT id FROM entries WHERE collection = 'settings'").get()).toEqual({ id: 'settings:shop' });
@@ -56,7 +60,11 @@ describe('import and export', () => {
 	it('moves everything to another database, and updates on a second run', () => {
 		const from = openDb(':memory:');
 		importData(from, config, seed);
-		from.prepare("INSERT INTO media (id, filename, mime_type, size, created_at) VALUES ('m1', 'a.png', 'image/png', 3, '')").run();
+		from
+			.prepare(
+				"INSERT INTO media (id, filename, mime_type, size, created_at) VALUES ('m1', 'a.png', 'image/png', 3, '')",
+			)
+			.run();
 		from.exec("UPDATE entries SET data = json_set(data, '$.cover', 'm1') WHERE collection = 'posts'");
 		const file = JSON.parse(JSON.stringify(exportData(from, config)));
 		const to = openDb(':memory:');

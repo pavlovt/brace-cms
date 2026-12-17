@@ -35,7 +35,9 @@ export const actions: Actions = {
 		return { link: { email: result.data.email, reset: false, url: linkFor(url, result.data.token) } };
 	},
 	reset: async ({ request, url }) => {
-		const result = await api<InviteInfo & { token: string }>(`/api/users/${await idOf(request)}/reset`, { method: 'POST' });
+		const result = await api<InviteInfo & { token: string }>(`/api/users/${await idOf(request)}/reset`, {
+			method: 'POST',
+		});
 		if (!result.ok) return fail(result.status, { message: m.load_failed() });
 		return { link: { email: result.data.email, reset: true, url: linkFor(url, result.data.token) } };
 	},
@@ -59,7 +61,10 @@ export const actions: Actions = {
 	requireTwoFactor: async ({ request }) => {
 		const required = (await request.formData()).get('required') === 'on';
 		const result = await api('/api/users/two-factor', { method: 'PUT', body: { required } });
-		if (!result.ok) return fail(result.status, { message: result.status === 409 ? m.two_factor_required_own() : m.something_wrong() });
+		if (!result.ok)
+			return fail(result.status, {
+				message: result.status === 409 ? m.two_factor_required_own() : m.something_wrong(),
+			});
 		return { twoFactorRequired: required };
 	},
 	revoke: async ({ request }) => {

@@ -11,7 +11,11 @@ const config = defineConfig({
 			workflow: { stages: [{ name: 'draft' }, { name: 'review' }, { name: 'ready' }] },
 			fields: [{ name: 'title', type: 'text' }],
 		},
-		{ slug: 'secrets', access: { read: ({ user }) => user?.role === 'admin' }, fields: [{ name: 'title', type: 'text' }] },
+		{
+			slug: 'secrets',
+			access: { read: ({ user }) => user?.role === 'admin' },
+			fields: [{ name: 'title', type: 'text' }],
+		},
 	],
 });
 
@@ -26,7 +30,8 @@ describe('the dashboard', () => {
 			});
 			return { status: res.status, body: (await res.json()) as any };
 		};
-		const admin = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body.token;
+		const admin = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' }))
+			.body.token;
 		const invite = (await send('POST', '/api/users/invites', { email: 'a@example.com', role: 'author' }, admin)).body;
 		const code = invite.token ?? invite.url.split('/').at(-1);
 		const author = (await send('POST', `/api/auth/invite/${code}`, { password: 'correct horse' })).body.token;
@@ -38,7 +43,10 @@ describe('the dashboard', () => {
 		await send('POST', '/api/secrets', { title: 'Hidden' }, admin);
 		// scheduling takes the publish stage
 		await send('POST', `/api/posts/${plain}/stage`, { stage: 'ready' }, admin);
-		expect((await send('POST', `/api/posts/${plain}/schedule`, { action: 'publish', at: '2099-01-01T00:00:00Z' }, admin)).status).toBeLessThan(300);
+		expect(
+			(await send('POST', `/api/posts/${plain}/schedule`, { action: 'publish', at: '2099-01-01T00:00:00Z' }, admin))
+				.status,
+		).toBeLessThan(300);
 
 		expect((await send('GET', '/api/dashboard')).status).toBe(401);
 		const mine = (await send('GET', '/api/dashboard', undefined, admin)).body;

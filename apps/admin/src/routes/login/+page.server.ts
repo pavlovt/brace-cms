@@ -6,7 +6,14 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	if (locals.user) redirect(303, localizeHref('/'));
-	const status = await api<{ setupRequired: boolean; passwordLogin?: boolean; passwordReset?: boolean; magicLinks?: boolean; passkeys?: boolean; providers?: { name: string; label: string }[] }>('/api/auth/status');
+	const status = await api<{
+		setupRequired: boolean;
+		passwordLogin?: boolean;
+		passwordReset?: boolean;
+		magicLinks?: boolean;
+		passkeys?: boolean;
+		providers?: { name: string; label: string }[];
+	}>('/api/auth/status');
 	if (status.ok && status.data.setupRequired) redirect(303, localizeHref('/setup'));
 	const passwordLogin = !status.ok || status.data.passwordLogin !== false;
 	return {
@@ -17,19 +24,30 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 		passkeys: status.ok && !!status.data.passkeys,
 		providers: status.ok ? (status.data.providers ?? []) : [],
 		// what went wrong when a provider sent the browser back
-		problem: url.searchParams.get('error') === 'no_account' ? m.oauth_no_account() : url.searchParams.get('error') === 'oauth' ? m.oauth_failed() : null,
+		problem:
+			url.searchParams.get('error') === 'no_account'
+				? m.oauth_no_account()
+				: url.searchParams.get('error') === 'oauth'
+					? m.oauth_failed()
+					: null,
 	};
 };
 
 const locked = (body: Record<string, unknown>) => m.login_locked({ minutes: Math.ceil(Number(body.retryAfter) / 60) });
 
 /** Asks for an email with a link. The answer is the same for any email, so it says nothing about who has an account. */
-const emailed = (path: string) => async ({ request }: { request: Request }) => {
-	const email = String((await request.formData()).get('email') ?? '');
-	const result = await api(path, { method: 'POST', body: { email } });
-	if (!result.ok && result.status === 429) return fail(429, { email, linkMessage: m.link_limited({ minutes: Math.ceil(Number(result.body.retryAfter) / 60) }) });
-	return { email, linkMessage: m.link_sent() };
-};
+const emailed =
+	(path: string) =>
+	async ({ request }: { request: Request }) => {
+		const email = String((await request.formData()).get('email') ?? '');
+		const result = await api(path, { method: 'POST', body: { email } });
+		if (!result.ok && result.status === 429)
+			return fail(429, {
+				email,
+				linkMessage: m.link_limited({ minutes: Math.ceil(Number(result.body.retryAfter) / 60) }),
+			});
+		return { email, linkMessage: m.link_sent() };
+	};
 
 export const actions: Actions = {
 	reset: emailed('/api/auth/password-reset'),
@@ -54,12 +72,15 @@ export const actions: Actions = {
 	code: async ({ request, cookies, url }) => {
 		const code = String((await request.formData()).get('code') ?? '');
 		const ticket = cookies.get(loginCookie);
-		const result = ticket ? await api<{ token: string }>('/api/auth/login/code', { method: 'POST', body: { ticket, code } }) : null;
+		const result = ticket
+			? await api<{ token: string }>('/api/auth/login/code', { method: 'POST', body: { ticket, code } })
+			: null;
 		if (!result || (!result.ok && result.body.error === 'login_expired')) {
 			cookies.delete(loginCookie, { path: '/' });
 			return fail(401, { message: m.code_expired() });
 		}
-		if (!result.ok) return fail(result.status, { message: result.status === 429 ? locked(result.body) : m.code_wrong() });
+		if (!result.ok)
+			return fail(result.status, { message: result.status === 429 ? locked(result.body) : m.code_wrong() });
 		cookies.delete(loginCookie, { path: '/' });
 		setSessionCookie(cookies, url, result.data.token);
 		redirect(303, localizeHref('/'));

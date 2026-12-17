@@ -9,7 +9,8 @@ const rows = (page: Page) => page.locator('tbody tr');
 async function posts(api: Api, count: number, extra: (i: number) => Record<string, unknown> = () => ({})) {
 	const word = unique('batch').split(' ')[1];
 	const made = [];
-	for (let i = 1; i <= count; i++) made.push(await api('POST', '/api/posts', { title: `${word} post ${String(i).padStart(2, '0')}`, ...extra(i) }));
+	for (let i = 1; i <= count; i++)
+		made.push(await api('POST', '/api/posts', { title: `${word} post ${String(i).padStart(2, '0')}`, ...extra(i) }));
 	return { word, made };
 }
 
@@ -183,7 +184,9 @@ test('entries of an orderable collection are moved with the arrow keys', async (
 
 	await page.goto('/pages');
 	await expect(rows(page).nth(0)).toContainText(a.title.en);
-	await page.getByRole('button', { name: `Move ${a.title.en}: drag, or use the up and down arrows` }).press('ArrowDown');
+	await page
+		.getByRole('button', { name: `Move ${a.title.en}: drag, or use the up and down arrows` })
+		.press('ArrowDown');
 	await expect(rows(page).nth(0)).toContainText(b.title.en);
 	await expect(rows(page).nth(1)).toContainText(a.title.en);
 	const list = await api('GET', '/api/pages?sort=order&limit=2&draft=1');
@@ -191,28 +194,32 @@ test('entries of an orderable collection are moved with the arrow keys', async (
 });
 
 // the trash is shared by everything, so these run one after another
-test.describe.serial('the trash', () => {
-	test('a deleted entry is restored as a draft', async ({ page, api }) => {
-		const post = await api('POST', '/api/posts?publish=1', { title: unique('Trashed') });
-		await api('DELETE', `/api/posts/${post.id}`);
-		await page.goto('/trash');
-		await page.getByRole('button', { name: `Restore: ${post.title}` }).click();
-		await expect(toast(page, 'Restored as a draft')).toBeVisible();
-		expect((await api('GET', `/api/posts/${post.id}?draft=1`)).status).toBe('draft');
-	});
+test.describe
+	.serial('the trash', () => {
+		test('a deleted entry is restored as a draft', async ({ page, api }) => {
+			const post = await api('POST', '/api/posts?publish=1', { title: unique('Trashed') });
+			await api('DELETE', `/api/posts/${post.id}`);
+			await page.goto('/trash');
+			await page.getByRole('button', { name: `Restore: ${post.title}` }).click();
+			await expect(toast(page, 'Restored as a draft')).toBeVisible();
+			expect((await api('GET', `/api/posts/${post.id}?draft=1`)).status).toBe('draft');
+		});
 
-	test('an entry is deleted forever, and the trash emptied', async ({ page, api }) => {
-		const one = await api('POST', '/api/posts', { title: unique('Gone') });
-		const two = await api('POST', '/api/posts', { title: unique('Gone too') });
-		await api('DELETE', `/api/posts/${one.id}`);
-		await api('DELETE', `/api/posts/${two.id}`);
-		await page.goto('/trash');
-		await page.getByRole('row', { name: new RegExp(one.title) }).getByRole('button', { name: 'Delete forever' }).click();
-		await page.getByRole('alertdialog').getByRole('button', { name: 'Delete forever' }).click();
-		await expect(page.getByRole('row', { name: new RegExp(one.title) })).toHaveCount(0);
+		test('an entry is deleted forever, and the trash emptied', async ({ page, api }) => {
+			const one = await api('POST', '/api/posts', { title: unique('Gone') });
+			const two = await api('POST', '/api/posts', { title: unique('Gone too') });
+			await api('DELETE', `/api/posts/${one.id}`);
+			await api('DELETE', `/api/posts/${two.id}`);
+			await page.goto('/trash');
+			await page
+				.getByRole('row', { name: new RegExp(one.title) })
+				.getByRole('button', { name: 'Delete forever' })
+				.click();
+			await page.getByRole('alertdialog').getByRole('button', { name: 'Delete forever' }).click();
+			await expect(page.getByRole('row', { name: new RegExp(one.title) })).toHaveCount(0);
 
-		await page.getByRole('button', { name: 'Empty the trash' }).click();
-		await page.getByRole('alertdialog').getByRole('button', { name: 'Delete forever' }).click();
-		await expect(page.getByText('The trash is empty.')).toBeVisible();
+			await page.getByRole('button', { name: 'Empty the trash' }).click();
+			await page.getByRole('alertdialog').getByRole('button', { name: 'Delete forever' }).click();
+			await expect(page.getByText('The trash is empty.')).toBeVisible();
+		});
 	});
-});

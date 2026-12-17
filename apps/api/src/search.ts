@@ -29,7 +29,9 @@ function textOf(field: Field, value: unknown): string[] {
 			return Array.isArray(value) ? value.flatMap((row) => of(field.fields, row)) : [];
 		case 'blocks':
 			return Array.isArray(value)
-				? value.flatMap((row) => of(field.blocks.find((b) => b.slug === (row as { blockType?: string })?.blockType)?.fields ?? [], row))
+				? value.flatMap((row) =>
+						of(field.blocks.find((b) => b.slug === (row as { blockType?: string })?.blockType)?.fields ?? [], row),
+					)
 				: [];
 		default:
 			return [];
@@ -79,7 +81,10 @@ export function syncSearch(db: DatabaseSync, config: Config) {
 	const names = columns.join(', ');
 	const values = (row: string) =>
 		columns
-			.map((c) => `brace_search_text(${row}.collection, ${row}.${c.startsWith('d') ? 'data' : 'published'}, ${c.slice(1) || 'NULL'})`)
+			.map(
+				(c) =>
+					`brace_search_text(${row}.collection, ${row}.${c.startsWith('d') ? 'data' : 'published'}, ${c.slice(1) || 'NULL'})`,
+			)
 			.join(', ');
 
 	const wanted = JSON.stringify(
@@ -95,16 +100,20 @@ export function syncSearch(db: DatabaseSync, config: Config) {
 		// so that adding or removing a read rule rebuilds too
 		(_, value) => (typeof value === 'function' ? 'function' : value),
 	);
-	const saved = db.prepare(`SELECT value FROM settings WHERE key = 'search_index'`).get() as { value: string } | undefined;
+	const saved = db.prepare(`SELECT value FROM settings WHERE key = 'search_index'`).get() as
+		| { value: string }
+		| undefined;
 	if (saved?.value !== wanted || !db.prepare(`SELECT 1 FROM sqlite_master WHERE name = 'entries_search'`).get()) {
 		db.exec('BEGIN');
 		try {
 			db.exec('DROP TABLE IF EXISTS entries_search');
-			db.exec(`CREATE VIRTUAL TABLE entries_search USING fts5(${names}, content='', contentless_delete=1, tokenize='${tokenizer}')`);
-			db.exec(`INSERT INTO entries_search (rowid, ${names}) SELECT rowid, ${values('entries')} FROM entries`);
-			db.prepare(`INSERT INTO settings (key, value) VALUES ('search_index', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`).run(
-				wanted,
+			db.exec(
+				`CREATE VIRTUAL TABLE entries_search USING fts5(${names}, content='', contentless_delete=1, tokenize='${tokenizer}')`,
 			);
+			db.exec(`INSERT INTO entries_search (rowid, ${names}) SELECT rowid, ${values('entries')} FROM entries`);
+			db.prepare(
+				`INSERT INTO settings (key, value) VALUES ('search_index', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+			).run(wanted);
 			db.exec('COMMIT');
 		} catch (e) {
 			db.exec('ROLLBACK');

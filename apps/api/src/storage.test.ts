@@ -7,18 +7,32 @@ import { createApp } from './app.ts';
 import { openDb } from './db.ts';
 import { emptyHash, signRequest } from './storage.ts';
 
-const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+const png = Buffer.from(
+	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+	'base64',
+);
 
 describe('signing', () => {
 	// the examples in Amazon's S3 documentation, "Signature Calculations for the Authorization Header"
-	const keys = { accessKeyId: 'AKIAIOSFODNN7EXAMPLE', secretAccessKey: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY', region: 'us-east-1', service: 's3', amzDate: '20130524T000000Z' };
+	const keys = {
+		accessKeyId: 'AKIAIOSFODNN7EXAMPLE',
+		secretAccessKey: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
+		region: 'us-east-1',
+		service: 's3',
+		amzDate: '20130524T000000Z',
+	};
 
 	it('signs a GET with a range', () => {
 		const authorization = signRequest({
 			...keys,
 			method: 'GET',
 			url: new URL('https://examplebucket.s3.amazonaws.com/test.txt'),
-			headers: { host: 'examplebucket.s3.amazonaws.com', range: 'bytes=0-9', 'x-amz-content-sha256': emptyHash, 'x-amz-date': keys.amzDate },
+			headers: {
+				host: 'examplebucket.s3.amazonaws.com',
+				range: 'bytes=0-9',
+				'x-amz-content-sha256': emptyHash,
+				'x-amz-date': keys.amzDate,
+			},
 			payloadHash: emptyHash,
 		});
 		expect(authorization).toBe(
@@ -49,7 +63,11 @@ describe('signing', () => {
 			...keys,
 			method: 'GET',
 			url: new URL('https://examplebucket.s3.amazonaws.com/?max-keys=2&prefix=J'),
-			headers: { host: 'examplebucket.s3.amazonaws.com', 'x-amz-content-sha256': emptyHash, 'x-amz-date': keys.amzDate },
+			headers: {
+				host: 'examplebucket.s3.amazonaws.com',
+				'x-amz-content-sha256': emptyHash,
+				'x-amz-date': keys.amzDate,
+			},
 			payloadHash: emptyHash,
 		});
 		expect(authorization).toContain('Signature=34b48302e7b5fa45bde8084f4b7868a86f0a534bc59db6670ed5711ef69dc6f7');
@@ -75,9 +93,11 @@ function bucket(fail?: number) {
 			return new Response(null, { status: 204 });
 		}
 		if (url.searchParams.get('list-type') === '2') {
-			const prefix = `${decodeURIComponent(url.pathname.slice(1))}/${url.searchParams.get("prefix")}`;
+			const prefix = `${decodeURIComponent(url.pathname.slice(1))}/${url.searchParams.get('prefix')}`;
 			const keys = [...files.keys()].filter((k) => k.startsWith(prefix));
-			return new Response(`<ListBucketResult><IsTruncated>false</IsTruncated>${keys.map((k) => `<Contents><Key>${k.replace(/^[^/]+\//, '')}</Key></Contents>`).join('')}</ListBucketResult>`);
+			return new Response(
+				`<ListBucketResult><IsTruncated>false</IsTruncated>${keys.map((k) => `<Contents><Key>${k.replace(/^[^/]+\//, '')}</Key></Contents>`).join('')}</ListBucketResult>`,
+			);
 		}
 		const file = files.get(key);
 		return file ? new Response(new Uint8Array(file)) : new Response('<Error/>', { status: 404 });
@@ -89,7 +109,15 @@ async function setup(options: { pathStyle?: boolean; fail?: number } = {}) {
 	const remote = bucket(options.fail);
 	const config = defineConfig({
 		media: {
-			storage: { type: 's3', bucket: 'site-files', endpoint: 'https://objects.example.test', region: 'auto', accessKeyId: 'KEYID', secretAccessKey: 'SECRET', pathStyle: options.pathStyle },
+			storage: {
+				type: 's3',
+				bucket: 'site-files',
+				endpoint: 'https://objects.example.test',
+				region: 'auto',
+				accessKeyId: 'KEYID',
+				secretAccessKey: 'SECRET',
+				pathStyle: options.pathStyle,
+			},
 		},
 		collections: [{ slug: 'posts', fields: [{ name: 'title', type: 'text' }] }],
 	});
@@ -107,7 +135,8 @@ async function setup(options: { pathStyle?: boolean; fail?: number } = {}) {
 		form.set('file', new File([new Uint8Array(png)], 'dot.png', { type: 'image/png' }));
 		return app.request('/api/media', { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: form });
 	};
-	const del = (id: string) => app.request(`/api/media/${id}`, { method: 'DELETE', headers: { authorization: `Bearer ${token}` } });
+	const del = (id: string) =>
+		app.request(`/api/media/${id}`, { method: 'DELETE', headers: { authorization: `Bearer ${token}` } });
 	return { app, remote, upload, del };
 }
 
@@ -120,7 +149,9 @@ describe('media in a bucket', () => {
 		// path style, under the file's id: the layout of the uploads folder
 		expect([...remote.files.keys()]).toEqual([`site-files/${media.id}/dot.png`]);
 		expect(remote.requests[0].url.href).toBe(`https://objects.example.test/site-files/${media.id}/dot.png`);
-		expect(remote.requests[0].authorization).toMatch(/^AWS4-HMAC-SHA256 Credential=KEYID\/\d{8}\/auto\/s3\/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=[0-9a-f]{64}$/);
+		expect(remote.requests[0].authorization).toMatch(
+			/^AWS4-HMAC-SHA256 Credential=KEYID\/\d{8}\/auto\/s3\/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=[0-9a-f]{64}$/,
+		);
 
 		const file = await app.request(media.url);
 		expect(file.status).toBe(200);
@@ -151,7 +182,10 @@ describe('media in a bucket', () => {
 		const { app, upload } = await setup({ fail: 403 });
 		const res = await upload();
 		expect(res.status).toBe(502);
-		expect(await res.json()).toEqual({ error: 'storage_failed', message: 'the file was not stored: the bucket answered 403' });
+		expect(await res.json()).toEqual({
+			error: 'storage_failed',
+			message: 'the file was not stored: the bucket answered 403',
+		});
 		const list = await app.request('/api/media', { headers: { authorization: 'Bearer none' } });
 		expect(list.status).toBe(401);
 	});

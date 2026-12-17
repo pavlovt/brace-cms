@@ -44,7 +44,9 @@ export function createUsers(
 	const listUsers = db.prepare('SELECT id, email, role, created_at, totp_enabled_at FROM users ORDER BY created_at');
 	const getUser = db.prepare('SELECT id, email, role, created_at, totp_enabled_at FROM users WHERE id = ?');
 	const getSetting = db.prepare('SELECT value FROM settings WHERE key = ?');
-	const setSetting = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value');
+	const setSetting = db.prepare(
+		'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+	);
 	const userByEmail = db.prepare('SELECT id FROM users WHERE email = ?');
 	const countAdmins = db.prepare("SELECT count(*) AS n FROM users WHERE role = 'admin'");
 	const setRole = db.prepare('UPDATE users SET role = ? WHERE id = ?');
@@ -105,7 +107,8 @@ export function createUsers(
 		const parsed = v.safeParse(newInvite, await c.req.json());
 		if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
 		const { email, role } = parsed.output;
-		if (userByEmail.get(email)) return c.json({ error: 'invalid', issues: { email: ['A user with this email already exists'] } }, 400);
+		if (userByEmail.get(email))
+			return c.json({ error: 'invalid', issues: { email: ['A user with this email already exists'] } }, 400);
 		note(c, { action: 'user.invite', collection: 'users', details: { email, role } });
 		return invite(c, email, role, null);
 	});
@@ -122,7 +125,12 @@ export function createUsers(
 		const parsed = v.safeParse(v.object({ role: roleSchema }), await c.req.json());
 		if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
 		if (parsed.output.role !== 'admin' && lastAdmin(user)) return c.json({ error: 'last_admin' }, 409);
-		note(c, { action: 'user.role', collection: 'users', entryId: user.id, details: { email: user.email, from: user.role, to: parsed.output.role } });
+		note(c, {
+			action: 'user.role',
+			collection: 'users',
+			entryId: user.id,
+			details: { email: user.email, from: user.role, to: parsed.output.role },
+		});
 		setRole.run(parsed.output.role, user.id);
 		return c.json(toUser({ ...user, role: parsed.output.role }));
 	});
@@ -140,7 +148,12 @@ export function createUsers(
 		if (lastAdmin(user)) return c.json({ error: 'last_admin' }, 409);
 		// their sessions and reset links go with them; their entries stay
 		deleteUser.run(user.id);
-		note(c, { action: 'user.remove', collection: 'users', entryId: user.id, details: { email: user.email, role: user.role } });
+		note(c, {
+			action: 'user.remove',
+			collection: 'users',
+			entryId: user.id,
+			details: { email: user.email, role: user.role },
+		});
 		return c.body(null, 204);
 	});
 

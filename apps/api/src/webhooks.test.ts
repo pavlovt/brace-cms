@@ -9,16 +9,24 @@ const later = () => Date.now() + 2 * 3_600_000;
 describe('webhook delivery retention', () => {
 	const setup = (options: { keepDays?: number | false } = {}) => {
 		const db = openDb(':memory:');
-		const webhooks = createWebhooks(db, { fetchFn: (async () => new Response(null)) as unknown as typeof fetch, ...options });
+		const webhooks = createWebhooks(db, {
+			fetchFn: (async () => new Response(null)) as unknown as typeof fetch,
+			...options,
+		});
 		const add = (status: string, ageDays: number) => {
 			const at = new Date(Date.now() - ageDays * day).toISOString();
 			const { lastInsertRowid } = db
-				.prepare('INSERT INTO webhook_deliveries (webhook_id, event, payload, status, attempts, next_attempt_at, created_at) VALUES (?, ?, ?, ?, 1, NULL, ?)')
+				.prepare(
+					'INSERT INTO webhook_deliveries (webhook_id, event, payload, status, attempts, next_attempt_at, created_at) VALUES (?, ?, ?, ?, 1, NULL, ?)',
+				)
 				.run('hook', 'ping', '{}', status, at);
-			db.prepare('INSERT INTO webhook_attempts (delivery_id, at, status_code, error, duration_ms) VALUES (?, ?, 200, NULL, 5)').run(lastInsertRowid, at);
+			db.prepare(
+				'INSERT INTO webhook_attempts (delivery_id, at, status_code, error, duration_ms) VALUES (?, ?, 200, NULL, 5)',
+			).run(lastInsertRowid, at);
 			return Number(lastInsertRowid);
 		};
-		const ids = (table: string, column = 'id') => (db.prepare(`SELECT ${column} AS id FROM ${table} ORDER BY id`).all() as { id: number }[]).map((r) => r.id);
+		const ids = (table: string, column = 'id') =>
+			(db.prepare(`SELECT ${column} AS id FROM ${table} ORDER BY id`).all() as { id: number }[]).map((r) => r.id);
 		return { db, webhooks, add, ids };
 	};
 

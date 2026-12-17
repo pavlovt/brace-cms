@@ -6,7 +6,10 @@ const purgeBatch = 64;
  * `entries` maintains LRU order (oldest first, most recently used last); `expiry` tracks `until`
  * order separately so expired entries can be cleaned in O(1) batches even after LRU refreshes.
  */
-export function createBoundedLru<V extends { until: number }>(capacity = defaultCapacity, evictable: (entry: V) => boolean = () => true) {
+export function createBoundedLru<V extends { until: number }>(
+	capacity = defaultCapacity,
+	evictable: (entry: V) => boolean = () => true,
+) {
 	const cap = Math.max(1, Math.floor(capacity));
 	const entries = new Map<string, V>();
 	const expiry = new Map<string, number>();
@@ -80,7 +83,15 @@ export function createBoundedLru<V extends { until: number }>(capacity = default
  * seconds to wait when the key has used up its `max` in the window, or 0 when it may go ahead. For limiting
  * failures only, `blocked` asks without counting, `hit` is then called for each failure, and `clear` after a success.
  */
-export function createLimiter({ max, windowMs, capacity = defaultCapacity }: { max: number; windowMs: number; capacity?: number }) {
+export function createLimiter({
+	max,
+	windowMs,
+	capacity = defaultCapacity,
+}: {
+	max: number;
+	windowMs: number;
+	capacity?: number;
+}) {
 	// a key that has used up its tries is a lock, which churn from other keys must not push out
 	const seen = createBoundedLru<{ count: number; until: number }>(capacity, (entry) => entry.count < max);
 	return {
@@ -114,7 +125,15 @@ export function createLimiter({ max, windowMs, capacity = defaultCapacity }: { m
  * Sliding-window rate limiter backed by the bounded LRU, returning seconds to wait when `max` hits
  * have occurred inside `windowMs`, or 0 when allowed.
  */
-export function createSlidingLimiter({ max, windowMs, capacity = defaultCapacity }: { max: number; windowMs: number; capacity?: number }) {
+export function createSlidingLimiter({
+	max,
+	windowMs,
+	capacity = defaultCapacity,
+}: {
+	max: number;
+	windowMs: number;
+	capacity?: number;
+}) {
 	const seen = createBoundedLru<{ times: number[]; until: number }>(capacity);
 	return {
 		hit(key: string): number {

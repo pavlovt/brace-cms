@@ -69,11 +69,14 @@ test('the check mark of a select is at the end of its option', async ({ page, ap
 		const option = page.locator('[data-slot=select-item]').first();
 		await expect(option).toBeVisible();
 		// room for the check mark at the end, a little at the start
-		const padding = await option.evaluate((el, [end, start]) => {
-			const style = getComputedStyle(el) as unknown as Record<string, string>;
-			return [parseFloat(style[`padding${end}`]), parseFloat(style[`padding${start}`])];
-		}, [endSide, startSide]);
-		expect(padding[0], `${prefix || "en"}: ${padding}`).toBeGreaterThan(padding[1]);
+		const padding = await option.evaluate(
+			(el, [end, start]) => {
+				const style = getComputedStyle(el) as unknown as Record<string, string>;
+				return [parseFloat(style[`padding${end}`]), parseFloat(style[`padding${start}`])];
+			},
+			[endSide, startSide],
+		);
+		expect(padding[0], `${prefix || 'en'}: ${padding}`).toBeGreaterThan(padding[1]);
 		await page.keyboard.press('Escape');
 	}
 });

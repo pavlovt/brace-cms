@@ -21,8 +21,26 @@ export type Preview = {
 };
 
 export const fieldTypes: Field['type'][] = [
-	'text', 'textarea', 'richText', 'number', 'boolean', 'date', 'datetime', 'select', 'relation', 'upload', 'slug', 'email', 'url', 'color',
-	'tags', 'embed', 'json', 'group', 'array', 'blocks',
+	'text',
+	'textarea',
+	'richText',
+	'number',
+	'boolean',
+	'date',
+	'datetime',
+	'select',
+	'relation',
+	'upload',
+	'slug',
+	'email',
+	'url',
+	'color',
+	'tags',
+	'embed',
+	'json',
+	'group',
+	'array',
+	'blocks',
 ];
 
 /** A field being edited: loosely typed, since its type can still change. */

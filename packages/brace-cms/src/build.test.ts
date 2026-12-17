@@ -22,7 +22,9 @@ describe('build --binary', () => {
 	it('asks for postject before it makes anything', async () => {
 		const dir = temp();
 		const out = join(dir, 'bin', 'app');
-		await expect(build({ configPath: join(dir, 'cms.config.mjs'), out, binary: true, version: '1.0.0' })).rejects.toThrow(/needs postject/);
+		await expect(
+			build({ configPath: join(dir, 'cms.config.mjs'), out, binary: true, version: '1.0.0' }),
+		).rejects.toThrow(/needs postject/);
 		expect(existsSync(join(dir, 'bin'))).toBe(false);
 	});
 
@@ -47,13 +49,21 @@ describe('build --binary', () => {
 		const inject = vi.fn(async () => {});
 		await makeExecutable(exe, Buffer.from('blob'), inject, node);
 		expect(existsSync(exe)).toBe(true);
-		expect(inject).toHaveBeenCalledWith(exe, 'NODE_SEA_BLOB', Buffer.from('blob'), expect.objectContaining({ sentinelFuse: expect.any(String) }));
+		expect(inject).toHaveBeenCalledWith(
+			exe,
+			'NODE_SEA_BLOB',
+			Buffer.from('blob'),
+			expect.objectContaining({ sentinelFuse: expect.any(String) }),
+		);
 	});
 
 	it('names the packages the program could not load from where it runs', () => {
 		const dir = temp();
 		mkdirSync(join(dir, 'node_modules', 'present'), { recursive: true });
-		writeFileSync(join(dir, 'node_modules', 'present', 'package.json'), '{"name":"present","version":"1.0.0","main":"index.js"}');
+		writeFileSync(
+			join(dir, 'node_modules', 'present', 'package.json'),
+			'{"name":"present","version":"1.0.0","main":"index.js"}',
+		);
 		writeFileSync(join(dir, 'node_modules', 'present', 'index.js'), '');
 		expect(missingPeers(dir, ['present', 'absent'])).toEqual(['absent']);
 	});
@@ -61,10 +71,14 @@ describe('build --binary', () => {
 	it('finds an optional package in the folder it runs in, from the data URL the app is loaded from', () => {
 		const dir = temp();
 		mkdirSync(join(dir, 'node_modules', 'fake-peer'), { recursive: true });
-		writeFileSync(join(dir, 'node_modules', 'fake-peer', 'package.json'), '{"name":"fake-peer","version":"1.0.0","main":"index.js"}');
+		writeFileSync(
+			join(dir, 'node_modules', 'fake-peer', 'package.json'),
+			'{"name":"fake-peer","version":"1.0.0","main":"index.js"}',
+		);
 		writeFileSync(join(dir, 'node_modules', 'fake-peer', 'index.js'), "module.exports = 'found';");
 		const script = join(temp(), 'starter.cjs');
-		const load = (name: string) => `import('data:text/javascript,' + encodeURIComponent('const m = await import(${JSON.stringify(name)}); console.log(m.default);')).catch((e) => console.log('failed ' + e.code));`;
+		const load = (name: string) =>
+			`import('data:text/javascript,' + encodeURIComponent('const m = await import(${JSON.stringify(name)}); console.log(m.default);')).catch((e) => console.log('failed ' + e.code));`;
 		writeFileSync(script, `${peerResolver}${load('fake-peer')}`);
 		const found = spawnSync(process.execPath, [script], { cwd: dir, encoding: 'utf8' });
 		expect(found.stdout.trim(), found.stderr).toBe('found');

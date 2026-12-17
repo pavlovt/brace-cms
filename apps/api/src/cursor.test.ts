@@ -33,7 +33,10 @@ async function setup() {
 	};
 	// ranks 1, 1, 2, 3, 3 and three entries without one, so ties and nulls fall on page boundaries
 	for (const rank of [1, 1, 2, 3, 3, undefined, undefined, undefined]) {
-		await call('POST', '/api/posts?publish=1', { title: `T${rank ?? 'none'}`, ...(rank === undefined ? {} : { rank }) });
+		await call('POST', '/api/posts?publish=1', {
+			title: `T${rank ?? 'none'}`,
+			...(rank === undefined ? {} : { rank }),
+		});
 	}
 	return call;
 }
@@ -45,7 +48,10 @@ async function walk(call: Awaited<ReturnType<typeof setup>>, query: string) {
 	const ids: string[] = [];
 	let after: string | null = null;
 	for (let guard = 0; guard < 10; guard++) {
-		const res: { status: number; body: Page } = await call('GET', `/api/posts?limit=3${query}${after ? `&after=${after}` : ''}`);
+		const res: { status: number; body: Page } = await call(
+			'GET',
+			`/api/posts?limit=3${query}${after ? `&after=${after}` : ''}`,
+		);
 		expect(res.status).toBe(200);
 		ids.push(...res.body.docs.map((d) => d.id));
 		if (!(after = res.body.next)) break;
@@ -65,7 +71,9 @@ describe('paging with a cursor', () => {
 
 	it('works for drafts, and with a filter', async () => {
 		const call = await setup();
-		const whole = (await call('GET', '/api/posts?draft=1&limit=100&sort=-rank&where[rank][gte]=1')).body.docs.map((d: { id: string }) => d.id);
+		const whole = (await call('GET', '/api/posts?draft=1&limit=100&sort=-rank&where[rank][gte]=1')).body.docs.map(
+			(d: { id: string }) => d.id,
+		);
 		expect(whole).toHaveLength(5);
 		expect(await walk(call, '&draft=1&sort=-rank&where[rank][gte]=1')).toEqual(whole);
 	});

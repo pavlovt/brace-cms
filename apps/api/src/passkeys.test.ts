@@ -19,7 +19,9 @@ function fakeWebAuthn() {
 			return { challenge: `reg-${++n}`, rp: { id: a.rpId }, excludeCredentials: a.exclude };
 		},
 		async verifyRegistration({ response }) {
-			return response.ok ? { id: response.id, publicKey: Buffer.from('key'), counter: 0, transports: ['internal'] } : null;
+			return response.ok
+				? { id: response.id, publicKey: Buffer.from('key'), counter: 0, transports: ['internal'] }
+				: null;
 		},
 		async authenticationOptions(a) {
 			seen.push(a);
@@ -43,12 +45,22 @@ async function setup() {
 	const db = openDb(':memory:');
 	const app = createApp({ config, db, webauthn: fake.webauthn });
 	const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
-		app.request(path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
-	const { token } = (await (await post('/api/auth/setup', { email: 'a@example.test', password: 'password123' })).json()) as { token: string };
+		app.request(path, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', ...headers },
+			body: JSON.stringify(body),
+		});
+	const { token } = (await (
+		await post('/api/auth/setup', { email: 'a@example.test', password: 'password123' })
+	).json()) as { token: string };
 	const as = { authorization: `Bearer ${token}` };
 	const register = async (id = 'cred-1', ok = true) => {
 		const options = (await (await post('/api/auth/passkeys/options', {}, as)).json()) as { challenge: string };
-		return post('/api/auth/passkeys', { response: answer(options.challenge, { id, ok }), name: 'Laptop', password: 'password123' }, as);
+		return post(
+			'/api/auth/passkeys',
+			{ response: answer(options.challenge, { id, ok }), name: 'Laptop', password: 'password123' },
+			as,
+		);
 	};
 	const login = async (id: string, extra: Record<string, unknown>) => {
 		const options = (await (await post('/api/auth/passkey/options', {})).json()) as { challenge: string };
@@ -61,7 +73,11 @@ describe('passkeys and the password', () => {
 	it('are added only with the password', async () => {
 		const { post, as, db } = await setup();
 		const { challenge } = (await (await post('/api/auth/passkeys/options', {}, as)).json()) as { challenge: string };
-		const body = (password?: string) => ({ response: answer(challenge, { id: 'cred-9', ok: true }), name: 'Laptop', password });
+		const body = (password?: string) => ({
+			response: answer(challenge, { id: 'cred-9', ok: true }),
+			name: 'Laptop',
+			password,
+		});
 		expect((await post('/api/auth/passkeys', body(), as)).status).toBe(401);
 		expect((await post('/api/auth/passkeys', body('wrong-password'), as)).status).toBe(401);
 		expect(db.prepare('SELECT count(*) AS n FROM passkeys').get()).toEqual({ n: 0 });
@@ -70,12 +86,18 @@ describe('passkeys and the password', () => {
 });
 
 describe('removing a passkey', () => {
-	it('needs the password, and ends the account\'s other sessions', async () => {
+	it("needs the password, and ends the account's other sessions", async () => {
 		const { app, post, as, register } = await setup();
 		expect((await register()).status).toBe(201);
-		const second = { authorization: `Bearer ${((await (await post('/api/auth/login', { email: 'a@example.test', password: 'password123' })).json()) as { token: string }).token}` };
+		const second = {
+			authorization: `Bearer ${((await (await post('/api/auth/login', { email: 'a@example.test', password: 'password123' })).json()) as { token: string }).token}`,
+		};
 		const remove = (password?: string) =>
-			app.request('/api/auth/passkeys/cred-1', { method: 'DELETE', headers: { ...as, 'content-type': 'application/json' }, body: JSON.stringify({ password }) });
+			app.request('/api/auth/passkeys/cred-1', {
+				method: 'DELETE',
+				headers: { ...as, 'content-type': 'application/json' },
+				body: JSON.stringify({ password }),
+			});
 		expect((await remove()).status).toBe(401);
 		expect((await remove('wrong-password')).status).toBe(401);
 		expect((await app.request('/api/auth/me', { headers: second })).status).toBe(200);
@@ -90,9 +112,20 @@ describe('passkeys', () => {
 		const { app, as, register, fake } = await setup();
 		expect((await register()).status).toBe(201);
 		expect(fake.seen[0]).toMatchObject({ rpId: 'cms.example.test' });
-		const list = (await (await app.request('/api/auth/passkeys', { headers: as })).json()) as { credential_id: string; name: string }[];
+		const list = (await (await app.request('/api/auth/passkeys', { headers: as })).json()) as {
+			credential_id: string;
+			name: string;
+		}[];
 		expect(list).toMatchObject([{ credential_id: 'cred-1', name: 'Laptop' }]);
-		expect((await app.request('/api/auth/passkeys/cred-1', { method: 'DELETE', headers: { ...as, 'content-type': 'application/json' }, body: JSON.stringify({ password: 'password123' }) })).status).toBe(204);
+		expect(
+			(
+				await app.request('/api/auth/passkeys/cred-1', {
+					method: 'DELETE',
+					headers: { ...as, 'content-type': 'application/json' },
+					body: JSON.stringify({ password: 'password123' }),
+				})
+			).status,
+		).toBe(204);
 		expect(await (await app.request('/api/auth/passkeys', { headers: as })).json()).toEqual([]);
 	});
 
@@ -107,7 +140,10 @@ describe('passkeys', () => {
 		const options = (await (await post('/api/auth/passkeys/options', {}, as)).json()) as { challenge: string };
 		const body = { response: answer(options.challenge, { id: 'c', ok: true }), password: 'password123' };
 		expect((await post('/api/auth/passkeys', body, as)).status).toBe(201);
-		expect((await post('/api/auth/passkeys', { response: { ...body.response, id: 'd' }, password: 'password123' }, as)).status).toBe(400);
+		expect(
+			(await post('/api/auth/passkeys', { response: { ...body.response, id: 'd' }, password: 'password123' }, as))
+				.status,
+		).toBe(400);
 	});
 
 	it('signs in with one, without a password or a code', async () => {
@@ -171,7 +207,9 @@ describe('a passkey as the second step', () => {
 		const s = await setup();
 		await s.register();
 		s.db.prepare('UPDATE users SET totp_secret = ?, totp_enabled_at = ?').run('c2VjcmV0', new Date().toISOString());
-		const { ticket } = (await (await s.post('/api/auth/login', { email: 'a@example.test', password: 'password123' })).json()) as { ticket: string };
+		const { ticket } = (await (
+			await s.post('/api/auth/login', { email: 'a@example.test', password: 'password123' })
+		).json()) as { ticket: string };
 		const options = async (t = ticket) => s.post('/api/auth/passkey/second/options', { ticket: t });
 		const finish = async (id: string, extra: Record<string, unknown> = { ok: true, counter: 1 }, t = ticket) => {
 			const res = await options(t);
@@ -193,12 +231,19 @@ describe('a passkey as the second step', () => {
 
 	it('refuses another user’s passkey, a login challenge, a wrong answer and an unknown ticket', async () => {
 		const { db, finish, post, ticket } = await atCodeStep();
-		db.prepare("INSERT INTO users (id, email, password_hash, role, created_at) VALUES ('u2', 'b@example.test', 'x', 'editor', 'x')").run();
-		db.prepare("INSERT INTO passkeys (credential_id, user_id, public_key, counter, name, created_at) VALUES ('cred-2', 'u2', 'k', 0, 'x', 'x')").run();
+		db.prepare(
+			"INSERT INTO users (id, email, password_hash, role, created_at) VALUES ('u2', 'b@example.test', 'x', 'editor', 'x')",
+		).run();
+		db.prepare(
+			"INSERT INTO passkeys (credential_id, user_id, public_key, counter, name, created_at) VALUES ('cred-2', 'u2', 'k', 0, 'x', 'x')",
+		).run();
 		expect((await finish('cred-2')).status).toBe(401);
 		expect((await finish('cred-1', { ok: false })).status).toBe(401);
 		const login = (await (await post('/api/auth/passkey/options', {})).json()) as { challenge: string };
-		const stolen = await post('/api/auth/passkey/second', { ticket, response: answer(login.challenge, { id: 'cred-1', ok: true, counter: 1 }) });
+		const stolen = await post('/api/auth/passkey/second', {
+			ticket,
+			response: answer(login.challenge, { id: 'cred-1', ok: true, counter: 1 }),
+		});
 		expect(stolen.status).toBe(401);
 		expect((await post('/api/auth/passkey/second/options', { ticket: 'nope' })).status).toBe(401);
 		expect((await post('/api/auth/passkey/second', { ticket: 'nope', response: {} })).status).toBe(401);

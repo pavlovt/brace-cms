@@ -15,7 +15,8 @@ const maxHeaderBytes = 8000;
  */
 export function tagHeaders(tags: Set<string>): { 'cache-tag': string; 'surrogate-key': string } {
 	let kept = [...tags].filter((tag) => tagPattern.test(tag) && tag !== 'brace');
-	if (Buffer.byteLength([...kept, 'brace'].join(',')) > maxHeaderBytes) kept = kept.filter((tag) => !tag.startsWith('entry:'));
+	if (Buffer.byteLength([...kept, 'brace'].join(',')) > maxHeaderBytes)
+		kept = kept.filter((tag) => !tag.startsWith('entry:'));
 	kept.push('brace');
 	return { 'cache-tag': kept.join(','), 'surrogate-key': kept.join(' ') };
 }
@@ -34,7 +35,8 @@ const tagsPerRequest = (purge: CachePurge) =>
 function fromEnv(env: Env, name: string) {
 	const value = env[name];
 	if (!value) throw new Error(`The environment variable ${name} is not set`);
-	if (/[^\t\x20-\x7e]/.test(value)) throw new Error(`The environment variable ${name} has a character a header can't hold`);
+	if (/[^\t\x20-\x7e]/.test(value))
+		throw new Error(`The environment variable ${name} has a character a header can't hold`);
 	return value;
 }
 
@@ -66,7 +68,9 @@ function purgeRequest(purge: CachePurge, tags: string[], env: Env): PurgeRequest
 	}
 	if (!Object.keys(headers).some((name) => name.toLowerCase() === 'content-type')) Object.assign(headers, json);
 	// one pass, so nothing put in is replaced again
-	const body = purge.body?.replace(/\{tags\}|\{tagsJson\}/g, (m) => (m === '{tags}' ? tags.join(',') : JSON.stringify(tags))) ?? JSON.stringify({ tags });
+	const body =
+		purge.body?.replace(/\{tags\}|\{tagsJson\}/g, (m) => (m === '{tags}' ? tags.join(',') : JSON.stringify(tags))) ??
+		JSON.stringify({ tags });
 	return { url: purge.url, method: (purge.method ?? 'POST').toUpperCase(), headers, body };
 }
 
@@ -91,7 +95,11 @@ export function purgeSender(purge: CachePurge | undefined, env: Env = process.en
 		if (!purge) throw new Error('No cache purge is configured');
 		const { tags } = JSON.parse(payload) as { tags?: unknown };
 		if (!Array.isArray(tags)) throw new Error('The purge has no tags');
-		const { url, method, headers, body } = purgeRequest(purge, tags.filter((tag) => typeof tag === 'string' && tagPattern.test(tag)), env);
+		const { url, method, headers, body } = purgeRequest(
+			purge,
+			tags.filter((tag) => typeof tag === 'string' && tagPattern.test(tag)),
+			env,
+		);
 		// an address of your own may be on this machine or the intranet, such as Varnish
 		return { url, init: { method, headers, body }, allowPrivate: purge.provider === 'url' };
 	};
@@ -116,7 +124,8 @@ export function createPurger({
 		const kept = [...new Set(tags)].filter((tag) => tagPattern.test(tag));
 		const size = tagsPerRequest(purge);
 		const ids: number[] = [];
-		for (let i = 0; i < kept.length; i += size) ids.push(webhooks.enqueueCustom(owner, purgeEvent, { tags: kept.slice(i, i + size) }));
+		for (let i = 0; i < kept.length; i += size)
+			ids.push(webhooks.enqueueCustom(owner, purgeEvent, { tags: kept.slice(i, i + size) }));
 		return ids;
 	};
 }

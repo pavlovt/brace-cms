@@ -53,7 +53,8 @@ function warnWhenSlow(db: DatabaseSync) {
 				} finally {
 					const took = performance.now() - started;
 					const text = sql.replace(/\s+/g, ' ').trim().slice(0, 300);
-					for (let w = requestWork.getStore(); w; w = w.parent) if (!w.slowest || took > w.slowest.ms) w.slowest = { sql: text, ms: took };
+					for (let w = requestWork.getStore(); w; w = w.parent)
+						if (!w.slowest || took > w.slowest.ms) w.slowest = { sql: text, ms: took };
 					if (took > slowStatementMs) console.warn(`brace-cms: a statement took ${Math.round(took)} ms: ${text}`);
 				}
 			}) as never;
@@ -77,7 +78,9 @@ export function markEntriesChanged(db: DatabaseSync) {
 
 /** Changes with each `markEntriesChanged`; the search index and `entry_refs` record the one they were built at. */
 export function entriesStamp(db: DatabaseSync): string {
-	const row = db.prepare(`SELECT value FROM settings WHERE key = 'entries_stamp'`).get() as { value: string } | undefined;
+	const row = db.prepare(`SELECT value FROM settings WHERE key = 'entries_stamp'`).get() as
+		| { value: string }
+		| undefined;
 	return String(row?.value ?? '0');
 }
 
@@ -85,7 +88,10 @@ export function entriesStamp(db: DatabaseSync): string {
  * Every collection shares one table: the fields live in the `data` JSON column,
  * so adding a collection or a field needs no migration.
  */
-export function openDb(path: string, { synchronous = 'normal' }: { synchronous?: 'normal' | 'full' } = {}): DatabaseSync {
+export function openDb(
+	path: string,
+	{ synchronous = 'normal' }: { synchronous?: 'normal' | 'full' } = {},
+): DatabaseSync {
 	if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
 	const db = new DatabaseSync(path);
 	db.exec(`
@@ -426,7 +432,11 @@ export function openDb(path: string, { synchronous = 'normal' }: { synchronous?:
 	// descending sort breaks ties by descending id), without a temporary sort.
 	ensureIndex(db, 'entries_collection_site', 'ON entries (collection, site, updated_at, id)');
 	ensureIndex(db, 'entries_order', 'ON entries (collection, site, sort_order, id)');
-	ensureIndex(db, 'entries_published_by_site', 'ON entries (collection, site, published_at, id) WHERE published IS NOT NULL');
+	ensureIndex(
+		db,
+		'entries_published_by_site',
+		'ON entries (collection, site, published_at, id) WHERE published IS NOT NULL',
+	);
 	// what is looked up or purged by a column that the table's own key doesn't start with
 	ensureIndex(db, 'release_items_entry', 'ON release_items (collection, entry_id)');
 	ensureIndex(db, 'redirects_entry', 'ON redirects (collection, entry_id)');
@@ -499,7 +509,8 @@ function migrate(db: DatabaseSync) {
 	// 0.4.4 and before had no workflows; no stage means the first one
 	if (!entryColumns.some((c) => c.name === 'stage')) db.exec('ALTER TABLE entries ADD COLUMN stage TEXT');
 	// 0.4.6 and before had no localisation: when each localized value last changed, per field and locale
-	if (!entryColumns.some((c) => c.name === 'locale_changes')) db.exec('ALTER TABLE entries ADD COLUMN locale_changes TEXT');
+	if (!entryColumns.some((c) => c.name === 'locale_changes'))
+		db.exec('ALTER TABLE entries ADD COLUMN locale_changes TEXT');
 	// 0.9 and before had no machine translation: which localized values still want a person's look
 	for (const table of ['entries', 'trash']) {
 		const has = db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = 'locale_review'`).get();
@@ -518,17 +529,21 @@ function migrate(db: DatabaseSync) {
 	if (!mediaColumns.some((c) => c.name === 'site')) db.exec('ALTER TABLE media ADD COLUMN site TEXT');
 	// 1.0 and before had no visitor accounts: the visitor who sent a submission, for their data export
 	const submissionColumns = db.prepare(`SELECT name FROM pragma_table_info('submissions')`).all() as { name: string }[];
-	if (!submissionColumns.some((c) => c.name === 'visitor_id')) db.exec('ALTER TABLE submissions ADD COLUMN visitor_id TEXT');
+	if (!submissionColumns.some((c) => c.name === 'visitor_id'))
+		db.exec('ALTER TABLE submissions ADD COLUMN visitor_id TEXT');
 	db.exec('CREATE INDEX IF NOT EXISTS submissions_visitor ON submissions (visitor_id)');
 	// 0.9 and before had no folders or tags for files
 	if (!mediaColumns.some((c) => c.name === 'folder')) db.exec('ALTER TABLE media ADD COLUMN folder TEXT');
-	if (!mediaColumns.some((c) => c.name === 'tags')) db.exec('ALTER TABLE media ADD COLUMN tags TEXT CHECK (tags IS NULL OR json_valid(tags))');
+	if (!mediaColumns.some((c) => c.name === 'tags'))
+		db.exec('ALTER TABLE media ADD COLUMN tags TEXT CHECK (tags IS NULL OR json_valid(tags))');
 	const itemColumns = db.prepare(`SELECT name FROM pragma_table_info('release_items')`).all() as { name: string }[];
 	if (!itemColumns.some((c) => c.name === 'skipped')) {
 		db.exec('ALTER TABLE release_items ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0');
 	}
 	// 0.8 and before had no automations, whose deliveries go to an address of their own
-	const deliveryColumns = db.prepare(`SELECT name FROM pragma_table_info('webhook_deliveries')`).all() as { name: string }[];
+	const deliveryColumns = db.prepare(`SELECT name FROM pragma_table_info('webhook_deliveries')`).all() as {
+		name: string;
+	}[];
 	if (!deliveryColumns.some((c) => c.name === 'url')) db.exec('ALTER TABLE webhook_deliveries ADD COLUMN url TEXT');
 }
 
@@ -592,7 +607,9 @@ export function syncLocalizedFields(db: DatabaseSync, config: Config) {
 		const names = collection.fields.filter((f: Field) => f.localized).map((f) => f.name);
 		if (names.length) wanted[collection.slug] = names;
 	}
-	const saved = db.prepare(`SELECT value FROM settings WHERE key = 'localized_fields'`).get() as { value: string } | undefined;
+	const saved = db.prepare(`SELECT value FROM settings WHERE key = 'localized_fields'`).get() as
+		| { value: string }
+		| undefined;
 	const before: LocalizedRecord = saved ? JSON.parse(saved.value) : { defaultLocale: null, fields: {} };
 	const wrap = new Map<string, string[]>();
 	const unwrap = new Map<string, string[]>();
@@ -607,10 +624,15 @@ export function syncLocalizedFields(db: DatabaseSync, config: Config) {
 		const removed = was.filter((n) => !now.includes(n));
 		if (removed.length) unwrap.set(slug, removed);
 	}
-	const record = JSON.stringify({ defaultLocale: info?.defaultLocale ?? null, fields: wanted } satisfies LocalizedRecord);
+	const record = JSON.stringify({
+		defaultLocale: info?.defaultLocale ?? null,
+		fields: wanted,
+	} satisfies LocalizedRecord);
 	if (!wrap.size && !unwrap.size) {
 		if (!saved || saved.value !== record) {
-			db.prepare(`INSERT INTO settings (key, value) VALUES ('localized_fields', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`).run(record);
+			db.prepare(
+				`INSERT INTO settings (key, value) VALUES ('localized_fields', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+			).run(record);
 		}
 		return;
 	}
@@ -658,7 +680,8 @@ export function syncLocalizedFields(db: DatabaseSync, config: Config) {
 					const doc = JSON.parse(row.json) as Record<string, unknown>;
 					for (const name of names) {
 						const value = doc[name];
-						const lost = isObject(value) && Object.entries(value).some(([code, v]) => code !== keep && v !== null && v !== '');
+						const lost =
+							isObject(value) && Object.entries(value).some(([code, v]) => code !== keep && v !== null && v !== '');
 						if (lost) {
 							throw new Error(
 								`collection "${slug}": field "${name}" is no longer localized, but entries have values in other locales than "${keep}". Remove them first, or keep the field localized.`,
@@ -683,7 +706,9 @@ export function syncLocalizedFields(db: DatabaseSync, config: Config) {
 				}
 			});
 		}
-		db.prepare(`INSERT INTO settings (key, value) VALUES ('localized_fields', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`).run(record);
+		db.prepare(
+			`INSERT INTO settings (key, value) VALUES ('localized_fields', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+		).run(record);
 		db.exec('COMMIT');
 	} catch (e) {
 		db.exec('ROLLBACK');
@@ -700,7 +725,9 @@ const sameSql = (a: string, b: string) => a.replace(/["\s]+/g, ' ').trim() === b
  */
 function ensureIndex(db: DatabaseSync, name: string, definition: string, unique = false) {
 	const statement = `CREATE${unique ? ' UNIQUE' : ''} INDEX "${name}" ${definition}`;
-	const found = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?`).get(name) as { sql: string } | undefined;
+	const found = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?`).get(name) as
+		| { sql: string }
+		| undefined;
 	if (found && sameSql(found.sql, statement)) return;
 	if (found) db.exec(`DROP INDEX "${name}"`);
 	db.exec(statement);
@@ -729,9 +756,11 @@ export function syncUniqueIndexes(db: DatabaseSync, config: Config) {
 		}
 	}
 	const existing = new Set(
-		(db.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND name GLOB 'uniq_*'`).all() as { name: string }[]).map(
-			(row) => row.name,
-		),
+		(
+			db.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND name GLOB 'uniq_*'`).all() as {
+				name: string;
+			}[]
+		).map((row) => row.name),
 	);
 	for (const name of existing) if (!wanted.has(name)) db.exec(`DROP INDEX "${name}"`);
 	for (const [name, { collection, field, locale, perSite }] of wanted) {
@@ -752,7 +781,8 @@ export function syncUniqueIndexes(db: DatabaseSync, config: Config) {
 	}
 }
 
-export const fieldIndexName = (collection: string, field: string, published: boolean) => `${published ? 'idxp' : 'idx'}_${collection}_${field}`;
+export const fieldIndexName = (collection: string, field: string, published: boolean) =>
+	`${published ? 'idxp' : 'idx'}_${collection}_${field}`;
 
 /**
  * Makes the database's indexes for `index: true` fields match the config: for each, one partial index
@@ -787,9 +817,11 @@ export function syncFieldIndexes(db: DatabaseSync, config: Config) {
 		}
 	}
 	const existing = new Set(
-		(db.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND (name GLOB 'idx_*' OR name GLOB 'idxp_*')`).all() as { name: string }[]).map(
-			(row) => row.name,
-		),
+		(
+			db
+				.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND (name GLOB 'idx_*' OR name GLOB 'idxp_*')`)
+				.all() as { name: string }[]
+		).map((row) => row.name),
 	);
 	for (const name of existing) if (!wanted.has(name)) db.exec(`DROP INDEX "${name}"`);
 	for (const [name, on] of wanted) ensureIndex(db, name, on);
@@ -823,7 +855,10 @@ export function syncSites(db: DatabaseSync, config: Config) {
 			if (before.perSite.includes(collection.slug)) continue;
 			// the entries so far belong to the first site
 			for (const table of ['entries', 'trash']) {
-				db.prepare(`UPDATE ${table} SET site = ? WHERE collection = ? AND site IS NULL`).run(info!.defaultSite, collection.slug);
+				db.prepare(`UPDATE ${table} SET site = ? WHERE collection = ? AND site IS NULL`).run(
+					info!.defaultSite,
+					collection.slug,
+				);
 			}
 			if (collection.single) renameId(collection.slug, collection.slug, singleId(collection.slug, info!.defaultSite));
 		}
@@ -841,14 +876,18 @@ export function syncSites(db: DatabaseSync, config: Config) {
 					`collection "${collection.slug}" is no longer per site, but has entries in ${used.join(', ')}. Delete the entries of all but one site first, or keep it per site.`,
 				);
 			}
-			for (const table of ['entries', 'trash']) db.prepare(`UPDATE ${table} SET site = NULL WHERE collection = ?`).run(collection.slug);
-			if (collection.single && used.length) renameId(collection.slug, singleId(collection.slug, used[0]), collection.slug);
+			for (const table of ['entries', 'trash'])
+				db.prepare(`UPDATE ${table} SET site = NULL WHERE collection = ?`).run(collection.slug);
+			if (collection.single && used.length)
+				renameId(collection.slug, singleId(collection.slug, used[0]), collection.slug);
 		}
 		// without sites, files are all shared
 		if (!info) db.prepare('UPDATE media SET site = NULL WHERE site IS NOT NULL').run();
 		const names = new Set(info?.sites.map((s) => s.name));
 		for (const table of ['entries', 'trash', 'media']) {
-			const rows = db.prepare(`SELECT site, count(*) AS n FROM ${table} WHERE site IS NOT NULL GROUP BY site`).all() as {
+			const rows = db
+				.prepare(`SELECT site, count(*) AS n FROM ${table} WHERE site IS NOT NULL GROUP BY site`)
+				.all() as {
 				site: string;
 				n: number;
 			}[];
@@ -859,7 +898,9 @@ export function syncSites(db: DatabaseSync, config: Config) {
 				);
 			}
 		}
-		db.prepare(`INSERT INTO settings (key, value) VALUES ('sites', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`).run(record);
+		db.prepare(
+			`INSERT INTO settings (key, value) VALUES ('sites', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+		).run(record);
 		db.exec('COMMIT');
 	} catch (e) {
 		db.exec('ROLLBACK');

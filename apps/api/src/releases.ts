@@ -74,8 +74,12 @@ export function createReleases(
 	},
 ) {
 	const getRow = db.prepare('SELECT * FROM releases WHERE id = ?');
-	const itemsOf = db.prepare('SELECT collection, entry_id, action, skipped FROM release_items WHERE release_id = ? ORDER BY rowid');
-	const markSkipped = db.prepare('UPDATE release_items SET skipped = 1 WHERE release_id = ? AND collection = ? AND entry_id = ?');
+	const itemsOf = db.prepare(
+		'SELECT collection, entry_id, action, skipped FROM release_items WHERE release_id = ? ORDER BY rowid',
+	);
+	const markSkipped = db.prepare(
+		'UPDATE release_items SET skipped = 1 WHERE release_id = ? AND collection = ? AND entry_id = ?',
+	);
 	const find = (id: string) => getRow.get(id) as ReleaseRow | undefined;
 	const items = (id: string): ReleaseItem[] =>
 		(itemsOf.all(id) as unknown as ItemRow[]).map((r) => ({
@@ -103,7 +107,9 @@ export function createReleases(
 		const list = items(id);
 		// an entry deleted since it was added is skipped
 		const present = list.filter((item) => entry(item.collection, item.entryId));
-		const unready = present.filter((item) => item.action === 'publish' && notReady(item.collection, item.entryId) !== null);
+		const unready = present.filter(
+			(item) => item.action === 'publish' && notReady(item.collection, item.entryId) !== null,
+		);
 		if (unready.length && !skipUnready) return { ok: false, unready };
 		const ready = present.filter((item) => !unready.includes(item));
 		publishing.add(id);
@@ -112,14 +118,16 @@ export function createReleases(
 			refused = await apply(ready, row.name, c, {
 				inCommit: () => {
 					for (const item of unready) markSkipped.run(id, item.collection, item.entryId);
-					db.prepare("UPDATE releases SET status = 'published', published_at = ?, scheduled_at = NULL WHERE id = ?").run(
-						new Date().toISOString(),
-						id,
-					);
+					db.prepare(
+						"UPDATE releases SET status = 'published', published_at = ?, scheduled_at = NULL WHERE id = ?",
+					).run(new Date().toISOString(), id);
 				},
 				onUndo: () => {
 					db.prepare('UPDATE release_items SET skipped = 0 WHERE release_id = ?').run(id);
-					db.prepare("UPDATE releases SET status = 'open', published_at = NULL, scheduled_at = ? WHERE id = ?").run(row.scheduled_at, id);
+					db.prepare("UPDATE releases SET status = 'open', published_at = NULL, scheduled_at = ? WHERE id = ?").run(
+						row.scheduled_at,
+						id,
+					);
 				},
 			});
 		} finally {
@@ -190,14 +198,20 @@ export function createReleases(
 		const parsed = v.safeParse(v.object({ name }), await c.req.json());
 		if (!parsed.success) return c.json(invalid(parsed.issues), 400);
 		db.prepare('UPDATE releases SET name = ? WHERE id = ?').run(parsed.output.name, row.id);
-		note(c, { action: 'release.update', collection: 'releases', entryId: row.id, details: { from: row.name, name: parsed.output.name } });
+		note(c, {
+			action: 'release.update',
+			collection: 'releases',
+			entryId: row.id,
+			details: { from: row.name, name: parsed.output.name },
+		});
 		return c.json(toRelease(find(row.id)!));
 	});
 
 	routes.delete('/:id', (c) => {
 		const row = find(c.req.param('id'));
 		if (!row) return c.json({ error: 'not_found' }, 404);
-		if (row.status !== 'open') return c.json({ error: 'published', message: 'A published release is kept as a record' }, 409);
+		if (row.status !== 'open')
+			return c.json({ error: 'published', message: 'A published release is kept as a record' }, 409);
 		transaction(db, () => {
 			db.prepare('DELETE FROM release_items WHERE release_id = ?').run(row.id);
 			db.prepare('DELETE FROM releases WHERE id = ?').run(row.id);
@@ -224,7 +238,12 @@ export function createReleases(
 		db.prepare(
 			'INSERT INTO release_items (release_id, collection, entry_id, action) VALUES (?, ?, ?, ?) ON CONFLICT (release_id, collection, entry_id) DO UPDATE SET action = excluded.action',
 		).run(row.id, collection, id, action);
-		note(c, { action: 'release.item_add', collection: 'releases', entryId: row.id, details: { name: row.name, item: { collection, id, action } } });
+		note(c, {
+			action: 'release.item_add',
+			collection: 'releases',
+			entryId: row.id,
+			details: { name: row.name, item: { collection, id, action } },
+		});
 		return c.json({ ok: true }, 201);
 	});
 
@@ -266,8 +285,16 @@ export function createReleases(
 			if (!(await mayPublish(c, item.collection, item.entryId))) forbidden.push({ ...item, error: 'forbidden' });
 		}
 		if (forbidden.length) return c.json({ error: 'unpublishable', items: forbidden }, 422);
-		db.prepare('UPDATE releases SET scheduled_at = ? WHERE id = ?').run(new Date(parsed.output.at).toISOString(), row.id);
-		note(c, { action: 'release.schedule', collection: 'releases', entryId: row.id, details: { name: row.name, at: parsed.output.at } });
+		db.prepare('UPDATE releases SET scheduled_at = ? WHERE id = ?').run(
+			new Date(parsed.output.at).toISOString(),
+			row.id,
+		);
+		note(c, {
+			action: 'release.schedule',
+			collection: 'releases',
+			entryId: row.id,
+			details: { name: row.name, at: parsed.output.at },
+		});
 		onScheduleChange();
 		return c.json(toRelease(find(row.id)!));
 	});

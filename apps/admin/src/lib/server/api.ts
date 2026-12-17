@@ -13,8 +13,7 @@ export type ListResult = { docs: Doc[]; total: number; page: number; limit: numb
 
 type ApiResult<T> =
 	/** `etag`: the version of a draft that was read or written, to send back as If-Match. */
-	| { ok: true; data: T; etag?: string }
-	| { ok: false; status: number; issues?: Issues; body: Record<string, unknown> };
+	{ ok: true; data: T; etag?: string } | { ok: false; status: number; issues?: Issues; body: Record<string, unknown> };
 
 export const sessionCookie = 'brace_session';
 export const siteCookie = 'brace_site';
@@ -38,7 +37,13 @@ export function setSessionCookie(cookies: Cookies, url: URL, token: string) {
 }
 
 export function setLoginCookie(cookies: Cookies, url: URL, ticket: string) {
-	cookies.set(loginCookie, ticket, { path: '/', httpOnly: true, sameSite: 'lax', secure: url.protocol === 'https:', maxAge: 300 });
+	cookies.set(loginCookie, ticket, {
+		path: '/',
+		httpOnly: true,
+		sameSite: 'lax',
+		secure: url.protocol === 'https:',
+		maxAge: 300,
+	});
 }
 
 /**
@@ -59,7 +64,8 @@ export function clientHeaders(): Record<string, string> {
 }
 
 // what describes the connection between the browser and the admin, or the browser's own origin
-const ownHeaders = /^(host|connection|keep-alive|content-length|content-type|transfer-encoding|upgrade|expect|te|accept|accept-encoding|authorization|origin|referer|x-forwarded-for|x-forwarded-host|x-forwarded-proto|sec-.*)$/i;
+const ownHeaders =
+	/^(host|connection|keep-alive|content-length|content-type|transfer-encoding|upgrade|expect|te|accept|accept-encoding|authorization|origin|referer|x-forwarded-for|x-forwarded-host|x-forwarded-proto|sec-.*)$/i;
 
 /**
  * The headers of a call to the API for the current request: the session token, who the browser is,
@@ -80,7 +86,9 @@ export function authHeaders(): Record<string, string> {
  * HTTP in between; otherwise it is a plain `fetch` to `apiUrl()`.
  */
 export const apiFetch = (url: string, init?: RequestInit): Promise<Response> => {
-	const handle = (globalThis as Record<symbol, unknown>)[Symbol.for('brace-cms.api')] as ((req: Request) => Response | Promise<Response>) | undefined;
+	const handle = (globalThis as Record<symbol, unknown>)[Symbol.for('brace-cms.api')] as
+		| ((req: Request) => Response | Promise<Response>)
+		| undefined;
 	return handle ? Promise.resolve(handle(new Request(url, init))) : fetch(url, init);
 };
 

@@ -1,6 +1,15 @@
 // Automations: one trigger, conditions, then a straight list of actions, as plain JSON, so the same
 // one can be written in cms.config.ts, made in the admin, or exported. Checked here for both.
-import { builtInRoles, kindOf, kindOps, type Collection, type Config, type Field, type FilterKind, type Operator } from './index.ts';
+import {
+	builtInRoles,
+	kindOf,
+	kindOps,
+	type Collection,
+	type Config,
+	type Field,
+	type FilterKind,
+	type Operator,
+} from './index.ts';
 
 export const automationEvents = [
 	'entry.created',
@@ -75,15 +84,26 @@ export const hostAllowed = (url: string, hosts: string[] = []) => {
 export const emailAllowed = (address: string, emails: string[] = []) => {
 	const lower = address.toLowerCase();
 	if (!/^[^\s@<>",;]+@[^\s@<>",;]+$/.test(lower)) return false;
-	return emails.some((entry) => (entry.startsWith('*@') ? lower.endsWith(entry.slice(1).toLowerCase()) : lower === entry.toLowerCase()));
+	return emails.some((entry) =>
+		entry.startsWith('*@') ? lower.endsWith(entry.slice(1).toLowerCase()) : lower === entry.toLowerCase(),
+	);
 };
 
-const entryEvents: AutomationEvent[] = ['entry.created', 'entry.updated', 'entry.published', 'entry.unpublished', 'entry.deleted', 'stage.changed', 'manual'];
+const entryEvents: AutomationEvent[] = [
+	'entry.created',
+	'entry.updated',
+	'entry.published',
+	'entry.unpublished',
+	'entry.deleted',
+	'stage.changed',
+	'manual',
+];
 /** The triggers after which there is an entry the actions can change. */
 const changeable: AutomationEvent[] = entryEvents.filter((e) => e !== 'entry.deleted');
 const changeEvents: AutomationEvent[] = ['entry.updated', 'entry.published', 'stage.changed'];
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isObject = (value: unknown): value is Record<string, unknown> =>
+	typeof value === 'object' && value !== null && !Array.isArray(value);
 const isText = (value: unknown): value is string => typeof value === 'string' && value !== '';
 const isList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
 
@@ -110,7 +130,8 @@ export function checkAutomation(input: unknown, config: Config): string[] {
 	const roleNames = new Set<string>([...builtInRoles, ...Object.keys(config.roles ?? {})]);
 	if (!isText(input.name)) fail('name is missing');
 	if (!roleNames.has(input.as as string)) fail('as must name a role, which the actions run as');
-	for (const key of ['enabled', 'chain']) if (input[key] !== undefined && typeof input[key] !== 'boolean') fail(`${key} must be true or false`);
+	for (const key of ['enabled', 'chain'])
+		if (input[key] !== undefined && typeof input[key] !== 'boolean') fail(`${key} must be true or false`);
 
 	const on = isObject(input.on) ? input.on : {};
 	const event = on.event as AutomationEvent;
@@ -118,7 +139,8 @@ export function checkAutomation(input: unknown, config: Config): string[] {
 	const collection = config.collections.find((c) => c.slug === on.collection);
 	const form = config.forms?.find((f) => f.slug === on.form);
 	if (entryEvents.includes(event) && !collection) fail('on.collection must name a collection');
-	if (event === 'stage.changed' && collection && !collection.workflow) fail(`collection "${collection.slug}" has no workflow`);
+	if (event === 'stage.changed' && collection && !collection.workflow)
+		fail(`collection "${collection.slug}" has no workflow`);
 	if (event === 'form.submitted' && !form) fail('on.form must name a form');
 	if (event === 'schedule') {
 		if (!['hour', 'day', 'week'].includes(on.every as string)) fail('on.every must be hour, day or week');
@@ -127,7 +149,11 @@ export function checkAutomation(input: unknown, config: Config): string[] {
 		}
 	}
 
-	const fields: Field[] | undefined = entryEvents.includes(event) ? collection?.fields : event === 'form.submitted' ? form?.fields : undefined;
+	const fields: Field[] | undefined = entryEvents.includes(event)
+		? collection?.fields
+		: event === 'form.submitted'
+			? form?.fields
+			: undefined;
 	if (input.if !== undefined) {
 		if (!isObject(input.if) || !fields) fail('if needs an entry or a submission, and names its fields');
 		else {
@@ -148,10 +174,15 @@ export function checkAutomation(input: unknown, config: Config): string[] {
 	}
 	if (input.changed !== undefined) {
 		if (!changeEvents.includes(event)) fail(`changed works with ${changeEvents.join(', ')}`);
-		else if (!isList(input.changed) || input.changed.some((name) => !fields?.some((f) => f.name === name))) fail('changed must list fields');
+		else if (!isList(input.changed) || input.changed.some((name) => !fields?.some((f) => f.name === name)))
+			fail('changed must list fields');
 	}
-	if (input.roles !== undefined && !(isList(input.roles) && input.roles.every((r) => roleNames.has(r)))) fail('roles must list roles');
-	if (input.sites !== undefined && !(isList(input.sites) && input.sites.every((s) => config.sites?.some((site) => site.name === s)))) {
+	if (input.roles !== undefined && !(isList(input.roles) && input.roles.every((r) => roleNames.has(r))))
+		fail('roles must list roles');
+	if (
+		input.sites !== undefined &&
+		!(isList(input.sites) && input.sites.every((s) => config.sites?.some((site) => site.name === s)))
+	) {
 		fail('sites must list sites of the config');
 	}
 
@@ -177,7 +208,8 @@ export function checkAutomation(input: unknown, config: Config): string[] {
 			for (const one of to.filter(isText)) {
 				if (one.startsWith('role:')) {
 					if (!roleNames.has(one.slice(5))) fail(`${at}: there is no role "${one.slice(5)}"`);
-				} else if (!emailAllowed(one, config.automationTargets?.emails)) fail(`${at}: "${one}" is not in automationTargets.emails of the config`);
+				} else if (!emailAllowed(one, config.automationTargets?.emails))
+					fail(`${at}: "${one}" is not in automationTargets.emails of the config`);
 			}
 			if (!isText(email.subject) || !isText(email.text)) fail(`${at}: email needs a subject and a text`);
 		} else if (kind === 'webhook') {
@@ -192,12 +224,16 @@ export function checkAutomation(input: unknown, config: Config): string[] {
 		} else if (kind === 'publish' || kind === 'unpublish') {
 			if (value !== true) fail(`${at}: write { "${kind}": true }`);
 		} else if (kind === 'stage') {
-			if (!collection?.workflow?.stages.some((s) => s.name === value)) fail(`${at}: stage must name a stage of the collection's workflow`);
+			if (!collection?.workflow?.stages.some((s) => s.name === value))
+				fail(`${at}: stage must name a stage of the collection's workflow`);
 		} else if (kind === 'create') {
 			const create = isObject(value) ? value : {};
 			const target = config.collections.find((c) => c.slug === create.collection);
 			if (!target) fail(`${at}: create.collection must name a collection`);
-			else if (!isObject(create.data) || Object.keys(create.data).some((name) => !target.fields.some((f) => f.name === name))) {
+			else if (
+				!isObject(create.data) ||
+				Object.keys(create.data).some((name) => !target.fields.some((f) => f.name === name))
+			) {
 				fail(`${at}: create.data takes fields of "${target.slug}"`);
 			}
 		} else fail(`${at}: unknown action "${kind}"`);

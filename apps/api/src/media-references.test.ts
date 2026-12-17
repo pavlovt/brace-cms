@@ -50,7 +50,10 @@ let token: string;
 const send = (method: string, path: string, body?: unknown) =>
 	app.request(path, {
 		method,
-		headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+		headers: {
+			authorization: `Bearer ${token}`,
+			...(body === undefined ? {} : { 'content-type': 'application/json' }),
+		},
 		body: body === undefined ? undefined : JSON.stringify(body),
 	});
 
@@ -58,7 +61,11 @@ const upload = async (name = 'a.png') => {
 	const form = new FormData();
 	form.set('file', new File([new Uint8Array(png())], name, { type: 'image/png' }));
 	form.set('alt', 'A picture');
-	const res = await app.request('/api/media', { method: 'POST', body: form, headers: { authorization: `Bearer ${token}` } });
+	const res = await app.request('/api/media', {
+		method: 'POST',
+		body: form,
+		headers: { authorization: `Bearer ${token}` },
+	});
 	return (await res.json()) as { id: string; url: string };
 };
 
@@ -97,14 +104,26 @@ describe('deleting a file that entries use', () => {
 	});
 
 	it('finds files in lists, groups, blocks and locales, in a draft or a published copy', async () => {
-		const [a, b, c, d, e] = [await upload('a.png'), await upload('b.png'), await upload('c.png'), await upload('d.png'), await upload('e.png')];
+		const [a, b, c, d, e] = [
+			await upload('a.png'),
+			await upload('b.png'),
+			await upload('c.png'),
+			await upload('d.png'),
+			await upload('e.png'),
+		];
 		const id = await post({
 			gallery: [a.id, b.id],
 			banner: c.id,
 			meta: { image: d.id },
 			sections: [{ blockType: 'picture', file: e.id }],
 		});
-		for (const [file, field] of [[a, 'gallery'], [b, 'gallery'], [c, 'banner.en'], [d, 'meta.image'], [e, 'sections.0.file']] as const) {
+		for (const [file, field] of [
+			[a, 'gallery'],
+			[b, 'gallery'],
+			[c, 'banner.en'],
+			[d, 'meta.image'],
+			[e, 'sections.0.file'],
+		] as const) {
 			const res = await send('DELETE', `/api/media/${file.id}`);
 			expect(res.status, field).toBe(409);
 			expect(((await res.json()) as { docs: { id: string; fields: string[] }[] }).docs).toEqual([
@@ -131,7 +150,10 @@ describe('deleting a file that entries use', () => {
 		expect((await send('DELETE', `/api/posts/${id}`)).status).toBe(204);
 		const held = await send('DELETE', `/api/media/${other.id}`);
 		expect(held.status).toBe(409);
-		expect(await held.json()).toMatchObject({ total: 1, docs: [{ collection: 'posts', id, title: 'A post', status: 'trashed', fields: ['cover'] }] });
+		expect(await held.json()).toMatchObject({
+			total: 1,
+			docs: [{ collection: 'posts', id, title: 'A post', status: 'trashed', fields: ['cover'] }],
+		});
 		expect((await send('DELETE', `/api/trash/posts/${id}`)).status).toBeLessThan(300);
 		expect((await send('DELETE', `/api/media/${other.id}`)).status).toBe(204);
 	});
@@ -160,7 +182,10 @@ describe('the table of references to files', () => {
 		db.exec(`DELETE FROM entry_refs; DELETE FROM settings WHERE key = 'references_index'`);
 		// the old rows are gone: without the rebuild nothing would stop this delete
 		const again = createApp({ config, db, uploadsDir: dir });
-		const res = await again.request(`/api/media/${file.id}`, { method: 'DELETE', headers: { authorization: `Bearer ${token}` } });
+		const res = await again.request(`/api/media/${file.id}`, {
+			method: 'DELETE',
+			headers: { authorization: `Bearer ${token}` },
+		});
 		expect(res.status).toBe(409);
 		expect(await res.json()).toMatchObject({ docs: [{ id }] });
 	});
@@ -176,6 +201,8 @@ describe('the table of references to files', () => {
 		);
 		db.exec('DELETE FROM entry_refs');
 		createApp({ config, db, uploadsDir: dir });
-		expect(db.prepare('SELECT to_collection AS c, to_id AS t, from_id AS f FROM entry_refs').all()).toEqual([{ c: '@upload', t: 'f1', f: 'old1' }]);
+		expect(db.prepare('SELECT to_collection AS c, to_id AS t, from_id AS f FROM entry_refs').all()).toEqual([
+			{ c: '@upload', t: 'f1', f: 'old1' },
+		]);
 	});
 });

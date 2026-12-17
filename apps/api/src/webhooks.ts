@@ -6,7 +6,14 @@ import { note } from './audit.ts';
 import { batchSize, inBatches, transaction } from './db.ts';
 import { safeFetch, type SafeInit } from './safe-fetch.ts';
 
-export const webhookEvents = ['entry.publish', 'entry.unpublish', 'entry.delete', 'entry.stage', 'release.publish', 'form.submit'] as const;
+export const webhookEvents = [
+	'entry.publish',
+	'entry.unpublish',
+	'entry.delete',
+	'entry.stage',
+	'release.publish',
+	'form.submit',
+] as const;
 export type WebhookEvent = (typeof webhookEvents)[number] | 'ping';
 
 /** Waits before the 2nd, 3rd, 4th and 5th tries; after the 5th the delivery has failed. */
@@ -40,7 +47,10 @@ type DeliveryRow = {
 type AttemptRow = { at: string; status_code: number | null; error: string | null; duration_ms: number };
 
 /** The request of a delivery made by someone other than a webhook, built when it is sent so no secret is stored. */
-export type CustomRequest = (delivery: { event: string; payload: string }) => { url: string; init: SafeInit; allowPrivate: boolean } | undefined;
+export type CustomRequest = (delivery: {
+	event: string;
+	payload: string;
+}) => { url: string; init: SafeInit; allowPrivate: boolean } | undefined;
 
 const toWebhook = (row: WebhookRow) => ({
 	id: row.id,
@@ -71,7 +81,8 @@ const webhookInput = v.object({
 });
 
 /** The signature a receiver checks: HMAC-SHA256 of the raw body with the webhook's secret. */
-export const sign = (secret: string, body: string) => `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
+export const sign = (secret: string, body: string) =>
+	`sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
 
 /**
  * Webhooks: who to call on which events, and the calls themselves with every try, retried with
@@ -89,7 +100,8 @@ export function createWebhooks(
 		custom,
 	}: { fetchFn?: typeof fetch; allowPrivate?: boolean; keepDays?: number | false; custom?: CustomRequest } = {},
 ) {
-	const send = (url: string, init: SafeInit, allow = allowPrivate) => (fetchFn ? fetchFn(url, init as RequestInit) : safeFetch(url, { ...init, allowPrivate: allow }));
+	const send = (url: string, init: SafeInit, allow = allowPrivate) =>
+		fetchFn ? fetchFn(url, init as RequestInit) : safeFetch(url, { ...init, allowPrivate: allow });
 	const listRows = db.prepare('SELECT * FROM webhooks ORDER BY created_at');
 	const getRow = db.prepare('SELECT * FROM webhooks WHERE id = ?');
 	const insertDelivery = db.prepare(
@@ -101,9 +113,13 @@ export function createWebhooks(
 	const insertAttempt = db.prepare(
 		'INSERT INTO webhook_attempts (delivery_id, at, status_code, error, duration_ms) VALUES (?, ?, ?, ?, ?)',
 	);
-	const finishDelivery = db.prepare('UPDATE webhook_deliveries SET status = ?, attempts = ?, next_attempt_at = ? WHERE id = ?');
+	const finishDelivery = db.prepare(
+		'UPDATE webhook_deliveries SET status = ?, attempts = ?, next_attempt_at = ? WHERE id = ?',
+	);
 
-	const oldFinished = db.prepare("SELECT id FROM webhook_deliveries WHERE status != 'pending' AND created_at < ? LIMIT ?");
+	const oldFinished = db.prepare(
+		"SELECT id FROM webhook_deliveries WHERE status != 'pending' AND created_at < ? LIMIT ?",
+	);
 	const dropAttempts = db.prepare('DELETE FROM webhook_attempts WHERE delivery_id = ?');
 	const dropDelivery = db.prepare('DELETE FROM webhook_deliveries WHERE id = ?');
 	let prunedAt = 0;
@@ -154,7 +170,11 @@ export function createWebhooks(
 		}
 		if (request) {
 			try {
-				const res = await send(request.url, { ...request.init, signal: AbortSignal.timeout(timeoutMs), redirect: 'manual' }, request.allowPrivate);
+				const res = await send(
+					request.url,
+					{ ...request.init, signal: AbortSignal.timeout(timeoutMs), redirect: 'manual' },
+					request.allowPrivate,
+				);
 				statusCode = res.status;
 				if (!res.ok) error = `HTTP ${res.status}`;
 				await res.body?.cancel(); // the answer isn't read
@@ -169,7 +189,13 @@ export function createWebhooks(
 		const attempts = delivery.attempts + 1;
 		if (!error) finishDelivery.run('success', attempts, null, delivery.id);
 		else if (attempts > retryDelaysMs.length) finishDelivery.run('failed', attempts, null, delivery.id);
-		else finishDelivery.run('pending', attempts, new Date(now.getTime() + retryDelaysMs[attempts - 1]).toISOString(), delivery.id);
+		else
+			finishDelivery.run(
+				'pending',
+				attempts,
+				new Date(now.getTime() + retryDelaysMs[attempts - 1]).toISOString(),
+				delivery.id,
+			);
 	}
 
 	/** Sends every delivery that is due. Returns when they have all been tried. */
@@ -245,7 +271,9 @@ export function createWebhooks(
 		if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
 		const { name, url, events, enabled } = parsed.output;
 		const id = randomUUID();
-		db.prepare('INSERT INTO webhooks (id, name, url, events, secret, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+		db.prepare(
+			'INSERT INTO webhooks (id, name, url, events, secret, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+		).run(
 			id,
 			name,
 			url,
@@ -271,16 +299,28 @@ export function createWebhooks(
 			next.enabled ? 1 : 0,
 			row.id,
 		);
-		note(c, { action: 'webhook.update', collection: 'webhooks', entryId: row.id, details: { name: next.name, fields: Object.keys(parsed.output) } });
+		note(c, {
+			action: 'webhook.update',
+			collection: 'webhooks',
+			entryId: row.id,
+			details: { name: next.name, fields: Object.keys(parsed.output) },
+		});
 		return c.json(toWebhook(getRow.get(row.id) as WebhookRow));
 	});
 
 	routes.delete('/:id', (c) => {
 		const id = c.req.param('id');
 		const found = getRow.get(id) as WebhookRow | undefined;
-		note(c, { action: 'webhook.delete', collection: 'webhooks', entryId: id, details: { name: found?.name, url: found?.url } });
+		note(c, {
+			action: 'webhook.delete',
+			collection: 'webhooks',
+			entryId: id,
+			details: { name: found?.name, url: found?.url },
+		});
 		const { changes } = transaction(db, () => {
-			db.prepare('DELETE FROM webhook_attempts WHERE delivery_id IN (SELECT id FROM webhook_deliveries WHERE webhook_id = ?)').run(id);
+			db.prepare(
+				'DELETE FROM webhook_attempts WHERE delivery_id IN (SELECT id FROM webhook_deliveries WHERE webhook_id = ?)',
+			).run(id);
 			db.prepare('DELETE FROM webhook_deliveries WHERE webhook_id = ?').run(id);
 			return db.prepare('DELETE FROM webhooks WHERE id = ?').run(id);
 		});
@@ -300,7 +340,9 @@ export function createWebhooks(
 		const rows = db
 			.prepare('SELECT * FROM webhook_deliveries WHERE webhook_id = ? ORDER BY id DESC LIMIT 50')
 			.all(c.req.param('id')) as unknown as DeliveryRow[];
-		const attemptsOf = db.prepare('SELECT at, status_code, error, duration_ms FROM webhook_attempts WHERE delivery_id = ? ORDER BY id');
+		const attemptsOf = db.prepare(
+			'SELECT at, status_code, error, duration_ms FROM webhook_attempts WHERE delivery_id = ? ORDER BY id',
+		);
 		return c.json(
 			rows.map((d) => ({
 				id: d.id,
@@ -327,7 +369,12 @@ export function createWebhooks(
 		if (!old) return c.json({ error: 'not_found' }, 404);
 		const now = new Date().toISOString();
 		insertDelivery.run(old.webhook_id, old.event, old.payload, now, now, old.url);
-		note(c, { action: 'webhook.resend', collection: 'webhooks', entryId: old.webhook_id, details: { event: old.event } });
+		note(c, {
+			action: 'webhook.resend',
+			collection: 'webhooks',
+			entryId: old.webhook_id,
+			details: { event: old.event },
+		});
 		void sendDue();
 		return c.json({ ok: true }, 202);
 	});

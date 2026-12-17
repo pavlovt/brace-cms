@@ -1,5 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { conditionMet, defineConfig, fieldLabel, fillRowIds, isEmpty, isPerSite, localeInfo, localize, publishStage, renderRichText, richTextToText, siteInfo, slugify, textDirection, validate, validateCustom, detailsOf, issueDetail, type Collection, type Field, type Workflow, listHooks, seoFields, fromSchema, checkAutomation, themeCss, textOn, type Config, type CachePurge } from './index.ts';
+import {
+	conditionMet,
+	defineConfig,
+	fieldLabel,
+	fillRowIds,
+	isEmpty,
+	isPerSite,
+	localeInfo,
+	localize,
+	publishStage,
+	renderRichText,
+	richTextToText,
+	siteInfo,
+	slugify,
+	textDirection,
+	validate,
+	validateCustom,
+	detailsOf,
+	issueDetail,
+	type Collection,
+	type Field,
+	type Workflow,
+	listHooks,
+	seoFields,
+	fromSchema,
+	checkAutomation,
+	themeCss,
+	textOn,
+	type Config,
+	type CachePurge,
+} from './index.ts';
 
 const posts: Collection = {
 	slug: 'posts',
@@ -29,21 +59,47 @@ describe('defineConfig', () => {
 	it('rejects duplicate fields and bad slugs', () => {
 		expect(() =>
 			defineConfig({
-				collections: [{ slug: 'a', fields: [{ name: 'x', type: 'text' }, { name: 'x', type: 'text' }] }],
+				collections: [
+					{
+						slug: 'a',
+						fields: [
+							{ name: 'x', type: 'text' },
+							{ name: 'x', type: 'text' },
+						],
+					},
+				],
 			}),
 		).toThrow(/defined twice/);
 		expect(() => defineConfig({ collections: [{ slug: 'Bad Slug', fields: [] }] })).toThrow(/slug/);
 	});
 
 	it('rejects slugs the API or the admin use', () => {
-		for (const slug of ['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit', 'account']) {
+		for (const slug of [
+			'collections',
+			'auth',
+			'keys',
+			'login',
+			'setup',
+			'backups',
+			'media',
+			'uploads',
+			'webhooks',
+			'schedules',
+			'releases',
+			'users',
+			'invite',
+			'audit',
+			'account',
+		]) {
 			expect(() => defineConfig({ collections: [{ slug, fields: [] }] })).toThrow(/reserved/);
 		}
 	});
 
 	it('takes only exact origins for CORS', () => {
 		const collections = [{ slug: 'posts', fields: [] }];
-		expect(() => defineConfig({ collections, cors: { origins: ['https://www.example.com', 'http://localhost:5173'] } })).not.toThrow();
+		expect(() =>
+			defineConfig({ collections, cors: { origins: ['https://www.example.com', 'http://localhost:5173'] } }),
+		).not.toThrow();
 		for (const origin of ['*', 'example.com', 'https://example.com/', 'https://example.com/blog']) {
 			expect(() => defineConfig({ collections, cors: { origins: [origin] } })).toThrow(/cors/);
 		}
@@ -51,23 +107,27 @@ describe('defineConfig', () => {
 
 	it('checks roles of your own', () => {
 		const collections = [{ slug: 'posts', fields: [] }];
-		expect(() => defineConfig({ collections, roles: { translator: { collections: { posts: ['read', 'update'] } } } })).not.toThrow();
+		expect(() =>
+			defineConfig({ collections, roles: { translator: { collections: { posts: ['read', 'update'] } } } }),
+		).not.toThrow();
 		expect(() => defineConfig({ collections, roles: { editor: { collections: {} } } })).toThrow(/built in/);
 		expect(() => defineConfig({ collections, roles: { 'Bad Name': { collections: {} } } })).toThrow(/name must match/);
-		expect(() => defineConfig({ collections, roles: { t: { collections: { pages: ['read'] } } } })).toThrow(/unknown collection "pages"/);
-		expect(() =>
-			defineConfig({ collections, roles: { t: { collections: { posts: ['write' as 'read'] } } } }),
-		).toThrow(/unknown action "write"/);
+		expect(() => defineConfig({ collections, roles: { t: { collections: { pages: ['read'] } } } })).toThrow(
+			/unknown collection "pages"/,
+		);
+		expect(() => defineConfig({ collections, roles: { t: { collections: { posts: ['write' as 'read'] } } } })).toThrow(
+			/unknown action "write"/,
+		);
 	});
 
 	it('reserves createdBy as a field name', () => {
-		expect(() => defineConfig({ collections: [{ slug: 'a', fields: [{ name: 'createdBy', type: 'text' }] }] })).toThrow(/reserved/);
+		expect(() => defineConfig({ collections: [{ slug: 'a', fields: [{ name: 'createdBy', type: 'text' }] }] })).toThrow(
+			/reserved/,
+		);
 	});
 
 	it('accepts only public as the read access', () => {
-		expect(() =>
-			defineConfig({ collections: [{ slug: 'a', access: { read: 'public' }, fields: [] }] }),
-		).not.toThrow();
+		expect(() => defineConfig({ collections: [{ slug: 'a', access: { read: 'public' }, fields: [] }] })).not.toThrow();
 		expect(() =>
 			defineConfig({ collections: [{ slug: 'a', access: { read: 'everyone' as 'public' }, fields: [] }] }),
 		).toThrow(/access.read/);
@@ -96,7 +156,10 @@ describe('defineConfig', () => {
 		expect(() =>
 			defineConfig({
 				collections: [
-					{ slug: 'a', fields: [{ name: 'g', type: 'group', fields: [{ name: 'x', type: 'text', access: { read: rule } }] }] },
+					{
+						slug: 'a',
+						fields: [{ name: 'g', type: 'group', fields: [{ name: 'x', type: 'text', access: { read: rule } }] }],
+					},
 				],
 			}),
 		).toThrow(/only at the top level/);
@@ -111,27 +174,42 @@ describe('defineConfig', () => {
 		expect(() => defineConfig({ collections: [], backups: { keep: 7 } })).not.toThrow();
 		expect(() => defineConfig({ collections: [], backups: { keep: false } })).not.toThrow();
 		for (const keep of [0, 1.5, true, '7']) {
-			expect(() => defineConfig({ collections: [], backups: { keep: keep as number } }), String(keep)).toThrow(/backups.keep/);
+			expect(() => defineConfig({ collections: [], backups: { keep: keep as number } }), String(keep)).toThrow(
+				/backups.keep/,
+			);
 		}
 	});
 
 	it('checks how many publish versions and how many days of deliveries are kept', () => {
-		expect(() => defineConfig({ collections: [], versions: { keepPublished: 20 }, webhooks: { keepDays: 7 } })).not.toThrow();
-		expect(() => defineConfig({ collections: [], versions: { keepPublished: false }, webhooks: { keepDays: false } })).not.toThrow();
+		expect(() =>
+			defineConfig({ collections: [], versions: { keepPublished: 20 }, webhooks: { keepDays: 7 } }),
+		).not.toThrow();
+		expect(() =>
+			defineConfig({ collections: [], versions: { keepPublished: false }, webhooks: { keepDays: false } }),
+		).not.toThrow();
 		for (const keep of [0, 1.5, true, '7']) {
-			expect(() => defineConfig({ collections: [], versions: { keepPublished: keep as number } }), String(keep)).toThrow(/versions.keepPublished/);
-			expect(() => defineConfig({ collections: [], webhooks: { keepDays: keep as number } }), String(keep)).toThrow(/webhooks.keepDays/);
+			expect(
+				() => defineConfig({ collections: [], versions: { keepPublished: keep as number } }),
+				String(keep),
+			).toThrow(/versions.keepPublished/);
+			expect(() => defineConfig({ collections: [], webhooks: { keepDays: keep as number } }), String(keep)).toThrow(
+				/webhooks.keepDays/,
+			);
 		}
 	});
 
 	it('checks webhooks.allowPrivate', () => {
 		expect(() => defineConfig({ collections: [], webhooks: { allowPrivate: true } })).not.toThrow();
-		expect(() => defineConfig({ collections: [], webhooks: { allowPrivate: 'yes' as unknown as boolean } })).toThrow(/webhooks.allowPrivate/);
+		expect(() => defineConfig({ collections: [], webhooks: { allowPrivate: 'yes' as unknown as boolean } })).toThrow(
+			/webhooks.allowPrivate/,
+		);
 	});
 
 	it('checks cache.purge', () => {
-		const withPurge = (purge: unknown, extra: Partial<Config> = {}) => () =>
-			defineConfig({ collections: [], cache: { purge: purge as CachePurge }, ...extra });
+		const withPurge =
+			(purge: unknown, extra: Partial<Config> = {}) =>
+			() =>
+				defineConfig({ collections: [], cache: { purge: purge as CachePurge }, ...extra });
 		expect(withPurge({ provider: 'cloudflare', zoneId: '023e105f4ecef8ad9ca31a8372d0c353' })).not.toThrow();
 		expect(withPurge({ provider: 'cloudflare', zoneId: 'abc', tokenEnv: 'CF_PURGE_TOKEN' })).not.toThrow();
 		expect(withPurge({ provider: 'fastly', serviceId: 'SU1Z0isxPaozGVKXdv0eY' })).not.toThrow();
@@ -146,7 +224,9 @@ describe('defineConfig', () => {
 				tagsPerRequest: 50,
 			}),
 		).not.toThrow();
-		expect(withPurge({ provider: 'url', url: 'http://varnish:6081/' }, { webhooks: { allowPrivate: true } })).not.toThrow();
+		expect(
+			withPurge({ provider: 'url', url: 'http://varnish:6081/' }, { webhooks: { allowPrivate: true } }),
+		).not.toThrow();
 
 		expect(withPurge({ provider: 'akamai' })).toThrow(/cache.purge.provider/);
 		expect(withPurge({ provider: 'cloudflare', zoneId: '' })).toThrow(/cache.purge.zoneId/);
@@ -156,21 +236,35 @@ describe('defineConfig', () => {
 		expect(withPurge({ provider: 'url', url: '' })).toThrow(/cache.purge.url/);
 		expect(withPurge({ provider: 'url', url: 'ftp://cdn.example.com/' })).toThrow(/cache.purge.url/);
 		expect(withPurge({ provider: 'url', url: 'http://cdn.example.com/purge' })).toThrow(/cache.purge.url/);
-		expect(withPurge({ provider: 'url', url: 'https://a.example.com/', method: 'CONNECT' })).toThrow(/cache.purge.method/);
-		expect(withPurge({ provider: 'url', url: 'https://a.example.com/', headers: { 'bad header': 'x' } })).toThrow(/cache.purge.headers/);
-		expect(withPurge({ provider: 'url', url: 'https://a.example.com/', headers: { host: 'x' } })).toThrow(/cache.purge.headers/);
-		expect(withPurge({ provider: 'url', url: 'https://a.example.com/', headers: { a: 'x\r\nb: y' } })).toThrow(/cache.purge.headers/);
-		expect(withPurge({ provider: 'url', url: 'https://a.example.com/', headers: { a: '{env:lower}' } })).toThrow(/cache.purge.headers/);
+		expect(withPurge({ provider: 'url', url: 'https://a.example.com/', method: 'CONNECT' })).toThrow(
+			/cache.purge.method/,
+		);
+		expect(withPurge({ provider: 'url', url: 'https://a.example.com/', headers: { 'bad header': 'x' } })).toThrow(
+			/cache.purge.headers/,
+		);
+		expect(withPurge({ provider: 'url', url: 'https://a.example.com/', headers: { host: 'x' } })).toThrow(
+			/cache.purge.headers/,
+		);
+		expect(withPurge({ provider: 'url', url: 'https://a.example.com/', headers: { a: 'x\r\nb: y' } })).toThrow(
+			/cache.purge.headers/,
+		);
+		expect(withPurge({ provider: 'url', url: 'https://a.example.com/', headers: { a: '{env:lower}' } })).toThrow(
+			/cache.purge.headers/,
+		);
 		expect(withPurge({ provider: 'url', url: 'https://a.example.com/', body: 5 })).toThrow(/cache.purge.body/);
 		for (const size of [0, 1.5, '10', 1001]) {
-			expect(withPurge({ provider: 'url', url: 'https://a.example.com/', tagsPerRequest: size }), String(size)).toThrow(/cache.purge.tagsPerRequest/);
+			expect(withPurge({ provider: 'url', url: 'https://a.example.com/', tagsPerRequest: size }), String(size)).toThrow(
+				/cache.purge.tagsPerRequest/,
+			);
 		}
 	});
 
 	it('checks workflows', () => {
 		const withWorkflow = (workflow: Workflow) => () =>
 			defineConfig({ collections: [{ slug: 'a', workflow, fields: [] }], roles: { reviewer: { collections: {} } } });
-		expect(withWorkflow({ stages: [{ name: 'draft' }, { name: 'approved', roles: ['reviewer', 'editor'] }] })).not.toThrow();
+		expect(
+			withWorkflow({ stages: [{ name: 'draft' }, { name: 'approved', roles: ['reviewer', 'editor'] }] }),
+		).not.toThrow();
 		expect(withWorkflow({ stages: [] })).toThrow(/at least one stage/);
 		expect(withWorkflow({ stages: [{ name: 'In review' }] })).toThrow(/must match/);
 		expect(withWorkflow({ stages: [{ name: 'a' }, { name: 'a' }] })).toThrow(/defined twice/);
@@ -192,9 +286,7 @@ describe('defineConfig', () => {
 	});
 
 	it('rejects useAsTitle that is not a field', () => {
-		expect(() =>
-			defineConfig({ collections: [{ slug: 'a', useAsTitle: 'nope', fields: [] }] }),
-		).toThrow(/useAsTitle/);
+		expect(() => defineConfig({ collections: [{ slug: 'a', useAsTitle: 'nope', fields: [] }] })).toThrow(/useAsTitle/);
 	});
 });
 
@@ -303,13 +395,17 @@ describe('more field types', () => {
 	});
 
 	it('rejects bad values', () => {
-		expect(Object.keys(issues({
-			slug: 'Hello World',
-			email: 'nope',
-			site: 'javascript:alert(1)',
-			tint: 'red',
-			at: '2026-11-28 12:00',
-		})).sort()).toEqual(['at', 'email', 'site', 'slug', 'tint']);
+		expect(
+			Object.keys(
+				issues({
+					slug: 'Hello World',
+					email: 'nope',
+					site: 'javascript:alert(1)',
+					tint: 'red',
+					at: '2026-11-28 12:00',
+				}),
+			).sort(),
+		).toEqual(['at', 'email', 'site', 'slug', 'tint']);
 		expect(issues({ slug: 'a--b' })).toHaveProperty('slug');
 	});
 
@@ -323,7 +419,9 @@ describe('more field types', () => {
 
 describe('defineConfig for the new options', () => {
 	it('needs a source for a slug', () => {
-		expect(() => defineConfig({ collections: [{ slug: 'a', fields: [{ name: 's', type: 'slug' }] }] })).toThrow(/needs `from`/);
+		expect(() => defineConfig({ collections: [{ slug: 'a', fields: [{ name: 's', type: 'slug' }] }] })).toThrow(
+			/needs `from`/,
+		);
 		expect(() =>
 			defineConfig({ collections: [{ slug: 'a', fields: [{ name: 's', type: 'slug', from: 'nope' }] }] }),
 		).toThrow(/unknown field "nope"/);
@@ -409,7 +507,10 @@ describe('groups, arrays and conditions', () => {
 	});
 
 	it('replaces a group or array whole in a partial update', () => {
-		expect(validate(page, { seo: { title: 'y' } }, { partial: true })).toEqual({ ok: true, data: { seo: { title: 'y' } } });
+		expect(validate(page, { seo: { title: 'y' } }, { partial: true })).toEqual({
+			ok: true,
+			data: { seo: { title: 'y' } },
+		});
 		expect(issues({ seo: {} }, { partial: true })).toEqual({ 'seo.title': ['Required'] });
 	});
 
@@ -456,7 +557,9 @@ describe('groups, arrays and conditions', () => {
 	it('checks nested fields in the config', () => {
 		const bad = (fields: Collection['fields']) => () => defineConfig({ collections: [{ slug: 'a', fields }] });
 		expect(bad([{ name: 'g', type: 'group', fields: [] }])).toThrow(/has no fields/);
-		expect(bad([{ name: 'g', type: 'group', fields: [{ name: 'x', type: 'text', unique: true }] }])).toThrow(/can't be unique/);
+		expect(bad([{ name: 'g', type: 'group', fields: [{ name: 'x', type: 'text', unique: true }] }])).toThrow(
+			/can't be unique/,
+		);
 		expect(bad([{ name: 'l', type: 'array', fields: [{ name: 'id', type: 'text' }] }])).toThrow(/reserved/);
 		expect(bad([{ name: 'x', type: 'text', condition: { field: 'nope' } }])).toThrow(/isn't a field next to it/);
 		expect(bad([{ name: 'g', type: 'group', fields: [{ name: 'r', type: 'relation', to: 'nope' }] }])).toThrow(
@@ -489,7 +592,13 @@ describe('rich text', () => {
 		const result = validate(c, {
 			body: doc(
 				{ type: 'heading', attrs: { level: 2, textAlign: 'left' }, content: [text('Title')] },
-				p(text('Read '), text('this', [{ type: 'link', attrs: { href: 'https://example.com', target: '_blank', class: 'x' } }, { type: 'bold' }])),
+				p(
+					text('Read '),
+					text('this', [
+						{ type: 'link', attrs: { href: 'https://example.com', target: '_blank', class: 'x' } },
+						{ type: 'bold' },
+					]),
+				),
 			),
 		});
 		expect(result).toEqual({
@@ -510,8 +619,12 @@ describe('rich text', () => {
 		};
 		expect(problem('<p>html</p>')).toBe('Every part of the text needs a type');
 		expect(problem(doc({ type: 'iframe' }))).toBe('Unknown element "iframe"');
-		expect(problem(doc(p(text('x', [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }]))))).toMatch(/A link must go to/);
-		expect(problem(doc({ type: 'heading', attrs: { level: 1 }, content: [text('x')] }))).toMatch(/Headings must be level/);
+		expect(problem(doc(p(text('x', [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }]))))).toMatch(
+			/A link must go to/,
+		);
+		expect(problem(doc({ type: 'heading', attrs: { level: 1 }, content: [text('x')] }))).toMatch(
+			/Headings must be level/,
+		);
 		expect(problem(doc(p()))).toBe('Required');
 		expect(problem(doc({ type: 'horizontalRule' }))).toBeUndefined();
 	});
@@ -519,7 +632,12 @@ describe('rich text', () => {
 	it('renders escaped HTML', () => {
 		const body = doc(
 			{ type: 'heading', attrs: { level: 3 }, content: [text('<b>Hi</b> & bye')] },
-			p(text('Go '), text('here', [{ type: 'bold' }, { type: 'link', attrs: { href: '/a?b="c"' } }]), { type: 'hardBreak' }, text('x', [{ type: 'code' }])),
+			p(
+				text('Go '),
+				text('here', [{ type: 'bold' }, { type: 'link', attrs: { href: '/a?b="c"' } }]),
+				{ type: 'hardBreak' },
+				text('x', [{ type: 'code' }]),
+			),
 			{ type: 'orderedList', attrs: { start: 3 }, content: [{ type: 'listItem', content: [p(text('three'))] }] },
 			{ type: 'codeBlock', attrs: { language: 'ts' }, content: [text('let a = 1 < 2;')] },
 			{ type: 'horizontalRule' },
@@ -544,7 +662,13 @@ describe('blocks', () => {
 				name: 'content',
 				type: 'blocks',
 				blocks: [
-					{ slug: 'hero', fields: [{ name: 'heading', type: 'text', required: true }, { name: 'sub', type: 'text' }] },
+					{
+						slug: 'hero',
+						fields: [
+							{ name: 'heading', type: 'text', required: true },
+							{ name: 'sub', type: 'text' },
+						],
+					},
 					{
 						slug: 'quote',
 						fields: [
@@ -565,12 +689,20 @@ describe('blocks', () => {
 	it('validates each block against its own type', () => {
 		expect(
 			validate(page, {
-				content: [{ id: 'a', blockType: 'hero', heading: 'Hi' }, { blockType: 'divider' }, { blockType: 'quote', text: 'q' }],
+				content: [
+					{ id: 'a', blockType: 'hero', heading: 'Hi' },
+					{ blockType: 'divider' },
+					{ blockType: 'quote', text: 'q' },
+				],
 			}),
 		).toEqual({
 			ok: true,
 			data: {
-				content: [{ id: 'a', blockType: 'hero', heading: 'Hi' }, { blockType: 'divider' }, { blockType: 'quote', text: 'q' }],
+				content: [
+					{ id: 'a', blockType: 'hero', heading: 'Hi' },
+					{ blockType: 'divider' },
+					{ blockType: 'quote', text: 'q' },
+				],
 			},
 		});
 		expect(
@@ -591,7 +723,12 @@ describe('blocks', () => {
 	});
 
 	it('runs custom validators and gives ids inside blocks', async () => {
-		const doc = { content: [{ blockType: 'hero', heading: 'a' }, { blockType: 'quote', text: 'q', cite: 'anon' }] };
+		const doc = {
+			content: [
+				{ blockType: 'hero', heading: 'a' },
+				{ blockType: 'quote', text: 'q', cite: 'anon' },
+			],
+		};
 		expect(await validateCustom(page, doc)).toEqual({ 'content.1.cite': ['Name a person'] });
 		fillRowIds(page.fields, doc);
 		expect((doc.content[0] as { id?: string }).id).toMatch(/^[a-z0-9]{8}$/);
@@ -602,7 +739,12 @@ describe('blocks', () => {
 			defineConfig({ collections: [{ slug: 'a', fields: [{ name: 'b', type: 'blocks', blocks } as never] }] });
 		expect(bad([])).toThrow(/has no block types/);
 		expect(bad([{ slug: 'Hero', fields: [] }])).toThrow(/slug must match/);
-		expect(bad([{ slug: 'x', fields: [] }, { slug: 'x', fields: [] }])).toThrow(/defined twice/);
+		expect(
+			bad([
+				{ slug: 'x', fields: [] },
+				{ slug: 'x', fields: [] },
+			]),
+		).toThrow(/defined twice/);
 		expect(bad([{ slug: 'x', fields: [{ name: 'blockType', type: 'text' }] }])).toThrow(/reserved/);
 		expect(bad([{ slug: 'x', fields: [{ name: 'r', type: 'relation', to: 'nope' }] }])).toThrow(/unknown collection/);
 	});
@@ -630,16 +772,21 @@ describe('localization', () => {
 	});
 
 	it('refuses localized fields it cannot store', () => {
-		const make = (fields: Field[], config: object = { localization }) => () =>
-			defineConfig({ collections: [page(fields)], ...config });
+		const make =
+			(fields: Field[], config: object = { localization }) =>
+			() =>
+				defineConfig({ collections: [page(fields)], ...config });
 		expect(make([title], {})).toThrow('has no localization');
 		expect(make([{ name: 'seo', type: 'group', fields: [{ name: 'a', type: 'text', localized: true }] }])).toThrow(
 			'only at the top level',
 		);
 		expect(make([title, { name: 'slug', type: 'slug', from: 'title' }])).toThrow('both be localized');
-		expect(make([{ name: 'title', type: 'text' }, { name: 'slug', type: 'slug', from: 'title', localized: true }])).toThrow(
-			'both be localized',
-		);
+		expect(
+			make([
+				{ name: 'title', type: 'text' },
+				{ name: 'slug', type: 'slug', from: 'title', localized: true },
+			]),
+		).toThrow('both be localized');
 		expect(make([title, { name: 'slug', type: 'slug', from: 'title', localized: true }])).not.toThrow();
 		expect(make([title, { name: 'note', type: 'text', condition: { field: 'title' } }])).toThrow('is localized');
 		expect(() => defineConfig({ collections: [{ slug: 'locales', fields: [] }] })).toThrow('reserved');
@@ -648,7 +795,9 @@ describe('localization', () => {
 	it('wants a value in the default locale only', () => {
 		const posts = page([title]);
 		expect(validate(posts, { title: { en: 'Hello' } }, withLocales)).toMatchObject({ ok: true });
-		expect(validate(posts, { title: { en: 'Hello', bg: 'Здравей', ar: null } }, withLocales)).toMatchObject({ ok: true });
+		expect(validate(posts, { title: { en: 'Hello', bg: 'Здравей', ar: null } }, withLocales)).toMatchObject({
+			ok: true,
+		});
 		expect(validate(posts, { title: { bg: 'Здравей' } }, withLocales)).toEqual({
 			ok: false,
 			issues: { 'title.en': ['Required'] },
@@ -668,7 +817,9 @@ describe('localization', () => {
 			issues: { 'title.bg': ['Must be text'] },
 		});
 		// a partial update may leave out the required field
-		expect(validate(posts, { title: { bg: 'Здравей' } }, { ...withLocales, partial: true })).toMatchObject({ ok: true });
+		expect(validate(posts, { title: { bg: 'Здравей' } }, { ...withLocales, partial: true })).toMatchObject({
+			ok: true,
+		});
 	});
 
 	it('judges a conditional required field on the default locale', () => {
@@ -737,7 +888,13 @@ describe('validation of conditional fields, required lists and custom validators
 				online,
 				{ name: 'seo', type: 'group', ...whenOnline, fields: [{ name: 'title', type: 'text', required: true }] },
 				{ name: 'links', type: 'array', ...whenOnline, minRows: 2, fields: [{ name: 'label', type: 'text' }] },
-				{ name: 'parts', type: 'blocks', ...whenOnline, minRows: 1, blocks: [{ slug: 'a', fields: [{ name: 'x', type: 'text' }] }] },
+				{
+					name: 'parts',
+					type: 'blocks',
+					...whenOnline,
+					minRows: 1,
+					blocks: [{ slug: 'a', fields: [{ name: 'x', type: 'text' }] }],
+				},
 			],
 		};
 		expect(check(c, { online: false })).toEqual({ ok: true, data: { online: false } });
@@ -750,7 +907,9 @@ describe('validation of conditional fields, required lists and custom validators
 			links: ['At least 2 rows'],
 			parts: ['Required'],
 		});
-		expect(check(c, { online: true, seo: { title: 't' }, links: [{}, {}], parts: [{ blockType: 'a' }] })).toMatchObject({ ok: true });
+		expect(check(c, { online: true, seo: { title: 't' }, links: [{}, {}], parts: [{ blockType: 'a' }] })).toMatchObject(
+			{ ok: true },
+		);
 	});
 
 	it('does not check minRows of a localized field whose condition is false', () => {
@@ -758,7 +917,14 @@ describe('validation of conditional fields, required lists and custom validators
 			slug: 'c',
 			fields: [
 				online,
-				{ name: 'links', type: 'array', localized: true, ...whenOnline, minRows: 2, fields: [{ name: 'label', type: 'text' }] },
+				{
+					name: 'links',
+					type: 'array',
+					localized: true,
+					...whenOnline,
+					minRows: 2,
+					fields: [{ name: 'label', type: 'text' }],
+				},
 			],
 		};
 		expect(check(c, { online: false, links: { en: [] } }, localeOptions)).toMatchObject({ ok: true });
@@ -817,7 +983,15 @@ describe('validation of conditional fields, required lists and custom validators
 				},
 			],
 		};
-		const doc = { online: false, note: 'bad', seo: { title: 'bad' }, rows: [{ kind: 'x', cite: 'bad' }, { kind: 'quote', cite: 'bad' }] };
+		const doc = {
+			online: false,
+			note: 'bad',
+			seo: { title: 'bad' },
+			rows: [
+				{ kind: 'x', cite: 'bad' },
+				{ kind: 'quote', cite: 'bad' },
+			],
+		};
 		expect(await validateCustom(c, doc)).toEqual({ 'rows.1.cite': ['cite is bad'] });
 		expect(seen).toEqual(['cite']);
 		expect(await validateCustom(c, { ...doc, online: true })).toEqual({
@@ -828,7 +1002,11 @@ describe('validation of conditional fields, required lists and custom validators
 	});
 
 	it('runs custom validators inside a localized group, array or blocks, per locale', async () => {
-		const positive = { name: 'n', type: 'number', validate: (value: unknown) => (Number(value) > 0 ? true : 'Must be positive') } as const;
+		const positive = {
+			name: 'n',
+			type: 'number',
+			validate: (value: unknown) => (Number(value) > 0 ? true : 'Must be positive'),
+		} as const;
 		const c: Collection = {
 			slug: 'c',
 			fields: [
@@ -860,8 +1038,22 @@ describe('sites', () => {
 		expect(make({ sites: [{ name: 'a' }, { name: 'a' }] })).toThrow('twice');
 		expect(make({ sites: [{ name: 'a', domains: ['A.example.com'] }] })).toThrow('lowercase host name');
 		expect(make({ sites: [{ name: 'a', domains: ['a.example.com:8080'] }] })).toThrow('without a port');
-		expect(make({ sites: [{ name: 'a', domains: ['x.com'] }, { name: 'b', domains: ['x.com'] }] })).toThrow('more than one site');
-		expect(make({ sites: [{ name: 'a', domains: ['x.com'] }, { name: 'b', domains: ['y.com'] }] })).not.toThrow();
+		expect(
+			make({
+				sites: [
+					{ name: 'a', domains: ['x.com'] },
+					{ name: 'b', domains: ['x.com'] },
+				],
+			}),
+		).toThrow('more than one site');
+		expect(
+			make({
+				sites: [
+					{ name: 'a', domains: ['x.com'] },
+					{ name: 'b', domains: ['y.com'] },
+				],
+			}),
+		).not.toThrow();
 	});
 
 	it('checks the languages of a site', () => {
@@ -914,11 +1106,18 @@ describe('hooks and endpoints in the config', () => {
 	const fields = [{ name: 'title', type: 'text' as const }];
 	const handler = () => {};
 	const withHooks = (hooks: object) => ({ collections: [{ slug: 'posts', fields, hooks }] });
-	const withEndpoint = (endpoint: object) => ({ collections: [{ slug: 'posts', fields }], endpoints: [{ method: 'GET', path: '/stats', handler, ...endpoint }] });
+	const withEndpoint = (endpoint: object) => ({
+		collections: [{ slug: 'posts', fields }],
+		endpoints: [{ method: 'GET', path: '/stats', handler, ...endpoint }],
+	});
 
 	it('fills in the defaults and names', () => {
-		const config = defineConfig(withHooks({ beforeChange: [handler, { name: 'mine', priority: 1, timeout: 10, onError: 'continue', handler }] }));
-		expect(listHooks(config).map(({ name, priority, timeout, onError }) => ({ name, priority, timeout, onError }))).toEqual([
+		const config = defineConfig(
+			withHooks({ beforeChange: [handler, { name: 'mine', priority: 1, timeout: 10, onError: 'continue', handler }] }),
+		);
+		expect(
+			listHooks(config).map(({ name, priority, timeout, onError }) => ({ name, priority, timeout, onError })),
+		).toEqual([
 			{ name: 'posts.beforeChange[0]', priority: 100, timeout: 5000, onError: 'abort' },
 			{ name: 'mine', priority: 1, timeout: 10, onError: 'continue' },
 		]);
@@ -948,13 +1147,18 @@ describe('hooks and endpoints in the config', () => {
 });
 
 describe('modules in the config', () => {
-	const collections = [{ slug: 'posts', fields: [] }, { slug: 'pages', fields: [] }];
+	const collections = [
+		{ slug: 'posts', fields: [] },
+		{ slug: 'pages', fields: [] },
+	];
 	const handler = () => {};
 	const withModule = (module: object) => ({ collections, modules: [{ name: 'search', ...module }] }) as never;
 
 	it('adds their hooks after the collections’ own, for the collections they name', () => {
 		const config = defineConfig(withModule({ hooks: { afterChange: [handler] } }));
-		expect(listHooks(config)).toMatchObject([{ name: 'search.afterChange[0]', module: 'search', collections: ['posts', 'pages'] }]);
+		expect(listHooks(config)).toMatchObject([
+			{ name: 'search.afterChange[0]', module: 'search', collections: ['posts', 'pages'] },
+		]);
 		const named = defineConfig(withModule({ collections: ['pages'], hooks: { afterChange: [handler] } }));
 		expect(listHooks(named)[0].collections).toEqual(['pages']);
 	});
@@ -971,13 +1175,16 @@ describe('modules in the config', () => {
 			[{ hooks: { onChange: [] } }, /unknown hook/],
 			[{ endpoints: [{ method: 'GET', path: '/posts/x', handler }] }, /endpoint/],
 		];
-		for (const [module, message] of bad) expect(() => defineConfig(withModule(module)), String(message)).toThrow(message);
+		for (const [module, message] of bad)
+			expect(() => defineConfig(withModule(module)), String(message)).toThrow(message);
 	});
 });
 
 describe('seoFields', () => {
 	it('is a group that validates like any other', () => {
-		const config = defineConfig({ collections: [{ slug: 'pages', fields: [seoFields(), seoFields({ name: 'social' })] }] });
+		const config = defineConfig({
+			collections: [{ slug: 'pages', fields: [seoFields(), seoFields({ name: 'social' })] }],
+		});
 		const [pages] = config.collections;
 		expect(pages.fields.map((f) => f.name)).toEqual(['seo', 'social']);
 		expect(validate(pages, { seo: { title: 'T', canonical: 'https://example.com/', noindex: true } }).ok).toBe(true);
@@ -988,7 +1195,16 @@ describe('seoFields', () => {
 describe('fromSchema', () => {
 	const file = {
 		collections: [
-			{ slug: 'pages', useAsTitle: 'title', tree: true, access: { read: 'public' }, fields: [{ name: 'title', type: 'text' }, { name: 'slug', type: 'slug' }] },
+			{
+				slug: 'pages',
+				useAsTitle: 'title',
+				tree: true,
+				access: { read: 'public' },
+				fields: [
+					{ name: 'title', type: 'text' },
+					{ name: 'slug', type: 'slug' },
+				],
+			},
 		],
 	};
 
@@ -1019,7 +1235,10 @@ describe('fromSchema', () => {
 });
 
 describe('forms', () => {
-	const fields: Field[] = [{ name: 'email', type: 'email' }, { name: 'message', type: 'textarea' }];
+	const fields: Field[] = [
+		{ name: 'email', type: 'email' },
+		{ name: 'message', type: 'textarea' },
+	];
 	const email = { from: 'site@example.com', smtp: { host: 'localhost' } };
 	const define = (form: object, extra: object = { email }) =>
 		defineConfig({ collections: [], forms: [{ slug: 'contact', fields, ...form } as never], ...extra });
@@ -1041,7 +1260,9 @@ describe('forms', () => {
 		expect(() => define({ slug: 'Bad slug' })).toThrow(/slug must match/);
 		expect(() => define({ fields: [] })).toThrow(/no fields/);
 		expect(() => define({ fields: [{ name: 'file', type: 'upload' }] })).toThrow(/upload field/);
-		expect(() => define({ fields: [{ name: 'x', type: 'group', fields: [{ name: 'to', type: 'relation', to: 'a' }] }] })).toThrow(/relation field/);
+		expect(() =>
+			define({ fields: [{ name: 'x', type: 'group', fields: [{ name: 'to', type: 'relation', to: 'a' }] }] }),
+		).toThrow(/relation field/);
 		expect(() => define({ fields: [{ name: 'a', type: 'text', unique: true }] })).toThrow(/unique/);
 		expect(() => define({ notify: { to: ['a@example.com'] } }, {})).toThrow(/need email/);
 		expect(() => define({ notify: { to: ['nope'] } })).toThrow(/notify.to/);
@@ -1053,7 +1274,15 @@ describe('forms', () => {
 		expect(() => define({ redirect: 'javascript:alert(1)' })).toThrow(/redirect/);
 		expect(() => define({ hooks: { beforeChange: [] } })).toThrow(/unknown hook/);
 		expect(() => define({}, { email: { from: 'x', smtp: { host: 'h' } } })).toThrow(/email.from/);
-		expect(() => defineConfig({ collections: [], forms: [{ slug: 'a', fields }, { slug: 'a', fields }] })).toThrow(/twice/);
+		expect(() =>
+			defineConfig({
+				collections: [],
+				forms: [
+					{ slug: 'a', fields },
+					{ slug: 'a', fields },
+				],
+			}),
+		).toThrow(/twice/);
 	});
 });
 
@@ -1066,11 +1295,19 @@ describe('automations', () => {
 			{
 				slug: 'posts',
 				workflow: { stages: [{ name: 'draft' }, { name: 'review' }] },
-				fields: [{ name: 'title', type: 'text' }, { name: 'price', type: 'number' }],
+				fields: [
+					{ name: 'title', type: 'text' },
+					{ name: 'price', type: 'number' },
+				],
 			},
 		],
 	};
-	const base = { name: 'n', as: 'editor', on: { event: 'stage.changed', collection: 'posts' }, do: [{ publish: true }] };
+	const base = {
+		name: 'n',
+		as: 'editor',
+		on: { event: 'stage.changed', collection: 'posts' },
+		do: [{ publish: true }],
+	};
 	const issues = (change: object) => checkAutomation({ ...base, ...change }, config).join('; ');
 
 	it('accepts what can run', () => {
@@ -1100,12 +1337,18 @@ describe('automations', () => {
 		expect(issues({ if: { nope: { eq: 1 } } })).toMatch(/no field "nope"/);
 		expect(issues({ if: { price: { eq: '1' } } })).toMatch(/wrong type/);
 		expect(issues({ if: { title: { gt: 'a' } } })).toMatch(/use eq/);
-		expect(issues({ on: { event: 'entry.created', collection: 'posts' }, changed: ['title'] })).toMatch(/changed works/);
+		expect(issues({ on: { event: 'entry.created', collection: 'posts' }, changed: ['title'] })).toMatch(
+			/changed works/,
+		);
 		expect(issues({ do: [] })).toMatch(/at least one/);
 		expect(issues({ do: [{ publish: true, unpublish: true }] })).toMatch(/one action/);
-		expect(issues({ do: [{ email: { to: 'x@evil.com', subject: 's', text: 't' } }] })).toMatch(/automationTargets.emails/);
+		expect(issues({ do: [{ email: { to: 'x@evil.com', subject: 's', text: 't' } }] })).toMatch(
+			/automationTargets.emails/,
+		);
 		expect(issues({ do: [{ webhook: { url: 'https://evil.com/' } }] })).toMatch(/automationTargets.hosts/);
-		expect(issues({ do: [{ webhook: { url: 'https://{{entry.title}}.example.com/' } }] })).toMatch(/automationTargets.hosts/);
+		expect(issues({ do: [{ webhook: { url: 'https://{{entry.title}}.example.com/' } }] })).toMatch(
+			/automationTargets.hosts/,
+		);
 		expect(issues({ on: { event: 'form.submitted', form: 'contact' } })).toMatch(/needs an entry/);
 		expect(issues({ do: [{ stage: 'nope' }] })).toMatch(/stage of the collection/);
 	});
@@ -1161,7 +1404,14 @@ describe('issue details', () => {
 			{ name: 'on', type: 'boolean' },
 			{ name: 'day', type: 'date' },
 			{ name: 'at', type: 'datetime' },
-			{ name: 'kind', type: 'select', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }] },
+			{
+				name: 'kind',
+				type: 'select',
+				options: [
+					{ value: 'a', label: 'A' },
+					{ value: 'b', label: 'B' },
+				],
+			},
 			{ name: 'rows', type: 'array', minRows: 2, maxRows: 3, fields: [{ name: 'x', type: 'text' }] },
 			{ name: 'blocks', type: 'blocks', minRows: 2, maxRows: 3, blocks: [{ slug: 'hero', fields: [] }] },
 			{ name: 'tags', type: 'tags', maxLength: 3, maxTags: 2 },
@@ -1196,7 +1446,10 @@ describe('issue details', () => {
 		expect(d({ rows: 'x' }, 'rows')).toEqual({ code: 'not_list' });
 		expect(d({ blocks: [{ blockType: 'hero' }] }, 'blocks')).toEqual({ code: 'min_blocks', min: 2 });
 		expect(d({ blocks: Array(4).fill({ blockType: 'hero' }) }, 'blocks')).toEqual({ code: 'max_blocks', max: 3 });
-		expect(d({ blocks: [{ blockType: 'nope' }, { blockType: 'hero' }] }, 'blocks.0.blockType')).toEqual({ code: 'invalid_block', blocks: 'hero' });
+		expect(d({ blocks: [{ blockType: 'nope' }, { blockType: 'hero' }] }, 'blocks.0.blockType')).toEqual({
+			code: 'invalid_block',
+			blocks: 'hero',
+		});
 		expect(d({ tags: ['abcd'] }, 'tags.0')).toEqual({ code: 'max_length', max: 3 });
 		expect(d({ tags: ['a', 'b', 'c'] }, 'tags')).toEqual({ code: 'max_tags', max: 2 });
 		expect(d({ tags: 'x' }, 'tags')).toEqual({ code: 'not_tag_list' });

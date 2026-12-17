@@ -9,7 +9,14 @@ export type ModuleInfo = {
 	description: string | null;
 	permissions: Permission[] | null;
 	allowedHosts: string[];
-	hooks: { name: string; kind: HookKind; collections: string[]; priority: number; timeout: number; onError: 'abort' | 'continue' }[];
+	hooks: {
+		name: string;
+		kind: HookKind;
+		collections: string[];
+		priority: number;
+		timeout: number;
+		onError: 'abort' | 'continue';
+	}[];
 	endpoints: { method: string; path: string; access: 'public' | 'rule' | 'signed-in' }[];
 };
 

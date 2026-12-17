@@ -31,7 +31,8 @@ describe('tags', () => {
 	beforeEach(async () => {
 		app = createApp({ config, db: openDb(':memory:') });
 		token = '';
-		token = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body.token;
+		token = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body
+			.token;
 	});
 
 	it('trims, drops empty ones and repeats, and keeps to the limits', async () => {
@@ -41,14 +42,17 @@ describe('tags', () => {
 		for (const tags of [['a', 'b', 'c', 'd'], ['x'.repeat(21)], 'cms', [1]]) {
 			expect(validate(collection, { tags }).ok, JSON.stringify(tags)).toBe(false);
 		}
-		const required = defineConfig({ collections: [{ slug: 'p', fields: [{ name: 'tags', type: 'tags', required: true }] }] });
+		const required = defineConfig({
+			collections: [{ slug: 'p', fields: [{ name: 'tags', type: 'tags', required: true }] }],
+		});
 		expect(validate(required.collections[0], { tags: [' '] }).ok).toBe(false);
 	});
 
 	it('can be filtered and searched', async () => {
 		await send('POST', '/api/posts', { title: 'One', tags: ['sqlite'] });
 		await send('POST', '/api/posts', { title: 'Two', tags: ['hono'] });
-		const titles = async (query: string) => (await send('GET', `/api/posts?draft=1&${query}`)).body.docs.map((d: any) => d.title);
+		const titles = async (query: string) =>
+			(await send('GET', `/api/posts?draft=1&${query}`)).body.docs.map((d: any) => d.title);
 		expect(await titles('where[tags][contains]=sqlite')).toEqual(['One']);
 		expect(await titles('where[tags][nin]=sqlite')).toEqual(['Two']);
 		expect(await titles('search=hono')).toEqual(['Two']);

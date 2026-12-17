@@ -56,13 +56,32 @@ describe('WP-05 sharp hardening', () => {
 
 			// JPEG with 0xFF fill bytes exceeding pixel ceiling must also be rejected with 413
 			const jpgForm = new FormData();
-			jpgForm.set('file', new File([new Uint8Array(jpegWithFillBytes(10_000, 10_000))], 'bomb.jpg', { type: 'image/jpeg' }));
-			expect((await app.request('/api/media', { method: 'POST', body: jpgForm, headers: { authorization: `Bearer ${token}` } })).status).toBe(413);
+			jpgForm.set(
+				'file',
+				new File([new Uint8Array(jpegWithFillBytes(10_000, 10_000))], 'bomb.jpg', { type: 'image/jpeg' }),
+			);
+			expect(
+				(
+					await app.request('/api/media', {
+						method: 'POST',
+						body: jpgForm,
+						headers: { authorization: `Bearer ${token}` },
+					})
+				).status,
+			).toBe(413);
 
 			// 0x0 raster image must be rejected with 400
 			const zeroForm = new FormData();
 			zeroForm.set('file', new File([new Uint8Array(png(0, 0))], 'zero.png', { type: 'image/png' }));
-			expect((await app.request('/api/media', { method: 'POST', body: zeroForm, headers: { authorization: `Bearer ${token}` } })).status).toBe(400);
+			expect(
+				(
+					await app.request('/api/media', {
+						method: 'POST',
+						body: zeroForm,
+						headers: { authorization: `Bearer ${token}` },
+					})
+				).status,
+			).toBe(400);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -251,14 +270,16 @@ describe('WP-05 sharp hardening', () => {
 
 			// Semaphore does not deadlock after errors
 			mode = 'throw';
-			await Promise.allSettled([1, 2, 3, 4].map((w) =>
-				makeVariant(
-					fakeSharp,
-					{ path: join(dir, 'bad.jpg'), mimeType: 'image/jpeg', focalX: null, focalY: null },
-					{ width: w, height: w, fit: 'cover', format: 'webp' },
-					dir,
+			await Promise.allSettled(
+				[1, 2, 3, 4].map((w) =>
+					makeVariant(
+						fakeSharp,
+						{ path: join(dir, 'bad.jpg'), mimeType: 'image/jpeg', focalX: null, focalY: null },
+						{ width: w, height: w, fit: 'cover', format: 'webp' },
+						dir,
+					),
 				),
-			));
+			);
 			mode = 'exif6';
 			const recovered = await makeVariant(
 				fakeSharp,

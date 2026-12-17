@@ -9,7 +9,9 @@ async function signUp(verify = false) {
 	const res = await site.post('/api/visitors/signup', { data: { email, password: 'visitor-password' } });
 	expect(res.ok(), await res.text()).toBe(true);
 	if (verify) {
-		const token = linkIn(await mailTo(email)).split('/').pop();
+		const token = linkIn(await mailTo(email))
+			.split('/')
+			.pop();
 		const confirmed = await site.post('/api/visitors/verify/confirm', { data: { token } });
 		expect(confirmed.ok(), await confirmed.text()).toBe(true);
 	}

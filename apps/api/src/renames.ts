@@ -17,10 +17,15 @@ export function pendingRenames(db: DatabaseSync, config: Config): Rename[] {
 			// those in the trash too, so a restore finds them under the new name
 			const entries = ['entries', 'trash'].reduce(
 				(n, table) =>
-					n + count(`SELECT count(*) AS n FROM ${table} WHERE collection = ? AND (json_type(data, '${path}') IS NOT NULL OR json_type(published, '${path}') IS NOT NULL)`),
+					n +
+					count(
+						`SELECT count(*) AS n FROM ${table} WHERE collection = ? AND (json_type(data, '${path}') IS NOT NULL OR json_type(published, '${path}') IS NOT NULL)`,
+					),
 				0,
 			);
-			const versions = count(`SELECT count(*) AS n FROM versions WHERE collection = ? AND json_type(data, '${path}') IS NOT NULL`);
+			const versions = count(
+				`SELECT count(*) AS n FROM versions WHERE collection = ? AND json_type(data, '${path}') IS NOT NULL`,
+			);
 			return entries || versions ? [{ collection: collection.slug, from, to: field.name, entries, versions }] : [];
 		}),
 	);
@@ -45,7 +50,9 @@ export function applyRenames(db: DatabaseSync, config: Config): Rename[] {
 		const doc = JSON.parse(json) as Record<string, unknown>;
 		if (!(from in doc)) return undefined;
 		if (doc[to] != null && doc[from] != null) {
-			throw new Error(`collection "${collection}": an entry has values under both "${from}" and "${to}", so nothing was moved`);
+			throw new Error(
+				`collection "${collection}": an entry has values under both "${from}" and "${to}", so nothing was moved`,
+			);
 		}
 		// in place, so the keys keep their order
 		return JSON.stringify(
@@ -60,24 +67,37 @@ export function applyRenames(db: DatabaseSync, config: Config): Rename[] {
 	try {
 		for (const rename of renames) {
 			for (const table of ['entries', 'trash']) {
-				const rows = db.prepare(`SELECT id, data, published, locale_changes, locale_review FROM ${table} WHERE collection = ?`).all(rename.collection) as {
+				const rows = db
+					.prepare(`SELECT id, data, published, locale_changes, locale_review FROM ${table} WHERE collection = ?`)
+					.all(rename.collection) as {
 					id: string;
 					data: string;
 					published: string | null;
 					locale_changes: string | null;
 					locale_review: string | null;
 				}[];
-				const update = db.prepare(`UPDATE ${table} SET data = ?, published = ?, locale_changes = ?, locale_review = ?, revision = revision + 1 WHERE id = ?`);
+				const update = db.prepare(
+					`UPDATE ${table} SET data = ?, published = ?, locale_changes = ?, locale_review = ?, revision = revision + 1 WHERE id = ?`,
+				);
 				for (const row of rows) {
 					const data = moved(row.data, rename);
 					const published = moved(row.published, rename);
 					const changes = moved(row.locale_changes, rename);
 					const review = moved(row.locale_review, rename);
 					if ([data, published, changes, review].every((value) => value === undefined)) continue;
-					update.run(data ?? row.data, published ?? row.published, changes ?? row.locale_changes, review ?? row.locale_review, row.id);
+					update.run(
+						data ?? row.data,
+						published ?? row.published,
+						changes ?? row.locale_changes,
+						review ?? row.locale_review,
+						row.id,
+					);
 				}
 			}
-			const versions = db.prepare('SELECT id, data FROM versions WHERE collection = ?').all(rename.collection) as { id: number; data: string }[];
+			const versions = db.prepare('SELECT id, data FROM versions WHERE collection = ?').all(rename.collection) as {
+				id: number;
+				data: string;
+			}[];
 			const updateVersion = db.prepare('UPDATE versions SET data = ? WHERE id = ?');
 			for (const row of versions) {
 				const data = moved(row.data, rename);
@@ -97,7 +117,9 @@ export function applyRenames(db: DatabaseSync, config: Config): Rename[] {
 
 /** The record of localized fields names them too; left as it was, their values would be wrapped again. */
 function renameLocalized(db: DatabaseSync, { collection, from, to }: Rename) {
-	const saved = db.prepare(`SELECT value FROM settings WHERE key = 'localized_fields'`).get() as { value: string } | undefined;
+	const saved = db.prepare(`SELECT value FROM settings WHERE key = 'localized_fields'`).get() as
+		| { value: string }
+		| undefined;
 	if (!saved) return;
 	const record = JSON.parse(saved.value) as { fields: Record<string, string[]> };
 	const names = record.fields[collection];

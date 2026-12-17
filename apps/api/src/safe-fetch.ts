@@ -79,7 +79,8 @@ export function isPrivateAddress(ip: string): boolean {
 }
 
 // the address a name resolves to stays out of the message, which ends up in the delivery log
-const refusal = (host: string, literal: boolean) => new Error(literal ? `${host} is a private address` : `${host} resolves to a private address`);
+const refusal = (host: string, literal: boolean) =>
+	new Error(literal ? `${host} is a private address` : `${host} resolves to a private address`);
 
 /** Resolves a name for the socket, and refuses it when any of its addresses is private. */
 const lookupFor =
@@ -103,11 +104,19 @@ export type SafeInit = Omit<RequestInit, 'body'> & {
 	maxBytes?: number;
 };
 
-type Hop = { method: string; headers: Headers; body: string | Uint8Array | undefined; signal: AbortSignal; allowPrivate: boolean; maxBytes?: number };
+type Hop = {
+	method: string;
+	headers: Headers;
+	body: string | Uint8Array | undefined;
+	signal: AbortSignal;
+	allowPrivate: boolean;
+	maxBytes?: number;
+};
 
 /** One request, without following a redirect. */
 function request(url: URL, { method, headers, body, signal, allowPrivate, maxBytes }: Hop): Promise<Response> {
-	if (url.protocol !== 'http:' && url.protocol !== 'https:') return Promise.reject(new Error(`${url.protocol} addresses are not called`));
+	if (url.protocol !== 'http:' && url.protocol !== 'https:')
+		return Promise.reject(new Error(`${url.protocol} addresses are not called`));
 	const host = url.hostname.replace(/^\[|\]$/g, '');
 	// a literal address never reaches `lookup`
 	if (!allowPrivate && isIP(host) && isPrivateAddress(host)) return Promise.reject(refusal(host, true));
@@ -130,9 +139,11 @@ function request(url: URL, { method, headers, body, signal, allowPrivate, maxByt
 				res.on('close', done);
 				try {
 					const status = res.statusCode ?? 0;
-					if (maxBytes !== undefined && Number(res.headers['content-length']) > maxBytes) throw new Error(`the answer is larger than ${maxBytes} bytes`);
+					if (maxBytes !== undefined && Number(res.headers['content-length']) > maxBytes)
+						throw new Error(`the answer is larger than ${maxBytes} bytes`);
 					const answerHeaders = new Headers();
-					for (const [name, value] of Object.entries(res.headers)) for (const one of [value ?? []].flat()) answerHeaders.append(name, one);
+					for (const [name, value] of Object.entries(res.headers))
+						for (const one of [value ?? []].flat()) answerHeaders.append(name, one);
 					const empty = method === 'HEAD' || status === 204 || status === 205 || status === 304;
 					if (empty) res.on('error', () => {}).resume();
 					else if (maxBytes !== undefined) {
@@ -186,8 +197,12 @@ export async function safeFetch(input: string | URL, init: SafeInit = {}): Promi
 		if (redirect === 'error') throw new Error(`${url.host} answered with a redirect`);
 		if (hops >= maxRedirects) throw new Error(`more than ${maxRedirects} redirects`);
 		const next = new URL(location, url);
-		if (next.origin !== url.origin) for (const name of ['authorization', 'cookie', 'proxy-authorization']) headers.delete(name);
-		if ((res.status === 303 && method !== 'HEAD') || ((res.status === 301 || res.status === 302) && method === 'POST')) {
+		if (next.origin !== url.origin)
+			for (const name of ['authorization', 'cookie', 'proxy-authorization']) headers.delete(name);
+		if (
+			(res.status === 303 && method !== 'HEAD') ||
+			((res.status === 301 || res.status === 302) && method === 'POST')
+		) {
 			method = 'GET';
 			body = undefined;
 			for (const name of ['content-type', 'content-length']) headers.delete(name);

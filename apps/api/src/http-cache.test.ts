@@ -5,7 +5,12 @@ import { openDb } from './db.ts';
 
 const config = defineConfig({
 	collections: [
-		{ slug: 'posts', access: { read: 'public' }, cache: { maxAge: 60 }, fields: [{ name: 'title', type: 'text', required: true }] },
+		{
+			slug: 'posts',
+			access: { read: 'public' },
+			cache: { maxAge: 60 },
+			fields: [{ name: 'title', type: 'text', required: true }],
+		},
 		{ slug: 'pages', access: { read: 'public' }, fields: [{ name: 'title', type: 'text', required: true }] },
 	],
 });
@@ -19,7 +24,11 @@ async function setup() {
 	});
 	const { token } = (await res.json()) as { token: string };
 	const as = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
-	const made = await app.request('/api/posts?publish=1', { method: 'POST', headers: as, body: JSON.stringify({ title: 'Hello' }) });
+	const made = await app.request('/api/posts?publish=1', {
+		method: 'POST',
+		headers: as,
+		body: JSON.stringify({ title: 'Hello' }),
+	});
 	await app.request('/api/pages?publish=1', { method: 'POST', headers: as, body: JSON.stringify({ title: 'About' }) });
 	return { app, as, id: ((await made.json()) as { id: string }).id };
 }
@@ -41,7 +50,11 @@ describe('HTTP caching of published reads', () => {
 	it('changes the ETag when the content, or what depth fills in, changes', async () => {
 		const { app, as, id } = await setup();
 		const before = (await app.request(`/api/posts/${id}`)).headers.get('etag');
-		await app.request(`/api/posts/${id}?publish=1`, { method: 'PATCH', headers: as, body: JSON.stringify({ title: 'Changed' }) });
+		await app.request(`/api/posts/${id}?publish=1`, {
+			method: 'PATCH',
+			headers: as,
+			body: JSON.stringify({ title: 'Changed' }),
+		});
 		expect((await app.request(`/api/posts/${id}`)).headers.get('etag')).not.toBe(before);
 	});
 
@@ -61,6 +74,8 @@ describe('HTTP caching of published reads', () => {
 	});
 
 	it('refuses a cache on a collection that is not public', () => {
-		expect(() => defineConfig({ collections: [{ slug: 'posts', cache: { maxAge: 5 }, fields: [{ name: 't', type: 'text' }] }] })).toThrow("cache needs access.read to be 'public'");
+		expect(() =>
+			defineConfig({ collections: [{ slug: 'posts', cache: { maxAge: 5 }, fields: [{ name: 't', type: 'text' }] }] }),
+		).toThrow("cache needs access.read to be 'public'");
 	});
 });

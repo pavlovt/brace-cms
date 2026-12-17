@@ -56,13 +56,34 @@ type MediaRow = {
 	tags?: string | null;
 };
 
-export type ExportFile = { format: 'brace-cms'; version: 1; exportedAt: string; entries: ExportedEntry[]; media: MediaRow[] };
+export type ExportFile = {
+	format: 'brace-cms';
+	version: 1;
+	exportedAt: string;
+	entries: ExportedEntry[];
+	media: MediaRow[];
+};
 
 export type ImportResult = { created: number; updated: number; problems: string[] };
 
-const mediaColumns = ['id', 'filename', 'mime_type', 'size', 'width', 'height', 'alt', 'focal_x', 'focal_y', 'created_at', 'site', 'folder', 'tags'] as const;
+const mediaColumns = [
+	'id',
+	'filename',
+	'mime_type',
+	'size',
+	'width',
+	'height',
+	'alt',
+	'focal_x',
+	'focal_y',
+	'created_at',
+	'site',
+	'folder',
+	'tags',
+] as const;
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isObject = (value: unknown): value is Record<string, unknown> =>
+	typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const isTagList = (text: unknown) => {
 	try {
@@ -82,20 +103,24 @@ export function exportData(db: DatabaseSync, config: Config): ExportFile {
 	checkRenames(db, config);
 	const select = db.prepare('SELECT * FROM entries WHERE collection = ? ORDER BY created_at, id');
 	const entries = config.collections.flatMap((collection) =>
-		(select.all(collection.slug) as unknown as Row[]).map((row): ExportedEntry => ({
-			collection: row.collection,
-			id: row.id,
-			site: row.site,
-			data: known(collection, JSON.parse(row.data)),
-			published: row.published === null ? null : known(collection, JSON.parse(row.published)),
-			publishedAt: row.published_at,
-			createdAt: row.created_at,
-			updatedAt: row.updated_at,
-			stage: row.stage,
-			...(collection.orderable && row.sort_order !== null ? { order: row.sort_order } : {}),
-		})),
+		(select.all(collection.slug) as unknown as Row[]).map(
+			(row): ExportedEntry => ({
+				collection: row.collection,
+				id: row.id,
+				site: row.site,
+				data: known(collection, JSON.parse(row.data)),
+				published: row.published === null ? null : known(collection, JSON.parse(row.published)),
+				publishedAt: row.published_at,
+				createdAt: row.created_at,
+				updatedAt: row.updated_at,
+				stage: row.stage,
+				...(collection.orderable && row.sort_order !== null ? { order: row.sort_order } : {}),
+			}),
+		),
 	);
-	const media = db.prepare(`SELECT ${mediaColumns.join(', ')} FROM media ORDER BY created_at, id`).all() as unknown as MediaRow[];
+	const media = db
+		.prepare(`SELECT ${mediaColumns.join(', ')} FROM media ORDER BY created_at, id`)
+		.all() as unknown as MediaRow[];
 	return { format: 'brace-cms', version: 1, exportedAt: new Date().toISOString(), entries, media };
 }
 
@@ -112,7 +137,8 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 	if (!isObject(input) || !Array.isArray(input.entries)) {
 		return { ...result, problems: ['not an export: it has no list of entries'] };
 	}
-	if (input.version !== undefined && input.version !== 1) return { ...result, problems: [`unknown format version ${input.version}`] };
+	if (input.version !== undefined && input.version !== 1)
+		return { ...result, problems: [`unknown format version ${input.version}`] };
 
 	checkRenames(db, config);
 	syncSites(db, config);
@@ -132,17 +158,25 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 	const media = (Array.isArray(input.media) ? input.media : []) as MediaRow[];
 	for (const [i, row] of media.entries()) {
 		// the id and filename make the file's path on disk
-		const safe = isObject(row) && typeof row.id === 'string' && /^[\w-]+$/.test(row.id) && typeof row.filename === 'string';
-		if (!safe || safeFilename(row.filename) !== row.filename) problem(`media ${i}`, 'needs an id of letters, digits and "-", and a safe filename');
-		else if (typeof row.mime_type !== 'string' || typeof row.size !== 'number') problem(`media ${i}`, 'needs a mime_type and a size');
-		else if (row.site != null && !sites?.sites.some((s) => s.name === row.site)) problem(`media ${i}`, `unknown site "${row.site}"`);
+		const safe =
+			isObject(row) && typeof row.id === 'string' && /^[\w-]+$/.test(row.id) && typeof row.filename === 'string';
+		if (!safe || safeFilename(row.filename) !== row.filename)
+			problem(`media ${i}`, 'needs an id of letters, digits and "-", and a safe filename');
+		else if (typeof row.mime_type !== 'string' || typeof row.size !== 'number')
+			problem(`media ${i}`, 'needs a mime_type and a size');
+		else if (row.site != null && !sites?.sites.some((s) => s.name === row.site))
+			problem(`media ${i}`, `unknown site "${row.site}"`);
 		else if ((row.folder != null && typeof row.folder !== 'string') || (row.tags != null && !isTagList(row.tags))) {
 			problem(`media ${i}`, 'has a folder or tags that can’t be read');
 		}
 	}
 
 	/** The entries to write, with their collection and site settled. */
-	const wanted: { where: string; collection: Collection; entry: Partial<ExportedEntry> & { id: string; site: string | null } }[] = [];
+	const wanted: {
+		where: string;
+		collection: Collection;
+		entry: Partial<ExportedEntry> & { id: string; site: string | null };
+	}[] = [];
 	const inFile = new Map<string, string | null>();
 	for (const [i, raw] of (input.entries as unknown[]).entries()) {
 		const entry = raw as Partial<ExportedEntry>;
@@ -172,11 +206,20 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 	const mediaIds = new Set(media.map((m) => m?.id));
 
 	/** Whether every relation and upload of a document points to something here or in the file. */
-	const checkReferences = (where: string, fields: Field[], doc: Record<string, unknown>, site: string | null, prefix = '') => {
+	const checkReferences = (
+		where: string,
+		fields: Field[],
+		doc: Record<string, unknown>,
+		site: string | null,
+		prefix = '',
+	) => {
 		const check = (field: Field, value: unknown, path: string) => {
-			if (field.type === 'group') checkReferences(where, field.fields, value as Record<string, unknown>, site, `${path}.`);
+			if (field.type === 'group')
+				checkReferences(where, field.fields, value as Record<string, unknown>, site, `${path}.`);
 			if (field.type === 'array' || field.type === 'blocks') {
-				(value as Record<string, unknown>[]).forEach((row, i) => checkReferences(where, rowFields(field, row)!, row, site, `${path}.${i}.`));
+				(value as Record<string, unknown>[]).forEach((row, i) =>
+					checkReferences(where, rowFields(field, row)!, row, site, `${path}.${i}.`),
+				);
 			}
 			if (field.type !== 'relation' && field.type !== 'upload') return;
 			for (const id of (field.many ? value : [value]) as string[]) {
@@ -218,7 +261,8 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 					});
 					if (map.length) doc[field.name] = Object.fromEntries(map);
 				}
-			} else if ((value == null || value === '') && typeof source === 'string') doc[field.name] = slugify(source) || null;
+			} else if ((value == null || value === '') && typeof source === 'string')
+				doc[field.name] = slugify(source) || null;
 		}
 		fillRowIds(collection.fields, doc);
 		const valid = validate(collection, doc, { locales });
@@ -231,7 +275,10 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 
 	// Checked before the write lock is taken, so that a large file doesn't hold up the server while it is read.
 	// What points where is checked inside the transaction, which is where it can be compared with what is stored.
-	const copies = new Map<unknown, { data: Record<string, unknown> | undefined; published: Record<string, unknown> | null | undefined }>();
+	const copies = new Map<
+		unknown,
+		{ data: Record<string, unknown> | undefined; published: Record<string, unknown> | null | undefined }
+	>();
 	for (const { where, collection, entry } of wanted) {
 		const data = prepared(where, collection, entry.data!);
 		const live = entry.published as unknown;
@@ -252,7 +299,10 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 	const untrash = db.prepare('DELETE FROM trash WHERE id = ?');
 	const upsertMedia = db.prepare(
 		`INSERT INTO media (${mediaColumns.join(', ')}) VALUES (${mediaColumns.map(() => '?').join(', ')})
-		 ON CONFLICT (id) DO UPDATE SET ${mediaColumns.slice(1).map((c) => `${c} = excluded.${c}`).join(', ')}`,
+		 ON CONFLICT (id) DO UPDATE SET ${mediaColumns
+				.slice(1)
+				.map((c) => `${c} = excluded.${c}`)
+				.join(', ')}`,
 	);
 
 	db.exec('BEGIN');
@@ -277,7 +327,19 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 			const liveText = published ? JSON.stringify(published) : null;
 			try {
 				if (existing) update.run(text, updatedAt, liveText, publishedAt, stage, entry.site, entry.id);
-				else insert.run(entry.id, collection.slug, text, entry.createdAt ?? now, updatedAt, liveText, publishedAt, stage, entry.site, entry.id);
+				else
+					insert.run(
+						entry.id,
+						collection.slug,
+						text,
+						entry.createdAt ?? now,
+						updatedAt,
+						liveText,
+						publishedAt,
+						stage,
+						entry.site,
+						entry.id,
+					);
 			} catch (e) {
 				if (!String((e as Error).message).includes('UNIQUE')) throw e;
 				problem(where, 'a value that must be unique is taken');
@@ -291,7 +353,8 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 		}
 		// only now are all parents there to follow
 		for (const { where, collection, entry } of wanted) {
-			if (collection.tree && inCycle(db, collection.slug, entry.id)) problem(where, 'parent: an entry can’t be inside itself');
+			if (collection.tree && inCycle(db, collection.slug, entry.id))
+				problem(where, 'parent: an entry can’t be inside itself');
 		}
 		syncOrder(db, config);
 		db.exec(dryRun || result.problems.length ? 'ROLLBACK' : 'COMMIT');

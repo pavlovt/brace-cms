@@ -14,7 +14,10 @@ const relay: RequestHandler = async ({ params, request, cookies, url }) => {
 	if (!allowed.test(params.path)) return json({ error: 'not_found' }, { status: 404 });
 	let body = request.method !== 'GET' ? await request.json().catch(() => ({})) : undefined;
 	if (needsTicket.test(params.path)) body = { ...body, ticket: cookies.get(loginCookie) ?? '' };
-	const result = await api<Record<string, unknown> | undefined>(`/api/auth/${params.path}`, { method: request.method, body });
+	const result = await api<Record<string, unknown> | undefined>(`/api/auth/${params.path}`, {
+		method: request.method,
+		body,
+	});
 	if (!result.ok) return json(result.body, { status: result.status });
 	if (result.data === undefined) return new Response(null, { status: 204 });
 	const { token, ...rest } = result.data as { token?: string };

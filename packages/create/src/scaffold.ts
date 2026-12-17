@@ -42,7 +42,7 @@ export const featureHints: Record<Feature, string> = {
 	docker: 'Files to run the site in a container, and to deploy it to Fly.io.',
 	litestream: 'Container files that copy the database to a bucket as it changes, so a lost disk loses nothing.',
 	passkeys: 'Let people sign in to the admin with a fingerprint, face or device PIN instead of a password.',
-	s3: 'Keep uploaded files in an S3 bucket (AWS, Cloudflare R2, Backblaze) instead of on the server\'s disk.',
+	s3: "Keep uploaded files in an S3 bucket (AWS, Cloudflare R2, Backblaze) instead of on the server's disk.",
 	images: 'Install sharp, so images can be resized by adding ?w=800 to their address; without it the original is sent.',
 	'single-file': 'Add a script that packs the whole site into one file or one program, which you can copy to a server.',
 };
@@ -142,7 +142,11 @@ const collectionSource: Record<string, string> = {
 function configSource(o: Options): string {
 	const has = (f: Feature) => o.features.includes(f);
 	const lines: string[] = [];
-	lines.push(has('builder') ? "import { defineConfig, fromSchema, type Field } from '@brace-cms/cms';\nimport schema from './cms.schema.json' with { type: 'json' };" : "import { defineConfig, type Field } from '@brace-cms/cms';");
+	lines.push(
+		has('builder')
+			? "import { defineConfig, fromSchema, type Field } from '@brace-cms/cms';\nimport schema from './cms.schema.json' with { type: 'json' };"
+			: "import { defineConfig, type Field } from '@brace-cms/cms';",
+	);
 	lines.push('', seo, 'export default defineConfig({');
 	if (has('passkeys')) {
 		lines.push(
@@ -152,7 +156,7 @@ function configSource(o: Options): string {
 	}
 	if (has('s3')) {
 		lines.push(
-			"\t// set these variables where the site runs; the endpoint is for Cloudflare R2, leave it out for AWS.",
+			'\t// set these variables where the site runs; the endpoint is for Cloudflare R2, leave it out for AWS.',
 			'\t// Until S3_BUCKET is set, uploads stay on the disk of the server.',
 			'\tmedia: {',
 			'\t\tstorage: process.env.S3_BUCKET',
@@ -168,7 +172,8 @@ function configSource(o: Options): string {
 		);
 	}
 	lines.push('\tcollections: [');
-	if (has('builder')) lines.push('\t\t// the ones made in the admin, saved in cms.schema.json', '\t\t...fromSchema(schema),');
+	if (has('builder'))
+		lines.push('\t\t// the ones made in the admin, saved in cms.schema.json', '\t\t...fromSchema(schema),');
 	for (const slug of collectionsOf[o.template]) lines.push(collectionSource[slug]);
 	lines.push('\t],', '});', '');
 	return lines.join('\n');
@@ -220,17 +225,53 @@ function readme(o: Options): string {
 			'',
 		);
 	}
-	out.push('## Your content', '', 'The content model is in `cms.config.ts`; the data is in `data/cms.db`, one SQLite file.');
-	if (has('builder')) out.push('With `dev`, admins also have **Content model** in the menu; what is made there is saved in `cms.schema.json`.');
+	out.push(
+		'## Your content',
+		'',
+		'The content model is in `cms.config.ts`; the data is in `data/cms.db`, one SQLite file.',
+	);
+	if (has('builder'))
+		out.push(
+			'With `dev`, admins also have **Content model** in the menu; what is made there is saved in `cms.schema.json`.',
+		);
 	out.push('');
-	if (o.types) out.push(`\`${run('types')}\` writes \`cms-types.ts\`, types for the typed client (\`@brace-cms/cms/client\`).`, '');
-	if (has('s3')) out.push('## Files in a bucket', '', 'Set `S3_BUCKET`, `S3_KEY_ID`, `S3_SECRET` and, for a host other than AWS, `S3_ENDPOINT`, before you start the site.', '');
+	if (o.types)
+		out.push(
+			`\`${run('types')}\` writes \`cms-types.ts\`, types for the typed client (\`@brace-cms/cms/client\`).`,
+			'',
+		);
+	if (has('s3'))
+		out.push(
+			'## Files in a bucket',
+			'',
+			'Set `S3_BUCKET`, `S3_KEY_ID`, `S3_SECRET` and, for a host other than AWS, `S3_ENDPOINT`, before you start the site.',
+			'',
+		);
 	if (has('docker') || has('litestream')) {
 		out.push('## Docker', '');
-		if (has('docker')) out.push('```sh', `docker build -t ${o.name} .`, `docker run -d -p 8080:8080 -v ${o.name}-data:/data ${o.name}`, '```', '', 'The volume keeps your content. `fly.toml` is for `fly launch --no-deploy --copy-config`.', '');
-		if (has('litestream')) out.push('`Dockerfile.litestream` is the same with Litestream copying the database to a bucket; it needs `LITESTREAM_REPLICA_URL` and the bucket keys.', '');
+		if (has('docker'))
+			out.push(
+				'```sh',
+				`docker build -t ${o.name} .`,
+				`docker run -d -p 8080:8080 -v ${o.name}-data:/data ${o.name}`,
+				'```',
+				'',
+				'The volume keeps your content. `fly.toml` is for `fly launch --no-deploy --copy-config`.',
+				'',
+			);
+		if (has('litestream'))
+			out.push(
+				'`Dockerfile.litestream` is the same with Litestream copying the database to a bucket; it needs `LITESTREAM_REPLICA_URL` and the bucket keys.',
+				'',
+			);
 	}
-	if (has('single-file')) out.push('## One file', '', `\`${run('build')}\` writes \`app.mjs\`: the content model, the API and the admin in one file. Run it with \`node app.mjs\`.`, '');
+	if (has('single-file'))
+		out.push(
+			'## One file',
+			'',
+			`\`${run('build')}\` writes \`app.mjs\`: the content model, the API and the admin in one file. Run it with \`node app.mjs\`.`,
+			'',
+		);
 	out.push('Guides: https://pavlovt.github.io/brace-cms/', '');
 	return out.join('\n');
 }
@@ -241,7 +282,25 @@ export function scaffold(o: Options): Record<string, string> {
 	const files: Record<string, string> = {
 		'package.json': packageJson(o),
 		'cms.config.ts': configSource(o),
-		'tsconfig.json': JSON.stringify({ compilerOptions: { target: 'ES2023', module: 'NodeNext', moduleResolution: 'NodeNext', strict: true, skipLibCheck: true, noEmit: true, allowImportingTsExtensions: true, resolveJsonModule: true, types: ['node'] }, include: ['*.ts'] }, null, '\t') + '\n',
+		'tsconfig.json':
+			JSON.stringify(
+				{
+					compilerOptions: {
+						target: 'ES2023',
+						module: 'NodeNext',
+						moduleResolution: 'NodeNext',
+						strict: true,
+						skipLibCheck: true,
+						noEmit: true,
+						allowImportingTsExtensions: true,
+						resolveJsonModule: true,
+						types: ['node'],
+					},
+					include: ['*.ts'],
+				},
+				null,
+				'\t',
+			) + '\n',
 		'.gitignore': 'node_modules\ndata\ndist\napp.mjs\n.env\n.env.*\n',
 		'README.md': readme(o),
 	};

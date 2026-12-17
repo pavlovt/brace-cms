@@ -62,7 +62,10 @@ const config = defineConfig({ collections: collections() });
 const hooked = defineConfig({
 	collections: collections({
 		afterChange: [async ({ doc }) => void (await stop(doc.note, 'hook'))],
-		beforeChange: [({ data, operation }) => (operation === 'create' && data.note === 'rewrite' ? { ...data, body: 'rewritten' } : undefined)],
+		beforeChange: [
+			({ data, operation }) =>
+				operation === 'create' && data.note === 'rewrite' ? { ...data, body: 'rewritten' } : undefined,
+		],
 	}),
 });
 
@@ -131,8 +134,11 @@ describe('the rows that follow a change', () => {
 		// a release whose second entry fails sends nothing for the first, whose delivery was rolled back
 		const ids = [await post({ title: 'b' }), await post({ title: 'c' })];
 		const release = (await send('POST', '/api/releases', { name: 'R' })).body.id;
-		for (const item of ids) await send('POST', `/api/releases/${release}/items`, { collection: 'posts', id: item, action: 'publish' });
-		db.exec(`CREATE TEMP TRIGGER r BEFORE INSERT ON versions WHEN NEW.entry_id = '${ids[1]}' AND NEW.kind = 'publish' BEGIN SELECT RAISE(ABORT, 'no'); END`);
+		for (const item of ids)
+			await send('POST', `/api/releases/${release}/items`, { collection: 'posts', id: item, action: 'publish' });
+		db.exec(
+			`CREATE TEMP TRIGGER r BEFORE INSERT ON versions WHEN NEW.entry_id = '${ids[1]}' AND NEW.kind = 'publish' BEGIN SELECT RAISE(ABORT, 'no'); END`,
+		);
 		expect((await send('POST', `/api/releases/${release}/publish`)).status).toBe(500);
 		db.exec('DROP TRIGGER r');
 		expect((await draftOf(ids[0])).status).toBe('draft');
@@ -218,7 +224,11 @@ describe('the revision', () => {
 		const path = `/api/posts/${id}`;
 		const e1 = (await send('GET', `${path}?draft=1`)).etag!;
 		expect((await send('DELETE', path)).status).toBe(204);
-		const file = { format: 'brace-cms', version: 1, entries: [{ collection: 'posts', id, data: { title: 'Imported' } }] };
+		const file = {
+			format: 'brace-cms',
+			version: 1,
+			entries: [{ collection: 'posts', id, data: { title: 'Imported' } }],
+		};
 		expect(importData(db, config, file)).toMatchObject({ created: 1, problems: [] });
 		expect((await send('GET', `${path}?draft=1`)).etag).not.toBe(e1);
 		expect((await send('PATCH', path, { title: 'x' }, { 'if-match': e1 })).status).toBe(412);
@@ -442,4 +452,3 @@ describe('a refusal as stale', () => {
 		expect([res.status, res.body.error, res.body.revision, res.etag]).toEqual([412, 'stale', 2, first.etag]);
 	});
 });
-

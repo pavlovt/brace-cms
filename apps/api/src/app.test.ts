@@ -377,7 +377,9 @@ describe('backups', () => {
 			expect(bytes.subarray(0, 15).toString()).toBe('SQLite format 3');
 			// a download is in the audit log, as it holds every secret in the database
 			const downloads = (await (await get('/api/audit?action=backup.download')).json()).docs;
-			expect(downloads).toEqual([expect.objectContaining({ action: 'backup.download', collection: 'backups', details: { name: made.name } })]);
+			expect(downloads).toEqual([
+				expect.objectContaining({ action: 'backup.download', collection: 'backups', details: { name: made.name } }),
+			]);
 			expect(downloads[0].actor).toMatchObject({ type: 'user', name: admin.email });
 
 			// the backup is a working database with the entry in it
@@ -469,9 +471,11 @@ describe('slugs, unique fields and custom validation', () => {
 	it('keeps the unique indexes in step with the config', () => {
 		const db = openDb(':memory:');
 		const indexes = () =>
-			(db.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND name GLOB 'uniq_*'`).all() as {
-				name: string;
-			}[]).map((row) => row.name);
+			(
+				db.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND name GLOB 'uniq_*'`).all() as {
+					name: string;
+				}[]
+			).map((row) => row.name);
 		const withEmail = (unique: boolean) =>
 			defineConfig({ collections: [{ slug: 'people', fields: [{ name: 'email', type: 'email', unique }] }] });
 
@@ -480,7 +484,9 @@ describe('slugs, unique fields and custom validation', () => {
 		createApp({ config: withEmail(false), db });
 		expect(indexes()).toEqual([]);
 
-		const insert = db.prepare(`INSERT INTO entries (id, collection, data, created_at, updated_at) VALUES (?, 'people', ?, '', '')`);
+		const insert = db.prepare(
+			`INSERT INTO entries (id, collection, data, created_at, updated_at) VALUES (?, 'people', ?, '', '')`,
+		);
 		insert.run('a', '{"email":"x@example.com"}');
 		insert.run('b', '{"email":"x@example.com"}');
 		expect(() => createApp({ config: withEmail(true), db })).toThrow(/same value in more than one entry/);
@@ -493,7 +499,10 @@ describe('groups and arrays', () => {
 		const post = await create('posts', {
 			title: 'Nested',
 			seo: { title: 'Nested | Blog' },
-			credits: [{ role: 'Photos', person: ana.id }, { id: 'given', role: 'Text' }],
+			credits: [
+				{ role: 'Photos', person: ana.id },
+				{ id: 'given', role: 'Text' },
+			],
 		});
 		const credits = post.credits as { id: string; role: string }[];
 		expect(credits[0].id).toMatch(/^[a-z0-9]{8}$/);
@@ -575,10 +584,33 @@ const png = (width: number, height: number) => {
 
 const jpeg = (width: number, height: number) =>
 	Buffer.from([
-		0xff, 0xd8, // start of image
-		0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, // an APP0 segment to skip
-		0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 0xff, width >> 8, width & 0xff, 0x03,
-		0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0xff,
+		0xd8, // start of image
+		0xff,
+		0xe0,
+		0x00,
+		0x04,
+		0x00,
+		0x00, // an APP0 segment to skip
+		0xff,
+		0xc0,
+		0x00,
+		0x11,
+		0x08,
+		height >> 8,
+		height & 0xff,
+		width >> 8,
+		width & 0xff,
+		0x03,
+		0,
+		0,
+		0,
+		0,
+		0,
+		0,
+		0,
+		0,
+		0,
 	]);
 
 describe('reading files', () => {
@@ -629,7 +661,13 @@ describe('media library', () => {
 		const res = await upload(png(64, 32), 'My Photo.png', 'image/png', token, 'A test');
 		expect(res.status).toBe(201);
 		const file = await res.json();
-		expect(file).toMatchObject({ filename: 'My-Photo.png', mimeType: 'image/png', width: 64, height: 32, alt: 'A test' });
+		expect(file).toMatchObject({
+			filename: 'My-Photo.png',
+			mimeType: 'image/png',
+			width: 64,
+			height: 32,
+			alt: 'A test',
+		});
 		expect(file.url).toBe(`/uploads/${file.id}/My-Photo.png`);
 
 		const served = await app.request(file.url);
@@ -677,12 +715,19 @@ describe('media library', () => {
 		expect(image.headers.get('content-disposition')).toMatch(/^inline/);
 		// other images stay inline either way
 		const photo = await (await upload(png(4, 4), 'p.png', 'image/png')).json();
-		expect((await app.request(photo.url, { headers: { 'sec-fetch-dest': 'document' } })).headers.get('content-disposition')).toMatch(/^inline/);
+		expect(
+			(await app.request(photo.url, { headers: { 'sec-fetch-dest': 'document' } })).headers.get('content-disposition'),
+		).toMatch(/^inline/);
 	});
 
 	it('sends baseline security headers on every answer', async () => {
 		const photo = await (await upload(png(4, 4), 'p.png', 'image/png')).json();
-		for (const res of [await get('/api/media'), await app.request('/api/auth/status'), await app.request('/api/nothing'), await app.request(photo.url)]) {
+		for (const res of [
+			await get('/api/media'),
+			await app.request('/api/auth/status'),
+			await app.request('/api/nothing'),
+			await app.request(photo.url),
+		]) {
 			expect(res.headers.get('x-content-type-options'), res.url).toBe('nosniff');
 			expect(res.headers.get('referrer-policy'), res.url).toBe('same-origin');
 		}
@@ -695,8 +740,9 @@ describe('media library', () => {
 
 	it('lets only writers upload, change and delete', async () => {
 		const reader = (await (await send('POST', '/api/keys', { name: 'r', access: 'read' })).json()).key;
-		const postsOnly = (await (await send('POST', '/api/keys', { name: 'p', access: 'write', collections: ['posts'] })).json())
-			.key;
+		const postsOnly = (
+			await (await send('POST', '/api/keys', { name: 'p', access: 'write', collections: ['posts'] })).json()
+		).key;
 		expect((await upload(png(1, 1), 'a.png', 'image/png', '')).status).toBe(401);
 		expect((await upload(png(1, 1), 'a.png', 'image/png', reader)).status).toBe(403);
 		expect((await upload(png(1, 1), 'a.png', 'image/png', postsOnly)).status).toBe(403);
@@ -738,7 +784,12 @@ describe('image variants', () => {
 	it('reads the query', () => {
 		expect(parseVariant({})).toBeUndefined();
 		expect(parseVariant({ w: '800' })).toEqual({ width: 800, height: undefined, fit: 'inside', format: undefined });
-		expect(parseVariant({ w: '800', h: '600', format: 'webp' })).toEqual({ width: 800, height: 600, fit: 'cover', format: 'webp' });
+		expect(parseVariant({ w: '800', h: '600', format: 'webp' })).toEqual({
+			width: 800,
+			height: 600,
+			fit: 'cover',
+			format: 'webp',
+		});
 		expect(parseVariant({ w: '800', h: '600', fit: 'inside' })).toMatchObject({ fit: 'inside' });
 		expect(parseVariant({ w: '0' })).toMatch(/whole number/);
 		expect(parseVariant({ w: '5000' })).toMatch(/whole number/);
@@ -805,8 +856,13 @@ describe('blocks in the API', () => {
 			title: 'x',
 			content: [{ blockType: 'quote', text: 'q', by: 'missing' }, { blockType: 'video' }],
 		});
-		expect((await bad.json()).issues).toEqual({ 'content.1.blockType': ['Must be one of these blocks: hero, text, quote'] });
-		const missing = await send('POST', '/api/posts', { title: 'x', content: [{ blockType: 'quote', text: 'q', by: 'missing' }] });
+		expect((await bad.json()).issues).toEqual({
+			'content.1.blockType': ['Must be one of these blocks: hero, text, quote'],
+		});
+		const missing = await send('POST', '/api/posts', {
+			title: 'x',
+			content: [{ blockType: 'quote', text: 'q', by: 'missing' }],
+		});
 		expect((await missing.json()).issues).toEqual({ 'content.0.by': ['No authors entry with id "missing"'] });
 	});
 });
@@ -937,10 +993,19 @@ describe('webhooks', () => {
 		const [call] = calls;
 		expect(call.headers['x-brace-event']).toBe('entry.publish');
 		expect(call.headers['x-brace-signature']).toBe(sign(secret, call.body));
-		expect(JSON.parse(call.body)).toMatchObject({ event: 'entry.publish', collection: 'posts', id: post.id, entry: { title: 'Hello' } });
+		expect(JSON.parse(call.body)).toMatchObject({
+			event: 'entry.publish',
+			collection: 'posts',
+			id: post.id,
+			entry: { title: 'Hello' },
+		});
 
 		const log = await deliveries(id, 'success');
-		expect(log[0]).toMatchObject({ event: 'entry.publish', status: 'success', attempts: [{ statusCode: 200, error: null }] });
+		expect(log[0]).toMatchObject({
+			event: 'entry.publish',
+			status: 'success',
+			attempts: [{ statusCode: 200, error: null }],
+		});
 
 		// a draft save isn't an event; a delete is
 		await send('PATCH', `/api/posts/${post.id}`, { title: 'Draft' });
@@ -1016,7 +1081,9 @@ describe('scheduled publishing', () => {
 	it('replaces, lists and cancels', async () => {
 		const post = await (await send('POST', '/api/posts', { title: 'x' })).json();
 		await send('POST', `/api/posts/${post.id}/schedule`, { action: 'publish', at: soon(3600_000) });
-		const second = await (await send('POST', `/api/posts/${post.id}/schedule`, { action: 'publish', at: soon(7200_000) })).json();
+		const second = await (
+			await send('POST', `/api/posts/${post.id}/schedule`, { action: 'publish', at: soon(7200_000) })
+		).json();
 		expect(await (await get(`/api/posts/${post.id}/schedule`)).json()).toEqual([second]);
 		expect(await (await get('/api/schedules')).json()).toEqual([second]);
 
@@ -1029,26 +1096,35 @@ describe('scheduled publishing', () => {
 		const past = await send('POST', `/api/posts/${post.id}/schedule`, { action: 'publish', at: soon(-1000) });
 		expect((await past.json()).issues).toEqual({ at: ['Must be in the future'] });
 		const reader = (await (await send('POST', '/api/keys', { name: 'r', access: 'read' })).json()).key;
-		expect((await send('POST', `/api/posts/${post.id}/schedule`, { action: 'publish', at: soon(1000) }, reader)).status).toBe(403);
+		expect(
+			(await send('POST', `/api/posts/${post.id}/schedule`, { action: 'publish', at: soon(1000) }, reader)).status,
+		).toBe(403);
 		expect((await send('GET', '/api/schedules', undefined, reader)).status).toBe(403);
 	});
 });
 
 describe('releases', () => {
 	const draft = async (title: string) => (await (await send('POST', '/api/posts', { title })).json()) as { id: string };
-	const release = async (name: string) => (await (await send('POST', '/api/releases', { name })).json()) as { id: string };
+	const release = async (name: string) =>
+		(await (await send('POST', '/api/releases', { name })).json()) as { id: string };
 
 	it('publishes and unpublishes several entries together', async () => {
 		const a = await draft('A');
 		const b = await draft('B');
 		const live = await create('posts', { title: 'Old' });
 		const r = await release('Spring launch');
-		for (const [id, action] of [[a.id, 'publish'], [b.id, 'publish'], [live.id, 'unpublish']] as const) {
+		for (const [id, action] of [
+			[a.id, 'publish'],
+			[b.id, 'publish'],
+			[live.id, 'unpublish'],
+		] as const) {
 			expect((await send('POST', `/api/releases/${r.id}/items`, { collection: 'posts', id, action })).status).toBe(201);
 		}
 		const detail = await (await get(`/api/releases/${r.id}`)).json();
 		expect(detail.items.map((i: { entry: { title: string } }) => i.entry.title)).toEqual(['A', 'B', 'Old']);
-		expect(await (await get(`/api/posts/${a.id}/releases`)).json()).toEqual([expect.objectContaining({ id: r.id, action: 'publish' })]);
+		expect(await (await get(`/api/posts/${a.id}/releases`)).json()).toEqual([
+			expect.objectContaining({ id: r.id, action: 'publish' }),
+		]);
 
 		const res = await send('POST', `/api/releases/${r.id}/publish`);
 		expect(await res.json()).toMatchObject({ status: 'published' });
@@ -1060,7 +1136,9 @@ describe('releases', () => {
 
 		// a published release is a record: no more changes, no deleting
 		expect((await send('POST', `/api/releases/${r.id}/publish`)).status).toBe(409);
-		expect((await send('POST', `/api/releases/${r.id}/items`, { collection: 'posts', id: a.id, action: 'publish' })).status).toBe(409);
+		expect(
+			(await send('POST', `/api/releases/${r.id}/items`, { collection: 'posts', id: a.id, action: 'publish' })).status,
+		).toBe(409);
 		expect((await send('DELETE', `/api/releases/${r.id}`)).status).toBe(409);
 	});
 
@@ -1070,7 +1148,14 @@ describe('releases', () => {
 		await send('POST', `/api/releases/${r.id}/items`, { collection: 'posts', id: a.id, action: 'publish' });
 		const at = new Date(Date.now() + 150).toISOString();
 		expect((await send('POST', `/api/releases/${r.id}/schedule`, { at })).status).toBe(200);
-		await vi.waitFor(async () => expect(await (await get(`/api/releases/${r.id}`)).json()).toMatchObject({ status: 'published', scheduledAt: null }), { timeout: 5000 });
+		await vi.waitFor(
+			async () =>
+				expect(await (await get(`/api/releases/${r.id}`)).json()).toMatchObject({
+					status: 'published',
+					scheduledAt: null,
+				}),
+			{ timeout: 5000 },
+		);
 		expect(await (await get(`/api/releases/${r.id}`)).json()).toMatchObject({ status: 'published', scheduledAt: null });
 		expect((await get(`/api/posts/${a.id}`)).status).toBe(200);
 	});
@@ -1084,7 +1169,11 @@ describe('releases', () => {
 			expect.objectContaining({ entryId: a.id, action: 'unpublish' }),
 		]);
 		expect((await send('DELETE', `/api/releases/${r.id}/items/posts/${a.id}`)).status).toBe(204);
-		const bad = await send('POST', `/api/releases/${r.id}/items`, { collection: 'posts', id: 'nope', action: 'publish' });
+		const bad = await send('POST', `/api/releases/${r.id}/items`, {
+			collection: 'posts',
+			id: 'nope',
+			action: 'publish',
+		});
 		expect(bad.status).toBe(400);
 		expect((await send('DELETE', `/api/releases/${r.id}`)).status).toBe(204);
 		const key = (await (await send('POST', '/api/keys', { name: 'k', access: 'write' })).json()).key;
@@ -1104,7 +1193,9 @@ describe('preview links', () => {
 		expect(Date.parse(expiresAt) - Date.now()).toBeGreaterThan(3500_000);
 
 		// draft of the scoped entry only, not other entries or collections
-		expect(await (await send('GET', `/api/posts/${post.id}?draft=1`, undefined, token)).json()).toMatchObject({ title: 'Coming soon' });
+		expect(await (await send('GET', `/api/posts/${post.id}?draft=1`, undefined, token)).json()).toMatchObject({
+			title: 'Coming soon',
+		});
 		const other = await (await send('POST', '/api/posts', { title: 'Other draft' })).json();
 		expect((await send('GET', `/api/posts/${other.id}?draft=1`, undefined, token)).status).toBe(403);
 		const author = await (await send('POST', '/api/authors', { name: 'Draft author' })).json();
@@ -1158,11 +1249,15 @@ describe('users and roles', () => {
 	};
 
 	it('invites a user, who picks a password with a link that works once', async () => {
-		const invite = await (await send('POST', '/api/users/invites', { email: ' Ana@Example.com ', role: 'editor' })).json();
+		const invite = await (
+			await send('POST', '/api/users/invites', { email: ' Ana@Example.com ', role: 'editor' })
+		).json();
 		expect(invite).toMatchObject({ email: 'ana@example.com', role: 'editor', reset: false, createdBy: admin.email });
 
 		const listed = await (await get('/api/users')).json();
-		expect(listed.users.map((u: { email: string; role: string }) => [u.email, u.role])).toEqual([[admin.email, 'admin']]);
+		expect(listed.users.map((u: { email: string; role: string }) => [u.email, u.role])).toEqual([
+			[admin.email, 'admin'],
+		]);
 		expect(listed.invites).toHaveLength(1);
 		expect(listed.invites[0].token).toBeUndefined();
 		expect(listed.roles.map((r: { name: string }) => r.name)).toEqual(['admin', 'editor', 'author']);
@@ -1238,7 +1333,9 @@ describe('users and roles', () => {
 
 		const other = await joinAs('bo@example.com', 'editor');
 		const bo = (await (await send('GET', '/api/auth/me', undefined, other)).json()).user;
-		expect(await (await send('PATCH', `/api/users/${bo.id}`, { role: 'admin' })).json()).toMatchObject({ role: 'admin' });
+		expect(await (await send('PATCH', `/api/users/${bo.id}`, { role: 'admin' })).json()).toMatchObject({
+			role: 'admin',
+		});
 		expect((await send('PATCH', `/api/users/${me.id}`, { role: 'editor' })).status).toBe(200);
 		// now only bo is an admin, and my session has my new role at once
 		expect((await get('/api/users')).status).toBe(403);
@@ -1270,13 +1367,21 @@ describe('users and roles', () => {
 	it('lets an author write drafts of their own, and nothing more', async () => {
 		const author = await joinAs('au@example.com', 'author');
 		const me = await (await send('GET', '/api/auth/me', undefined, author)).json();
-		expect(me.permissions.collections.posts).toEqual({ read: true, create: true, update: 'own', delete: 'own', publish: false });
+		expect(me.permissions.collections.posts).toEqual({
+			read: true,
+			create: true,
+			update: 'own',
+			delete: 'own',
+			publish: false,
+		});
 		expect(me.permissions).toMatchObject({ media: true, releases: false, admin: false });
 
 		expect((await send('POST', '/api/posts?publish=1', { title: 'x' }, author)).status).toBe(403);
 		const mine = await (await send('POST', '/api/posts', { title: 'Mine' }, author)).json();
 		expect(mine.createdBy).toBe(me.user.id);
-		expect((await send('PATCH', `/api/posts/${mine.id}?autosave=1`, { title: 'Mine, again' }, author)).status).toBe(200);
+		expect((await send('PATCH', `/api/posts/${mine.id}?autosave=1`, { title: 'Mine, again' }, author)).status).toBe(
+			200,
+		);
 		expect((await send('PATCH', `/api/posts/${mine.id}?publish=1`, { title: 'x' }, author)).status).toBe(403);
 		expect((await send('POST', `/api/posts/${mine.id}/publish`, undefined, author)).status).toBe(403);
 		const at = new Date(Date.now() + 60_000).toISOString();
@@ -1357,11 +1462,14 @@ describe('access rules', () => {
 	const ruled = defineConfig({
 		...config,
 		collections: config.collections.map((collection): Collection => {
-			if (collection.slug === 'settings') return { ...collection, access: { read: ({ user }) => user?.role === 'admin' } };
+			if (collection.slug === 'settings')
+				return { ...collection, access: { read: ({ user }) => user?.role === 'admin' } };
 			if (collection.slug === 'authors') {
 				return {
 					...collection,
-					fields: collection.fields.map((f) => (f.name === 'email' ? { ...f, access: { read: ({ user }) => user !== null } } : f)),
+					fields: collection.fields.map((f) =>
+						f.name === 'email' ? { ...f, access: { read: ({ user }) => user !== null } } : f,
+					),
 				};
 			}
 			return {
@@ -1375,7 +1483,10 @@ describe('access rules', () => {
 				},
 				fields: collection.fields.map((f) =>
 					f.name === 'readingTime'
-						? { ...f, access: { read: ({ user }) => user?.role !== 'author', update: ({ user }) => user?.role === 'admin' } }
+						? {
+								...f,
+								access: { read: ({ user }) => user?.role !== 'author', update: ({ user }) => user?.role === 'admin' },
+							}
 						: f,
 				),
 			};
@@ -1401,7 +1512,9 @@ describe('access rules', () => {
 		expect((await send('PATCH', `/api/posts/${plain.id}`, { title: 'Edited' }, editor)).status).toBe(200);
 		expect((await send('PATCH', `/api/posts/${featured.id}`, { title: 'Edited' }, editor)).status).toBe(403);
 		const versions = await (await get(`/api/posts/${featured.id}/versions`)).json();
-		expect((await send('POST', `/api/posts/${featured.id}/versions/${versions[0].id}/restore`, undefined, editor)).status).toBe(403);
+		expect(
+			(await send('POST', `/api/posts/${featured.id}/versions/${versions[0].id}/restore`, undefined, editor)).status,
+		).toBe(403);
 
 		// only admins publish, here
 		expect((await send('POST', `/api/posts/${plain.id}/publish`, undefined, editor)).status).toBe(403);
@@ -1455,7 +1568,9 @@ describe('access rules', () => {
 		expect(draft.title).toBe('x');
 		expect(draft).not.toHaveProperty('readingTime');
 		const versions = await (await send('GET', `/api/posts/${post.id}/versions`, undefined, writer)).json();
-		const version = await (await send('GET', `/api/posts/${post.id}/versions/${versions[0].id}`, undefined, writer)).json();
+		const version = await (
+			await send('GET', `/api/posts/${post.id}/versions/${versions[0].id}`, undefined, writer)
+		).json();
 		expect(version.data).not.toHaveProperty('readingTime');
 		expect(version.data.title).toBe('x');
 	});
@@ -1472,7 +1587,9 @@ describe('access rules', () => {
 		await send('PATCH', `/api/posts/${post.id}`, { readingTime: 7 });
 		const versions = await (await get(`/api/posts/${post.id}/versions`)).json();
 		const first = versions.at(-1);
-		const restored = await (await send('POST', `/api/posts/${post.id}/versions/${first.id}/restore`, undefined, editor)).json();
+		const restored = await (
+			await send('POST', `/api/posts/${post.id}/versions/${first.id}/restore`, undefined, editor)
+		).json();
 		expect(restored).toMatchObject({ title: 'x', readingTime: 7 });
 
 		// a field the author can't read is kept when the author saves
@@ -1498,7 +1615,10 @@ describe('access rules', () => {
 			publish: true,
 			fields: { readingTime: { read: true, update: true } },
 		});
-		expect(await (await send('GET', '/api/posts/access', undefined, editor)).json()).toMatchObject({ create: true, update: false });
+		expect(await (await send('GET', '/api/posts/access', undefined, editor)).json()).toMatchObject({
+			create: true,
+			update: false,
+		});
 
 		const author = await joinAs('au@example.com', 'author');
 		expect(await (await send('GET', `/api/posts/${featured.id}/access`, undefined, author)).json()).toMatchObject({
@@ -1516,7 +1636,11 @@ describe('access rules', () => {
 		// a singleton: its entry once it exists
 		expect(await (await get('/api/settings/access')).json()).toMatchObject({ create: true, update: false });
 		await send('PATCH', '/api/settings', { siteName: 'Site' });
-		expect(await (await get('/api/settings/access')).json()).toMatchObject({ create: false, update: true, delete: false });
+		expect(await (await get('/api/settings/access')).json()).toMatchObject({
+			create: false,
+			update: true,
+			delete: false,
+		});
 	});
 
 	describe('in releases', () => {
@@ -1539,7 +1663,9 @@ describe('access rules', () => {
 							return doc.name !== 'Locked' || user?.role === 'admin';
 						},
 					},
-					fields: collection.fields.map((f) => (f.name === 'bio' ? { ...f, validate: (value) => value !== 'bad' || 'Not this bio' } : f)),
+					fields: collection.fields.map((f) =>
+						f.name === 'bio' ? { ...f, validate: (value) => value !== 'bad' || 'Not this bio' } : f,
+					),
 				};
 			}),
 		});
@@ -1551,11 +1677,15 @@ describe('access rules', () => {
 			hold = undefined;
 		});
 
-		const draft = async (collection: string, body: object) => (await (await send('POST', `/api/${collection}`, body)).json()).id as string;
+		const draft = async (collection: string, body: object) =>
+			(await (await send('POST', `/api/${collection}`, body)).json()).id as string;
 		/** Changes a stored draft past validation, as a config change can. */
 		const corrupt = (id: string, path: string, value: unknown) =>
-			db.prepare(`UPDATE entries SET data = json_set(data, '${path}', json(?)) WHERE id = ?`).run(JSON.stringify(value), id);
-		const release = async (as = token) => (await (await send('POST', '/api/releases', { name: 'R' }, as)).json()).id as string;
+			db
+				.prepare(`UPDATE entries SET data = json_set(data, '${path}', json(?)) WHERE id = ?`)
+				.run(JSON.stringify(value), id);
+		const release = async (as = token) =>
+			(await (await send('POST', '/api/releases', { name: 'R' }, as)).json()).id as string;
 		const add = (r: string, collection: string, id: string, action = 'publish', as = token) =>
 			send('POST', `/api/releases/${r}/items`, { collection, id, action }, as);
 
@@ -1579,7 +1709,12 @@ describe('access rules', () => {
 			expect((await refused.json()).items).toEqual([
 				expect.objectContaining({ collection: 'posts', entryId: post, error: 'forbidden' }),
 				expect.objectContaining({ collection: 'authors', entryId: locked, action: 'unpublish', error: 'forbidden' }),
-				expect.objectContaining({ collection: 'authors', entryId: bad, error: 'invalid', issues: { name: expect.any(Array) } }),
+				expect.objectContaining({
+					collection: 'authors',
+					entryId: bad,
+					error: 'invalid',
+					issues: { name: expect.any(Array) },
+				}),
 			]);
 			expect(await (await get(`/api/releases/${r}`)).json()).toMatchObject({ status: 'open' });
 			expect((await get(`/api/posts/${post}`)).status).toBe(404);
@@ -1602,7 +1737,11 @@ describe('access rules', () => {
 			const live = (await create('authors', { name: 'Live' })).id;
 			corrupt(live, '$.bio', 'bad');
 			const r = await release();
-			for (const [collection, id] of [['posts', post], ['authors', custom]]) expect((await add(r, collection, id)).status).toBe(201);
+			for (const [collection, id] of [
+				['posts', post],
+				['authors', custom],
+			])
+				expect((await add(r, collection, id)).status).toBe(201);
 			expect((await add(r, 'authors', live, 'unpublish')).status).toBe(201);
 
 			const refused = await send('POST', `/api/releases/${r}/publish`);
@@ -1626,7 +1765,10 @@ describe('access rules', () => {
 			expect(await (await get(`/api/releases/${r}`)).json()).toMatchObject({ scheduledAt: null });
 
 			expect((await send('POST', `/api/releases/${r}/schedule`, { at })).status).toBe(200);
-			await vi.waitFor(async () => expect(await (await get(`/api/releases/${r}`)).json()).toMatchObject({ status: 'published' }), { timeout: 5000 });
+			await vi.waitFor(
+				async () => expect(await (await get(`/api/releases/${r}`)).json()).toMatchObject({ status: 'published' }),
+				{ timeout: 5000 },
+			);
 			expect((await send('GET', `/api/posts/${post}`, undefined, '')).status).toBe(200);
 		});
 
@@ -1660,7 +1802,11 @@ describe('review workflow', () => {
 					? {
 							...collection,
 							workflow: {
-								stages: [{ name: 'draft' }, { name: 'review', label: 'In review' }, { name: 'approved', roles: ['editor'] }],
+								stages: [
+									{ name: 'draft' },
+									{ name: 'review', label: 'In review' },
+									{ name: 'approved', roles: ['editor'] },
+								],
 							},
 						}
 					: collection,
@@ -1686,7 +1832,10 @@ describe('review workflow', () => {
 		const post = await (await send('POST', '/api/posts', { title: 'Hello' }, author)).json();
 		expect(post.stage).toBe('draft');
 		expect((await send('POST', `/api/posts/${post.id}/publish`)).status).toBe(409);
-		expect(await (await send('POST', `/api/posts/${post.id}/publish`)).json()).toEqual({ error: 'stage', stage: 'approved' });
+		expect(await (await send('POST', `/api/posts/${post.id}/publish`)).json()).toEqual({
+			error: 'stage',
+			stage: 'approved',
+		});
 
 		// the author may ask for review, but only an editor or an admin may approve
 		expect(await (await move(post.id, 'review', author)).json()).toMatchObject({ stage: 'review' });
@@ -1695,7 +1844,9 @@ describe('review workflow', () => {
 		expect((await move(post.id, 'approved', editor)).status).toBe(200);
 
 		// saving keeps the stage; publishing sends the entry back to the start
-		expect(await (await send('PATCH', `/api/posts/${post.id}`, { title: 'Hello!' })).json()).toMatchObject({ stage: 'approved' });
+		expect(await (await send('PATCH', `/api/posts/${post.id}`, { title: 'Hello!' })).json()).toMatchObject({
+			stage: 'approved',
+		});
 		const published = await (await send('POST', `/api/posts/${post.id}/publish`)).json();
 		expect(published).toMatchObject({ status: 'published', stage: 'draft' });
 		expect(await (await get(`/api/posts/${post.id}`)).json()).not.toHaveProperty('stage');
@@ -1707,10 +1858,18 @@ describe('review workflow', () => {
 		expect((await send('POST', '/api/posts?publish=1', { title: 'x' })).status).toBe(409);
 		const post = await (await send('POST', '/api/posts', { title: 'x' })).json();
 		expect((await send('PATCH', `/api/posts/${post.id}?publish=1`, { title: 'y' })).status).toBe(409);
-		expect((await send('POST', `/api/posts/${post.id}/schedule`, { action: 'publish', at: soon(60_000) })).status).toBe(409);
-		expect((await send('POST', `/api/posts/${post.id}/schedule`, { action: 'unpublish', at: soon(60_000) })).status).toBe(201);
+		expect((await send('POST', `/api/posts/${post.id}/schedule`, { action: 'publish', at: soon(60_000) })).status).toBe(
+			409,
+		);
+		expect(
+			(await send('POST', `/api/posts/${post.id}/schedule`, { action: 'unpublish', at: soon(60_000) })).status,
+		).toBe(201);
 		const release = await (await send('POST', '/api/releases', { name: 'R' })).json();
-		const add = await send('POST', `/api/releases/${release.id}/items`, { collection: 'posts', id: post.id, action: 'publish' });
+		const add = await send('POST', `/api/releases/${release.id}/items`, {
+			collection: 'posts',
+			id: post.id,
+			action: 'publish',
+		});
 		expect(add.status).toBe(409);
 		// a collection without a workflow is as before
 		expect((await send('POST', '/api/authors?publish=1', { name: 'Ana' })).status).toBe(201);
@@ -1719,11 +1878,15 @@ describe('review workflow', () => {
 	it('skips a scheduled publish of an entry that is no longer approved', async () => {
 		const post = await (await send('POST', '/api/posts', { title: 'x' })).json();
 		await move(post.id, 'approved');
-		expect((await send('POST', `/api/posts/${post.id}/schedule`, { action: 'publish', at: soon(150) })).status).toBe(201);
+		expect((await send('POST', `/api/posts/${post.id}/schedule`, { action: 'publish', at: soon(150) })).status).toBe(
+			201,
+		);
 		await move(post.id, 'review');
 		// moving the entry back leaves the job in place; it is taken off the list when it has run, skipped or not
 		expect(await (await get(`/api/posts/${post.id}/schedule`)).json()).toHaveLength(1);
-		await vi.waitFor(async () => expect(await (await get(`/api/posts/${post.id}/schedule`)).json()).toEqual([]), { timeout: 5000 });
+		await vi.waitFor(async () => expect(await (await get(`/api/posts/${post.id}/schedule`)).json()).toEqual([]), {
+			timeout: 5000,
+		});
 		expect((await get(`/api/posts/${post.id}`)).status).toBe(404);
 	});
 
@@ -1734,7 +1897,11 @@ describe('review workflow', () => {
 		await move(later.id, 'approved');
 		const release = await (await send('POST', '/api/releases', { name: 'R' })).json();
 		for (const post of [ready, later]) {
-			const add = await send('POST', `/api/releases/${release.id}/items`, { collection: 'posts', id: post.id, action: 'publish' });
+			const add = await send('POST', `/api/releases/${release.id}/items`, {
+				collection: 'posts',
+				id: post.id,
+				action: 'publish',
+			});
 			expect(add.status).toBe(201);
 		}
 		await move(later.id, 'review');
@@ -1748,7 +1915,10 @@ describe('review workflow', () => {
 
 		// at its time, a release publishes what is ready and marks the rest skipped
 		await send('POST', `/api/releases/${release.id}/schedule`, { at: soon(150) });
-		await vi.waitFor(async () => expect((await (await get(`/api/releases/${release.id}`)).json()).status).toBe('published'), { timeout: 5000 });
+		await vi.waitFor(
+			async () => expect((await (await get(`/api/releases/${release.id}`)).json()).status).toBe('published'),
+			{ timeout: 5000 },
+		);
 		const done = await (await get(`/api/releases/${release.id}`)).json();
 		expect(done.status).toBe('published');
 		expect(done.items.map((i: { skipped: boolean }) => i.skipped)).toEqual([false, true]);
@@ -1768,7 +1938,9 @@ describe('review workflow', () => {
 		expect((await (await get(`/api/posts/${a.id}/access`)).json()).stages).toEqual(['review', 'approved']);
 		const author = await joinAs('au@example.com', 'author');
 		const own = await (await send('POST', '/api/posts', { title: 'mine' }, author)).json();
-		expect((await (await send('GET', `/api/posts/${own.id}/access`, undefined, author)).json()).stages).toEqual(['review']);
+		expect((await (await send('GET', `/api/posts/${own.id}/access`, undefined, author)).json()).stages).toEqual([
+			'review',
+		]);
 		expect((await (await send('GET', `/api/posts/${a.id}/access`, undefined, author)).json()).stages).toEqual([]);
 
 		// a write key may move entries only into stages without roles
@@ -1809,8 +1981,16 @@ describe('audit log', () => {
 		await get(`/api/posts?draft=1`);
 
 		const rows = await log(`?entry=${post.id}`);
-		expect(rows.map((r) => r.action)).toEqual(['entry.delete', 'entry.publish', 'entry.autosave', 'entry.update', 'entry.create']);
-		expect(rows.every((r) => r.actor.type === 'user' && r.actor.name === admin.email && r.collection === 'posts')).toBe(true);
+		expect(rows.map((r) => r.action)).toEqual([
+			'entry.delete',
+			'entry.publish',
+			'entry.autosave',
+			'entry.update',
+			'entry.create',
+		]);
+		expect(rows.every((r) => r.actor.type === 'user' && r.actor.name === admin.email && r.collection === 'posts')).toBe(
+			true,
+		);
 		expect(rows[3].details).toEqual({ fields: ['title', 'featured'] });
 		// a run of autosaves is one row with every field it changed
 		expect(rows[2].details).toEqual({ fields: ['title', 'readingTime'] });
@@ -1842,14 +2022,22 @@ describe('audit log', () => {
 		// a key's own token never shows
 		expect(JSON.stringify(rows)).not.toContain(key.key);
 
-		expect((await log('?action=auth')).map((r) => r.action)).toEqual(['auth.logout', 'auth.login', 'auth.login_failed', 'auth.setup']);
+		expect((await log('?action=auth')).map((r) => r.action)).toEqual([
+			'auth.logout',
+			'auth.login',
+			'auth.login_failed',
+			'auth.setup',
+		]);
 		expect((await log('?action=auth.login')).length).toBe(1);
 		expect((await log('?actor=ed@example.com')).length).toBe(1);
 	});
 
 	it('is for admins only', async () => {
-		const { token: link } = await (await send('POST', '/api/users/invites', { email: 'ed@example.com', role: 'editor' })).json();
-		const editor = (await (await send('POST', `/api/auth/invite/${link}`, { password: 'long enough' }, '')).json()).token;
+		const { token: link } = await (
+			await send('POST', '/api/users/invites', { email: 'ed@example.com', role: 'editor' })
+		).json();
+		const editor = (await (await send('POST', `/api/auth/invite/${link}`, { password: 'long enough' }, '')).json())
+			.token;
 		expect((await send('GET', '/api/audit', undefined, editor)).status).toBe(403);
 		const key = (await (await send('POST', '/api/keys', { name: 'k', access: 'write' })).json()).key;
 		expect((await send('GET', '/api/audit', undefined, key)).status).toBe(403);
@@ -1862,12 +2050,18 @@ describe('audit log', () => {
 				'/api/auth/login',
 				{
 					method: 'POST',
-					headers: { 'content-type': 'application/json', ...(forwarded ? { 'x-forwarded-for': forwarded } : {}), 'user-agent': 'Browser/1.0' },
+					headers: {
+						'content-type': 'application/json',
+						...(forwarded ? { 'x-forwarded-for': forwarded } : {}),
+						'user-agent': 'Browser/1.0',
+					},
 					body: JSON.stringify(admin),
 				},
 				env,
 			);
-		const socket = (remoteAddress: string) => ({ incoming: { socket: { remoteAddress, remotePort: 1, remoteFamily: 'IPv4' } } });
+		const socket = (remoteAddress: string) => ({
+			incoming: { socket: { remoteAddress, remotePort: 1, remoteFamily: 'IPv4' } },
+		});
 		// Without trustProxy, spoofed X-Forwarded-For is ignored even from loopback (127.0.0.1 / ::1)
 		await login('203.0.113.7', socket('198.51.100.1'));
 		await login('203.0.113.7', socket('127.0.0.1'));
@@ -1906,10 +2100,18 @@ describe('audit log', () => {
 		).run();
 		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
 		const post = await (await send('POST', '/api/posts', { title: 'Later' })).json();
-		await send('POST', `/api/posts/${post.id}/schedule`, { action: 'publish', at: new Date(Date.now() + 150).toISOString() });
-		await vi.waitFor(async () => expect((await log())[0]).toMatchObject({ action: 'entry.publish' }), { timeout: 5000 });
+		await send('POST', `/api/posts/${post.id}/schedule`, {
+			action: 'publish',
+			at: new Date(Date.now() + 150).toISOString(),
+		});
+		await vi.waitFor(async () => expect((await log())[0]).toMatchObject({ action: 'entry.publish' }), {
+			timeout: 5000,
+		});
 		const rows = await log();
-		expect(rows[0]).toMatchObject({ action: 'entry.publish', actor: { type: 'system', name: `Scheduled by ${admin.email}` } });
+		expect(rows[0]).toMatchObject({
+			action: 'entry.publish',
+			actor: { type: 'system', name: `Scheduled by ${admin.email}` },
+		});
 		expect(rows.some((r) => r.action === 'old.thing')).toBe(false);
 	});
 });
@@ -2171,7 +2373,9 @@ describe('localisation', () => {
 	it('logs the locale of a changed field', async () => {
 		const { id } = await post('Hello');
 		await send('PATCH', `/api/posts/${id}?locale=bg`, { title: 'Здравей' });
-		const rows = (await (await get('/api/audit?action=entry.update')).json()).docs as { details: { fields: string[] } }[];
+		const rows = (await (await get('/api/audit?action=entry.update')).json()).docs as {
+			details: { fields: string[] };
+		}[];
 		expect(rows[0].details.fields).toEqual(['title.bg', 'slug.bg']);
 	});
 
@@ -2204,7 +2408,11 @@ describe('localised content in a database', () => {
 	const withLocales = defineConfig({
 		localization: { locales: ['en', 'bg'] },
 		collections: [
-			{ slug: 'posts', useAsTitle: 'title', fields: [{ name: 'title', type: 'text', required: true, localized: true }] },
+			{
+				slug: 'posts',
+				useAsTitle: 'title',
+				fields: [{ name: 'title', type: 'text', required: true, localized: true }],
+			},
 		],
 	});
 
@@ -2228,7 +2436,9 @@ describe('localised content in a database', () => {
 			const db = open();
 			app = createApp({ config: withLocales, db });
 			const data = (table: string, column: string) =>
-				(db.prepare(`SELECT ${column} AS json FROM ${table}`).all() as { json: string }[]).map((r) => JSON.parse(r.json));
+				(db.prepare(`SELECT ${column} AS json FROM ${table}`).all() as { json: string }[]).map((r) =>
+					JSON.parse(r.json),
+				);
 			expect(data('entries', 'data')).toEqual([{ title: { en: 'Hello' } }]);
 			expect(data('entries', 'published')).toEqual([{ title: { en: 'Hello' } }]);
 			expect(data('versions', 'data')).toEqual([{ title: { en: 'Hello' } }, { title: { en: 'Hello' } }]);
@@ -2294,7 +2504,8 @@ describe('sites', () => {
 		expect(res.status).toBe(201);
 		return (await res.json()) as { id: string };
 	};
-	const titles = async (path: string) => ((await (await get(path)).json()).docs as { title: string }[]).map((d) => d.title);
+	const titles = async (path: string) =>
+		((await (await get(path)).json()).docs as { title: string }[]).map((d) => d.title);
 
 	beforeEach(async () => {
 		await start();
@@ -2305,7 +2516,10 @@ describe('sites', () => {
 			{ name: 'main', label: 'Main', locales: ['en', 'bg'], domains: ['main.example.com'] },
 			{ name: 'shop', label: null, locales: ['en'], domains: ['shop.example.com'] },
 		]);
-		expect((await (await get('/api/auth/me')).json()).sites.map((s: { name: string }) => s.name)).toEqual(['main', 'shop']);
+		expect((await (await get('/api/auth/me')).json()).sites.map((s: { name: string }) => s.name)).toEqual([
+			'main',
+			'shop',
+		]);
 	});
 
 	it('keeps entries apart, with the same slug in each site', async () => {
@@ -2329,9 +2543,11 @@ describe('sites', () => {
 		await post('shop', 'In the shop');
 		await post('main', 'On main');
 		const viaHost = async (host: string, path = '/api/posts') =>
-			((await (await app.request(path, { headers: { host, authorization: `Bearer ${token}` } })).json()).docs as { title: string }[]).map(
-				(d) => d.title,
-			);
+			(
+				(await (await app.request(path, { headers: { host, authorization: `Bearer ${token}` } })).json()).docs as {
+					title: string;
+				}[]
+			).map((d) => d.title);
 		expect(await viaHost('shop.example.com')).toEqual(['In the shop']);
 		expect(await viaHost('Shop.Example.com:8080')).toEqual(['In the shop']);
 		expect(await viaHost('other.example.com')).toEqual(['On main']);
@@ -2367,8 +2583,14 @@ describe('sites', () => {
 	it('has one singleton per site, with the site in its id, and shared ones with the slug', async () => {
 		await send('PATCH', '/api/settings?site=main', { tagline: 'Main' });
 		await send('PATCH', '/api/settings?site=shop', { tagline: 'Shop' });
-		expect(await (await get('/api/settings?site=main&draft=1')).json()).toMatchObject({ id: 'settings:main', tagline: 'Main' });
-		expect(await (await get('/api/settings?site=shop&draft=1')).json()).toMatchObject({ id: 'settings:shop', tagline: 'Shop' });
+		expect(await (await get('/api/settings?site=main&draft=1')).json()).toMatchObject({
+			id: 'settings:main',
+			tagline: 'Main',
+		});
+		expect(await (await get('/api/settings?site=shop&draft=1')).json()).toMatchObject({
+			id: 'settings:shop',
+			tagline: 'Shop',
+		});
 		expect((await send('POST', '/api/settings/publish?site=shop')).status).toBe(200);
 		expect(await (await get('/api/settings?site=shop')).json()).toMatchObject({ tagline: 'Shop' });
 		await send('PATCH', '/api/rules?site=main', { text: 'One' });
@@ -2399,7 +2621,9 @@ describe('sites', () => {
 	});
 
 	it('limits a role to its sites', async () => {
-		const invite = await (await send('POST', '/api/users/invites', { email: 'sam@example.com', role: 'shopper' })).json();
+		const invite = await (
+			await send('POST', '/api/users/invites', { email: 'sam@example.com', role: 'shopper' })
+		).json();
 		const joined = await send('POST', `/api/auth/invite/${invite.token}`, { password: 'long enough' }, '');
 		const sam = (await joined.json()).token as string;
 		const me = await (await send('GET', '/api/auth/me', undefined, sam)).json();
@@ -2412,7 +2636,9 @@ describe('sites', () => {
 	});
 
 	it('limits the languages to those of the site', async () => {
-		expect((await (await get('/api/locales?site=shop')).json()).locales.map((l: { code: string }) => l.code)).toEqual(['en']);
+		expect((await (await get('/api/locales?site=shop')).json()).locales.map((l: { code: string }) => l.code)).toEqual([
+			'en',
+		]);
 		expect((await get('/api/posts?site=shop&locale=bg')).status).toBe(400);
 		expect((await get('/api/posts?site=main&locale=bg')).status).toBe(200);
 	});
@@ -2435,7 +2661,11 @@ describe('sites', () => {
 			return new Response('ok');
 		}) as unknown as typeof fetch;
 		await start(multi, openDb(':memory:'), { webhookFetch });
-		await send('POST', '/api/webhooks', { name: 'Hook', url: 'https://hooks.example.com/x', events: ['entry.publish'] });
+		await send('POST', '/api/webhooks', {
+			name: 'Hook',
+			url: 'https://hooks.example.com/x',
+			events: ['entry.publish'],
+		});
 		await post('shop', 'Hooked');
 		await vi.waitFor(() => expect(calls).toHaveLength(1));
 		expect(JSON.parse(calls[0].body)).toMatchObject({ event: 'entry.publish', site: 'shop', collection: 'posts' });
@@ -2462,7 +2692,9 @@ describe('sites', () => {
 			const shared = await up('shop', 'c.bin', true);
 			expect([mainFile.site, shopFile.site, shared.site]).toEqual(['main', 'shop', null]);
 			const names = async (site: string) =>
-				((await (await get(`/api/media?site=${site}`)).json()).docs as { filename: string }[]).map((m) => m.filename).sort();
+				((await (await get(`/api/media?site=${site}`)).json()).docs as { filename: string }[])
+					.map((m) => m.filename)
+					.sort();
 			expect(await names('main')).toEqual(['a.bin', 'c.bin']);
 			expect(await names('shop')).toEqual(['b.bin', 'c.bin']);
 			expect((await get(`/api/media/${mainFile.id}?site=shop`)).status).toBe(404);
@@ -2481,8 +2713,11 @@ describe('sites', () => {
 
 	it('uses an index for the published list of a site', async () => {
 		const db = await start();
-		const sql = 'SELECT id FROM entries WHERE collection = ? AND site IS ? AND published IS NOT NULL ORDER BY published_at DESC, id LIMIT 10';
-		const plan = (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all('posts', 'main') as { detail: string }[]).map((r) => r.detail).join(' ');
+		const sql =
+			'SELECT id FROM entries WHERE collection = ? AND site IS ? AND published IS NOT NULL ORDER BY published_at DESC, id LIMIT 10';
+		const plan = (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all('posts', 'main') as { detail: string }[])
+			.map((r) => r.detail)
+			.join(' ');
 		expect(plan).toContain('USING INDEX entries_published_by_site');
 	});
 });
@@ -2529,7 +2764,9 @@ describe('sites in a database', () => {
 			expect(await (await get('/api/posts?site=main')).json()).toMatchObject({ total: 1 });
 			expect(await (await get('/api/posts?site=shop')).json()).toMatchObject({ total: 0 });
 			expect(await (await get('/api/settings?site=main')).json()).toMatchObject({ id: 'settings:main', tagline: 'Hi' });
-			expect(db.prepare(`SELECT count(*) AS n FROM versions WHERE entry_id = 'settings:main'`).get()).toMatchObject({ n: 2 });
+			expect(db.prepare(`SELECT count(*) AS n FROM versions WHERE entry_id = 'settings:main'`).get()).toMatchObject({
+				n: 2,
+			});
 			await send('POST', '/api/posts?site=shop', { title: 'Other' });
 			db.close();
 
@@ -2549,7 +2786,10 @@ describe('sites in a database', () => {
 			await send('POST', '/api/posts?site=main', { title: 'A' });
 			await send('POST', '/api/posts?site=shop', { title: 'B' });
 			db.close();
-			const shared = defineConfig({ ...two, collections: [{ ...two.collections[0], shared: true }, two.collections[1]] });
+			const shared = defineConfig({
+				...two,
+				collections: [{ ...two.collections[0], shared: true }, two.collections[1]],
+			});
 			const again = open();
 			expect(() => createApp({ config: shared, db: again })).toThrow('no longer per site');
 			again.close();
@@ -2561,18 +2801,33 @@ describe('two-factor codes', () => {
 	const secret = Buffer.from('12345678901234567890');
 
 	it('computes the HOTP values of RFC 4226 and the TOTP values of RFC 6238', () => {
-		expect([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((step) => totp(secret, step))).toEqual(
-			['755224', '287082', '359152', '969429', '338314', '254676', '287922', '162583', '399871', '520489'],
-		);
-		expect([59, 1111111109, 1111111111, 1234567890, 2000000000, 20000000000].map((t) => totp(secret, Math.floor(t / 30)))).toEqual(
-			['287082', '081804', '050471', '005924', '279037', '353130'],
-		);
+		expect([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((step) => totp(secret, step))).toEqual([
+			'755224',
+			'287082',
+			'359152',
+			'969429',
+			'338314',
+			'254676',
+			'287922',
+			'162583',
+			'399871',
+			'520489',
+		]);
+		expect(
+			[59, 1111111109, 1111111111, 1234567890, 2000000000, 20000000000].map((t) => totp(secret, Math.floor(t / 30))),
+		).toEqual(['287082', '081804', '050471', '005924', '279037', '353130']);
 	});
 
 	it('writes base32 as RFC 4648 does, without padding', () => {
-		expect(['', 'f', 'fo', 'foo', 'foob', 'fooba', 'foobar'].map((s) => base32(Buffer.from(s)))).toEqual(
-			['', 'MY', 'MZXQ', 'MZXW6', 'MZXW6YQ', 'MZXW6YTB', 'MZXW6YTBOI'],
-		);
+		expect(['', 'f', 'fo', 'foo', 'foob', 'fooba', 'foobar'].map((s) => base32(Buffer.from(s)))).toEqual([
+			'',
+			'MY',
+			'MZXQ',
+			'MZXW6',
+			'MZXW6YQ',
+			'MZXW6YTB',
+			'MZXW6YTBOI',
+		]);
 		expect(base32(secret)).toBe('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
 	});
 });
@@ -2606,11 +2861,21 @@ describe('two-factor login', () => {
 	const wrong = () => String((Number(code()) + 500_000) % 1_000_000).padStart(6, '0');
 	const enable = async (email = admin.email, as = token) => {
 		await json(send('POST', '/api/auth/two-factor/setup', undefined, as));
-		return (await json(send('POST', '/api/auth/two-factor/enable', { code: code(email), password: email === admin.email ? admin.password : 'editor password' }, as))).backupCodes as string[];
+		return (
+			await json(
+				send(
+					'POST',
+					'/api/auth/two-factor/enable',
+					{ code: code(email), password: email === admin.email ? admin.password : 'editor password' },
+					as,
+				),
+			)
+		).backupCodes as string[];
 	};
 	const password = () => json(send('POST', '/api/auth/login', admin, ''));
 	const withCode = (ticket: string, value: string) => send('POST', '/api/auth/login/code', { ticket, code: value }, '');
-	const actions = () => db.prepare('SELECT action, details FROM audit_log').all() as { action: string; details: string | null }[];
+	const actions = () =>
+		db.prepare('SELECT action, details FROM audit_log').all() as { action: string; details: string | null }[];
 
 	it('is set up with a secret, a QR code and a first code', async () => {
 		const setup = await json(send('POST', '/api/auth/two-factor/setup'));
@@ -2620,7 +2885,9 @@ describe('two-factor login', () => {
 		expect((await json(get('/api/auth/two-factor'))).setup.qr).toMatch(/^<svg/);
 
 		await json(send('POST', '/api/auth/two-factor/enable', { code: wrong(), password: admin.password }), 400);
-		const { backupCodes } = await json(send('POST', '/api/auth/two-factor/enable', { code: code(), password: admin.password }));
+		const { backupCodes } = await json(
+			send('POST', '/api/auth/two-factor/enable', { code: code(), password: admin.password }),
+		);
 		expect(backupCodes).toHaveLength(10);
 		for (const backup of backupCodes) expect(backup).toMatch(/^\d{5}-\d{5}$/);
 		expect(await json(get('/api/auth/two-factor'))).toMatchObject({ enabled: true, backupCodes: 10, setup: null });
@@ -2633,22 +2900,31 @@ describe('two-factor login', () => {
 		await json(send('POST', '/api/auth/two-factor/enable', { code: code() }), 401);
 		await json(send('POST', '/api/auth/two-factor/enable', { code: code(), password: 'wrong password' }), 401);
 		expect((await send('GET', '/api/auth/me', undefined, second)).status).toBe(200);
-		const { backupCodes } = await json(send('POST', '/api/auth/two-factor/enable', { code: code(), password: admin.password }));
+		const { backupCodes } = await json(
+			send('POST', '/api/auth/two-factor/enable', { code: code(), password: admin.password }),
+		);
 		expect((await send('GET', '/api/auth/me', undefined, second)).status).toBe(401);
 		expect((await send('GET', '/api/auth/me')).status).toBe(200);
 		expect((await send('POST', '/api/auth/two-factor/disable', { code: backupCodes[0] })).status).toBe(401);
-		expect((await send('POST', '/api/auth/two-factor/disable', { code: backupCodes[0], password: admin.password })).status).toBe(204);
+		expect(
+			(await send('POST', '/api/auth/two-factor/disable', { code: backupCodes[0], password: admin.password })).status,
+		).toBe(204);
 	});
 
 	it('replaces backup codes and turns off only with a code', async () => {
 		const old = await enable();
 		later();
-		const fresh = (await json(send('POST', '/api/auth/two-factor/backup-codes', { code: code() }))).backupCodes as string[];
+		const fresh = (await json(send('POST', '/api/auth/two-factor/backup-codes', { code: code() })))
+			.backupCodes as string[];
 		expect(fresh).not.toEqual(old);
 		expect((await withCode((await password()).ticket, old[0])).status).toBe(401);
 
-		expect((await send('POST', '/api/auth/two-factor/disable', { code: wrong(), password: admin.password })).status).toBe(400);
-		expect((await send('POST', '/api/auth/two-factor/disable', { code: fresh[0], password: admin.password })).status).toBe(204);
+		expect(
+			(await send('POST', '/api/auth/two-factor/disable', { code: wrong(), password: admin.password })).status,
+		).toBe(400);
+		expect(
+			(await send('POST', '/api/auth/two-factor/disable', { code: fresh[0], password: admin.password })).status,
+		).toBe(204);
 		expect((await password()).token).toBeTypeOf('string');
 	});
 
@@ -2715,7 +2991,9 @@ describe('two-factor login', () => {
 		const editor = joined.token as string;
 		const key = (await json(send('POST', '/api/keys', { name: 'site', access: 'read' }), 201)).key as string;
 
-		expect(await json(send('PUT', '/api/users/two-factor', { required: true }), 409)).toEqual({ error: 'own_two_factor' });
+		expect(await json(send('PUT', '/api/users/two-factor', { required: true }), 409)).toEqual({
+			error: 'own_two_factor',
+		});
 		await enable();
 		await json(send('PUT', '/api/users/two-factor', { required: true }));
 		const listed = await json(get('/api/users'));
@@ -2723,20 +3001,30 @@ describe('two-factor login', () => {
 		expect(listed.users.map((u: { twoFactor: boolean }) => u.twoFactor)).toEqual([true, false]);
 
 		expect(await json(send('GET', '/api/posts', undefined, editor), 403)).toEqual({ error: 'two_factor_setup' });
-		expect((await json(send('GET', '/api/auth/me', undefined, editor))).twoFactor).toEqual({ enabled: false, required: true });
+		expect((await json(send('GET', '/api/auth/me', undefined, editor))).twoFactor).toEqual({
+			enabled: false,
+			required: true,
+		});
 		expect((await send('GET', '/api/posts', undefined, key)).status).toBe(200);
 		const [backup] = await enable('ed@example.com', editor);
 		expect((await send('GET', '/api/posts', undefined, editor)).status).toBe(200);
 		expect((await send('DELETE', `/api/users/${joined.user.id}/two-factor`, undefined, editor)).status).toBe(403);
-		expect((await send('POST', '/api/auth/two-factor/disable', { code: backup, password: 'editor password' }, editor)).status).toBe(204);
+		expect(
+			(await send('POST', '/api/auth/two-factor/disable', { code: backup, password: 'editor password' }, editor))
+				.status,
+		).toBe(204);
 		expect((await send('GET', '/api/posts', undefined, editor)).status).toBe(403);
 
 		await enable('ed@example.com', editor);
 		expect((await send('DELETE', `/api/users/${listed.users[0].id}/two-factor`)).status).toBe(409);
 		expect((await send('DELETE', `/api/users/${joined.user.id}/two-factor`)).status).toBe(204);
-		const login = await json(send('POST', '/api/auth/login', { email: 'ed@example.com', password: 'editor password' }, ''));
+		const login = await json(
+			send('POST', '/api/auth/login', { email: 'ed@example.com', password: 'editor password' }, ''),
+		);
 		expect(login.token).toBeTypeOf('string');
-		expect(actions().map((a) => a.action)).toEqual(expect.arrayContaining(['user.two_factor_required', 'user.two_factor_reset']));
+		expect(actions().map((a) => a.action)).toEqual(
+			expect.arrayContaining(['user.two_factor_required', 'user.two_factor_reset']),
+		);
 	});
 });
 
@@ -2745,11 +3033,15 @@ describe('two-factor columns', () => {
 		const dir = mkdtempSync(join(tmpdir(), 'brace-2fa-'));
 		const file = join(dir, 'old.db');
 		const old = new DatabaseSync(file);
-		old.exec('CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, created_at TEXT NOT NULL)');
+		old.exec(
+			'CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, created_at TEXT NOT NULL)',
+		);
 		old.close();
 		for (let i = 0; i < 2; i++) {
 			const db = openDb(file);
-			const columns = (db.prepare("SELECT name FROM pragma_table_info('users')").all() as { name: string }[]).map((c) => c.name);
+			const columns = (db.prepare("SELECT name FROM pragma_table_info('users')").all() as { name: string }[]).map(
+				(c) => c.name,
+			);
 			expect(columns).toEqual(expect.arrayContaining(['totp_secret', 'totp_enabled_at', 'totp_step', 'backup_codes']));
 			db.close();
 		}
@@ -2767,8 +3059,21 @@ describe('filtering', () => {
 
 	beforeEach(async () => {
 		ann = (await create('authors', { name: 'Ann' })).id;
-		await create('posts', { title: 'a', category: 'news', readingTime: 3, featured: true, publishedOn: '2026-01-10', author: ann });
-		await create('posts', { title: 'b_1', category: 'guide', readingTime: 8, video: 'https://example.com/v', publishedOn: '2026-03-01' });
+		await create('posts', {
+			title: 'a',
+			category: 'news',
+			readingTime: 3,
+			featured: true,
+			publishedOn: '2026-01-10',
+			author: ann,
+		});
+		await create('posts', {
+			title: 'b_1',
+			category: 'guide',
+			readingTime: 8,
+			video: 'https://example.com/v',
+			publishedOn: '2026-03-01',
+		});
 		await create('posts', { title: 'c', featured: false });
 	});
 
@@ -2798,16 +3103,22 @@ describe('filtering', () => {
 	});
 
 	it('refuses what it can’t filter on', async () => {
-		const res = await get(`/api/posts?${new URLSearchParams({ 'where[nope][eq]': '1', "where[title') OR 1=1 --][eq]": '1' })}`);
+		const res = await get(
+			`/api/posts?${new URLSearchParams({ 'where[nope][eq]': '1', "where[title') OR 1=1 --][eq]": '1' })}`,
+		);
 		expect(res.status).toBe(400);
-		expect(Object.keys(((await res.json()) as { issues: object }).issues)).toEqual(['where[nope][eq]', "where[title') OR 1=1 --][eq]"]);
+		expect(Object.keys(((await res.json()) as { issues: object }).issues)).toEqual([
+			'where[nope][eq]',
+			"where[title') OR 1=1 --][eq]",
+		]);
 	});
 
 	it('looks only at what the caller sees: the published copy, unless drafts are asked for', async () => {
 		const found = (await (await get('/api/posts?where[title][eq]=a')).json()) as { docs: { id: string }[] };
 		await send('PATCH', `/api/posts/${found.docs[0].id}`, { readingTime: 99 });
 		await send('POST', '/api/posts', { title: 'unpublished', readingTime: 99 });
-		const key = ((await (await send('POST', '/api/keys', { name: 'site', access: 'read' })).json()) as { key: string }).key;
+		const key = ((await (await send('POST', '/api/keys', { name: 'site', access: 'read' })).json()) as { key: string })
+			.key;
 		const published = await (await send('GET', '/api/posts?where[readingTime][eq]=99', undefined, key)).json();
 		expect(published).toMatchObject({ total: 0 });
 		expect(await titles({ 'where[readingTime][eq]': '99', draft: '1' })).toEqual(['a', 'unpublished']);
@@ -2817,7 +3128,13 @@ describe('filtering', () => {
 		const cfg = defineConfig({
 			collections: [
 				{ slug: 'tags', fields: [{ name: 'name', type: 'text' }] },
-				{ slug: 'notes', fields: [{ name: 'title', type: 'text' }, { name: 'tags', type: 'relation', to: 'tags', many: true }] },
+				{
+					slug: 'notes',
+					fields: [
+						{ name: 'title', type: 'text' },
+						{ name: 'tags', type: 'relation', to: 'tags', many: true },
+					],
+				},
 			],
 		});
 		app = createApp({ config: cfg, db: openDb(':memory:') });
@@ -2828,7 +3145,9 @@ describe('filtering', () => {
 		await create('notes', { title: 'one', tags: [y] });
 		await create('notes', { title: 'none' });
 		const notes = async (op: string, value: string) =>
-			((await (await get(`/api/notes?sort=title&where[tags][${op}]=${value}`)).json()) as { docs: { title: string }[] }).docs.map((d) => d.title);
+			(
+				(await (await get(`/api/notes?sort=title&where[tags][${op}]=${value}`)).json()) as { docs: { title: string }[] }
+			).docs.map((d) => d.title);
 		expect(await notes('contains', x)).toEqual(['both']);
 		expect(await notes('in', `${x},${y}`)).toEqual(['both', 'one']);
 		expect(await notes('nin', x)).toEqual(['none', 'one']);
@@ -2895,7 +3214,10 @@ describe('relation depth and select', () => {
 describe('CORS', () => {
 	const site = 'https://www.example.com';
 	const from = (origin: string, method = 'GET') =>
-		app.request('/api/posts', { method, headers: { origin, ...(method === 'OPTIONS' ? { 'access-control-request-method': 'GET' } : {}) } });
+		app.request('/api/posts', {
+			method,
+			headers: { origin, ...(method === 'OPTIONS' ? { 'access-control-request-method': 'GET' } : {}) },
+		});
 
 	it('is off without cors in the config', async () => {
 		expect((await from(site)).headers.get('access-control-allow-origin')).toBeNull();
@@ -2916,7 +3238,10 @@ describe('CORS', () => {
 
 describe('admin theme', () => {
 	it('is told to the login page and to whoever signs in', async () => {
-		const app = createApp({ config: defineConfig({ collections: [], admin: { brandColor: '#1a237e' } }), db: openDb(':memory:') });
+		const app = createApp({
+			config: defineConfig({ collections: [], admin: { brandColor: '#1a237e' } }),
+			db: openDb(':memory:'),
+		});
 		const status = (await (await app.request('/api/auth/status')).json()) as { theme: string };
 		expect(status.theme).toContain('--primary:#1a237e');
 		const setup = await app.request('/api/auth/setup', {
@@ -2925,7 +3250,9 @@ describe('admin theme', () => {
 			body: JSON.stringify({ email: 'a@example.com', password: 'correct horse' }),
 		});
 		const { token } = (await setup.json()) as { token: string };
-		const me = (await (await app.request('/api/auth/me', { headers: { authorization: `Bearer ${token}` } })).json()) as { theme: string };
+		const me = (await (
+			await app.request('/api/auth/me', { headers: { authorization: `Bearer ${token}` } })
+		).json()) as { theme: string };
 		expect(me.theme).toBe(status.theme);
 	});
 });

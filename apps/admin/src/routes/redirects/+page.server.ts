@@ -3,7 +3,14 @@ import type { Issues } from '@brace-cms/schema';
 import { api, apiOrError } from '#lib/server/api.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export type RedirectInfo = { id: string; from: string; to: string; status: number; locale: string | null; auto: boolean };
+export type RedirectInfo = {
+	id: string;
+	from: string;
+	to: string;
+	status: number;
+	locale: string | null;
+	auto: boolean;
+};
 
 export const load: PageServerLoad = async () => ({
 	redirects: await apiOrError<RedirectInfo[]>('/api/redirects'),

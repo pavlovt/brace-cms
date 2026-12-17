@@ -54,7 +54,11 @@ async function listen(path: string, as: string = token) {
 				.slice(0, -1)
 				.filter((block) => block.startsWith('event: '))
 				.map((block) => {
-					const line = (name: string) => block.split('\n').find((l) => l.startsWith(`${name}: `))!.slice(name.length + 2);
+					const line = (name: string) =>
+						block
+							.split('\n')
+							.find((l) => l.startsWith(`${name}: `))!
+							.slice(name.length + 2);
 					return { event: line('event'), data: JSON.parse(line('data')) };
 				});
 		while (events().length < count) text += decoder.decode((await reader.read()).value);

@@ -43,7 +43,15 @@ describe('WordPress HTML', () => {
 const config = defineConfig({
 	collections: [
 		{ slug: 'authors', fields: [{ name: 'name', type: 'text' }] },
-		{ slug: 'categories', useAsTitle: 'title', tree: true, fields: [{ name: 'title', type: 'text' }, { name: 'slug', type: 'slug' }] },
+		{
+			slug: 'categories',
+			useAsTitle: 'title',
+			tree: true,
+			fields: [
+				{ name: 'title', type: 'text' },
+				{ name: 'slug', type: 'slug' },
+			],
+		},
 		{
 			slug: 'posts',
 			useAsTitle: 'title',
@@ -112,7 +120,10 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('WordPress import', () => {
 	const rows = (db: ReturnType<typeof openDb>, collection: string) =>
-		(db.prepare('SELECT * FROM entries WHERE collection = ? ORDER BY id').all(collection) as any[]).map((r) => ({ ...r, data: JSON.parse(r.data) }));
+		(db.prepare('SELECT * FROM entries WHERE collection = ? ORDER BY id').all(collection) as any[]).map((r) => ({
+			...r,
+			data: JSON.parse(r.data),
+		}));
 
 	it('says what it would do, then does it, and again without copies', async () => {
 		const db = openDb(':memory:');
@@ -127,7 +138,12 @@ describe('WordPress import', () => {
 		const [post] = rows(db, 'posts');
 		expect(post.id).toBe('wp-posts-1');
 		expect(post.published_at).toBe('2020-05-04T10:00:00.000Z');
-		expect(post.data).toMatchObject({ title: 'Hello & welcome', slug: 'hello', summary: 'Short one', tags: ['SQLite'] });
+		expect(post.data).toMatchObject({
+			title: 'Hello & welcome',
+			slug: 'hello',
+			summary: 'Short one',
+			tags: ['SQLite'],
+		});
 		// the stray </item> in the HTML didn't end the export's item early, and is dropped
 		expect(renderRichText(post.data.body)).toBe('<p>Body  text</p>');
 		const [local, news] = ['Local', 'News'].map((title) => rows(db, 'categories').find((r) => r.data.title === title));
@@ -145,9 +161,17 @@ describe('WordPress import', () => {
 
 	it('refuses a wrong mapping or file, and reports images it cannot get', async () => {
 		const db = openDb(':memory:');
-		const bad = await importWordpress(db, config, xml, { posts: { collection: 'posts', fields: { title: 'nope' } } }, { uploadsDir: dir });
+		const bad = await importWordpress(
+			db,
+			config,
+			xml,
+			{ posts: { collection: 'posts', fields: { title: 'nope' } } },
+			{ uploadsDir: dir },
+		);
 		expect(bad.problems).toEqual(['mapping posts: "posts" has no field "nope"']);
-		await expect(importWordpress(db, config, '<html></html>', mapping, { uploadsDir: dir })).rejects.toThrow('not a WordPress export');
+		await expect(importWordpress(db, config, '<html></html>', mapping, { uploadsDir: dir })).rejects.toThrow(
+			'not a WordPress export',
+		);
 		const gone = (async () => new Response('', { status: 404 })) as typeof fetch;
 		const result = await importWordpress(db, config, xml, mapping, { uploadsDir: dir, fetchFn: gone });
 		expect(result.problems).toEqual([]);

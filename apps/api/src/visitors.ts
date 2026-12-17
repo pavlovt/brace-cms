@@ -28,9 +28,22 @@ const sessionDays = 30;
 /** A visitor as access rules see them. */
 export type Visitor = { id: string; email: string; verified: boolean; profile: Record<string, unknown> };
 
-type Row = { id: string; email: string; password_hash: string; profile: string; email_verified_at: string | null; created_at: string; disabled_at: string | null };
+type Row = {
+	id: string;
+	email: string;
+	password_hash: string;
+	profile: string;
+	email_verified_at: string | null;
+	created_at: string;
+	disabled_at: string | null;
+};
 
-const toVisitor = (row: Row): Visitor => ({ id: row.id, email: row.email, verified: row.email_verified_at !== null, profile: JSON.parse(row.profile) });
+const toVisitor = (row: Row): Visitor => ({
+	id: row.id,
+	email: row.email,
+	verified: row.email_verified_at !== null,
+	profile: JSON.parse(row.profile),
+});
 const passwordSchema = v.pipe(v.string('Required'), v.minLength(8, 'At least 8 characters'), v.maxLength(200));
 
 export function createVisitors(
@@ -59,7 +72,9 @@ export function createVisitors(
 
 	const byEmail = db.prepare('SELECT * FROM visitors WHERE email = ?');
 	const byId = db.prepare('SELECT * FROM visitors WHERE id = ?');
-	const insert = db.prepare('INSERT INTO visitors (id, email, password_hash, profile, created_at) VALUES (?, ?, ?, ?, ?)');
+	const insert = db.prepare(
+		'INSERT INTO visitors (id, email, password_hash, profile, created_at) VALUES (?, ?, ?, ?, ?)',
+	);
 	const verify = db.prepare('UPDATE visitors SET email_verified_at = coalesce(email_verified_at, ?) WHERE id = ?');
 	// An account nobody has proved the email of may have been made by someone else, who chose its password. The
 	// person who proves they own the email another way (a provider, a sign-in link) gets it without that password.
@@ -73,7 +88,9 @@ export function createVisitors(
 	};
 	const setPassword = db.prepare('UPDATE visitors SET password_hash = ? WHERE id = ?');
 	const setProfile = db.prepare('UPDATE visitors SET profile = ? WHERE id = ?');
-	const insertSession = db.prepare('INSERT INTO visitor_sessions (token_hash, visitor_id, expires_at) VALUES (?, ?, ?)');
+	const insertSession = db.prepare(
+		'INSERT INTO visitor_sessions (token_hash, visitor_id, expires_at) VALUES (?, ?, ?)',
+	);
 	const sessionVisitor = db.prepare(
 		'SELECT visitors.* FROM visitor_sessions JOIN visitors ON visitors.id = visitor_sessions.visitor_id WHERE token_hash = ? AND expires_at > ? AND disabled_at IS NULL',
 	);
@@ -103,7 +120,10 @@ export function createVisitors(
 			.all(id, email.toLowerCase()) as { id: string; form: string; data: string; created_at: string }[];
 		return rows.filter((r) => {
 			const data = JSON.parse(r.data) as Record<string, unknown>;
-			return Object.values(data).some((value) => typeof value === 'string' && value.toLowerCase() === email.toLowerCase()) || db.prepare('SELECT 1 FROM submissions WHERE id = ? AND visitor_id = ?').get(r.id, id);
+			return (
+				Object.values(data).some((value) => typeof value === 'string' && value.toLowerCase() === email.toLowerCase()) ||
+				db.prepare('SELECT 1 FROM submissions WHERE id = ? AND visitor_id = ?').get(r.id, id)
+			);
 		});
 	};
 
@@ -113,12 +133,31 @@ export function createVisitors(
 		if (!row) return null;
 		const count = (sql: string) => (db.prepare(sql).get(id) as { n: number }).n;
 		return {
-			account: { id: row.id, email: row.email, verified: row.email_verified_at !== null, createdAt: row.created_at, disabled: row.disabled_at !== null },
+			account: {
+				id: row.id,
+				email: row.email,
+				verified: row.email_verified_at !== null,
+				createdAt: row.created_at,
+				disabled: row.disabled_at !== null,
+			},
 			profile: JSON.parse(row.profile),
-			identities: db.prepare("SELECT provider, email, created_at AS createdAt FROM identities WHERE owner = 'visitor' AND owner_id = ?").all(id),
-			submissions: submissionsOf(id, row.email).map((s) => ({ id: s.id, form: s.form, createdAt: s.created_at, data: JSON.parse(s.data) })),
+			identities: db
+				.prepare(
+					"SELECT provider, email, created_at AS createdAt FROM identities WHERE owner = 'visitor' AND owner_id = ?",
+				)
+				.all(id),
+			submissions: submissionsOf(id, row.email).map((s) => ({
+				id: s.id,
+				form: s.form,
+				createdAt: s.created_at,
+				data: JSON.parse(s.data),
+			})),
 			sessions: count('SELECT count(*) AS n FROM visitor_sessions WHERE visitor_id = ?'),
-			passkeys: db.prepare('SELECT name, created_at AS createdAt, last_used_at AS lastUsedAt FROM visitor_passkeys WHERE visitor_id = ? ORDER BY created_at').all(id),
+			passkeys: db
+				.prepare(
+					'SELECT name, created_at AS createdAt, last_used_at AS lastUsedAt FROM visitor_passkeys WHERE visitor_id = ? ORDER BY created_at',
+				)
+				.all(id),
 		};
 	};
 
@@ -126,7 +165,8 @@ export function createVisitors(
 	const forget = (id: string) => {
 		transaction(db, () => {
 			const row = byId.get(id) as Row | undefined;
-			if (row) for (const s of submissionsOf(id, row.email)) db.prepare('DELETE FROM submissions WHERE id = ?').run(s.id);
+			if (row)
+				for (const s of submissionsOf(id, row.email)) db.prepare('DELETE FROM submissions WHERE id = ?').run(s.id);
 			db.prepare('DELETE FROM visitor_sessions WHERE visitor_id = ?').run(id);
 			db.prepare("DELETE FROM auth_tokens WHERE subject = 'visitor' AND subject_id = ?").run(id);
 			db.prepare("DELETE FROM identities WHERE owner = 'visitor' AND owner_id = ?").run(id);
@@ -140,8 +180,14 @@ export function createVisitors(
 	 * provider vouches for it, else a new one when sign-up is open. Null when none. Such a visitor has no password
 	 * until they reset it, and their profile is empty.
 	 */
-	const signInWith = (provider: string, who: { subject: string; email: string | null }, vouched: boolean): string | null => {
-		const known = db.prepare("SELECT owner_id FROM identities WHERE provider = ? AND subject = ? AND owner = 'visitor'").get(provider, who.subject) as { owner_id: string } | undefined;
+	const signInWith = (
+		provider: string,
+		who: { subject: string; email: string | null },
+		vouched: boolean,
+	): string | null => {
+		const known = db
+			.prepare("SELECT owner_id FROM identities WHERE provider = ? AND subject = ? AND owner = 'visitor'")
+			.get(provider, who.subject) as { owner_id: string } | undefined;
 		let row = known ? (byId.get(known.owner_id) as Row | undefined) : undefined;
 		if (!row && who.email && vouched) row = byEmail.get(who.email) as Row | undefined;
 		if (!row) {
@@ -156,7 +202,9 @@ export function createVisitors(
 			claim(row);
 			verify.run(new Date().toISOString(), row.id);
 		}
-		db.prepare("INSERT OR REPLACE INTO identities (provider, subject, owner, owner_id, email, created_at) VALUES (?, ?, 'visitor', ?, ?, ?)").run(provider, who.subject, row.id, who.email, new Date().toISOString());
+		db.prepare(
+			"INSERT OR REPLACE INTO identities (provider, subject, owner, owner_id, email, created_at) VALUES (?, ?, 'visitor', ?, ?, ?)",
+		).run(provider, who.subject, row.id, who.email, new Date().toISOString());
 		return row.id;
 	};
 	const twoFactor = createTwoFactor(db, visitorRealm);
@@ -182,7 +230,9 @@ export function createVisitors(
 	};
 	/** What a sign-in gives: a session, or a ticket for the code step when the visitor has two-factor login on. */
 	const signedIn = (row: Row, verified = row.email_verified_at !== null) =>
-		twoFactor.enabled(row.id) ? { twoFactor: true, ticket: newTicket(row.id) } : { token: startSession(row.id), visitor: { ...toVisitor(row), verified } };
+		twoFactor.enabled(row.id)
+			? { twoFactor: true, ticket: newTicket(row.id) }
+			: { token: startSession(row.id), visitor: { ...toVisitor(row), verified } };
 	/** The visitor with an id, unless they are gone or disabled. */
 	const personById = (id: string) => {
 		const row = byId.get(id) as Row | undefined;
@@ -196,7 +246,13 @@ export function createVisitors(
 	/** Signs a visitor in with no code step, as a passkey does, and records it. */
 	const signInDirect = (c: Context, person: { id: string; email: string }, via: string) => {
 		failures.clear(`email:${person.email}`);
-		note(c, { action: 'visitor.login', actor: person.email, collection: 'visitors', entryId: person.id, details: { via } });
+		note(c, {
+			action: 'visitor.login',
+			actor: person.email,
+			collection: 'visitors',
+			entryId: person.id,
+			details: { via },
+		});
 		return c.json(directSession(person.id));
 	};
 	/** The visitor a ticket of the code step is for, when it can still be used and two-factor login is on. */
@@ -209,7 +265,13 @@ export function createVisitors(
 	const finishTicket = (c: Context, ticket: string, person: { id: string; email: string }, via: string) => {
 		tickets.delete(hashToken(ticket));
 		failures.clear(`email:${person.email}`);
-		note(c, { action: 'visitor.login', actor: person.email, collection: 'visitors', entryId: person.id, details: { twoFactor: via } });
+		note(c, {
+			action: 'visitor.login',
+			actor: person.email,
+			collection: 'visitors',
+			entryId: person.id,
+			details: { twoFactor: via },
+		});
 		return c.json(directSession(person.id));
 	};
 	/** A new session for a visitor, as a login gives. */
@@ -240,7 +302,11 @@ export function createVisitors(
 	 * sign in later: their password, under the login's limit, or, for someone who has none, a session started in the last
 	 * 10 minutes. Null when it is proved, else the answer to send.
 	 */
-	const confirm = async (c: Context, visitor: { id: string; email: string }, password: unknown): Promise<Response | null> => {
+	const confirm = async (
+		c: Context,
+		visitor: { id: string; email: string },
+		password: unknown,
+	): Promise<Response | null> => {
 		const row = byId.get(visitor.id) as Row | undefined;
 		if (!row) return c.json({ error: 'unauthorized' }, 401);
 		if (row.password_hash) {
@@ -252,18 +318,37 @@ export function createVisitors(
 			}
 			return null;
 		}
-		const started = db.prepare('SELECT expires_at FROM visitor_sessions WHERE token_hash = ?').get(hashToken(tokenOf(c))) as { expires_at: string } | undefined;
+		const started = db
+			.prepare('SELECT expires_at FROM visitor_sessions WHERE token_hash = ?')
+			.get(hashToken(tokenOf(c))) as { expires_at: string } | undefined;
 		const age = started ? Date.now() - (Date.parse(started.expires_at) - sessionDays * 86_400_000) : Infinity;
 		return age > 10 * 60_000 ? c.json({ error: 'sign_in_again' }, 403) : null;
 	};
 
-	if (!settings) return { routes, forToken, enabled: false, forget, signInWith, sessionFor, personById, directSession, signInDirect, ticketVisitor, finishTicket, confirm, revokeTickets };
+	if (!settings)
+		return {
+			routes,
+			forToken,
+			enabled: false,
+			forget,
+			signInWith,
+			sessionFor,
+			personById,
+			directSession,
+			signInDirect,
+			ticketVisitor,
+			finishTicket,
+			confirm,
+			revokeTickets,
+		};
 
 	/** Checks the profile fields; the issues are keyed by field. */
 	const checkProfile = (input: unknown, partial: boolean) => {
 		if (!fields.length) return { ok: true as const, data: {} as Record<string, unknown> };
 		const result = validate(asCollection, input ?? {}, { partial });
-		return result.ok ? { ok: true as const, data: result.data as Record<string, unknown> } : { ok: false as const, issues: result.issues };
+		return result.ok
+			? { ok: true as const, data: result.data as Record<string, unknown> }
+			: { ok: false as const, issues: result.issues };
 	};
 
 	routes.post('/signup', async (c) => {
@@ -273,18 +358,29 @@ export function createVisitors(
 		if (!parsed.success) return invalid(c, v.flatten(parsed.issues).nested);
 		const profile = checkProfile(body.profile, false);
 		if (!profile.ok) return invalid(c, profile.issues);
-		const wait = Math.max(perAddress.hit(`signup:${addressOf?.(c) ?? ''}`), perEmail.hit(`signup:${parsed.output.email}`));
+		const wait = Math.max(
+			perAddress.hit(`signup:${addressOf?.(c) ?? ''}`),
+			perEmail.hit(`signup:${parsed.output.email}`),
+		);
 		if (wait) return tooMany(c, wait);
 		// hashed whether or not the address is new, so both take as long
 		const hash = await hashPassword(parsed.output.password);
 		const { email } = parsed.output;
 		const existing = byEmail.get(email) as Row | undefined;
 		if (existing) {
-			send(email, 'You already have an account', 'Someone tried to sign up with this address, which already has an account. If it was you, sign in or reset your password. If not, ignore this email.\n');
+			send(
+				email,
+				'You already have an account',
+				'Someone tried to sign up with this address, which already has an account. If it was you, sign in or reset your password. If not, ignore this email.\n',
+			);
 		} else {
 			const id = randomUUID();
 			insert.run(id, email, hash, JSON.stringify(profile.data), new Date().toISOString());
-			send(email, 'Confirm your email', `Confirm your email address to finish signing up:\n\n${link(links!.verify, tokens.issue('verify', 'visitor', id, email))}\n`);
+			send(
+				email,
+				'Confirm your email',
+				`Confirm your email address to finish signing up:\n\n${link(links!.verify, tokens.issue('verify', 'visitor', id, email))}\n`,
+			);
 			note(c, { action: 'visitor.signup', actor: email, collection: 'visitors', entryId: id });
 		}
 		return c.json({ ok: true }, 202);
@@ -337,12 +433,25 @@ export function createVisitors(
 		const used = twoFactor.useCode(row.id, body.code);
 		if (!used) {
 			failures.hit(`email:${row.email}`);
-			note(c, { action: 'visitor.login_failed', actor: row.email, collection: 'visitors', entryId: row.id, details: { step: 'code' }, always: true });
+			note(c, {
+				action: 'visitor.login_failed',
+				actor: row.email,
+				collection: 'visitors',
+				entryId: row.id,
+				details: { step: 'code' },
+				always: true,
+			});
 			return c.json({ error: 'invalid_code' }, 401);
 		}
 		tickets.delete(key);
 		failures.clear(`email:${row.email}`);
-		note(c, { action: 'visitor.login', actor: row.email, collection: 'visitors', entryId: row.id, details: { twoFactor: used } });
+		note(c, {
+			action: 'visitor.login',
+			actor: row.email,
+			collection: 'visitors',
+			entryId: row.id,
+			details: { twoFactor: used },
+		});
 		return c.json({ token: startSession(row.id), visitor: toVisitor(row) });
 	});
 
@@ -390,7 +499,13 @@ export function createVisitors(
 	});
 
 	// links by email, answered the same for any address
-	const linkRequest = (path: string, kind: 'reset' | 'magic', template: string | undefined, subject: string, intro: string) =>
+	const linkRequest = (
+		path: string,
+		kind: 'reset' | 'magic',
+		template: string | undefined,
+		subject: string,
+		intro: string,
+	) =>
 		routes.post(path, async (c) => {
 			if (!template) return c.json({ error: 'not_found' }, 404);
 			const parsed = v.safeParse(v.object({ email: emailSchema }), await asked(c));
@@ -399,11 +514,24 @@ export function createVisitors(
 			const wait = Math.max(perEmail.hit(`${kind}:${email}`), perAddress.hit(`${kind}:${addressOf?.(c) ?? ''}`));
 			if (wait) return tooMany(c, wait);
 			const row = byEmail.get(email) as Row | undefined;
-			if (row && !row.disabled_at) send(email, subject, `${intro}\n\n${link(template, tokens.issue(kind, 'visitor', row.id, email))}\n`);
+			if (row && !row.disabled_at)
+				send(email, subject, `${intro}\n\n${link(template, tokens.issue(kind, 'visitor', row.id, email))}\n`);
 			return c.json({ ok: true }, 202);
 		});
-	linkRequest('/password-reset', 'reset', links?.reset, 'Reset your password', 'Open this link to choose a new password. It works once, for 30 minutes. If it was not you, ignore this email.');
-	linkRequest('/magic-link', 'magic', links?.magic, 'Your sign-in link', 'Open this link to sign in. It works once, for 15 minutes. If it was not you, ignore this email.');
+	linkRequest(
+		'/password-reset',
+		'reset',
+		links?.reset,
+		'Reset your password',
+		'Open this link to choose a new password. It works once, for 30 minutes. If it was not you, ignore this email.',
+	);
+	linkRequest(
+		'/magic-link',
+		'magic',
+		links?.magic,
+		'Your sign-in link',
+		'Open this link to sign in. It works once, for 15 minutes. If it was not you, ignore this email.',
+	);
 
 	routes.post('/password-reset/confirm', async (c) => {
 		const body = await asked(c);
@@ -430,7 +558,13 @@ export function createVisitors(
 		if (!row || row.disabled_at) return c.json({ error: 'not_found' }, 404);
 		claim(row);
 		verify.run(new Date().toISOString(), row.id);
-		note(c, { action: 'visitor.login', actor: row.email, collection: 'visitors', entryId: row.id, details: { magicLink: true } });
+		note(c, {
+			action: 'visitor.login',
+			actor: row.email,
+			collection: 'visitors',
+			entryId: row.id,
+			details: { magicLink: true },
+		});
 		return c.json(signedIn(row, true));
 	});
 
@@ -450,7 +584,10 @@ export function createVisitors(
 			enabled: !!row.totp_enabled_at,
 			enabledAt: row.totp_enabled_at,
 			backupCodes: row.backup_codes ? (JSON.parse(row.backup_codes) as string[]).length : 0,
-			setup: row.totp_secret && !row.totp_enabled_at ? twoFactor.otpSetup(visitor.email, Buffer.from(row.totp_secret, 'base64'), issuer) : null,
+			setup:
+				row.totp_secret && !row.totp_enabled_at
+					? twoFactor.otpSetup(visitor.email, Buffer.from(row.totp_secret, 'base64'), issuer)
+					: null,
 		});
 	});
 	routes.post('/two-factor/setup', (c) => {
@@ -465,7 +602,13 @@ export function createVisitors(
 	 * A route that changes two-factor login and takes a code, under the same limit as logging in. Turning it on or off
 	 * also asks for the password, and ends the visitor's other sessions and pending code steps.
 	 */
-	const withCode = (path: string, action: string, wanted: 'on' | 'off', run: (c: Context, visitor: Visitor) => Response, sensitive = true) =>
+	const withCode = (
+		path: string,
+		action: string,
+		wanted: 'on' | 'off',
+		run: (c: Context, visitor: Visitor) => Response,
+		sensitive = true,
+	) =>
 		routes.post(path, async (c) => {
 			const visitor = visitorOf(c);
 			if (!visitor) return c.json({ error: 'unauthorized' }, 401);
@@ -482,7 +625,13 @@ export function createVisitors(
 			}
 			if (!twoFactor.useCode(visitor.id, body.code)) {
 				failures.hit(`email:${visitor.email}`);
-				note(c, { action: 'visitor.two_factor_failed', actor: visitor.email, collection: 'visitors', entryId: visitor.id, always: true });
+				note(c, {
+					action: 'visitor.two_factor_failed',
+					actor: visitor.email,
+					collection: 'visitors',
+					entryId: visitor.id,
+					always: true,
+				});
 				return c.json({ error: 'invalid_code' }, 400);
 			}
 			note(c, { action, actor: visitor.email, collection: 'visitors', entryId: visitor.id });
@@ -496,7 +645,13 @@ export function createVisitors(
 		twoFactor.turnOn(visitor.id);
 		return c.json({ backupCodes: twoFactor.newBackupCodes(visitor.id) });
 	});
-	withCode('/two-factor/backup-codes', 'visitor.backup_codes', 'on', (c, visitor) => c.json({ backupCodes: twoFactor.newBackupCodes(visitor.id) }), false);
+	withCode(
+		'/two-factor/backup-codes',
+		'visitor.backup_codes',
+		'on',
+		(c, visitor) => c.json({ backupCodes: twoFactor.newBackupCodes(visitor.id) }),
+		false,
+	);
 	withCode('/two-factor/disable', 'visitor.two_factor_disable', 'on', (c, visitor) => {
 		twoFactor.reset(visitor.id);
 		return c.body(null, 204);
@@ -507,7 +662,13 @@ export function createVisitors(
 	routes.get('/me/export', (c) => {
 		const visitor = visitorOf(c);
 		if (!visitor) return c.json({ error: 'unauthorized' }, 401);
-		note(c, { action: 'privacy.export', actor: visitor.email, collection: 'visitors', entryId: visitor.id, always: true });
+		note(c, {
+			action: 'privacy.export',
+			actor: visitor.email,
+			collection: 'visitors',
+			entryId: visitor.id,
+			always: true,
+		});
 		return c.json(exportOf(visitor.id));
 	});
 	routes.delete('/me', async (c) => {
@@ -535,7 +696,15 @@ export function createVisitors(
 		return c.json(
 			rows
 				.filter((r) => !search || r.email.includes(search))
-				.map((r) => ({ id: r.id, email: r.email, verified: r.email_verified_at !== null, disabled: r.disabled_at !== null, createdAt: r.created_at, twoFactor: twoFactor.enabled(r.id), profile: JSON.parse(r.profile) })),
+				.map((r) => ({
+					id: r.id,
+					email: r.email,
+					verified: r.email_verified_at !== null,
+					disabled: r.disabled_at !== null,
+					createdAt: r.created_at,
+					twoFactor: twoFactor.enabled(r.id),
+					profile: JSON.parse(r.profile),
+				})),
 		);
 	});
 	routes.patch('/:id', async (c) => {
@@ -544,9 +713,16 @@ export function createVisitors(
 		if (!row) return c.json({ error: 'not_found' }, 404);
 		const body = await asked(c);
 		if (typeof body.disabled !== 'boolean') return invalid(c, { disabled: ['Must be true or false'] });
-		db.prepare('UPDATE visitors SET disabled_at = ? WHERE id = ?').run(body.disabled ? new Date().toISOString() : null, row.id);
+		db.prepare('UPDATE visitors SET disabled_at = ? WHERE id = ?').run(
+			body.disabled ? new Date().toISOString() : null,
+			row.id,
+		);
 		if (body.disabled) deleteSessionsOf.run(row.id);
-		note(c, { action: body.disabled ? 'visitor.disabled' : 'visitor.enabled', collection: 'visitors', entryId: row.id });
+		note(c, {
+			action: body.disabled ? 'visitor.disabled' : 'visitor.enabled',
+			collection: 'visitors',
+			entryId: row.id,
+		});
 		return c.json({ ok: true });
 	});
 	routes.delete('/:id/two-factor', (c) => {
@@ -566,5 +742,19 @@ export function createVisitors(
 		return c.body(null, 204);
 	});
 
-	return { routes, forToken, enabled: true, forget, signInWith, sessionFor, personById, directSession, signInDirect, ticketVisitor, finishTicket, confirm, revokeTickets };
+	return {
+		routes,
+		forToken,
+		enabled: true,
+		forget,
+		signInWith,
+		sessionFor,
+		personById,
+		directSession,
+		signInDirect,
+		ticketVisitor,
+		finishTicket,
+		confirm,
+		revokeTickets,
+	};
 }

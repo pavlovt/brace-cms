@@ -4,7 +4,15 @@ import { readFileSync } from 'node:fs';
 import { createHmac } from 'node:crypto';
 import { crc32, deflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { test as base, expect, request, type APIRequestContext, type Browser, type Locator, type Page } from '@playwright/test';
+import {
+	test as base,
+	expect,
+	request,
+	type APIRequestContext,
+	type Browser,
+	type Locator,
+	type Page,
+} from '@playwright/test';
 
 export { expect };
 
@@ -15,7 +23,8 @@ export const adminState = fileURLToPath(new URL('./.run/admin.json', import.meta
 export const admin = { email: 'admin@example.com', password: 'e2e-admin-password' };
 
 /** A name no other test uses, as tests share one database. */
-export const unique = (prefix: string) => `${prefix} ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+export const unique = (prefix: string) =>
+	`${prefix} ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 /** The admin's API token: the session cookie setup.spec.ts saved. */
 const adminToken = () => {
@@ -28,12 +37,14 @@ const adminToken = () => {
 /** Calls the API, failing the test on an error, and returns the JSON answer. */
 export type Api = <T = any>(method: string, path: string, body?: unknown) => Promise<T>;
 
-const makeApi = (ctx: APIRequestContext): Api => async (method, path, body) => {
-	const res = await ctx.fetch(path, { method, data: body });
-	const text = await res.text();
-	if (!res.ok()) throw new Error(`${method} ${path}: ${res.status()} ${text}`);
-	return text ? JSON.parse(text) : undefined;
-};
+const makeApi =
+	(ctx: APIRequestContext): Api =>
+	async (method, path, body) => {
+		const res = await ctx.fetch(path, { method, data: body });
+		const text = await res.text();
+		if (!res.ok()) throw new Error(`${method} ${path}: ${res.status()} ${text}`);
+		return text ? JSON.parse(text) : undefined;
+	};
 
 /** A user of a role, made through an invite, with a session of their own. */
 export async function createUser(api: Api, role: string, email = `${unique(role).replace(' ', '-')}@example.com`) {
@@ -68,7 +79,8 @@ function waitForApp(page: Page) {
 export async function pageWithToken(browser: Browser, token?: string): Promise<Page> {
 	// the project's storageState would make it the admin otherwise
 	const context = await browser.newContext({ baseURL, locale: 'en-GB', storageState: { cookies: [], origins: [] } });
-	if (token) await context.addCookies([{ name: 'brace_session', value: token, url: baseURL, httpOnly: true, sameSite: 'Lax' }]);
+	if (token)
+		await context.addCookies([{ name: 'brace_session', value: token, url: baseURL, httpOnly: true, sameSite: 'Lax' }]);
 	return waitForApp(await context.newPage());
 }
 
@@ -88,7 +100,10 @@ export async function mailTo(address: string, after = 0): Promise<Mail> {
 		.poll(
 			async () => {
 				const all = (await (await fetch(mailURL)).json()) as Mail[];
-				found = all.slice(after).filter((m) => m.to.includes(address.toLowerCase())).pop();
+				found = all
+					.slice(after)
+					.filter((m) => m.to.includes(address.toLowerCase()))
+					.pop();
 				return found;
 			},
 			{ message: `no email to ${address}`, timeout: 10_000 },
@@ -131,7 +146,9 @@ export const test = base.extend<{ api: Api }>({
 
 /** A notification with exactly this text. */
 export const toast = (page: Page, text: string) =>
-	page.locator('[data-sonner-toast] [data-title]').filter({ hasText: new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) });
+	page
+		.locator('[data-sonner-toast] [data-title]')
+		.filter({ hasText: new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) });
 
 /** A PNG of one colour, made here so the tests need no image files. */
 export function png(width = 40, height = 30, rgb: [number, number, number] = [200, 60, 40]) {
@@ -149,13 +166,20 @@ export function png(width = 40, height = 30, rgb: [number, number, number] = [20
 	header.set([8, 2, 0, 0, 0], 8);
 	const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: width }, () => rgb).flat())]);
 	const pixels = deflateSync(Buffer.concat(Array.from({ length: height }, () => row)));
-	return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', pixels), chunk('IEND', Buffer.alloc(0))]);
+	return Buffer.concat([
+		Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+		chunk('IHDR', header),
+		chunk('IDAT', pixels),
+		chunk('IEND', Buffer.alloc(0)),
+	]);
 }
 
 /** Uploads a file to the media library as the admin, and returns it. */
 export async function upload(name: string, mimeType = 'image/png', buffer = png(), alt?: string) {
 	const ctx = await request.newContext({ baseURL, extraHTTPHeaders: { authorization: `Bearer ${adminToken()}` } });
-	const res = await ctx.post('/api/media', { multipart: { file: { name, mimeType, buffer }, ...(alt ? { alt } : {}) } });
+	const res = await ctx.post('/api/media', {
+		multipart: { file: { name, mimeType, buffer }, ...(alt ? { alt } : {}) },
+	});
 	const text = await res.text();
 	await ctx.dispose();
 	if (!res.ok()) throw new Error(`upload ${name}: ${res.status()} ${text}`);
@@ -166,7 +190,8 @@ export async function upload(name: string, mimeType = 'image/png', buffer = png(
 export function totp(secret: string, offset = 0) {
 	const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 	let bits = '';
-	for (const char of secret.replace(/[\s=-]/g, '').toUpperCase()) bits += alphabet.indexOf(char).toString(2).padStart(5, '0');
+	for (const char of secret.replace(/[\s=-]/g, '').toUpperCase())
+		bits += alphabet.indexOf(char).toString(2).padStart(5, '0');
 	const key = Buffer.from(bits.match(/.{8}/g)!.map((byte) => parseInt(byte, 2)));
 	const counter = Buffer.alloc(8);
 	counter.writeBigUInt64BE(BigInt(Math.floor((Date.now() / 1000 + offset) / 30)));

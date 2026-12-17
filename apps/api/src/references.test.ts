@@ -24,10 +24,20 @@ describe('pathsTo', () => {
 			editors: ['a2', 'a1'],
 			meta: { person: 'a1' },
 			credits: [{ person: 'a2' }, { person: 'a1' }],
-			content: [{ blockType: 'quote', person: 'a1' }, { blockType: 'gone', person: 'a1' }],
+			content: [
+				{ blockType: 'quote', person: 'a1' },
+				{ blockType: 'gone', person: 'a1' },
+			],
 			translator: { en: 'a2', bg: 'a1' },
 		};
-		expect(pathsTo(fields, doc, 'authors', 'a1')).toEqual(['author', 'editors', 'meta.person', 'credits.1.person', 'content.0.person', 'translator.bg']);
+		expect(pathsTo(fields, doc, 'authors', 'a1')).toEqual([
+			'author',
+			'editors',
+			'meta.person',
+			'credits.1.person',
+			'content.0.person',
+			'translator.bg',
+		]);
 	});
 
 	it('leaves out text and relations to other collections', () => {
@@ -37,7 +47,13 @@ describe('pathsTo', () => {
 
 const config = defineConfig({
 	collections: [
-		{ slug: 'authors', fields: [{ name: 'name', type: 'text' }, { name: 'friend', type: 'relation', to: 'authors' }] },
+		{
+			slug: 'authors',
+			fields: [
+				{ name: 'name', type: 'text' },
+				{ name: 'friend', type: 'relation', to: 'authors' },
+			],
+		},
 		{
 			slug: 'posts',
 			fields: [
@@ -63,7 +79,8 @@ const make = async (collection: string, body: unknown) => {
 	expect(res.status, await res.clone().text()).toBe(201);
 	return ((await res.json()) as { id: string }).id;
 };
-const usedIn = async (id: string, as?: string) => (await send('GET', `/api/authors/${id}/references`, undefined, as)).json();
+const usedIn = async (id: string, as?: string) =>
+	(await send('GET', `/api/authors/${id}/references`, undefined, as)).json();
 
 describe('reverse relations', () => {
 	let ana: string;
@@ -76,7 +93,10 @@ describe('reverse relations', () => {
 
 	it('lists the entries that point to one, drafts included', async () => {
 		const post = await make('posts', { title: 'Hello', author: ana });
-		expect(await usedIn(ana)).toEqual({ docs: [{ collection: 'posts', id: post, title: 'Hello', status: 'draft', fields: ['author'] }], total: 1 });
+		expect(await usedIn(ana)).toEqual({
+			docs: [{ collection: 'posts', id: post, title: 'Hello', status: 'draft', fields: ['author'] }],
+			total: 1,
+		});
 	});
 
 	it('counts entries a key can’t read without listing them', async () => {

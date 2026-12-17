@@ -20,6 +20,8 @@ describe('a slow request', () => {
 		let now = 0;
 		vi.spyOn(performance, 'now').mockImplementation(() => (now += 150));
 		await app.request('/api/posts?draft=1', { headers: { authorization: `Bearer ${token}` } });
-		expect(warn).toHaveBeenCalledWith(expect.stringMatching(/GET \/api\/posts took \d+ ms; slowest statement \d+ ms: (SELECT|WITH)/));
+		expect(warn).toHaveBeenCalledWith(
+			expect.stringMatching(/GET \/api\/posts took \d+ ms; slowest statement \d+ ms: (SELECT|WITH)/),
+		);
 	});
 });

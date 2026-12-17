@@ -29,7 +29,11 @@ const toInfo = (row: VersionRow): VersionInfo => ({
  */
 export function createVersions(
 	db: DatabaseSync,
-	{ max = defaultMaxVersions, days, keepPublished = defaultKeepPublished }: { max?: number; days?: number; keepPublished?: number | false } = {},
+	{
+		max = defaultMaxVersions,
+		days,
+		keepPublished = defaultKeepPublished,
+	}: { max?: number; days?: number; keepPublished?: number | false } = {},
 ) {
 	const insert = db.prepare(
 		'INSERT INTO versions (collection, entry_id, kind, author, data, created_at) VALUES (?, ?, ?, ?, ?, ?)',
@@ -42,7 +46,9 @@ export function createVersions(
 		DELETE FROM versions WHERE collection = ? AND entry_id = ? AND kind = 'publish' AND id NOT IN (
 			SELECT id FROM versions WHERE collection = ? AND entry_id = ? AND kind = 'publish' ORDER BY id DESC LIMIT ?
 		)`);
-	const prunedOld = db.prepare("DELETE FROM versions WHERE id IN (SELECT id FROM versions WHERE kind != 'publish' AND created_at < ? LIMIT ?)");
+	const prunedOld = db.prepare(
+		"DELETE FROM versions WHERE id IN (SELECT id FROM versions WHERE kind != 'publish' AND created_at < ? LIMIT ?)",
+	);
 	let prunedAt = 0;
 	const listRows = db.prepare(
 		'SELECT id, kind, author, created_at FROM versions WHERE collection = ? AND entry_id = ? ORDER BY id DESC',

@@ -22,7 +22,9 @@ test.describe('content model', () => {
 	test('lists the collections written in TypeScript, which it can’t change', async ({ page }) => {
 		await page.goto('/builder');
 		await expect(page.getByRole('heading', { level: 1, name: 'Content model' })).toBeVisible();
-		await expect(page.getByRole('main').last().getByRole('listitem').filter({ hasText: 'Posts' })).toContainText('Written in TypeScript');
+		await expect(page.getByRole('main').last().getByRole('listitem').filter({ hasText: 'Posts' })).toContainText(
+			'Written in TypeScript',
+		);
 		await expect(page.getByRole('main').last().getByRole('link', { name: /Posts/ })).toHaveCount(0);
 	});
 

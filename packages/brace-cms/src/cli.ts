@@ -7,7 +7,23 @@ import { createInterface } from 'node:readline/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { defineConfig, type Config } from '@brace-cms/schema';
-import { applyRenames, backup, backupDir, backupName, createAudit, createStorage, exportData, generateTypes, importData, importWordpress, isEmptyDatabase, openDb, pendingRenames, resetTwoFactor, sendSmtp } from '@brace-cms/api';
+import {
+	applyRenames,
+	backup,
+	backupDir,
+	backupName,
+	createAudit,
+	createStorage,
+	exportData,
+	generateTypes,
+	importData,
+	importWordpress,
+	isEmptyDatabase,
+	openDb,
+	pendingRenames,
+	resetTwoFactor,
+	sendSmtp,
+} from '@brace-cms/api';
 import { apiUrlOf, fromEnv, portOf } from './env.ts';
 import { createCms } from './server.ts';
 import { shutdownOn } from './shutdown.ts';
@@ -134,13 +150,32 @@ if (command === 'reset-two-factor' && positionals.length === 2) {
 	const email = positionals[1].trim().toLowerCase();
 	if (!resetTwoFactor(db, email)) fail(`no user with the email ${email}`);
 	const actor = { type: 'system' as const, name: 'brace-cms reset-two-factor', id: null };
-	createAudit(db, { actorOf: () => actor }).write(actor, { action: 'user.two_factor_reset', collection: 'users', details: { email } });
+	createAudit(db, { actorOf: () => actor }).write(actor, {
+		action: 'user.two_factor_reset',
+		collection: 'users',
+		details: { email },
+	});
 	console.log(`Turned off two-factor login for ${email}. They can log in with their password and set it up again.`);
 	process.exit(0);
 }
 /** The commands that need the content model, and how many arguments each takes at most. */
-const withConfig: Record<string, number> = { start: 0, dev: 0, build: 0, types: 0, export: 1, import: 1, seed: 1, rename: 0, 'send-test-email': 1 };
-if (!(command in withConfig) || positionals.length > withConfig[command] + 1 || ((command === 'import' || command === 'send-test-email') && !positionals[1])) fail(`unknown command "${positionals.join(' ')}"\n\n${help}`);
+const withConfig: Record<string, number> = {
+	start: 0,
+	dev: 0,
+	build: 0,
+	types: 0,
+	export: 1,
+	import: 1,
+	seed: 1,
+	rename: 0,
+	'send-test-email': 1,
+};
+if (
+	!(command in withConfig) ||
+	positionals.length > withConfig[command] + 1 ||
+	((command === 'import' || command === 'send-test-email') && !positionals[1])
+)
+	fail(`unknown command "${positionals.join(' ')}"\n\n${help}`);
 
 const configPath = values.config
 	? resolve(values.config)
@@ -156,14 +191,26 @@ if ((command === 'dev' || development) && process.env.NODE_ENV === 'production')
 }
 const schemaFile = join(dirname(configPath), 'cms.schema.json');
 const port = portOf(values.port);
-if ((command === 'start' || command === 'dev') && (!Number.isInteger(port) || port <= 0)) fail(`invalid port "${values.port || fromEnv('PORT')}"`);
+if ((command === 'start' || command === 'dev') && (!Number.isInteger(port) || port <= 0))
+	fail(`invalid port "${values.port || fromEnv('PORT')}"`);
 // dev and what it starts listen on this computer only, as they let the admin change the content model
 const host = values.host || (development ? undefined : fromEnv('HOST'));
-if (values.host && (command === 'dev' || development)) fail('--host is not for dev: it listens on this computer only. Use start to listen elsewhere.');
+if (values.host && (command === 'dev' || development))
+	fail('--host is not for dev: it listens on this computer only. Use start to listen elsewhere.');
 
 // dev doesn't load the config itself: it runs start in a process of its own, again after each change
 if (command === 'dev') {
-	const args = [...process.execArgv, process.argv[1], 'start', '--config', configPath, '--db', dbPath, '--port', String(port)];
+	const args = [
+		...process.execArgv,
+		process.argv[1],
+		'start',
+		'--config',
+		configPath,
+		'--db',
+		dbPath,
+		'--port',
+		String(port),
+	];
 	let child: ChildProcess;
 	let restarting = false;
 	let stopping = false;
@@ -243,7 +290,12 @@ if (command === 'send-test-email') {
 	if (!email) fail(`${configPath} has no email settings`);
 	const to = positionals[1];
 	try {
-		await sendSmtp(email.smtp, { from: email.from, to: [to], subject: 'brace-cms test', text: 'Your email settings work.' });
+		await sendSmtp(email.smtp, {
+			from: email.from,
+			to: [to],
+			subject: 'brace-cms test',
+			text: 'Your email settings work.',
+		});
 	} catch (e) {
 		fail((e as Error).message);
 	}
@@ -259,7 +311,8 @@ if (command === 'rename') {
 		console.log('No values are stored under an old field name.');
 		process.exit(0);
 	}
-	for (const r of renames) console.log(`${r.collection}: ${r.from} → ${r.to} (${r.entries} entries, ${r.versions} versions)`);
+	for (const r of renames)
+		console.log(`${r.collection}: ${r.from} → ${r.to} (${r.entries} entries, ${r.versions} versions)`);
 	if (!values.yes) {
 		const prompt = createInterface({ input: process.stdin, output: process.stdout });
 		const answer = await prompt.question('Move these values? A backup first is a good idea. [y/N] ');
@@ -301,7 +354,11 @@ if (command === 'import' && values.from !== undefined) {
 	let result;
 	try {
 		const uploadsDir = join(dirname(dbPath), 'uploads');
-		result = await importWordpress(open(dbPath), config, read(positionals[1]), JSON.parse(read(values.map)), { uploadsDir, storage: createStorage(config.media?.storage, uploadsDir), dryRun });
+		result = await importWordpress(open(dbPath), config, read(positionals[1]), JSON.parse(read(values.map)), {
+			uploadsDir,
+			storage: createStorage(config.media?.storage, uploadsDir),
+			dryRun,
+		});
 	} catch (e) {
 		fail((e as Error).message);
 	}
@@ -334,7 +391,9 @@ if (command === 'import' || command === 'seed') {
 		fail((e as Error).message);
 	}
 	if (result.problems.length) fail(`nothing was written:\n  ${result.problems.join('\n  ')}`);
-	console.log(`${dryRun ? 'Would create' : 'Created'} ${result.created} and ${dryRun ? 'update' : 'updated'} ${result.updated} entries.`);
+	console.log(
+		`${dryRun ? 'Would create' : 'Created'} ${result.created} and ${dryRun ? 'update' : 'updated'} ${result.updated} entries.`,
+	);
 	process.exit(0);
 }
 

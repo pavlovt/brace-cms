@@ -68,7 +68,9 @@ export function safeFilename(name: string): string {
  * The real type and size of an image, read from its first bytes: PNG, GIF, JPEG, WebP, or SVG
  * (type only). Undefined when the bytes aren't one of those.
  */
-export function imageInfo(bytes: Buffer): { mimeType: string; width: number | null; height: number | null } | undefined {
+export function imageInfo(
+	bytes: Buffer,
+): { mimeType: string; width: number | null; height: number | null } | undefined {
 	if (bytes.length >= 24 && bytes.readUInt32BE(0) === 0x89504e47 && bytes.toString('ascii', 12, 16) === 'IHDR') {
 		return { mimeType: 'image/png', width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
 	}
@@ -98,7 +100,11 @@ export function imageInfo(bytes: Buffer): { mimeType: string; width: number | nu
 	if (bytes.length >= 30 && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP') {
 		const chunk = bytes.toString('ascii', 12, 16);
 		if (chunk === 'VP8 ') {
-			return { mimeType: 'image/webp', width: bytes.readUInt16LE(26) & 0x3fff, height: bytes.readUInt16LE(28) & 0x3fff };
+			return {
+				mimeType: 'image/webp',
+				width: bytes.readUInt16LE(26) & 0x3fff,
+				height: bytes.readUInt16LE(28) & 0x3fff,
+			};
 		}
 		if (chunk === 'VP8L') {
 			const bits = bytes.readUInt32LE(21);
@@ -123,7 +129,13 @@ export const typeAllowed = (mimeType: string, patterns: string[] | undefined) =>
 /** One path of names, as `blog/2026`; slashes at the ends are dropped, and an empty text means no folder. */
 const folder = v.pipe(
 	v.string('Must be text'),
-	v.transform((text) => text.split('/').map((part) => part.trim()).filter(Boolean).join('/')),
+	v.transform((text) =>
+		text
+			.split('/')
+			.map((part) => part.trim())
+			.filter(Boolean)
+			.join('/'),
+	),
 	v.regex(/^[\p{L}\p{N} _/-]{0,200}$/u, 'Letters, digits, spaces, "_", "-" and "/" between folders'),
 );
 const tags = v.pipe(
@@ -168,7 +180,11 @@ export function createMedia(
 	const dir = uploadsDir ?? (db.location() ? join(dirname(db.location()!), 'uploads') : undefined);
 	const storage = createStorage(storageConfig, dir, storageFetch);
 	// resizing needs a file on disk: from a bucket the original is fetched once, and variants are kept here
-	const cacheDir = storage.remote ? (db.location() ? join(dirname(db.location()!), 'cache') : join(tmpdir(), 'brace-cms-cache')) : dir;
+	const cacheDir = storage.remote
+		? db.location()
+			? join(dirname(db.location()!), 'cache')
+			: join(tmpdir(), 'brace-cms-cache')
+		: dir;
 	const keyOf = (media: { id: string; filename: string }) => `${media.id}/${media.filename}`;
 	const getRow = db.prepare('SELECT * FROM media WHERE id = ?');
 	const insertRow = db.prepare(
@@ -187,7 +203,9 @@ export function createMedia(
 		const found = new Map<string, Media>();
 		for (let at = 0; at < all.length; at += 500) {
 			const chunk = all.slice(at, at + 500);
-			const rows = db.prepare(`SELECT * FROM media WHERE id IN (${chunk.map(() => '?').join(', ')})`).all(...chunk) as MediaRow[];
+			const rows = db
+				.prepare(`SELECT * FROM media WHERE id IN (${chunk.map(() => '?').join(', ')})`)
+				.all(...chunk) as MediaRow[];
 			for (const row of rows) found.set(row.id, toMedia(row));
 		}
 		return found;
@@ -214,7 +232,9 @@ export function createMedia(
 		const params: SQLInputValue[] = [siteOf(c)];
 		const q = c.req.query('q')?.trim();
 		if (q) {
-			where.push(`(filename LIKE ? ESCAPE '\\' OR alt LIKE ? ESCAPE '\\' OR folder LIKE ? ESCAPE '\\' OR tags LIKE ? ESCAPE '\\')`);
+			where.push(
+				`(filename LIKE ? ESCAPE '\\' OR alt LIKE ? ESCAPE '\\' OR folder LIKE ? ESCAPE '\\' OR tags LIKE ? ESCAPE '\\')`,
+			);
 			const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
 			params.push(like, like, like, like);
 		}
@@ -256,7 +276,9 @@ export function createMedia(
 	routes.get('/folders', (c) =>
 		c.json(
 			db
-				.prepare('SELECT folder AS name, count(*) AS count FROM media WHERE folder IS NOT NULL AND (site IS NULL OR site = ?) GROUP BY folder ORDER BY folder')
+				.prepare(
+					'SELECT folder AS name, count(*) AS count FROM media WHERE folder IS NOT NULL AND (site IS NULL OR site = ?) GROUP BY folder ORDER BY folder',
+				)
 				.all(siteOf(c)),
 		),
 	);
@@ -355,7 +377,12 @@ export function createMedia(
 			next.tags.length ? JSON.stringify(next.tags) : null,
 			media.id,
 		);
-		note(c, { action: 'media.update', collection: 'media', entryId: media.id, details: { filename: media.filename, fields: Object.keys(parsed.output) } });
+		note(c, {
+			action: 'media.update',
+			collection: 'media',
+			entryId: media.id,
+			details: { filename: media.filename, fields: Object.keys(parsed.output) },
+		});
 		return c.json(find(media.id));
 	});
 
@@ -364,7 +391,14 @@ export function createMedia(
 		if (!visible(c, id)) return c.json({ error: 'not_found' }, 404);
 		const used = await usedBy?.(c, id);
 		if (used?.total) {
-			return c.json({ error: 'referenced', message: `The file is used by ${used.total} ${used.total === 1 ? 'entry' : 'entries'}. Remove it from them first.`, ...used }, 409);
+			return c.json(
+				{
+					error: 'referenced',
+					message: `The file is used by ${used.total} ${used.total === 1 ? 'entry' : 'entries'}. Remove it from them first.`,
+					...used,
+				},
+				409,
+			);
 		}
 		const filename = find(id)?.filename;
 		// the files first: when the bucket refuses, the file is still listed and can be deleted again
@@ -407,7 +441,8 @@ export function createMedia(
 	const serve = new Hono();
 	serve.get('/:id/:filename', async (c) => {
 		const media = find(c.req.param('id'));
-		if ((!dir && !storage.remote) || !media || media.filename !== c.req.param('filename')) return c.json({ error: 'not_found' }, 404);
+		if ((!dir && !storage.remote) || !media || media.filename !== c.req.param('filename'))
+			return c.json({ error: 'not_found' }, 404);
 		// an SVG is a document that can hold scripts: inline only for an <img> (or CSS) asking for it,
 		// a download when it is opened on its own
 		const svg = media.mimeType === 'image/svg+xml';
@@ -418,7 +453,8 @@ export function createMedia(
 			'content-disposition': `${disposition}; filename="${media.filename}"`,
 			'x-content-type-options': 'nosniff',
 			// an SVG opened on its own can't run scripts on this origin
-			'content-security-policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; media-src 'self'; sandbox",
+			'content-security-policy':
+				"default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; media-src 'self'; sandbox",
 			// a file and its variants never change under their id and query
 			'cache-control': 'public, max-age=31536000, immutable',
 		});

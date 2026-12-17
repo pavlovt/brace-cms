@@ -89,7 +89,12 @@ export function createKeys(db: DatabaseSync, collectionSlugs: string[]) {
 			last_used_at: null,
 		};
 		insertRow.run(row.id, row.name, row.prefix, hashToken(secret), row.access, row.collections, row.created_at);
-		note(c, { action: 'key.create', collection: 'keys', entryId: row.id, details: { name, access, collections: collections ?? null } });
+		note(c, {
+			action: 'key.create',
+			collection: 'keys',
+			entryId: row.id,
+			details: { name, access, collections: collections ?? null },
+		});
 		// the only time the key itself is returned
 		return c.json({ ...toKey(row), key: secret }, 201);
 	});

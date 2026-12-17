@@ -83,7 +83,10 @@ const app = createApp({ config, db, uploadsDir });
 const send = (method: string, path: string, body?: unknown, token?: string) =>
 	app.request(path, {
 		method,
-		headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+		headers: {
+			...(body === undefined ? {} : { 'content-type': 'application/json' }),
+			...(token ? { authorization: `Bearer ${token}` } : {}),
+		},
 		body: body === undefined ? undefined : JSON.stringify(body),
 	});
 
@@ -92,8 +95,13 @@ let vaultId: string;
 let letterId: string;
 
 beforeAll(async () => {
-	token = ((await (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).json()) as { token: string }).token;
-	const made = async (slug: string, body: unknown) => ((await (await send('POST', `/api/${slug}?publish=1`, body, token)).json()) as { id: string }).id;
+	token = (
+		(await (
+			await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })
+		).json()) as { token: string }
+	).token;
+	const made = async (slug: string, body: unknown) =>
+		((await (await send('POST', `/api/${slug}?publish=1`, body, token)).json()) as { id: string }).id;
 	vaultId = await made('vault', { name: 'v', secret: SECRET });
 	// a second entry, so that `limit=1` has a next page and so a cursor
 	await made('vault', { name: 'w', secret: `${SECRET}-2` });
@@ -142,21 +150,23 @@ describe('a field with access.read', () => {
 });
 
 describe('a relation field with access.read', () => {
-	it.each(['/api/letters?depth=3', '/api/letters/:id?depth=3', '/api/letters?depth=2&sort=title', '/api/letters?select=box&depth=1'])(
-		'is not loaded for a reader who fails the rule, through %s',
-		async (template) => {
-			queries.length = 0;
-			watching = true;
-			const res = await send('GET', template.replace(':id', letterId));
-			watching = false;
-			const body = await res.text();
-			expect(res.status).toBe(200);
-			expect(body).not.toContain(vaultId);
-			expect(body).not.toContain('"name":"v"');
-			// the entry it points to is never looked up
-			expect(queries.filter((q) => q.includes(vaultId))).toEqual([]);
-		},
-	);
+	it.each([
+		'/api/letters?depth=3',
+		'/api/letters/:id?depth=3',
+		'/api/letters?depth=2&sort=title',
+		'/api/letters?select=box&depth=1',
+	])('is not loaded for a reader who fails the rule, through %s', async (template) => {
+		queries.length = 0;
+		watching = true;
+		const res = await send('GET', template.replace(':id', letterId));
+		watching = false;
+		const body = await res.text();
+		expect(res.status).toBe(200);
+		expect(body).not.toContain(vaultId);
+		expect(body).not.toContain('"name":"v"');
+		// the entry it points to is never looked up
+		expect(queries.filter((q) => q.includes(vaultId))).toEqual([]);
+	});
 
 	it('is filled in for a reader who passes the rule', async () => {
 		const res = await send('GET', `/api/letters/${letterId}?depth=1`, undefined, token);
@@ -171,12 +181,16 @@ describe('a file used by entries that the caller may not read', () => {
 	it('is refused without naming them, and with them for a reader who may see them', async () => {
 		const form = new FormData();
 		form.set('file', new File([new Uint8Array(Buffer.from('%PDF-1.7'))], 'doc.pdf', { type: 'application/pdf' }));
-		const file = (await (await app.request('/api/media', { method: 'POST', body: form, headers: { authorization: `Bearer ${token}` } })).json()) as { id: string };
+		const file = (await (
+			await app.request('/api/media', { method: 'POST', body: form, headers: { authorization: `Bearer ${token}` } })
+		).json()) as { id: string };
 		const made = async (slug: string, title: string) =>
 			((await (await send('POST', `/api/${slug}`, { title, photo: file.id }, token)).json()) as { id: string }).id;
 		const shot = await made('shots', `${HIDDEN}-shot`);
 		const entry = await made('diary', `${HIDDEN}-diary`);
-		const key = ((await (await send('POST', '/api/keys', { name: 'writer', access: 'write' }, token)).json()) as { key: string }).key;
+		const key = (
+			(await (await send('POST', '/api/keys', { name: 'writer', access: 'write' }, token)).json()) as { key: string }
+		).key;
 
 		// a key fails both rules: the diary's read rule, and the rule of the field that holds the file in the shots
 		const refused = await send('DELETE', `/api/media/${file.id}`, undefined, key);
@@ -191,14 +205,17 @@ describe('a file used by entries that the caller may not read', () => {
 		expect(seen.status).toBe(409);
 		const { docs } = (await seen.json()) as { docs: { collection: string; id: string; title: string }[] };
 		expect(docs.map((d) => [d.collection, d.id, d.title]).sort()).toEqual(
-			[['diary', entry, `${HIDDEN}-diary`], ['shots', shot, `${HIDDEN}-shot`]].sort(),
+			[
+				['diary', entry, `${HIDDEN}-diary`],
+				['shots', shot, `${HIDDEN}-shot`],
+			].sort(),
 		);
 	});
 });
 
 describe('a field with access.read in a webhook payload', () => {
 	// webhooks belong to no reader, so a field that any rule guards stays out of what they send
-	it('is left out of entry.publish, and of an automation\'s webhook', async () => {
+	it("is left out of entry.publish, and of an automation's webhook", async () => {
 		const bodies: string[] = [];
 		const webhookFetch = (async (_url: string, init: RequestInit) => {
 			bodies.push(String(init.body));
@@ -209,7 +226,12 @@ describe('a field with access.read in a webhook payload', () => {
 				...config,
 				automationTargets: { hosts: ['example.com'] },
 				automations: [
-					{ name: 'tell', as: 'editor', on: { event: 'entry.published', collection: 'vault' }, do: [{ webhook: { url: 'https://example.com/auto' } }] },
+					{
+						name: 'tell',
+						as: 'editor',
+						on: { event: 'entry.published', collection: 'vault' },
+						do: [{ webhook: { url: 'https://example.com/auto' } }],
+					},
 				],
 			}),
 			db: openDb(':memory:'),
@@ -218,11 +240,23 @@ describe('a field with access.read in a webhook payload', () => {
 		const call = (method: string, path: string, body?: unknown, bearer?: string) =>
 			hooked.request(path, {
 				method,
-				headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) },
+				headers: {
+					...(body === undefined ? {} : { 'content-type': 'application/json' }),
+					...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
+				},
 				body: body === undefined ? undefined : JSON.stringify(body),
 			});
-		const admin = ((await (await call('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).json()) as { token: string }).token;
-		await call('POST', '/api/webhooks', { name: 'Site', url: 'https://example.com/hook', events: ['entry.publish'] }, admin);
+		const admin = (
+			(await (
+				await call('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })
+			).json()) as { token: string }
+		).token;
+		await call(
+			'POST',
+			'/api/webhooks',
+			{ name: 'Site', url: 'https://example.com/hook', events: ['entry.publish'] },
+			admin,
+		);
 		const res = await call('POST', '/api/vault?publish=1', { name: 'visible-name', secret: SECRET }, admin);
 		expect(res.status).toBe(201);
 		await vi.waitFor(() => {
@@ -242,7 +276,11 @@ describe('a cache tag', () => {
 			config: defineConfig({
 				collections: [
 					{ slug: 'vault', access: { read: 'public' }, fields: [{ name: 'name', type: 'text', required: true }] },
-					{ slug: 'diary', access: { read: ({ user }) => user !== null }, fields: [{ name: 'title', type: 'text', required: true }] },
+					{
+						slug: 'diary',
+						access: { read: ({ user }) => user !== null },
+						fields: [{ name: 'title', type: 'text', required: true }],
+					},
 					{
 						slug: 'letters',
 						access: { read: 'public' },
@@ -261,11 +299,19 @@ describe('a cache tag', () => {
 		const call = (method: string, path: string, body?: unknown, bearer?: string) =>
 			cached.request(path, {
 				method,
-				headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) },
+				headers: {
+					...(body === undefined ? {} : { 'content-type': 'application/json' }),
+					...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
+				},
 				body: body === undefined ? undefined : JSON.stringify(body),
 			});
-		const admin = ((await (await call('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).json()) as { token: string }).token;
-		const made = async (slug: string, body: unknown) => ((await (await call('POST', `/api/${slug}?publish=1`, body, admin)).json()) as { id: string }).id;
+		const admin = (
+			(await (
+				await call('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })
+			).json()) as { token: string }
+		).token;
+		const made = async (slug: string, body: unknown) =>
+			((await (await call('POST', `/api/${slug}?publish=1`, body, admin)).json()) as { id: string }).id;
 		const hidden = await made('vault', { name: 'behind a field rule' });
 		const shown = await made('vault', { name: 'shown' });
 		const diary = await made('diary', { title: 'diary' });

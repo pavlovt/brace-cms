@@ -20,7 +20,13 @@ const base: Config = {
 				{ name: 'note', type: 'text' },
 			],
 		},
-		{ slug: 'tasks', fields: [{ name: 'title', type: 'text' }, { name: 'about', type: 'text' }] },
+		{
+			slug: 'tasks',
+			fields: [
+				{ name: 'title', type: 'text' },
+				{ name: 'about', type: 'text' },
+			],
+		},
 	],
 };
 
@@ -64,14 +70,17 @@ const setup = async (automations: Automation[] = []) => {
 /** Runs go after the request that started them. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 const runs = () =>
-	db.prepare('SELECT automation_id AS id, status, log, trigger FROM automation_runs ORDER BY automation_runs.id').all() as {
+	db
+		.prepare('SELECT automation_id AS id, status, log, trigger FROM automation_runs ORDER BY automation_runs.id')
+		.all() as {
 		id: string;
 		status: string;
 		log: string;
 		trigger: string;
 	}[];
 const names = () => runs().map((r) => r.id.replace('config:', ''));
-const post = async (data: object = {}) => (await send('POST', '/api/posts', { title: 'Hello', ...data })).body.id as string;
+const post = async (data: object = {}) =>
+	(await send('POST', '/api/posts', { title: 'Hello', ...data })).body.id as string;
 
 const mailOn = (name: string, on: Automation['on'], more: Partial<Automation> = {}): Automation => ({
 	name,
@@ -138,9 +147,9 @@ describe('automations', () => {
 		await send('POST', '/api/forms/contact', { name: 'Ann' }, '');
 		await settle();
 		const count = (name: string) => names().filter((n) => n === name).length;
-		expect(['created', 'updated', 'staged', 'published', 'unpublished', 'deleted', 'released', 'sent'].map(count)).toEqual([
-			2, 1, 2, 2, 1, 1, 1, 1,
-		]);
+		expect(
+			['created', 'updated', 'staged', 'published', 'unpublished', 'deleted', 'released', 'sent'].map(count),
+		).toEqual([2, 1, 2, 2, 1, 1, 1, 1]);
 		expect(runs().every((r) => r.status === 'success')).toBe(true);
 		expect(mails.length).toBe(runs().length);
 		// what was sent isn't kept with the finished run
@@ -181,10 +190,19 @@ describe('automations', () => {
 		]);
 		const id = await post({ title: 'Two\nlines' });
 		await settle();
-		expect(mails[0]).toMatchObject({ to: ['admin@example.com'], subject: 'New: Two lines', text: 'By admin@example.com' });
+		expect(mails[0]).toMatchObject({
+			to: ['admin@example.com'],
+			subject: 'New: Two lines',
+			text: 'By admin@example.com',
+		});
 		expect(calls[0]).toMatchObject({ url: 'https://hooks.example.com/a', body: { text: 'Two\nlines' } });
 		expect(calls[0].headers).not.toHaveProperty('x-brace-signature');
-		expect(calls[1].body).toMatchObject({ automation: 'tell', event: 'entry.created', id, entry: { title: 'Two\nlines' } });
+		expect(calls[1].body).toMatchObject({
+			automation: 'tell',
+			event: 'entry.created',
+			id,
+			entry: { title: 'Two\nlines' },
+		});
 		const [run] = (await send('GET', '/api/automations/config:tell/runs')).body;
 		expect(run.log.map((l: { action: string; ok: boolean }) => [l.action, l.ok])).toEqual([
 			['email', true],
@@ -202,7 +220,11 @@ describe('automations', () => {
 				as: 'editor',
 				on: { event: 'stage.changed', collection: 'posts' },
 				if: { stage: { eq: 'ready' } },
-				do: [{ set: { note: 'was {{from}}' } }, { publish: true }, { create: { collection: 'tasks', data: { about: '{{entry.id}}' } } }],
+				do: [
+					{ set: { note: 'was {{from}}' } },
+					{ publish: true },
+					{ create: { collection: 'tasks', data: { about: '{{entry.id}}' } } },
+				],
 			},
 			{
 				name: 'try',
@@ -252,7 +274,10 @@ describe('automations', () => {
 		await setup([mailOn('later', { event: 'entry.created', collection: 'posts' })]);
 		db.prepare(
 			"INSERT INTO automation_runs (automation_id, source, trigger, status, step, log, created_at) VALUES ('config:later', 'config', ?, 'pending', 0, '[]', ?)",
-		).run(JSON.stringify({ event: 'entry.created', collection: 'posts', id: 'x', site: null, user: null, depth: 1 }), new Date().toISOString());
+		).run(
+			JSON.stringify({ event: 'entry.created', collection: 'posts', id: 'x', site: null, user: null, depth: 1 }),
+			new Date().toISOString(),
+		);
 		start([mailOn('later', { event: 'entry.created', collection: 'posts' })]);
 		await settle();
 		expect(runs().map((r) => r.status)).toEqual(['success']);
@@ -291,7 +316,10 @@ describe('/api/automations', () => {
 		const created = await send('POST', '/api/automations', made);
 		expect(created.status).toBe(201);
 		const id = created.body.id;
-		expect((await send('GET', '/api/automations')).body.map((a: { readOnly: boolean }) => a.readOnly)).toEqual([true, false]);
+		expect((await send('GET', '/api/automations')).body.map((a: { readOnly: boolean }) => a.readOnly)).toEqual([
+			true,
+			false,
+		]);
 		expect((await send('PATCH', '/api/automations/config:fixed', made)).status).toBe(409);
 		expect((await send('GET', `/api/automations/${id}/export`)).body).toEqual(made);
 
@@ -300,7 +328,9 @@ describe('/api/automations', () => {
 		expect(tried.conditions).toEqual([{ name: 'price gt 1', ok: true }]);
 		expect(tried.actions[1]).toMatchObject({ type: 'email', allowed: true, rendered: { subject: 'Hello' } });
 		const asWriter = { ...made, as: 'writer', do: [{ publish: true }] };
-		expect((await send('POST', '/api/automations/test', { automation: asWriter, id: entry })).body.actions[0].allowed).toBe(false);
+		expect(
+			(await send('POST', '/api/automations/test', { automation: asWriter, id: entry })).body.actions[0].allowed,
+		).toBe(false);
 		await settle();
 		expect(runs()).toEqual([]);
 
@@ -325,9 +355,13 @@ describe('/api/automations', () => {
 		const entry = await post({ price: 0 });
 		expect((await send('GET', '/api/automations', undefined, writer)).status).toBe(403);
 		expect((await send('GET', '/api/automations', undefined, '')).status).toBe(401);
-		expect((await send('GET', '/api/automations/manual?collection=posts', undefined, writer)).body).toEqual([{ id, name: 'made' }]);
+		expect((await send('GET', '/api/automations/manual?collection=posts', undefined, writer)).body).toEqual([
+			{ id, name: 'made' },
+		]);
 		expect((await send('GET', '/api/automations/manual?collection=tasks', undefined, writer)).status).toBe(403);
-		expect((await send('POST', `/api/automations/${id}/run`, { id: entry }, writer)).body.failing).toEqual(['price gt 1']);
+		expect((await send('POST', `/api/automations/${id}/run`, { id: entry }, writer)).body.failing).toEqual([
+			'price gt 1',
+		]);
 		await send('PATCH', `/api/posts/${entry}`, { price: 5 });
 		expect((await send('POST', `/api/automations/${id}/run`, { id: entry }, writer)).status).toBe(202);
 		await settle();

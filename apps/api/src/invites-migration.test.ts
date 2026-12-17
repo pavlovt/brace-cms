@@ -35,12 +35,25 @@ describe('invites table migration', () => {
 			);
 		`);
 		old
-			.prepare('INSERT INTO invites (id, token_hash, email, role, user_id, created_by, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-			.run('i1', hashToken('tok'), 'ed@example.com', 'editor', null, null, new Date(Date.now() + 86_400_000).toISOString(), new Date().toISOString());
+			.prepare(
+				'INSERT INTO invites (id, token_hash, email, role, user_id, created_by, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+			)
+			.run(
+				'i1',
+				hashToken('tok'),
+				'ed@example.com',
+				'editor',
+				null,
+				null,
+				new Date(Date.now() + 86_400_000).toISOString(),
+				new Date().toISOString(),
+			);
 		old.close();
 
 		db = openDb(path);
-		const columns = (db.prepare(`SELECT name FROM pragma_table_info('invites')`).all() as { name: string }[]).map((c) => c.name);
+		const columns = (db.prepare(`SELECT name FROM pragma_table_info('invites')`).all() as { name: string }[]).map(
+			(c) => c.name,
+		);
 		expect(columns).not.toContain('role');
 		expect(columns).toContain('data');
 		expect(db.prepare('SELECT data FROM invites WHERE id = ?').get('i1')).toMatchObject({ data: '{"role":"editor"}' });

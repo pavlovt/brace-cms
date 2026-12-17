@@ -30,7 +30,9 @@ afterAll(() => rmSync(work, { recursive: true, force: true }));
 
 const dirs: string[] = [];
 /** A project folder with a cms.config.mjs in it. */
-function project(config = 'export default { collections: [{ slug: "pages", fields: [{ name: "title", type: "text" }] }] };\n') {
+function project(
+	config = 'export default { collections: [{ slug: "pages", fields: [{ name: "title", type: "text" }] }] };\n',
+) {
 	const dir = mkdtempSync(join(tmpdir(), 'brace-project-'));
 	dirs.push(dir);
 	writeFileSync(join(dir, 'cms.config.mjs'), config);
@@ -64,7 +66,10 @@ describe('settings from the environment', () => {
 describe('one-shot commands', () => {
 	it('close the database, so its write-ahead log is gone', () => {
 		const dir = project();
-		writeFileSync(join(dir, 'cms.seed.json'), JSON.stringify({ entries: [{ collection: 'pages', data: { title: 'Home' } }] }));
+		writeFileSync(
+			join(dir, 'cms.seed.json'),
+			JSON.stringify({ entries: [{ collection: 'pages', data: { title: 'Home' } }] }),
+		);
 		const res = run(dir, ['seed']);
 		expect(res.status, res.stderr).toBe(0);
 		expect(existsSync(join(dir, 'data', 'cms.db'))).toBe(true);
@@ -74,7 +79,11 @@ describe('one-shot commands', () => {
 
 /** Starts `start` with the arguments, and resolves with the child once it says it is listening. */
 async function serve(cwd: string, args: string[], env: Record<string, string> = {}) {
-	const child = spawn(process.execPath, [cli, ...args], { cwd, env: { ...clean, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+	const child = spawn(process.execPath, [cli, ...args], {
+		cwd,
+		env: { ...clean, ...env },
+		stdio: ['ignore', 'pipe', 'pipe'],
+	});
 	let out = '';
 	const listening = new Promise<void>((resolve, reject) => {
 		child.stdout.on('data', (chunk) => {
@@ -143,7 +152,10 @@ describe('arguments and exit codes', () => {
 		mkdirSync(join(work, 'pkg', 'dist'), { recursive: true });
 		copyFileSync(cli, join(work, 'pkg', 'dist', 'cli.mjs'));
 		writeFileSync(join(work, 'pkg', 'package.json'), '{"version":"9.8.7"}');
-		const res = spawnSync(process.execPath, [join(work, 'pkg', 'dist', 'cli.mjs'), '--version'], { encoding: 'utf8', env: clean });
+		const res = spawnSync(process.execPath, [join(work, 'pkg', 'dist', 'cli.mjs'), '--version'], {
+			encoding: 'utf8',
+			env: clean,
+		});
 		expect(res.status, res.stderr).toBe(0);
 		expect(res.stdout.trim()).toBe('9.8.7');
 	});
@@ -181,7 +193,11 @@ describe('arguments and exit codes', () => {
 
 	it('refuses an invalid port from --port and from PORT, and takes an empty PORT as unset', async () => {
 		const dir = project();
-		for (const res of [run(dir, ['start', '--port', 'abc']), run(dir, ['start'], { PORT: 'abc' }), run(dir, ['start', '--port', '0'])]) {
+		for (const res of [
+			run(dir, ['start', '--port', 'abc']),
+			run(dir, ['start'], { PORT: 'abc' }),
+			run(dir, ['start', '--port', '0']),
+		]) {
 			expect(res.status).toBe(1);
 			expect(res.stderr).toContain('invalid port');
 		}
@@ -227,7 +243,10 @@ describe('arguments and exit codes', () => {
 
 	it('reads the database from --db before CMS_DB, and exports and backs it up', () => {
 		const dir = project();
-		writeFileSync(join(dir, 'cms.seed.json'), JSON.stringify({ entries: [{ collection: 'pages', data: { title: 'Home' } }] }));
+		writeFileSync(
+			join(dir, 'cms.seed.json'),
+			JSON.stringify({ entries: [{ collection: 'pages', data: { title: 'Home' } }] }),
+		);
 		const db = join(dir, 'other.db');
 		expect(run(dir, ['seed', '--db', db], { CMS_DB: join(dir, 'ignored.db') }).status).toBe(0);
 		expect(existsSync(join(dir, 'ignored.db'))).toBe(false);

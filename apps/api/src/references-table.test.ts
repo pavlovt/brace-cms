@@ -18,16 +18,29 @@ const config = defineConfig({
 				{ name: 'title', type: 'text' },
 				{ name: 'author', type: 'relation', to: 'authors' },
 				{ name: 'guest', type: 'relation', to: 'authors', localized: true },
-				{ name: 'credits', type: 'blocks', blocks: [{ slug: 'credit', fields: [{ name: 'who', type: 'relation', to: 'authors', many: true }] }] },
+				{
+					name: 'credits',
+					type: 'blocks',
+					blocks: [{ slug: 'credit', fields: [{ name: 'who', type: 'relation', to: 'authors', many: true }] }],
+				},
 			],
 		},
 	],
 });
 
 const refs = (db: ReturnType<typeof openDb>) =>
-	db.prepare('SELECT to_collection AS c, to_id AS t, from_id AS f FROM entry_refs ORDER BY 1, 2, 3').all().map((r) => `${r.c}:${r.t}<-${r.f}`);
+	db
+		.prepare('SELECT to_collection AS c, to_id AS t, from_id AS f FROM entry_refs ORDER BY 1, 2, 3')
+		.all()
+		.map((r) => `${r.c}:${r.t}<-${r.f}`);
 
-const put = (db: ReturnType<typeof openDb>, id: string, collection: string, data: object, published: object | null = null) =>
+const put = (
+	db: ReturnType<typeof openDb>,
+	id: string,
+	collection: string,
+	data: object,
+	published: object | null = null,
+) =>
 	db
 		.prepare('INSERT INTO entries (id, collection, data, created_at, updated_at, published) VALUES (?, ?, ?, ?, ?, ?)')
 		.run(id, collection, JSON.stringify(data), 'x', 'x', published && JSON.stringify(published));
@@ -36,7 +49,7 @@ describe('the table of references', () => {
 	it('is built for entries that were there before the app started', () => {
 		const db = openDb(':memory:');
 		createApp({ config, db });
-		db.exec('DELETE FROM settings WHERE key = \'references_index\'');
+		db.exec("DELETE FROM settings WHERE key = 'references_index'");
 		put(db, 'p1', 'posts', { title: 'x', author: 'a1' });
 		createApp({ config, db });
 		expect(refs(db)).toEqual(['authors:a1<-p1']);
@@ -97,7 +110,9 @@ describe('the derived tables', () => {
 
 			// such as a CLI command: a connection of its own, with none of the server's triggers
 			const other = openDb(file);
-			other.prepare("UPDATE entries SET data = ? WHERE id = 'p1'").run(JSON.stringify({ title: 'gooseberry', author: 'a2' }));
+			other
+				.prepare("UPDATE entries SET data = ? WHERE id = 'p1'")
+				.run(JSON.stringify({ title: 'gooseberry', author: 'a2' }));
 			put(other, 'p2', 'posts', { title: 'gooseberry fool', author: 'a1' });
 			markEntriesChanged(other);
 			other.close();
@@ -108,7 +123,9 @@ describe('the derived tables', () => {
 				expect(refs(db)).toEqual(['authors:a1<-p2', 'authors:a2<-p1']);
 				const found = (word: string) =>
 					db
-						.prepare('SELECT e.id FROM entries_search s JOIN entries e ON e.rowid = s.rowid WHERE entries_search MATCH ? ORDER BY 1')
+						.prepare(
+							'SELECT e.id FROM entries_search s JOIN entries e ON e.rowid = s.rowid WHERE entries_search MATCH ? ORDER BY 1',
+						)
 						.all(searchMatch(word, ['d']))
 						.map((row) => row.id);
 				expect(found('gooseberry')).toEqual(['p1', 'p2']);
@@ -135,7 +152,13 @@ describe('the derived tables', () => {
 			before.close();
 			const db = openDb(file);
 			try {
-				createApp({ config: defineConfig({ sites: [{ name: 'main', domains: ['main.example.com'] }], collections: collections(true) }), db });
+				createApp({
+					config: defineConfig({
+						sites: [{ name: 'main', domains: ['main.example.com'] }],
+						collections: collections(true),
+					}),
+					db,
+				});
 				expect(refs(db)).toEqual(['authors:a1<-home:main']);
 			} finally {
 				db.close();
@@ -149,7 +172,9 @@ describe('the derived tables', () => {
 		const db = openDb(':memory:');
 		put(db, 'p1', 'posts', { title: 'x' });
 		const before = entriesStamp(db);
-		const renamed = defineConfig({ collections: [{ slug: 'posts', fields: [{ name: 'headline', type: 'text', renamedFrom: 'title' }] }] });
+		const renamed = defineConfig({
+			collections: [{ slug: 'posts', fields: [{ name: 'headline', type: 'text', renamedFrom: 'title' }] }],
+		});
 		applyRenames(db, renamed);
 		expect(entriesStamp(db)).not.toBe(before);
 	});

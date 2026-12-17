@@ -37,10 +37,16 @@ test('a file’s alt text, folder and tags are edited in its details', async ({ 
 	await details.getByRole('button', { name: 'Save' }).click();
 	await expect(toast(page, 'Saved')).toBeVisible();
 
-	expect(await api('GET', `/api/media/${file.id}`)).toMatchObject({ alt: 'A green valley under a pale sun', folder, tags: ['summer', 'green'] });
+	expect(await api('GET', `/api/media/${file.id}`)).toMatchObject({
+		alt: 'A green valley under a pale sun',
+		folder,
+		tags: ['summer', 'green'],
+	});
 	await page.keyboard.press('Escape');
 	// the alt text is now the image's name, and the mark is gone
-	await expect(page.getByRole('button', { name: `A green valley under a pale sun ${file.filename}`, exact: true })).toBeVisible();
+	await expect(
+		page.getByRole('button', { name: `A green valley under a pale sun ${file.filename}`, exact: true }),
+	).toBeVisible();
 
 	// the folder narrows the library
 	await page.getByRole('combobox', { name: 'Folder' }).selectOption({ label: `${folder} (1)` });
@@ -123,7 +129,9 @@ test('an entry picks a file from the library, but not an image without alt text'
 	await page.getByRole('button', { name: 'Cover' }).click();
 	const picker = page.getByRole('dialog', { name: 'Choose a file' });
 	await picker.getByRole('searchbox').fill(word);
-	await expect(picker.getByRole('button', { name: bad.filename }).or(picker.getByTitle(/can't be picked/))).toBeDisabled();
+	await expect(
+		picker.getByRole('button', { name: bad.filename }).or(picker.getByTitle(/can't be picked/)),
+	).toBeDisabled();
 	await picker.getByRole('button', { name: good.filename }).or(picker.getByTitle(good.filename)).click();
 	// one file: picking closes the picker
 	await expect(picker).toBeHidden();

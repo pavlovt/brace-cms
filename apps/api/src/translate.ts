@@ -4,7 +4,8 @@ import { rowFields, type Field, type RichTextNode, type TranslationConfig } from
 /** One string of a value, and how to replace it. */
 export type Text = { text: string; set: (translated: string) => void };
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isObject = (value: unknown): value is Record<string, unknown> =>
+	typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** The strings of a field's value that are words to translate. `set` changes `holder[key]` in place. */
 export function textsOf(field: Field, holder: Record<string, unknown>, key: string, out: Text[] = []): Text[] {
@@ -45,7 +46,13 @@ export class TranslationFailed extends Error {}
 const batch = 50;
 
 /** The texts in another language, in the same order. */
-export async function translate(config: TranslationConfig, texts: string[], from: string, to: string, fetchFn: typeof fetch = fetch) {
+export async function translate(
+	config: TranslationConfig,
+	texts: string[],
+	from: string,
+	to: string,
+	fetchFn: typeof fetch = fetch,
+) {
 	const { key } = config.deepl;
 	const host = key.endsWith(':fx') ? 'api-free.deepl.com' : 'api.deepl.com';
 	const out: string[] = [];
@@ -56,11 +63,20 @@ export async function translate(config: TranslationConfig, texts: string[], from
 			const res = await fetchFn(`https://${host}/v2/translate`, {
 				method: 'POST',
 				headers: { authorization: `DeepL-Auth-Key ${key}`, 'content-type': 'application/json' },
-				body: JSON.stringify({ text, source_lang: deeplCode(config, from, false), target_lang: deeplCode(config, to, true) }),
+				body: JSON.stringify({
+					text,
+					source_lang: deeplCode(config, from, false),
+					target_lang: deeplCode(config, to, true),
+				}),
 				signal: AbortSignal.timeout(30_000),
 			});
 			if (!res.ok) {
-				const why = res.status === 403 ? 'the key was refused' : res.status === 456 ? 'the character limit is used up' : 'the request was refused';
+				const why =
+					res.status === 403
+						? 'the key was refused'
+						: res.status === 456
+							? 'the character limit is used up'
+							: 'the request was refused';
 				throw new TranslationFailed(`DeepL answered ${res.status}: ${why}`);
 			}
 			translations = ((await res.json()) as { translations: { text: string }[] }).translations;

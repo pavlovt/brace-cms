@@ -31,7 +31,13 @@ export type Redirect = {
 };
 
 /** Where one entry was, in one locale. */
-export type PathSnapshot = { collection: Collection; id: string; site: string | null; locale: string | null; path: string };
+export type PathSnapshot = {
+	collection: Collection;
+	id: string;
+	site: string | null;
+	locale: string | null;
+	path: string;
+};
 
 export const hasPaths = (collection: Collection) => !!(collection.path || collection.tree);
 
@@ -90,7 +96,9 @@ export function createRedirects(db: DatabaseSync, config: Config) {
 				}),
 			);
 
-	const dropAuto = db.prepare('DELETE FROM redirects WHERE entry_id IS NOT NULL AND site IS ? AND locale IS ? AND from_path = ?');
+	const dropAuto = db.prepare(
+		'DELETE FROM redirects WHERE entry_id IS NOT NULL AND site IS ? AND locale IS ? AND from_path = ?',
+	);
 	const insert = db.prepare(
 		`INSERT OR IGNORE INTO redirects (id, site, locale, from_path, to_path, collection, entry_id, status, created_by, created_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -105,7 +113,18 @@ export function createRedirects(db: DatabaseSync, config: Config) {
 			const now = pathOf(was.collection, was.id, was.locale);
 			if (!now || now === was.path) continue;
 			dropAuto.run(was.site, was.locale, was.path);
-			insert.run(randomUUID(), was.site, was.locale, was.path, null, was.collection.slug, was.id, 301, null, new Date().toISOString());
+			insert.run(
+				randomUUID(),
+				was.site,
+				was.locale,
+				was.path,
+				null,
+				was.collection.slug,
+				was.id,
+				301,
+				null,
+				new Date().toISOString(),
+			);
 		}
 		for (const now of snapshot(entries)) dropAuto.run(now.site, now.locale, now.path);
 	};
@@ -126,15 +145,30 @@ export function createRedirects(db: DatabaseSync, config: Config) {
 				to = collection && readable.has(collection.slug) ? pathOf(collection, row.entry_id, row.locale) : null;
 			}
 			if (!to || to === row.from_path) return [];
-			return [{ id: row.id, from: row.from_path, to, status: row.status, locale: row.locale, auto: row.entry_id !== null, createdAt: row.created_at }];
+			return [
+				{
+					id: row.id,
+					from: row.from_path,
+					to,
+					status: row.status,
+					locale: row.locale,
+					auto: row.entry_id !== null,
+					createdAt: row.created_at,
+				},
+			];
 		});
 	};
 
 	/** A path of this site: `/x`, but not `//host`, which browsers read as another site. */
-	const isPath = (value: unknown): value is string => typeof value === 'string' && /^\/(?!\/)[^\s]*$/.test(value) && value.length <= 2000;
+	const isPath = (value: unknown): value is string =>
+		typeof value === 'string' && /^\/(?!\/)[^\s]*$/.test(value) && value.length <= 2000;
 
 	/** Adds one made by hand, refusing a second from the same path and any that would go in circles. */
-	const add = (input: unknown, site: string | null, author: string | null): { redirect: Redirect } | { issues: Issues } => {
+	const add = (
+		input: unknown,
+		site: string | null,
+		author: string | null,
+	): { redirect: Redirect } | { issues: Issues } => {
 		const body = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>;
 		const { from, to, status = 301 } = body;
 		const locale = body.locale || null;
@@ -164,9 +198,28 @@ export function createRedirects(db: DatabaseSync, config: Config) {
 		dropAuto.run(site, locale as string | null, from as string);
 		const id = randomUUID();
 		const createdAt = new Date().toISOString();
-		insert.run(id, site, locale as string | null, from as string, to as string, null, null, status as number, author, createdAt);
+		insert.run(
+			id,
+			site,
+			locale as string | null,
+			from as string,
+			to as string,
+			null,
+			null,
+			status as number,
+			author,
+			createdAt,
+		);
 		return {
-			redirect: { id, from: from as string, to: to as string, status: status as 301 | 302, locale: locale as string | null, auto: false, createdAt },
+			redirect: {
+				id,
+				from: from as string,
+				to: to as string,
+				status: status as 301 | 302,
+				locale: locale as string | null,
+				auto: false,
+				createdAt,
+			},
 		};
 	};
 

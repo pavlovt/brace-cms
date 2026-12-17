@@ -20,13 +20,24 @@ const send = (method: string, path: string, auth = token) =>
 const start = async (backups?: Config['backups']) => {
 	app = createApp({ config: defineConfig({ collections, backups }), db });
 	token = '';
-	token = ((await (await app.request('/api/auth/setup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(admin) })).json()) as { token: string }).token;
+	token = (
+		(await (
+			await app.request('/api/auth/setup', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(admin),
+			})
+		).json()) as { token: string }
+	).token;
 };
 const names = () => readdirSync(join(dir, 'backups')).sort();
 /** Backups made earlier, a day apart: only their names matter. */
 const older = (count: number) => {
 	mkdirSync(join(dir, 'backups'), { recursive: true });
-	const made = Array.from({ length: count }, (_, i) => `brace-2020-01-${String(i + 1).padStart(2, '0')}T00-00-00-000Z.db`);
+	const made = Array.from(
+		{ length: count },
+		(_, i) => `brace-2020-01-${String(i + 1).padStart(2, '0')}T00-00-00-000Z.db`,
+	);
 	for (const name of made) writeFileSync(join(dir, 'backups', name), 'old');
 	return made;
 };
@@ -45,7 +56,9 @@ describe('making a backup', () => {
 		await start();
 		// enough data that copying it takes a while
 		db.exec('CREATE TABLE filler (b BLOB)');
-		db.exec('WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 160) INSERT INTO filler SELECT randomblob(1000000) FROM n');
+		db.exec(
+			'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 160) INSERT INTO filler SELECT randomblob(1000000) FROM n',
+		);
 		let last = performance.now();
 		let gap = 0;
 		const ticks = setInterval(() => {
@@ -88,7 +101,9 @@ describe('deleting a backup', () => {
 		expect(names()).toEqual([second]);
 		expect((await send('DELETE', `/api/backups/${first}`)).status).toBe(404);
 		const deleted = ((await (await send('GET', '/api/audit?action=backup.delete')).json()) as { docs: unknown[] }).docs;
-		expect(deleted).toEqual([expect.objectContaining({ action: 'backup.delete', collection: 'backups', details: { name: first } })]);
+		expect(deleted).toEqual([
+			expect.objectContaining({ action: 'backup.delete', collection: 'backups', details: { name: first } }),
+		]);
 
 		// nothing but a backup can be named
 		expect((await send('DELETE', '/api/backups/..%2Fcms.db')).status).toBe(404);

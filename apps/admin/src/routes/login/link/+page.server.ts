@@ -12,7 +12,10 @@ export const load: PageServerLoad = ({ url }) => ({ token: url.searchParams.get(
 export const actions: Actions = {
 	default: async ({ request, cookies, url }) => {
 		const token = String((await request.formData()).get('token') ?? '');
-		const result = await api<{ token?: string; ticket?: string }>('/api/auth/magic-link/confirm', { method: 'POST', body: { token } });
+		const result = await api<{ token?: string; ticket?: string }>('/api/auth/magic-link/confirm', {
+			method: 'POST',
+			body: { token },
+		});
 		if (!result.ok) return fail(result.status, { gone: true });
 		if (result.data.ticket) {
 			setLoginCookie(cookies, url, result.data.ticket);

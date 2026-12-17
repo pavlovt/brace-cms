@@ -34,17 +34,24 @@ const bulk = (body: object, auth?: string) => send('POST', '/api/posts/bulk', bo
 beforeEach(async () => {
 	app = createApp({ config, db: openDb(':memory:') });
 	token = '';
-	token = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' }, '')).body.token;
+	token = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' }, '')).body
+		.token;
 });
 
 describe('bulk actions', () => {
 	it('publishes, sets a field, moves stage and trashes several entries', async () => {
 		const ids = [await make('One'), await make('Two')];
-		expect((await bulk({ ids, action: 'set', data: { featured: true } })).body.results.map((r: any) => r.ok)).toEqual([true, true]);
+		expect((await bulk({ ids, action: 'set', data: { featured: true } })).body.results.map((r: any) => r.ok)).toEqual([
+			true,
+			true,
+		]);
 		await bulk({ ids, action: 'stage', stage: 'review' });
 		await bulk({ ids, action: 'publish' });
 		const docs = (await send('GET', '/api/posts?draft=1')).body.docs;
-		expect(docs.map((d: any) => [d.featured, d.status])).toEqual([[true, 'published'], [true, 'published']]);
+		expect(docs.map((d: any) => [d.featured, d.status])).toEqual([
+			[true, 'published'],
+			[true, 'published'],
+		]);
 		await bulk({ ids, action: 'unpublish' });
 		expect((await send('GET', '/api/posts')).body.total).toBe(0);
 		await bulk({ ids, action: 'trash' });
@@ -57,14 +64,26 @@ describe('bulk actions', () => {
 	it('checks each entry and answers for each', async () => {
 		const [kept, gone] = [await make('Kept'), await make('Gone')];
 		const { results } = (await bulk({ ids: [kept, gone, 'nope'], action: 'trash' })).body;
-		expect(results.map((r: any) => [r.ok, r.status])).toEqual([[false, 403], [true, 204], [false, 404]]);
+		expect(results.map((r: any) => [r.ok, r.status])).toEqual([
+			[false, 403],
+			[true, 204],
+			[false, 404],
+		]);
 		const invalid = (await bulk({ ids: [kept], action: 'set', data: { title: '' } })).body.results[0];
 		expect(invalid).toMatchObject({ ok: false, status: 400, error: 'invalid' });
 	});
 
 	it('refuses bad requests and strangers', async () => {
 		const id = await make('One');
-		for (const body of [{}, { ids: [], action: 'publish' }, { ids: [id], action: 'drop' }, { ids: ['..'], action: 'publish' }, { ids: ['a/b'], action: 'trash' }, { ids: [id], action: 'set' }, { ids: [id], action: 'stage' }]) {
+		for (const body of [
+			{},
+			{ ids: [], action: 'publish' },
+			{ ids: [id], action: 'drop' },
+			{ ids: ['..'], action: 'publish' },
+			{ ids: ['a/b'], action: 'trash' },
+			{ ids: [id], action: 'set' },
+			{ ids: [id], action: 'stage' },
+		]) {
 			expect((await bulk(body)).status, JSON.stringify(body)).toBe(400);
 		}
 		expect((await bulk({ ids: [id], action: 'publish' }, '')).status).toBe(401);
@@ -79,7 +98,10 @@ describe('saved views', () => {
 		expect(own.status).toBe(201);
 		await send('POST', '/api/views', { ...view, name: 'All', shared: true });
 		const list = (await send('GET', '/api/views?collection=posts')).body;
-		expect(list.map((v: any) => [v.name, v.shared])).toEqual([['All', true], ['Newest', false]]);
+		expect(list.map((v: any) => [v.name, v.shared])).toEqual([
+			['All', true],
+			['Newest', false],
+		]);
 		expect((await send('DELETE', `/api/views/${own.body.id}`)).status).toBe(200);
 		expect((await send('GET', '/api/views?collection=posts')).body).toHaveLength(1);
 	});

@@ -24,7 +24,9 @@ const sourceTypes: Record<string, string> = {
 	'.html': 'text/html;charset=utf-8',
 };
 /** The content type of an admin file; a `.br` or `.gz` copy has its original's. */
-export const typeOf = (path: string) => sourceTypes[path.replace(/\.(br|gz)$/, '').slice(path.replace(/\.(br|gz)$/, '').lastIndexOf('.'))] ?? 'application/octet-stream';
+export const typeOf = (path: string) =>
+	sourceTypes[path.replace(/\.(br|gz)$/, '').slice(path.replace(/\.(br|gz)$/, '').lastIndexOf('.'))] ??
+	'application/octet-stream';
 
 /**
  * Serves the embedded admin files, as adapter-node serves them from disk: an ETag with 304, files
@@ -32,19 +34,38 @@ export const typeOf = (path: string) => sourceTypes[path.replace(/\.(br|gz)$/, '
  * Returns false for requests that aren't for one of them.
  */
 export function assetsHandler(assets: EmbeddedAsset[]) {
-	const files = new Map(assets.map((a) => [a.path, { ...a, body: undefined as Buffer | undefined, etag: `"${createHash('sha1').update(a.data).digest('base64url').slice(0, 20)}"` }]));
+	const files = new Map(
+		assets.map((a) => [
+			a.path,
+			{
+				...a,
+				body: undefined as Buffer | undefined,
+				etag: `"${createHash('sha1').update(a.data).digest('base64url').slice(0, 20)}"`,
+			},
+		]),
+	);
 	return (req: IncomingMessage, res: ServerResponse): boolean => {
 		if (req.method !== 'GET' && req.method !== 'HEAD') return false;
 		const path = (req.url ?? '/').split('?')[0];
 		const plain = files.get(path);
 		if (!plain) return false;
 		const accepted = String(req.headers['accept-encoding'] ?? '');
-		const variant = (/\bbr\b/.test(accepted) && files.get(`${path}.br`) && 'br') || (/\bgzip\b/.test(accepted) && files.get(`${path}.gz`) && 'gz') || undefined;
+		const variant =
+			(/\bbr\b/.test(accepted) && files.get(`${path}.br`) && 'br') ||
+			(/\bgzip\b/.test(accepted) && files.get(`${path}.gz`) && 'gz') ||
+			undefined;
 		const file = variant ? files.get(`${path}.${variant}`)! : plain;
-		const headers: Record<string, string | number> = { etag: variant ? file.etag : plain.etag, 'content-type': plain.type };
+		const headers: Record<string, string | number> = {
+			etag: variant ? file.etag : plain.etag,
+			'content-type': plain.type,
+		};
 		if (files.has(`${path}.br`) || files.has(`${path}.gz`)) headers.vary = 'Accept-Encoding';
 		if (path.startsWith('/_app/immutable/')) headers['cache-control'] = 'public,max-age=31536000,immutable';
-		if (String(req.headers['if-none-match'] ?? '').split(/\s*,\s*/).includes(headers.etag as string)) {
+		if (
+			String(req.headers['if-none-match'] ?? '')
+				.split(/\s*,\s*/)
+				.includes(headers.etag as string)
+		) {
 			res.writeHead(304, headers).end();
 			return true;
 		}
@@ -69,10 +90,19 @@ export type RunOptions = {
 export async function run({ config, assets, loadAdmin, version }: RunOptions) {
 	const { values } = parseArgs({
 		args: process.argv.slice(2),
-		options: { port: { type: 'string', short: 'p' }, host: { type: 'string' }, db: { type: 'string' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } },
+		options: {
+			port: { type: 'string', short: 'p' },
+			host: { type: 'string' },
+			db: { type: 'string' },
+			help: { type: 'boolean', short: 'h' },
+			version: { type: 'boolean', short: 'v' },
+		},
 	});
 	if (values.version) return console.log(version);
-	if (values.help) return console.log('Usage: app.mjs [-p, --port <port>] [--host <address>] [--db <file>]\nThe port is $PORT or 4000; the address is $HOST or every address; the database is $CMS_DB or data/cms.db.');
+	if (values.help)
+		return console.log(
+			'Usage: app.mjs [-p, --port <port>] [--host <address>] [--db <file>]\nThe port is $PORT or 4000; the address is $HOST or every address; the database is $CMS_DB or data/cms.db.',
+		);
 	const port = portOf(values.port);
 	if (!Number.isInteger(port) || port <= 0) {
 		console.error(`brace-cms: invalid port "${values.port || fromEnv('PORT')}"`);

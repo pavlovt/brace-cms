@@ -33,7 +33,8 @@ const send = async (method: string, path: string, body?: unknown, auth = true) =
 	return { status: res.status, body: (await res.json()) as any };
 };
 const make = async (title: string, parent?: string) => (await send('POST', '/api/pages', { title, parent })).body;
-const titles = async (query = '') => (await send('GET', `/api/pages?draft=1${query}`)).body.docs.map((d: any) => d.title);
+const titles = async (query = '') =>
+	(await send('GET', `/api/pages?draft=1${query}`)).body.docs.map((d: any) => d.title);
 
 beforeEach(async () => {
 	db = openDb(':memory:');
@@ -85,7 +86,10 @@ describe('trees', () => {
 		const about = await make('About');
 		const team = await make('Team', about.id);
 		expect(team.path).toBe('/about/team');
-		expect((await send('GET', `/api/pages/${team.id}?draft=1&select=path`)).body).toEqual({ id: team.id, path: '/about/team' });
+		expect((await send('GET', `/api/pages/${team.id}?draft=1&select=path`)).body).toEqual({
+			id: team.id,
+			path: '/about/team',
+		});
 		const roots = (await send('GET', '/api/pages?draft=1&where[parent][exists]=false')).body.docs;
 		expect(roots.map((d: any) => d.title)).toEqual(['About']);
 	});
@@ -115,7 +119,8 @@ describe('trees', () => {
 	});
 
 	it('checks the config', () => {
-		const define = (collection: object) => () => defineConfig({ collections: [{ slug: 'p', fields: [], ...collection }] });
+		const define = (collection: object) => () =>
+			defineConfig({ collections: [{ slug: 'p', fields: [], ...collection }] });
 		expect(define({ tree: true })).toThrow('needs a slug field');
 		const slug = { name: 'slug', type: 'slug', from: 'name' };
 		const name = { name: 'name', type: 'text' };

@@ -33,8 +33,25 @@ type Removal = { collection: string; path: { name: string; block?: string }[] };
 
 // a record, so that a new field type can't be forgotten here
 const fieldTypes: Record<FieldType, true> = {
-	text: true, textarea: true, number: true, boolean: true, date: true, datetime: true, select: true, relation: true, slug: true,
-	email: true, url: true, json: true, color: true, upload: true, tags: true, embed: true, richText: true, group: true, array: true,
+	text: true,
+	textarea: true,
+	number: true,
+	boolean: true,
+	date: true,
+	datetime: true,
+	select: true,
+	relation: true,
+	slug: true,
+	email: true,
+	url: true,
+	json: true,
+	color: true,
+	upload: true,
+	tags: true,
+	embed: true,
+	richText: true,
+	group: true,
+	array: true,
 	blocks: true,
 };
 
@@ -49,7 +66,8 @@ class Refused extends Error {
 	}
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isObject = (value: unknown): value is Record<string, unknown> =>
+	typeof value === 'object' && value !== null && !Array.isArray(value);
 const invalid = (message: string) => new Refused(400, 'invalid', message, { issues: { collections: [message] } });
 
 /** What defineConfig takes for granted, since a TypeScript config is type checked. */
@@ -59,9 +77,14 @@ function checkShape(collections: unknown): asserts collections is FileCollection
 		for (const field of list) {
 			if (!isObject(field) || typeof field.name !== 'string') throw invalid(`${where}: every field needs a name`);
 			const at = `${where}, field "${field.name}"`;
-			if (typeof field.type !== 'string' || !Object.hasOwn(fieldTypes, field.type)) throw invalid(`${at}: unknown type`);
-			if (field.type === 'relation' && typeof field.to !== 'string') throw invalid(`${at}: a relation needs a collection`);
-			if (field.type === 'select' && !(Array.isArray(field.options) && field.options.every((o) => isObject(o) && typeof o.value === 'string'))) {
+			if (typeof field.type !== 'string' || !Object.hasOwn(fieldTypes, field.type))
+				throw invalid(`${at}: unknown type`);
+			if (field.type === 'relation' && typeof field.to !== 'string')
+				throw invalid(`${at}: a relation needs a collection`);
+			if (
+				field.type === 'select' &&
+				!(Array.isArray(field.options) && field.options.every((o) => isObject(o) && typeof o.value === 'string'))
+			) {
 				throw invalid(`${at}: a select needs options`);
 			}
 			if (field.type === 'group' || field.type === 'array') fields(at, field.fields);
@@ -91,13 +114,21 @@ function codeOf(collection: Collection): CollectionCode {
 	if (access.length) code.access = Object.fromEntries(access);
 	const fields = collection.fields
 		.filter((f) => f.validate || f.access)
-		.map((f) => [f.name, { ...(f.validate && { validate: f.validate }), ...(f.access && { access: f.access }) }] as const);
+		.map(
+			(f) => [f.name, { ...(f.validate && { validate: f.validate }), ...(f.access && { access: f.access }) }] as const,
+		);
 	if (fields.length) code.fields = Object.fromEntries(fields);
 	return code;
 }
 
 /** The fields at any depth that were there and are not now. Renamed top-level fields are still there. */
-function removedFields(collection: string, before: Field[], after: Field[], renames: Record<string, string>, path: Removal['path']): Removal[] {
+function removedFields(
+	collection: string,
+	before: Field[],
+	after: Field[],
+	renames: Record<string, string>,
+	path: Removal['path'],
+): Removal[] {
 	return before.flatMap((old): Removal[] => {
 		const name = Object.keys(renames).find((to) => renames[to] === old.name) ?? old.name;
 		const now = after.find((f) => f.name === name);
@@ -135,7 +166,9 @@ function strip(doc: unknown, path: Removal['path']): boolean {
 		return kept.length !== value.length;
 	}
 	// every row is visited, so no short-circuiting `some`
-	return value.map((row) => (block === undefined || (isObject(row) && row.blockType === block) ? strip(row, rest) : false)).includes(true);
+	return value
+		.map((row) => (block === undefined || (isObject(row) && row.blockType === block) ? strip(row, rest) : false))
+		.includes(true);
 }
 
 /**
@@ -146,7 +179,8 @@ function removeValues(db: DatabaseSync, removals: Removal[], localized: Set<stri
 	return removals.map(({ collection, path }) => {
 		let entries = 0;
 		// a localized value is a map of locales with a whole value each
-		const perLocale = path.length > 1 || path[0].block !== undefined ? localized.has(`${collection} ${path[0].name}`) : false;
+		const perLocale =
+			path.length > 1 || path[0].block !== undefined ? localized.has(`${collection} ${path[0].name}`) : false;
 		const change = (doc: Record<string, unknown>) => {
 			if (!perLocale) return strip(doc, path);
 			const map = doc[path[0].name];
@@ -160,13 +194,17 @@ function removeValues(db: DatabaseSync, removals: Removal[], localized: Set<stri
 			return results.includes(true);
 		};
 		for (const table of ['entries', 'trash']) {
-			const rows = db.prepare(`SELECT id, data, published, locale_changes FROM ${table} WHERE collection = ?`).all(collection) as {
+			const rows = db
+				.prepare(`SELECT id, data, published, locale_changes FROM ${table} WHERE collection = ?`)
+				.all(collection) as {
 				id: string;
 				data: string;
 				published: string | null;
 				locale_changes: string | null;
 			}[];
-			const update = db.prepare(`UPDATE ${table} SET data = ?, published = ?, locale_changes = ?, revision = revision + 1 WHERE id = ?`);
+			const update = db.prepare(
+				`UPDATE ${table} SET data = ?, published = ?, locale_changes = ?, revision = revision + 1 WHERE id = ?`,
+			);
 			for (const row of rows) {
 				const data = JSON.parse(row.data) as Record<string, unknown>;
 				const published = row.published === null ? null : (JSON.parse(row.published) as Record<string, unknown>);
@@ -282,7 +320,9 @@ export function createBuilder({ config, db, schemaFile }: { config: Config; db: 
 				if (!collection) return [];
 				const { fields = {}, access = {}, ...rest } = codeOf(collection);
 				const names = [...Object.keys(rest), ...Object.keys(access).map((key) => `access.${key}`)];
-				return names.length || Object.keys(fields).length ? [[slug, { collection: names, fields: Object.keys(fields) }]] : [];
+				return names.length || Object.keys(fields).length
+					? [[slug, { collection: names, fields: Object.keys(fields) }]]
+					: [];
 			}),
 		);
 
@@ -290,14 +330,19 @@ export function createBuilder({ config, db, schemaFile }: { config: Config; db: 
 	function plan(body: unknown) {
 		if (!isObject(body)) throw invalid('the body must be an object');
 		const before = text();
-		if (body.base !== hash(before)) throw new Refused(409, 'conflict', `${basename(schemaFile)} changed since you opened it; reload and try again`);
+		if (body.base !== hash(before))
+			throw new Refused(409, 'conflict', `${basename(schemaFile)} changed since you opened it; reload and try again`);
 		// the running config must be the file's, or the checks below would be about another one
-		if (hash(before) !== loaded) throw new Refused(409, 'restart_pending', 'the server has not restarted since the last change');
+		if (hash(before) !== loaded)
+			throw new Refused(409, 'restart_pending', 'the server has not restarted since the last change');
 		const old = parse(before);
 		const collections = body.collections;
 		checkShape(collections);
 		const renames = (body.renames ?? {}) as Renames;
-		if (!isObject(renames) || !Object.values(renames).every((r) => isObject(r) && Object.values(r).every((from) => typeof from === 'string'))) {
+		if (
+			!isObject(renames) ||
+			!Object.values(renames).every((r) => isObject(r) && Object.values(r).every((from) => typeof from === 'string'))
+		) {
 			throw invalid('renames must name the old field of each renamed one');
 		}
 		const code = codeNames(old);
@@ -310,9 +355,14 @@ export function createBuilder({ config, db, schemaFile }: { config: Config; db: 
 			if (!next) {
 				if (has) throw new Refused(409, 'has_code', `"${slug}" has code in cms.config.ts; remove that first`);
 				const { n } = db
-					.prepare('SELECT (SELECT count(*) FROM entries WHERE collection = ?1) + (SELECT count(*) FROM trash WHERE collection = ?1) AS n')
+					.prepare(
+						'SELECT (SELECT count(*) FROM entries WHERE collection = ?1) + (SELECT count(*) FROM trash WHERE collection = ?1) AS n',
+					)
 					.get(slug) as { n: number };
-				if (n) throw new Refused(409, 'has_entries', `"${slug}" has ${n} entries, counting the trash; delete them first`, { entries: n });
+				if (n)
+					throw new Refused(409, 'has_entries', `"${slug}" has ${n} entries, counting the trash; delete them first`, {
+						entries: n,
+					});
 				removedCollections.push(slug);
 				continue;
 			}
@@ -324,12 +374,20 @@ export function createBuilder({ config, db, schemaFile }: { config: Config; db: 
 			}
 			const gone = removedFields(slug, previous.fields, next.fields, moved, []);
 			const coded = has?.fields.find(
-				(name) => Object.values(moved).includes(name) || gone.some((r) => r.path.length === 1 && r.path[0].name === name),
+				(name) =>
+					Object.values(moved).includes(name) || gone.some((r) => r.path.length === 1 && r.path[0].name === name),
 			);
-			if (coded) throw new Refused(409, 'has_code', `field "${coded}" of "${slug}" has code in cms.config.ts; remove that first`);
+			if (coded)
+				throw new Refused(
+					409,
+					'has_code',
+					`field "${coded}" of "${slug}" has code in cms.config.ts; remove that first`,
+				);
 			removals.push(...gone);
 		}
-		const unknown = Object.keys(renames).find((slug) => !old.collections.some((c) => c.slug === slug) || !collections.some((c) => c.slug === slug));
+		const unknown = Object.keys(renames).find(
+			(slug) => !old.collections.some((c) => c.slug === slug) || !collections.some((c) => c.slug === slug),
+		);
 		if (unknown !== undefined) throw invalid(`renames: there is no collection "${unknown}"`);
 
 		/**
@@ -343,7 +401,9 @@ export function createBuilder({ config, db, schemaFile }: { config: Config; db: 
 				if (from !== undefined) return { ...field, renamedFrom: from } as Field;
 				const { renamedFrom, ...rest } = field;
 				// an older rename whose old name is taken again can't stay
-				return renamedFrom !== undefined && collection.fields.some((f) => f.name === renamedFrom) ? (rest as Field) : field;
+				return renamedFrom !== undefined && collection.fields.some((f) => f.name === renamedFrom)
+					? (rest as Field)
+					: field;
 			}),
 		}));
 		/** The config the server will have after the change. */

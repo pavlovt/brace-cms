@@ -22,7 +22,12 @@ export function onPreview(adminOrigin: string, callback: (update: PreviewUpdate)
 		if (event.origin !== origin || event.source !== window.parent) return;
 		const data = event.data as { type?: unknown } & Partial<PreviewUpdate>;
 		if (data?.type !== 'brace-cms:preview' || typeof data.doc !== 'object' || data.doc === null) return;
-		callback({ collection: String(data.collection), id: String(data.id), doc: data.doc, locale: typeof data.locale === 'string' ? data.locale : undefined });
+		callback({
+			collection: String(data.collection),
+			id: String(data.id),
+			doc: data.doc,
+			locale: typeof data.locale === 'string' ? data.locale : undefined,
+		});
 	};
 	window.addEventListener('message', listener);
 	// asks the editor for the entry as it is now, so the page doesn't wait for the next change
@@ -34,7 +39,9 @@ export function onPreview(adminOrigin: string, callback: (update: PreviewUpdate)
  * The preview token in a page's address (`?preview=bp_…`), or null. A preview link carries one;
  * send it as `Authorization: Bearer <token>` with `?draft=1` to read drafts for an hour.
  */
-export function previewToken(url: string | URL = typeof location === 'undefined' ? 'http://x/' : location.href): string | null {
+export function previewToken(
+	url: string | URL = typeof location === 'undefined' ? 'http://x/' : location.href,
+): string | null {
 	const token = new URL(url).searchParams.get('preview');
 	return token?.startsWith('bp_') ? token : null;
 }

@@ -36,7 +36,11 @@ describe('media folders and tags', () => {
 			return { status: res.status, body: (await res.json()) as any };
 		};
 		const patch = async (id: string, body: object) => {
-			const res = await app.request(`/api/media/${id}`, { method: 'PATCH', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+			const res = await app.request(`/api/media/${id}`, {
+				method: 'PATCH',
+				headers: { ...auth, 'content-type': 'application/json' },
+				body: JSON.stringify(body),
+			});
 			return { status: res.status, body: (await res.json()) as any };
 		};
 		const get = async (path: string) => (await (await app.request(path, { headers: auth })).json()) as any;
@@ -47,7 +51,11 @@ describe('media folders and tags', () => {
 		const c = (await upload('c.txt')).body;
 		expect(a).toMatchObject({ folder: 'blog/2026', tags: [] });
 		expect((await upload('d.txt', '../x')).status).toBe(400);
-		expect((await patch(c.id, { folder: 'blogs', tags: [' red ', 'red', '', 'blue'] })).body).toMatchObject({ folder: 'blogs', tags: ['red', 'blue'], url: c.url });
+		expect((await patch(c.id, { folder: 'blogs', tags: [' red ', 'red', '', 'blue'] })).body).toMatchObject({
+			folder: 'blogs',
+			tags: ['red', 'blue'],
+			url: c.url,
+		});
 		expect((await patch(c.id, { tags: 'red' })).status).toBe(400);
 
 		expect(await names('folder=blog')).toEqual(['b.txt']);
@@ -60,7 +68,10 @@ describe('media folders and tags', () => {
 			{ name: 'blog/2026', count: 1 },
 			{ name: 'blogs', count: 1 },
 		]);
-		expect(await get('/api/media/tags')).toEqual([{ name: 'blue', count: 1 }, { name: 'red', count: 1 }]);
+		expect(await get('/api/media/tags')).toEqual([
+			{ name: 'blue', count: 1 },
+			{ name: 'red', count: 1 },
+		]);
 		expect((await patch(c.id, { folder: null, tags: [] })).body).toMatchObject({ folder: null, tags: [] });
 		expect(await names('folder=')).toEqual(['c.txt']);
 	});

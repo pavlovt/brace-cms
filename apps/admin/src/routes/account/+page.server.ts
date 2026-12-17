@@ -39,7 +39,10 @@ async function send(request: Request, path: string) {
 	const form = await request.formData();
 	const code = String(form.get('code') ?? '');
 	const password = String(form.get('password') ?? '');
-	const result = await api<{ backupCodes?: string[] } | undefined>(`/api/auth/two-factor/${path}`, { method: 'POST', body: { code, password } });
+	const result = await api<{ backupCodes?: string[] } | undefined>(`/api/auth/two-factor/${path}`, {
+		method: 'POST',
+		body: { code, password },
+	});
 	if (result.ok) return { ok: true as const, data: result.data };
 	const message =
 		refused(result.status, result.body) ??
@@ -55,12 +58,21 @@ export const actions: Actions = {
 	/** Starts a sign-in with a provider that ends in linking it to this account, not in a new session. */
 	link: async ({ request, cookies, url }) => {
 		const provider = String((await request.formData()).get('provider') ?? '');
-		const started = await api<{ url: string; binding: string }>(`/api/auth/oauth/${encodeURIComponent(provider)}/start`, {
-			method: 'POST',
-			body: { link: true },
-		});
+		const started = await api<{ url: string; binding: string }>(
+			`/api/auth/oauth/${encodeURIComponent(provider)}/start`,
+			{
+				method: 'POST',
+				body: { link: true },
+			},
+		);
 		if (!started.ok) return fail(started.status, { message: m.provider_link_failed() });
-		cookies.set('brace_oauth', started.data.binding, { path: '/', httpOnly: true, sameSite: 'lax', secure: url.protocol === 'https:', maxAge: 600 });
+		cookies.set('brace_oauth', started.data.binding, {
+			path: '/',
+			httpOnly: true,
+			sameSite: 'lax',
+			secure: url.protocol === 'https:',
+			maxAge: 600,
+		});
 		// the provider's address, as the API made it; SvelteKit refuses other sites unless told
 		redirect(303, started.data.url, { external: true });
 	},
@@ -68,8 +80,15 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const provider = String(form.get('provider') ?? '');
 		const password = String(form.get('password') ?? '');
-		const result = await api(`/api/auth/identities/${encodeURIComponent(provider)}`, { method: 'DELETE', body: { password } });
-		if (!result.ok) return fail(result.status, { message: result.status === 409 ? m.provider_last() : (refused(result.status, result.body) ?? m.something_wrong()) });
+		const result = await api(`/api/auth/identities/${encodeURIComponent(provider)}`, {
+			method: 'DELETE',
+			body: { password },
+		});
+		if (!result.ok)
+			return fail(result.status, {
+				message:
+					result.status === 409 ? m.provider_last() : (refused(result.status, result.body) ?? m.something_wrong()),
+			});
 	},
 	setup: async () => {
 		const result = await api('/api/auth/two-factor/setup', { method: 'POST' });

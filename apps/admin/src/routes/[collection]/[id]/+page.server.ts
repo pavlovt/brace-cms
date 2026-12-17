@@ -46,7 +46,8 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		const target = collections.find((c) => c.slug === slug);
 		const list = target ? await apiOrError<ListResult>(`/api/${target.slug}?limit=100&draft=1`) : { docs: [] };
 		// an entry of a tree can't be its own parent
-		const others = collection.tree && slug === collection.slug ? list.docs.filter((d) => d.id !== params.id) : list.docs;
+		const others =
+			collection.tree && slug === collection.slug ? list.docs.filter((d) => d.id !== params.id) : list.docs;
 		relationOptions[slug] = others.map((d) => ({ value: d.id, label: entryTitle(target!, d, m.untitled()) }));
 	}
 	// the values tags fields already have, to pick from; without the right to see them, none
@@ -57,20 +58,31 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		relationOptions[`tags:${field.name}`] = used.map((tag) => ({ value: tag, label: tag }));
 	}
 	// what is set to happen to the entry later
-	const entry = collection.single ? `/api/${collection.slug}` : `/api/${collection.slug}/${encodeURIComponent(params.id)}`;
+	const entry = collection.single
+		? `/api/${collection.slug}`
+		: `/api/${collection.slug}/${encodeURIComponent(params.id)}`;
 	// how complete the other locales are; without the right to see it, nothing is shown
-	const translationsRes = doc && collection.fields.some((f) => f.localized) ? await api<Translations>(`${entry}/translations`) : null;
+	const translationsRes =
+		doc && collection.fields.some((f) => f.localized) ? await api<Translations>(`${entry}/translations`) : null;
 	const translations: Translations = translationsRes?.ok ? translationsRes.data : {};
 	const schedules = doc ? await apiOrError<Schedule[]>(`${entry}/schedule`) : [];
 	// the open releases, and the ones this entry is in, for roles that may use releases
 	const withReleases = doc !== null && (permissions?.releases ?? false);
-	const releases = withReleases ? (await apiOrError<OpenRelease[]>('/api/releases')).filter((r) => r.status === 'open') : [];
+	const releases = withReleases
+		? (await apiOrError<OpenRelease[]>('/api/releases')).filter((r) => r.status === 'open')
+		: [];
 	// a singleton per site has the site in its id, which the document knows
 	const entryId = doc?.id ?? params.id;
-	const inReleases = withReleases ? await apiOrError<(OpenRelease & { action: string })[]>(`/api/${collection.slug}/${encodeURIComponent(entryId)}/releases`) : [];
+	const inReleases = withReleases
+		? await apiOrError<(OpenRelease & { action: string })[]>(
+				`/api/${collection.slug}/${encodeURIComponent(entryId)}/releases`,
+			)
+		: [];
 	// what the role and the collection's rules allow here
 	const access = await apiOrError<EntryAccess>(
-		doc && !collection.single ? `/api/${collection.slug}/${encodeURIComponent(params.id)}/access` : `/api/${collection.slug}/access`,
+		doc && !collection.single
+			? `/api/${collection.slug}/${encodeURIComponent(params.id)}/access`
+			: `/api/${collection.slug}/access`,
 	);
 	const allowed = {
 		save: doc ? access.update : access.create,
@@ -80,7 +92,12 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		translate: !!access.translate,
 	};
 	// who else has the entry open, so a locked entry is read only from the first paint; the page keeps asking
-	const lockRes = doc && allowed.save ? await api<{ lockedBy: { id: string; email: string } | null }>(`/api/${collection.slug}/${encodeURIComponent(entryId)}/lock`) : null;
+	const lockRes =
+		doc && allowed.save
+			? await api<{ lockedBy: { id: string; email: string } | null }>(
+					`/api/${collection.slug}/${encodeURIComponent(entryId)}/lock`,
+				)
+			: null;
 	const holder = lockRes?.ok ? lockRes.data.lockedBy : null;
 	const lockedBy = holder && holder.id !== user?.id ? holder.email : null;
 	// a workflow lets an entry be published only at its publish stage
@@ -93,11 +110,32 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	const referencesRes = doc && !collection.single ? await api<References>(`${entry}/references`) : null;
 	const references = referencesRes?.ok ? referencesRes.data : null;
 	// the automations to start by hand; without the right to update, none
-	const automationsRes = doc && allowed.save ? await api<{ id: string; name: string }[]>(`/api/automations/manual?collection=${collection.slug}`) : null;
+	const automationsRes =
+		doc && allowed.save
+			? await api<{ id: string; name: string }[]>(`/api/automations/manual?collection=${collection.slug}`)
+			: null;
 	const automations = automationsRes?.ok ? automationsRes.data : [];
-	const discussionRes = doc ? await api<Discussion>(`/api/${collection.slug}/${encodeURIComponent(entryId)}/comments`) : null;
+	const discussionRes = doc
+		? await api<Discussion>(`/api/${collection.slug}/${encodeURIComponent(entryId)}/comments`)
+		: null;
 	const discussion = discussionRes?.ok ? discussionRes.data : null;
-	return { discussion, automations, collection, doc, version, relationOptions, schedules, releases, inReleases, allowed, lockedBy, fields: access.fields, workflow, translations, references };
+	return {
+		discussion,
+		automations,
+		collection,
+		doc,
+		version,
+		relationOptions,
+		schedules,
+		releases,
+		inReleases,
+		allowed,
+		lockedBy,
+		fields: access.fields,
+		workflow,
+		translations,
+		references,
+	};
 };
 
 export type Comment = {
@@ -113,11 +151,20 @@ export type Comment = {
 export type Discussion = { comments: Comment[]; people: { id: string; email: string }[] };
 
 export type References = {
-	docs: { collection: string; id: string; title: string; status: 'draft' | 'published' | 'changed'; fields: string[] }[];
+	docs: {
+		collection: string;
+		id: string;
+		title: string;
+		status: 'draft' | 'published' | 'changed';
+		fields: string[];
+	}[];
 	total: number;
 };
 
-export type Translations = Record<string, { status: 'ok' | 'missing' | 'outdated'; fields: Record<string, 'ok' | 'missing' | 'outdated'> }>;
+export type Translations = Record<
+	string,
+	{ status: 'ok' | 'missing' | 'outdated'; fields: Record<string, 'ok' | 'missing' | 'outdated'> }
+>;
 
 export type EntryAccess = {
 	create: boolean;
@@ -180,13 +227,14 @@ async function save(params: { collection: string; id: string }, form: FormData, 
 	}
 	if (!result.ok) {
 		const message = serverMessage(result.body);
-		return fail(result.status, { values, issues: message ? ({ '': [message] } as Issues) : (result.issues ?? ({} as Issues)), message });
+		return fail(result.status, {
+			values,
+			issues: message ? ({ '': [message] } as Issues) : (result.issues ?? ({} as Issues)),
+			message,
+		});
 	}
 	if (isNew) {
-		redirect(
-			303,
-			localizeHref(resolve('/[collection]/[id]', { collection: collection.slug, id: result.data.id })),
-		);
+		redirect(303, localizeHref(resolve('/[collection]/[id]', { collection: collection.slug, id: result.data.id })));
 	}
 	return { saved: true, published: publish };
 }
@@ -195,7 +243,9 @@ async function save(params: { collection: string; id: string }, form: FormData, 
 async function commentsPath(params: { collection: string; id: string }) {
 	const collections = await apiOrError<Collection[]>('/api/collections');
 	// a singleton per site has the site in its id, which the document knows
-	const singleDoc = findCollection(collections, params.collection).single ? await api<Doc>(`/api/${params.collection}?draft=1`) : null;
+	const singleDoc = findCollection(collections, params.collection).single
+		? await api<Doc>(`/api/${params.collection}?draft=1`)
+		: null;
 	const id = singleDoc ? (singleDoc.ok ? singleDoc.data.id : undefined) : params.id;
 	return `/api/${params.collection}/${encodeURIComponent(String(id))}/comments`;
 }
@@ -206,9 +256,15 @@ export const actions: Actions = {
 		const task = form.get('task') !== null;
 		const result = await api(await commentsPath(params), {
 			method: 'POST',
-			body: { body: String(form.get('body') ?? ''), task, assignee: task ? String(form.get('assignee') ?? '') || null : null },
+			body: {
+				body: String(form.get('body') ?? ''),
+				task,
+				assignee: task ? String(form.get('assignee') ?? '') || null : null,
+			},
 		});
-		return result.ok ? { commented: true } : fail(result.status, { values: null, issues: {} as Issues, message: result.issues?.body?.[0] });
+		return result.ok
+			? { commented: true }
+			: fail(result.status, { values: null, issues: {} as Issues, message: result.issues?.body?.[0] });
 	},
 	commentDone: async ({ params, request }) => {
 		const form = await request.formData();
@@ -239,7 +295,10 @@ export const actions: Actions = {
 			body: { from: config.defaultLocale, to: String(form.get('to') ?? '') },
 		});
 		if (result.ok) return { translated: result.data.translated.length };
-		const message = typeof result.body.message === 'string' ? result.body.message : (serverMessage(result.body) ?? m.translate_failed());
+		const message =
+			typeof result.body.message === 'string'
+				? result.body.message
+				: (serverMessage(result.body) ?? m.translate_failed());
 		return fail(result.status, { values: null, issues: { '': [message] } as Issues, message });
 	},
 	restore: async ({ params, request }) => {
@@ -248,7 +307,10 @@ export const actions: Actions = {
 		const collections = await apiOrError<Collection[]>('/api/collections');
 		const single = findCollection(collections, params.collection).single;
 		const entry = single ? `/api/${params.collection}` : `/api/${params.collection}/${encodeURIComponent(params.id)}`;
-		const result = await api(`${entry}/versions/${encodeURIComponent(version)}/restore`, { method: 'POST', headers: ifMatch(form) });
+		const result = await api(`${entry}/versions/${encodeURIComponent(version)}/restore`, {
+			method: 'POST',
+			headers: ifMatch(form),
+		});
 		if (!result.ok) {
 			const message = serverMessage(result.body);
 			return fail(result.status, { values: null, issues: {} as Issues, restoreIssues: result.issues ?? {}, message });
@@ -261,7 +323,8 @@ export const actions: Actions = {
 			method: 'POST',
 			body: { action: String(form.get('action') ?? ''), at: String(form.get('at') ?? '') },
 		});
-		if (!result.ok) return fail(result.status, { values: null, issues: {} as Issues, scheduleIssues: result.issues ?? {} });
+		if (!result.ok)
+			return fail(result.status, { values: null, issues: {} as Issues, scheduleIssues: result.issues ?? {} });
 		return { scheduled: true };
 	},
 	addToRelease: async ({ params, request }) => {
@@ -280,7 +343,11 @@ export const actions: Actions = {
 	stage: async ({ params, request }) => {
 		const form = await request.formData();
 		const stage = String(form.get('stage') ?? '');
-		const result = await api(`${await entryPath(params)}/stage`, { method: 'POST', body: { stage }, headers: ifMatch(form) });
+		const result = await api(`${await entryPath(params)}/stage`, {
+			method: 'POST',
+			body: { stage },
+			headers: ifMatch(form),
+		});
 		return result.ok ? { moved: true } : refused(result);
 	},
 	unschedule: async ({ params, request }) => {
@@ -292,12 +359,20 @@ export const actions: Actions = {
 		const automation = String((await request.formData()).get('automation') ?? '');
 		const collections = await apiOrError<Collection[]>('/api/collections');
 		// a singleton per site has the site in its id, which the document knows
-		const singleDoc = findCollection(collections, params.collection).single ? await api<Doc>(`/api/${params.collection}?draft=1`) : null;
+		const singleDoc = findCollection(collections, params.collection).single
+			? await api<Doc>(`/api/${params.collection}?draft=1`)
+			: null;
 		const id = singleDoc ? (singleDoc.ok ? singleDoc.data.id : undefined) : params.id;
-		const result = await api(`/api/automations/${encodeURIComponent(automation)}/run`, { method: 'POST', body: { id } });
+		const result = await api(`/api/automations/${encodeURIComponent(automation)}/run`, {
+			method: 'POST',
+			body: { id },
+		});
 		if (result.ok) return { started: true };
 		const failing = Array.isArray(result.body.failing) ? result.body.failing.join(', ') : '';
-		const message = result.body.error === 'conditions' ? m.automation_conditions({ conditions: failing }) : m.automation_not_started();
+		const message =
+			result.body.error === 'conditions'
+				? m.automation_conditions({ conditions: failing })
+				: m.automation_not_started();
 		return fail(result.status, { values: null, issues: {} as Issues, message });
 	},
 	unpublish: async ({ params, request }) => {

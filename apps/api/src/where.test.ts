@@ -9,7 +9,14 @@ const config = defineConfig({
 			slug: 'items',
 			fields: [
 				{ name: 'name', type: 'text' },
-				{ name: 'kind', type: 'select', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }] },
+				{
+					name: 'kind',
+					type: 'select',
+					options: [
+						{ value: 'a', label: 'A' },
+						{ value: 'b', label: 'B' },
+					],
+				},
 				{ name: 'count', type: 'number' },
 				{ name: 'day', type: 'date' },
 				{ name: 'at', type: 'datetime' },

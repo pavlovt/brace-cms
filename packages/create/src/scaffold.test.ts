@@ -6,7 +6,16 @@ import { importData, openDb } from '@brace-cms/api';
 import { afterAll, describe, expect, it } from 'vitest';
 import { collectionsOf, features, scaffold, templates, type Feature, type Options, type Template } from './scaffold.ts';
 
-const base = (template: Template, extra: Partial<Options> = {}): Options => ({ name: 'my-site', template, example: true, features: [], types: true, pm: 'npm', version: '1.2.3', ...extra });
+const base = (template: Template, extra: Partial<Options> = {}): Options => ({
+	name: 'my-site',
+	template,
+	example: true,
+	features: [],
+	types: true,
+	pm: 'npm',
+	version: '1.2.3',
+	...extra,
+});
 
 // generated files go in a folder here, so '@brace-cms/schema' resolves from this package
 const tmp = mkdtempSync(join(import.meta.dirname, '..', '.tmp-'));
@@ -37,13 +46,16 @@ describe('scaffold', () => {
 	}
 
 	it('the blog has no pages in its example content, and the blank one has only pages', () => {
-		const slugs = (t: Template) => new Set(JSON.parse(scaffold(base(t))['cms.seed.json']).entries.map((e: { collection: string }) => e.collection));
+		const slugs = (t: Template) =>
+			new Set(JSON.parse(scaffold(base(t))['cms.seed.json']).entries.map((e: { collection: string }) => e.collection));
 		expect([...slugs('blog')].sort()).toEqual(['authors', 'posts']);
 		expect([...slugs('blank')]).toEqual(['pages']);
 	});
 
 	it('has example pages with a body and example pages built from blocks', () => {
-		const pages: { data: { body?: unknown; blocks?: unknown[] } }[] = JSON.parse(scaffold(base('blank'))['cms.seed.json']).entries;
+		const pages: { data: { body?: unknown; blocks?: unknown[] } }[] = JSON.parse(
+			scaffold(base('blank'))['cms.seed.json'],
+		).entries;
 		expect(pages.some((e) => e.data.body)).toBe(true);
 		expect(pages.some((e) => e.data.blocks?.length)).toBe(true);
 	});
@@ -52,7 +64,12 @@ describe('scaffold', () => {
 		const pkg = JSON.parse(scaffold(base('blank'))['package.json']);
 		expect(pkg.name).toBe('my-site');
 		expect(pkg.dependencies['@brace-cms/cms']).toBe('^1.2.3');
-		expect(pkg.scripts).toMatchObject({ dev: 'brace-cms dev', start: 'brace-cms', seed: 'brace-cms seed', types: 'brace-cms types' });
+		expect(pkg.scripts).toMatchObject({
+			dev: 'brace-cms dev',
+			start: 'brace-cms',
+			seed: 'brace-cms seed',
+			types: 'brace-cms types',
+		});
 	});
 
 	it('leaves out the seed file and script without example content, and the types script when asked', () => {
@@ -71,7 +88,8 @@ describe('scaffold', () => {
 		expect(pkg.devDependencies.esbuild).toBeDefined();
 		expect(pkg.scripts.build).toBe('brace-cms build');
 		expect(files['cms.schema.json']).toBeDefined();
-		for (const f of ['Dockerfile', '.dockerignore', 'fly.toml', 'Dockerfile.litestream', 'litestream.yml']) expect(files[f], f).toBeDefined();
+		for (const f of ['Dockerfile', '.dockerignore', 'fly.toml', 'Dockerfile.litestream', 'litestream.yml'])
+			expect(files[f], f).toBeDefined();
 		expect(files['fly.toml']).toContain('app = "my-site"');
 		expect(files['cms.config.ts']).toContain('passkeys');
 		expect(files['cms.config.ts']).toContain("type: 's3'");
@@ -103,8 +121,18 @@ describe('scaffold', () => {
 		const dir = join(tmp, 'typecheck');
 		mkdirSync(join(dir, 'node_modules', '@brace-cms', 'cms'), { recursive: true });
 		// the published package, as far as the config uses it: what the workspace's schema package exports
-		writeFileSync(join(dir, 'node_modules', '@brace-cms', 'cms', 'package.json'), JSON.stringify({ name: '@brace-cms/cms', type: 'module', exports: { '.': { types: './index.d.ts', import: './index.js' } } }));
-		writeFileSync(join(dir, 'node_modules', '@brace-cms', 'cms', 'index.d.ts'), "export * from '@brace-cms/schema';\nexport declare function fromSchema(schema: unknown): import('@brace-cms/schema').Config['collections'];\n");
+		writeFileSync(
+			join(dir, 'node_modules', '@brace-cms', 'cms', 'package.json'),
+			JSON.stringify({
+				name: '@brace-cms/cms',
+				type: 'module',
+				exports: { '.': { types: './index.d.ts', import: './index.js' } },
+			}),
+		);
+		writeFileSync(
+			join(dir, 'node_modules', '@brace-cms', 'cms', 'index.d.ts'),
+			"export * from '@brace-cms/schema';\nexport declare function fromSchema(schema: unknown): import('@brace-cms/schema').Config['collections'];\n",
+		);
 		for (const [path, text] of Object.entries(scaffold(base('site', { features: [...features] })))) {
 			mkdirSync(join(dir, path, '..'), { recursive: true });
 			writeFileSync(join(dir, path), text);
@@ -117,7 +145,14 @@ describe('scaffold', () => {
 
 	it('adds nothing for a feature that was not chosen', () => {
 		const files = scaffold(base('site'));
-		expect(Object.keys(files).sort()).toEqual(['.gitignore', 'README.md', 'cms.config.ts', 'cms.seed.json', 'package.json', 'tsconfig.json']);
+		expect(Object.keys(files).sort()).toEqual([
+			'.gitignore',
+			'README.md',
+			'cms.config.ts',
+			'cms.seed.json',
+			'package.json',
+			'tsconfig.json',
+		]);
 		const only = (f: Feature) => Object.keys(scaffold(base('blank', { features: [f] }))).filter((k) => !(k in files));
 		expect(only('images')).toEqual([]);
 		expect(only('litestream').sort()).toEqual(['.dockerignore', 'Dockerfile.litestream', 'litestream.yml']);
@@ -126,6 +161,7 @@ describe('scaffold', () => {
 	it('keeps its Docker files in step with examples/docker', () => {
 		const here = (f: string) => readFileSync(new URL(`../templates/docker/${f}`, import.meta.url), 'utf8');
 		const there = (f: string) => readFileSync(new URL(`../../../examples/docker/${f}`, import.meta.url), 'utf8');
-		for (const f of ['Dockerfile', 'Dockerfile.litestream', 'litestream.yml', 'fly.toml']) expect(here(f), f).toBe(there(f));
+		for (const f of ['Dockerfile', 'Dockerfile.litestream', 'litestream.yml', 'fly.toml'])
+			expect(here(f), f).toBe(there(f));
 	});
 });

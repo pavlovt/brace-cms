@@ -3,8 +3,11 @@ import { openDb } from './db.ts';
 import { createVersions } from './versions.ts';
 
 const row = (db: ReturnType<typeof openDb>, kind: string, at: string) =>
-	db.prepare('INSERT INTO versions (collection, entry_id, kind, author, data, created_at) VALUES (?, ?, ?, ?, ?, ?)').run('posts', 'a', kind, null, '{}', at);
-const kinds = (db: ReturnType<typeof openDb>) => (db.prepare('SELECT kind FROM versions ORDER BY id').all() as { kind: string }[]).map((r) => r.kind);
+	db
+		.prepare('INSERT INTO versions (collection, entry_id, kind, author, data, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+		.run('posts', 'a', kind, null, '{}', at);
+const kinds = (db: ReturnType<typeof openDb>) =>
+	(db.prepare('SELECT kind FROM versions ORDER BY id').all() as { kind: string }[]).map((r) => r.kind);
 
 describe('version history limits', () => {
 	it('keeps every publish version and counts only the others toward max', () => {
@@ -35,7 +38,11 @@ describe('version history limits', () => {
 
 describe('retention of publish versions', () => {
 	const count = (db: ReturnType<typeof openDb>, entry: string) =>
-		(db.prepare("SELECT COUNT(*) AS n FROM versions WHERE entry_id = ? AND kind = 'publish'").get(entry) as { n: number }).n;
+		(
+			db.prepare("SELECT COUNT(*) AS n FROM versions WHERE entry_id = ? AND kind = 'publish'").get(entry) as {
+				n: number;
+			}
+		).n;
 
 	it('keeps the newest 50 publish versions of an entry by default, and only of that entry', () => {
 		const db = openDb(':memory:');
@@ -44,7 +51,9 @@ describe('retention of publish versions', () => {
 		for (let i = 0; i < 60; i++) versions.record('posts', 'a', String(JSON.stringify({ i })), 'publish', null);
 		expect(count(db, 'a')).toBe(50);
 		expect(count(db, 'other')).toBe(1);
-		const oldest = db.prepare("SELECT data FROM versions WHERE entry_id = 'a' ORDER BY id LIMIT 1").get() as { data: string };
+		const oldest = db.prepare("SELECT data FROM versions WHERE entry_id = 'a' ORDER BY id LIMIT 1").get() as {
+			data: string;
+		};
 		expect(JSON.parse(oldest.data)).toEqual({ i: 10 });
 	});
 

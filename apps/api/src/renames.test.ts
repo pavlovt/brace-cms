@@ -17,7 +17,9 @@ const seeded = () => {
 	const db = openDb(':memory:');
 	createApp({ config: before, db });
 	const result = importData(db, before, {
-		entries: [{ collection: 'pages', id: 'p', data: { title: { en: 'Home', bg: 'Начало' }, note: 'n' }, published: true }],
+		entries: [
+			{ collection: 'pages', id: 'p', data: { title: { en: 'Home', bg: 'Начало' }, note: 'n' }, published: true },
+		],
 	});
 	expect(result.problems).toEqual([]);
 	return db;
@@ -32,7 +34,9 @@ describe('field renames', () => {
 	it('keeps the server from starting until the values are moved', () => {
 		const db = seeded();
 		expect(() => createApp({ config: after, db })).toThrow(/brace-cms rename/);
-		expect(pendingRenames(db, after)).toEqual([{ collection: 'pages', from: 'title', to: 'heading', entries: 1, versions: 2 }]);
+		expect(pendingRenames(db, after)).toEqual([
+			{ collection: 'pages', from: 'title', to: 'heading', entries: 1, versions: 2 },
+		]);
 	});
 
 	it('moves drafts, published copies and versions, localized values included', () => {

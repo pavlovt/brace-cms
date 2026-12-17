@@ -23,6 +23,8 @@ export const load: PageServerLoad = async ({ url }) => {
 		const value = url.searchParams.get(name)?.trim();
 		if (value) query.set(name, (values[name] = value));
 	}
-	const list = await apiOrError<{ docs: AuditEntry[]; total: number; page: number; limit: number }>(`/api/audit?${query}`);
+	const list = await apiOrError<{ docs: AuditEntry[]; total: number; page: number; limit: number }>(
+		`/api/audit?${query}`,
+	);
 	return { list, filters: values };
 };

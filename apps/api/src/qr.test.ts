@@ -4,12 +4,18 @@ import { formatBits, qrMatrix, qrSvg, reedSolomon, versionBits } from './qr.ts';
 describe('QR codes', () => {
 	it('computes the published error-correction codewords', () => {
 		// "HELLO WORLD" at 1-M, and the example of ISO 18004 Annex I
-		expect(reedSolomon([32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236, 17, 236, 17], 10)).toEqual([196, 35, 39, 119, 235, 215, 231, 226, 93, 23]);
-		expect(reedSolomon([16, 32, 12, 86, 97, 128, 236, 17, 236, 17, 236, 17, 236, 17, 236, 17], 10)).toEqual([165, 36, 212, 193, 237, 54, 199, 135, 44, 85]);
+		expect(reedSolomon([32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236, 17, 236, 17], 10)).toEqual([
+			196, 35, 39, 119, 235, 215, 231, 226, 93, 23,
+		]);
+		expect(reedSolomon([16, 32, 12, 86, 97, 128, 236, 17, 236, 17, 236, 17, 236, 17, 236, 17], 10)).toEqual([
+			165, 36, 212, 193, 237, 54, 199, 135, 44, 85,
+		]);
 	});
 
 	it('computes the published format and version bits', () => {
-		expect([0, 1, 2, 3, 4, 5, 6, 7].map(formatBits)).toEqual([0x5412, 0x5125, 0x5e7c, 0x5b4b, 0x45f9, 0x40ce, 0x4f97, 0x4aa0]);
+		expect([0, 1, 2, 3, 4, 5, 6, 7].map(formatBits)).toEqual([
+			0x5412, 0x5125, 0x5e7c, 0x5b4b, 0x45f9, 0x40ce, 0x4f97, 0x4aa0,
+		]);
 		expect([7, 8, 9, 10].map(versionBits)).toEqual([0x07c94, 0x085bc, 0x09a99, 0x0a4d3]);
 	});
 
@@ -28,7 +34,23 @@ describe('QR codes', () => {
 		const version = (n - 17) / 4;
 		const bit = (x: number, y: number) => (m[y][x] ? 1 : 0);
 
-		const first = [[8, 0], [8, 1], [8, 2], [8, 3], [8, 4], [8, 5], [8, 7], [8, 8], [7, 8], [5, 8], [4, 8], [3, 8], [2, 8], [1, 8], [0, 8]];
+		const first = [
+			[8, 0],
+			[8, 1],
+			[8, 2],
+			[8, 3],
+			[8, 4],
+			[8, 5],
+			[8, 7],
+			[8, 8],
+			[7, 8],
+			[5, 8],
+			[4, 8],
+			[3, 8],
+			[2, 8],
+			[1, 8],
+			[0, 8],
+		];
 		const second = Array.from({ length: 15 }, (_, i) => (i < 8 ? [n - 1 - i, 8] : [8, n - 15 + i]));
 		const value = (cells: number[][]) => cells.reduce((sum, [x, y], i) => sum | (bit(x, y) << i), 0);
 		const format = value(first);
@@ -52,7 +74,11 @@ describe('QR codes', () => {
 			return centres.some((cx) =>
 				centres.some(
 					(cy) =>
-						!(cx === 6 && cy === 6) && !(cx === 6 && cy === edge) && !(cx === edge && cy === 6) && Math.abs(x - cx) <= 2 && Math.abs(y - cy) <= 2,
+						!(cx === 6 && cy === 6) &&
+						!(cx === 6 && cy === edge) &&
+						!(cx === edge && cy === 6) &&
+						Math.abs(x - cx) <= 2 &&
+						Math.abs(y - cy) <= 2,
 				),
 			);
 		};
@@ -76,12 +102,17 @@ describe('QR codes', () => {
 				for (const x of [right, right - 1]) if (!isPattern(x, y)) bits.push(bit(x, y) ^ (masked(x, y) ? 1 : 0));
 			}
 		}
-		const words = Array.from({ length: tables.total[version - 1] }, (_, i) => parseInt(bits.slice(i * 8, i * 8 + 8).join(''), 2));
+		const words = Array.from({ length: tables.total[version - 1] }, (_, i) =>
+			parseInt(bits.slice(i * 8, i * 8 + 8).join(''), 2),
+		);
 
 		const count = tables.blocks[version - 1];
 		const ec = tables.ec[version - 1];
 		const length = tables.total[version - 1] - count * ec;
-		const sizes = Array.from({ length: count }, (_, i) => Math.floor(length / count) + (i >= count - (length % count) ? 1 : 0));
+		const sizes = Array.from(
+			{ length: count },
+			(_, i) => Math.floor(length / count) + (i >= count - (length % count) ? 1 : 0),
+		);
 		const blocks = sizes.map(() => [] as number[]);
 		let at = 0;
 		for (let i = 0; i < Math.max(...sizes); i++) sizes.forEach((size, b) => i < size && blocks[b].push(words[at++]));
@@ -104,18 +135,34 @@ describe('QR codes', () => {
 		expect(stream.slice(0, 4)).toBe('0100');
 		const head = version < 10 ? 12 : 20;
 		const size = parseInt(stream.slice(4, head), 2);
-		return Buffer.from(Array.from({ length: size }, (_, i) => parseInt(stream.slice(head + i * 8, head + i * 8 + 8), 2))).toString('utf8');
+		return Buffer.from(
+			Array.from({ length: size }, (_, i) => parseInt(stream.slice(head + i * 8, head + i * 8 + 8), 2)),
+		).toString('utf8');
 	};
 
 	it('can be read back at every version it supports', () => {
-		const cases = [[1, 1], [14, 1], [15, 2], [26, 2], [42, 3], [62, 4], [84, 5], [106, 6], [122, 7], [152, 8], [180, 9], [213, 10]];
+		const cases = [
+			[1, 1],
+			[14, 1],
+			[15, 2],
+			[26, 2],
+			[42, 3],
+			[62, 4],
+			[84, 5],
+			[106, 6],
+			[122, 7],
+			[152, 8],
+			[180, 9],
+			[213, 10],
+		];
 		for (const [length, version] of cases) {
 			const text = 'brace-cms '.repeat(22).slice(0, length);
 			const modules = qrMatrix(text)!;
 			expect(modules.length).toBe(17 + 4 * version);
 			expect(read(modules)).toBe(text);
 		}
-		const uri = 'otpauth://totp/brace-cms:j%C3%BCrgen%40example.com?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=brace-cms';
+		const uri =
+			'otpauth://totp/brace-cms:j%C3%BCrgen%40example.com?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=brace-cms';
 		expect(read(qrMatrix(uri)!)).toBe(uri);
 		expect(read(qrMatrix('Юрген')!)).toBe('Юрген');
 	});

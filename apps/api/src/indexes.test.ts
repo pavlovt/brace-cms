@@ -14,7 +14,10 @@ const fields: Field[] = [
 const config = defineConfig({ collections: [{ slug: 'posts', fields }] });
 
 /** Runs requests and returns SQLite's plan for each query on the entries table. */
-async function plans(run: (call: (path: string, init?: RequestInit) => Response | Promise<Response>) => Promise<unknown>, cfg = config) {
+async function plans(
+	run: (call: (path: string, init?: RequestInit) => Response | Promise<Response>) => Promise<unknown>,
+	cfg = config,
+) {
 	const db = openDb(':memory:');
 	const queries: { sql: string; args: unknown[] }[] = [];
 	const prepare = db.prepare.bind(db);
@@ -38,15 +41,24 @@ async function plans(run: (call: (path: string, init?: RequestInit) => Response 
 	});
 	const { token } = (await setup.json()) as { token: string };
 	const call = (path: string, init: RequestInit = {}) =>
-		app.request(path, { ...init, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...init.headers } });
-	for (const rating of [1, 2, 3]) await call('/api/posts?publish=1', { method: 'POST', body: JSON.stringify({ title: `Post ${rating}`, category: 'news', rating }) });
+		app.request(path, {
+			...init,
+			headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...init.headers },
+		});
+	for (const rating of [1, 2, 3])
+		await call('/api/posts?publish=1', {
+			method: 'POST',
+			body: JSON.stringify({ title: `Post ${rating}`, category: 'news', rating }),
+		});
 	queries.length = 0;
 	watching = true;
 	await run(call);
 	return {
 		db,
 		plans: queries.map(({ sql, args }) =>
-			(prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...(args as never[])) as { detail: string }[]).map((row) => row.detail).join('; '),
+			(prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...(args as never[])) as { detail: string }[])
+				.map((row) => row.detail)
+				.join('; '),
 		),
 	};
 }
@@ -54,15 +66,30 @@ async function plans(run: (call: (path: string, init?: RequestInit) => Response 
 describe('indexes from the config', () => {
 	it('makes a draft and a published index for each indexed field, and no others', async () => {
 		const { db } = await plans(async () => {});
-		const names = (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND name GLOB 'idx*'`).all() as { name: string }[]).map((r) => r.name).sort();
+		const names = (
+			db.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND name GLOB 'idx*'`).all() as { name: string }[]
+		)
+			.map((r) => r.name)
+			.sort();
 		expect(names).toEqual(['idx_posts_category', 'idx_posts_rating', 'idxp_posts_category', 'idxp_posts_rating']);
 	});
 
 	it('drops the indexes of a field that stops asking for one', () => {
 		const db = openDb(':memory:');
 		createApp({ config, db });
-		createApp({ config: defineConfig({ collections: [{ slug: 'posts', fields: fields.map((f): Field => (f.name === 'category' ? { ...f, index: false } : f)) }] }), db });
-		const names = (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND name GLOB 'idx*'`).all() as { name: string }[]).map((r) => r.name).sort();
+		createApp({
+			config: defineConfig({
+				collections: [
+					{ slug: 'posts', fields: fields.map((f): Field => (f.name === 'category' ? { ...f, index: false } : f)) },
+				],
+			}),
+			db,
+		});
+		const names = (
+			db.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND name GLOB 'idx*'`).all() as { name: string }[]
+		)
+			.map((r) => r.name)
+			.sort();
 		expect(names).toEqual(['idx_posts_rating', 'idxp_posts_rating']);
 	});
 
@@ -83,9 +110,14 @@ describe('indexes from the config', () => {
 	});
 
 	it('refuses an index on a field it cannot work for', () => {
-		expect(() => defineConfig({ collections: [{ slug: 'posts', fields: [{ name: 'body', type: 'richText', index: true }] }] })).toThrow("can't be indexed");
 		expect(() =>
-			defineConfig({ localization: { locales: ['en', 'bg'] }, collections: [{ slug: 'posts', fields: [{ name: 't', type: 'text', localized: true, index: true }] }] }),
+			defineConfig({ collections: [{ slug: 'posts', fields: [{ name: 'body', type: 'richText', index: true }] }] }),
+		).toThrow("can't be indexed");
+		expect(() =>
+			defineConfig({
+				localization: { locales: ['en', 'bg'] },
+				collections: [{ slug: 'posts', fields: [{ name: 't', type: 'text', localized: true, index: true }] }],
+			}),
 		).toThrow("can't be indexed");
 	});
 });
@@ -94,14 +126,24 @@ describe('indexes for lookups', () => {
 	const planOf = (db: ReturnType<typeof openDb>, sql: string, ...args: (string | number)[]) =>
 		(db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args) as { detail: string }[]).map((row) => row.detail).join('; ');
 	const sqlOf = (db: ReturnType<typeof openDb>, name: string) =>
-		(db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?`).get(name) as { sql: string } | undefined)?.sql;
+		(
+			db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?`).get(name) as
+				| { sql: string }
+				| undefined
+		)?.sql;
 	const withSlug = defineConfig({
 		collections: [{ slug: 'posts', useAsTitle: 'title', fields: [...fields, { name: 'slug', type: 'slug' }] }],
 	});
 
 	it('lists in order, newest first or by a field in either direction, without a temporary sort', async () => {
 		const { plans: found } = await plans(async (call) => {
-			for (const path of ['/api/posts', '/api/posts?sort=-rating', '/api/posts?sort=rating', '/api/posts?draft=1', '/api/posts?draft=1&sort=-rating']) {
+			for (const path of [
+				'/api/posts',
+				'/api/posts?sort=-rating',
+				'/api/posts?sort=rating',
+				'/api/posts?draft=1',
+				'/api/posts?draft=1&sort=-rating',
+			]) {
 				expect((await call(path)).status).toBe(200);
 			}
 		});
@@ -126,7 +168,10 @@ describe('indexes for lookups', () => {
 		await plans(async (call) => {
 			let after = '';
 			for (let i = 0; i < 3; i++) {
-				const res = (await (await call(`/api/posts?sort=-rating&limit=2${after}`)).json()) as { docs: { title: string }[]; next: string | null };
+				const res = (await (await call(`/api/posts?sort=-rating&limit=2${after}`)).json()) as {
+					docs: { title: string }[];
+					next: string | null;
+				};
 				pages.push(res.docs.map((d) => d.title));
 				if (!res.next) break;
 				after = `&after=${res.next}`;
@@ -149,19 +194,44 @@ describe('indexes for lookups', () => {
 		createApp({
 			config: defineConfig({
 				localization: { locales: ['en', 'bg'] },
-				collections: [{ slug: 'posts', useAsTitle: 'title', fields: [{ name: 'title', type: 'text', localized: true }, { name: 'slug', type: 'slug', localized: true }] }],
+				collections: [
+					{
+						slug: 'posts',
+						useAsTitle: 'title',
+						fields: [
+							{ name: 'title', type: 'text', localized: true },
+							{ name: 'slug', type: 'slug', localized: true },
+						],
+					},
+				],
 			}),
 			db,
 		});
-		const names = (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND name GLOB 'idxp_*'`).all() as { name: string }[]).map((r) => r.name).sort();
+		const names = (
+			db.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND name GLOB 'idxp_*'`).all() as {
+				name: string;
+			}[]
+		)
+			.map((r) => r.name)
+			.sort();
 		expect(names).toEqual(['idxp_posts_slug.bg', 'idxp_posts_slug.en']);
-		expect(planOf(db, `SELECT id FROM entries WHERE collection = ? AND site IS ? AND published IS NOT NULL AND json_extract(published, '$.slug."bg"') = ?`, 'posts', 'main', 'x')).toContain(
-			'idxp_posts_slug.bg',
-		);
+		expect(
+			planOf(
+				db,
+				`SELECT id FROM entries WHERE collection = ? AND site IS ? AND published IS NOT NULL AND json_extract(published, '$.slug."bg"') = ?`,
+				'posts',
+				'main',
+				'x',
+			),
+		).toContain('idxp_posts_slug.bg');
 	});
 
 	it('indexes the parent of a tree, in the draft and the published copy', async () => {
-		const tree = defineConfig({ collections: [{ slug: 'posts', tree: true, useAsTitle: 'title', fields: [...fields, { name: 'slug', type: 'slug' }] }] });
+		const tree = defineConfig({
+			collections: [
+				{ slug: 'posts', tree: true, useAsTitle: 'title', fields: [...fields, { name: 'slug', type: 'slug' }] },
+			],
+		});
 		const { db, plans: found } = await plans(async (call) => {
 			expect((await call('/api/posts?where[parent][eq]=none')).status).toBe(200);
 			expect((await call('/api/posts?draft=1&where[parent][eq]=none')).status).toBe(200);
@@ -185,21 +255,47 @@ describe('indexes for lookups', () => {
 			['release_items_entry', 'SELECT 1 FROM release_items WHERE collection = ? AND entry_id = ?', 'posts', 'a'],
 			['release_items_entry', 'DELETE FROM release_items WHERE collection = ? AND entry_id = ?', 'posts', 'a'],
 			['redirects_entry', 'DELETE FROM redirects WHERE collection = ? AND entry_id = ?', 'posts', 'a'],
-			['redirects_path', 'DELETE FROM redirects WHERE entry_id IS NOT NULL AND site IS ? AND locale IS ? AND from_path = ?', 'main', 'en', '/a'],
-			['redirects_path', 'SELECT 1 FROM redirects WHERE entry_id IS NULL AND site IS ? AND locale IS ? AND from_path = ?', 'main', 'en', '/a'],
+			[
+				'redirects_path',
+				'DELETE FROM redirects WHERE entry_id IS NOT NULL AND site IS ? AND locale IS ? AND from_path = ?',
+				'main',
+				'en',
+				'/a',
+			],
+			[
+				'redirects_path',
+				'SELECT 1 FROM redirects WHERE entry_id IS NULL AND site IS ? AND locale IS ? AND from_path = ?',
+				'main',
+				'en',
+				'/a',
+			],
 			['webhook_attempts_delivery', 'SELECT at FROM webhook_attempts WHERE delivery_id = ? ORDER BY id', 1],
-			['webhook_attempts_delivery', 'DELETE FROM webhook_attempts WHERE delivery_id IN (SELECT id FROM webhook_deliveries WHERE webhook_id = ?)', 'w'],
+			[
+				'webhook_attempts_delivery',
+				'DELETE FROM webhook_attempts WHERE delivery_id IN (SELECT id FROM webhook_deliveries WHERE webhook_id = ?)',
+				'w',
+			],
 			['webhook_deliveries_webhook', 'DELETE FROM webhook_deliveries WHERE webhook_id = ?', 'w'],
-			['webhook_deliveries_webhook', 'SELECT * FROM webhook_deliveries WHERE webhook_id = ? ORDER BY id DESC LIMIT 50', 'w'],
+			[
+				'webhook_deliveries_webhook',
+				'SELECT * FROM webhook_deliveries WHERE webhook_id = ? ORDER BY id DESC LIMIT 50',
+				'w',
+			],
 			['visitor_sessions_visitor', 'DELETE FROM visitor_sessions WHERE visitor_id = ?', 'v'],
 			['visitor_sessions_visitor', 'DELETE FROM visitor_sessions WHERE visitor_id = ? AND token_hash != ?', 'v', 't'],
 			['visitor_sessions_expires', 'DELETE FROM visitor_sessions WHERE expires_at <= ?', 'now'],
-			['automation_runs_created', "DELETE FROM automation_runs WHERE id IN (SELECT id FROM automation_runs WHERE status != 'pending' AND created_at < ? LIMIT 100)", 'then'],
+			[
+				'automation_runs_created',
+				"DELETE FROM automation_runs WHERE id IN (SELECT id FROM automation_runs WHERE status != 'pending' AND created_at < ? LIMIT 100)",
+				'then',
+			],
 		];
 		for (const [index, sql, ...args] of lookups) {
 			const plan = planOf(db, sql, ...args);
 			expect(plan, sql).toMatch(new RegExp(`USING (COVERING )?INDEX ${index}\\b`));
-			expect(plan, sql).not.toMatch(/SCAN (release_items|redirects|webhook_attempts|webhook_deliveries|visitor_sessions|automation_runs)\b/);
+			expect(plan, sql).not.toMatch(
+				/SCAN (release_items|redirects|webhook_attempts|webhook_deliveries|visitor_sessions|automation_runs)\b/,
+			);
 		}
 	});
 
@@ -224,7 +320,8 @@ describe('indexes for lookups', () => {
 			`);
 			const wanted = sqlOf(first, 'idxp_posts_category')!;
 			expect(sqlOf(first, 'idxp_posts_rating')).not.toBe(wanted.replace('category', 'rating'));
-			const rootOf = (d: typeof first, name: string) => d.prepare(`SELECT rootpage FROM sqlite_master WHERE name = ?`).get(name);
+			const rootOf = (d: typeof first, name: string) =>
+				d.prepare(`SELECT rootpage FROM sqlite_master WHERE name = ?`).get(name);
 			const order = rootOf(first, 'entries_order');
 			first.close();
 
@@ -250,7 +347,9 @@ describe('indexes for lookups', () => {
 	it('replaces a unique index whose definition changed', () => {
 		const db = openDb(':memory:');
 		createApp({ config: withSlug, db });
-		db.exec(`DROP INDEX uniq_posts_slug; CREATE UNIQUE INDEX uniq_posts_slug ON entries (json_extract(data, '$.slug'))`);
+		db.exec(
+			`DROP INDEX uniq_posts_slug; CREATE UNIQUE INDEX uniq_posts_slug ON entries (json_extract(data, '$.slug'))`,
+		);
 		createApp({ config: withSlug, db });
 		expect(sqlOf(db, 'uniq_posts_slug')).toContain(`WHERE collection = 'posts'`);
 	});
@@ -258,7 +357,8 @@ describe('indexes for lookups', () => {
 
 describe('durability', () => {
 	it('uses synchronous NORMAL unless asked for FULL', () => {
-		const pragma = (db: ReturnType<typeof openDb>) => (db.prepare('PRAGMA synchronous').get() as { synchronous: number }).synchronous;
+		const pragma = (db: ReturnType<typeof openDb>) =>
+			(db.prepare('PRAGMA synchronous').get() as { synchronous: number }).synchronous;
 		expect(pragma(openDb(':memory:'))).toBe(1);
 		expect(pragma(openDb(':memory:', { synchronous: 'full' }))).toBe(2);
 	});

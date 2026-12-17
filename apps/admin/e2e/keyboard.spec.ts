@@ -144,7 +144,9 @@ test.describe('the rich text toolbar', () => {
 		// the dialog starts from the link there is, and empty takes it away
 		await editor.locator('a').click();
 		await page.getByRole('button', { name: 'Link', exact: true }).click();
-		await expect(dialog.getByLabel('Link address (leave empty to remove the link)')).toHaveValue('https://example.com/docs');
+		await expect(dialog.getByLabel('Link address (leave empty to remove the link)')).toHaveValue(
+			'https://example.com/docs',
+		);
 		await dialog.getByLabel('Link address (leave empty to remove the link)').fill('');
 		await dialog.getByRole('button', { name: 'Apply' }).click();
 		await expect(editor.locator('a')).toHaveCount(0);

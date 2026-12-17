@@ -51,7 +51,11 @@ test('a save that fails keeps the form and says so', async ({ page, api }) => {
 	await page.goto(`/posts/${id}`);
 	await field(page, 'Title').fill('Typed, not stored');
 	await page.route(/\?\/save/, (route) =>
-		route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ type: 'error', error: { message: 'Internal Error' } }) }),
+		route.fulfill({
+			status: 500,
+			contentType: 'application/json',
+			body: JSON.stringify({ type: 'error', error: { message: 'Internal Error' } }),
+		}),
 	);
 	await page.getByRole('button', { name: 'Save draft' }).click();
 	await expect(toast(page, 'The request failed. Your changes are still here; try again.')).toBeVisible();
@@ -274,13 +278,19 @@ test('moving the stage waits for the autosave on its way', async ({ page, api })
 	await page.getByLabel('Move to stage').selectOption('review');
 	await page.getByRole('button', { name: 'Move', exact: true }).click();
 	await expect(toast(page, 'Moved')).toBeVisible();
-	await expect(toast(page, 'This entry changed since you opened it. Copy what you need, then reload the page.')).toHaveCount(0);
+	await expect(
+		toast(page, 'This entry changed since you opened it. Copy what you need, then reload the page.'),
+	).toHaveCount(0);
 	const doc = await api('GET', `/api/pages/${entry.id}?draft=1&locale=all`);
 	expect(doc.stage).toBe('review');
 	expect(doc.title.en).toBe('Typed before moving');
 });
 
-test('the lock found while the page is open makes the rich text read only, and taking over keeps what was typed', async ({ page, browser, api }) => {
+test('the lock found while the page is open makes the rich text read only, and taking over keeps what was typed', async ({
+	page,
+	browser,
+	api,
+}) => {
 	const { id } = await newPost(api);
 	await page.clock.install();
 	await page.goto(`/posts/${id}`);

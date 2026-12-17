@@ -98,7 +98,11 @@ export function createContext({
 		if (res.status === 204) return undefined;
 		const answer = await res.json();
 		if (res.status === 404 && method === 'GET') return null;
-		if (!res.ok) throw Object.assign(new Error(`${method} ${url}: ${res.status} ${JSON.stringify(answer)}`), { status: res.status, body: answer });
+		if (!res.ok)
+			throw Object.assign(new Error(`${method} ${url}: ${res.status} ${JSON.stringify(answer)}`), {
+				status: res.status,
+				body: answer,
+			});
 		return answer;
 	};
 
@@ -109,14 +113,20 @@ export function createContext({
 		...extra,
 	});
 	const pathOf = (collection: string, id: string) =>
-		config.collections.find((c) => c.slug === collection)?.single ? `/api/${collection}` : `/api/${collection}/${encodeURIComponent(id)}`;
+		config.collections.find((c) => c.slug === collection)?.single
+			? `/api/${collection}`
+			: `/api/${collection}/${encodeURIComponent(id)}`;
 	const flag = (on: boolean | undefined) => (on ? 1 : undefined);
 
 	return {
 		content: {
 			get: async (collection, id, o = {}) => {
 				need('content.get', 'content:read');
-				return (await request('GET', pathOf(collection, id), entryQuery(o, { draft: flag(o.draft) }))) as AccessDoc | null;
+				return (await request(
+					'GET',
+					pathOf(collection, id),
+					entryQuery(o, { draft: flag(o.draft) }),
+				)) as AccessDoc | null;
 			},
 			list: async (collection, o = {}) => {
 				need('content.list', 'content:read');
@@ -125,16 +135,31 @@ export function createContext({
 					for (const [op, value] of Object.entries(conditions)) where[`where[${field}][${op}]`] = String(value);
 				}
 				const query = entryQuery(o, { draft: flag(o.draft), sort: o.sort, limit: o.limit, page: o.page, ...where });
-				return (await request('GET', `/api/${collection}`, query)) as { docs: AccessDoc[]; total: number; page: number; limit: number };
+				return (await request('GET', `/api/${collection}`, query)) as {
+					docs: AccessDoc[];
+					total: number;
+					page: number;
+					limit: number;
+				};
 			},
 			create: async (collection, data, o = {}) => {
 				needPublishing('content.create', o.publish);
 				const single = config.collections.find((c) => c.slug === collection)?.single;
-				return (await request(single ? 'PATCH' : 'POST', `/api/${collection}`, entryQuery(o, { publish: flag(o.publish) }), data)) as AccessDoc;
+				return (await request(
+					single ? 'PATCH' : 'POST',
+					`/api/${collection}`,
+					entryQuery(o, { publish: flag(o.publish) }),
+					data,
+				)) as AccessDoc;
 			},
 			update: async (collection, id, data, o = {}) => {
 				needPublishing('content.update', o.publish);
-				return (await request('PATCH', pathOf(collection, id), entryQuery(o, { publish: flag(o.publish) }), data)) as AccessDoc;
+				return (await request(
+					'PATCH',
+					pathOf(collection, id),
+					entryQuery(o, { publish: flag(o.publish) }),
+					data,
+				)) as AccessDoc;
 			},
 			publish: async (collection, id, o = {}) => {
 				need('content.publish', 'content:publish');
@@ -152,7 +177,10 @@ export function createContext({
 		media: {
 			get: async (id) => {
 				need('media.get', 'media:read');
-				return (await request('GET', `/api/media/${encodeURIComponent(id)}`, { site: site ?? undefined })) as Record<string, unknown> | null;
+				return (await request('GET', `/api/media/${encodeURIComponent(id)}`, { site: site ?? undefined })) as Record<
+					string,
+					unknown
+				> | null;
 			},
 			list: async (o = {}) => {
 				need('media.list', 'media:read');

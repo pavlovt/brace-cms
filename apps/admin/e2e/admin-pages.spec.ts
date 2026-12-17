@@ -23,7 +23,9 @@ test.describe('dashboard', () => {
 		const waiting = await api('POST', '/api/pages?locale=all', { title: { en: unique('Waiting') } });
 		await api('POST', `/api/pages/${waiting.id}/stage`, { stage: 'review' });
 		await page.goto('/');
-		await expect(page.getByRole('region', { name: 'Recently changed' }).getByRole('link', { name: recent.title })).toBeVisible();
+		await expect(
+			page.getByRole('region', { name: 'Recently changed' }).getByRole('link', { name: recent.title }),
+		).toBeVisible();
 		const review = page.getByRole('region', { name: 'Waiting for review' });
 		const item = review.getByRole('listitem').filter({ hasText: waiting.title.en });
 		await expect(item).toContainText('In review');
@@ -42,7 +44,10 @@ test.describe('dashboard', () => {
 
 		const page = await pageWithToken(browser, user.token);
 		await page.goto('/');
-		const scheduled = page.getByRole('region', { name: 'Scheduled' }).getByRole('listitem').filter({ hasText: post.title });
+		const scheduled = page
+			.getByRole('region', { name: 'Scheduled' })
+			.getByRole('listitem')
+			.filter({ hasText: post.title });
 		await expect(scheduled).toContainText(/Publishes .*2031/);
 		const tasks = page.getByRole('region', { name: 'My tasks' });
 		await expect(tasks.getByRole('listitem').filter({ hasText: task })).toContainText(post.title);
@@ -117,7 +122,10 @@ test('a backup is made and downloaded', async ({ page }) => {
 	await expect(page.getByRole('link', { name: /^Download: / })).toHaveCount(before + 1);
 
 	const download = page.waitForEvent('download');
-	await page.getByRole('link', { name: /^Download: / }).first().click();
+	await page
+		.getByRole('link', { name: /^Download: / })
+		.first()
+		.click();
 	const file = await download;
 	const bytes = Buffer.concat(await (await file.createReadStream()).toArray());
 	// an SQLite database

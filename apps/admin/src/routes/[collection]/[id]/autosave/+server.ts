@@ -18,5 +18,10 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const result = await api<Doc>(path, { method: 'PATCH', body: cleanDoc(collection, body.doc), headers });
 	if (!result.ok) return json({ ok: false, issues: result.issues ?? {} }, { status: result.status });
 	// the version the next autosave or save starts from
-	return json({ ok: true, status: result.data.status, updatedAt: result.data.updatedAt, version: result.etag?.replaceAll('"', '') ?? '' });
+	return json({
+		ok: true,
+		status: result.data.status,
+		updatedAt: result.data.updatedAt,
+		version: result.etag?.replaceAll('"', '') ?? '',
+	});
 };

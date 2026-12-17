@@ -7,7 +7,11 @@ const paragraph = (...content: unknown[]) => ({ type: 'doc', content: [{ type: '
 
 /** A fake DeepL that answers `[BG] text`, and remembers what it was asked. */
 function setup({ key = 'k:fx', status = 200 } = {}) {
-	const asked: { url: string; authorization: string; body: { text: string[]; source_lang: string; target_lang: string } }[] = [];
+	const asked: {
+		url: string;
+		authorization: string;
+		body: { text: string[]; source_lang: string; target_lang: string };
+	}[] = [];
 	const config = defineConfig({
 		localization: { locales: ['en', 'bg'], defaultLocale: 'en' },
 		translation: { deepl: { key } },
@@ -17,7 +21,15 @@ function setup({ key = 'k:fx', status = 200 } = {}) {
 				fields: [
 					{ name: 'title', type: 'text', localized: true },
 					{ name: 'body', type: 'richText', localized: true },
-					{ name: 'rows', type: 'array', localized: true, fields: [{ name: 'label', type: 'text' }, { name: 'count', type: 'number' }] },
+					{
+						name: 'rows',
+						type: 'array',
+						localized: true,
+						fields: [
+							{ name: 'label', type: 'text' },
+							{ name: 'count', type: 'number' },
+						],
+					},
 					{ name: 'note', type: 'text' },
 				],
 			},
@@ -27,7 +39,9 @@ function setup({ key = 'k:fx', status = 200 } = {}) {
 		const body = JSON.parse(String(init.body));
 		asked.push({ url, authorization: (init.headers as Record<string, string>).authorization, body });
 		if (status !== 200) return new Response('{}', { status });
-		return Response.json({ translations: body.text.map((text: string) => ({ text: `[${body.target_lang}] ${text}` })) });
+		return Response.json({
+			translations: body.text.map((text: string) => ({ text: `[${body.target_lang}] ${text}` })),
+		});
 	}) as unknown as typeof fetch;
 	const app = createApp({ config, db: openDb(':memory:'), translateFetch });
 	return { app, asked };
@@ -94,7 +108,11 @@ test('translates the empty values of a locale and marks them for review', async 
 
 	// a person's change clears the mark of what they changed, and only that
 	await call('PATCH', `${entry}?locale=bg`, { title: 'Здравей' });
-	expect((await call('GET', `${entry}/translations`)).body.bg.fields).toEqual({ title: 'ok', body: 'review', rows: 'review' });
+	expect((await call('GET', `${entry}/translations`)).body.bg.fields).toEqual({
+		title: 'ok',
+		body: 'review',
+		rows: 'review',
+	});
 
 	// nothing is empty any more, so DeepL isn't asked again
 	expect((await call('POST', `${entry}/translate`, { from: 'en', to: 'bg' })).body).toEqual({ translated: [] });
@@ -134,6 +152,9 @@ test('says what DeepL refused, and changes nothing', async () => {
 	const { body: created } = await call('POST', '/api/posts?locale=all', english);
 	const res = await call('POST', `/api/posts/${created.id}/translate`, { from: 'en', to: 'bg' });
 	expect(res.status).toBe(502);
-	expect(res.body).toEqual({ error: 'translation_failed', message: 'DeepL answered 456: the character limit is used up' });
+	expect(res.body).toEqual({
+		error: 'translation_failed',
+		message: 'DeepL answered 456: the character limit is used up',
+	});
 	expect((await call('GET', `/api/posts/${created.id}?draft=1&locale=all`)).body.title.bg).toBe(undefined);
 });

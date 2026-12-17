@@ -59,7 +59,9 @@ const send = async (method: string, path: string, body?: unknown, auth = true) =
 const make = async (slug: string, body: unknown) => (await send('POST', `/api/${slug}?publish=1`, body)).body;
 const file = (id: string) =>
 	db
-		.prepare("INSERT INTO media (id, filename, mime_type, size, created_at) VALUES (?, ?, 'application/pdf', 1, '2020-01-01T00:00:00.000Z')")
+		.prepare(
+			"INSERT INTO media (id, filename, mime_type, size, created_at) VALUES (?, ?, 'application/pdf', 1, '2020-01-01T00:00:00.000Z')",
+		)
 		.run(id, `${id}.pdf`);
 /** The queries a request made: their SQL, with the values bound to them. */
 const watch = async (path: string) => {
@@ -121,7 +123,9 @@ describe('files in a list', () => {
 
 	it('are looked up in chunks, so a long list stays below the limit on variables', async () => {
 		const ids = Array.from({ length: 1200 }, (_, i) => `f${i}`);
-		const insert = db.prepare("INSERT INTO media (id, filename, mime_type, size, created_at) VALUES (?, ?, 'application/pdf', 1, '2020-01-01T00:00:00.000Z')");
+		const insert = db.prepare(
+			"INSERT INTO media (id, filename, mime_type, size, created_at) VALUES (?, ?, 'application/pdf', 1, '2020-01-01T00:00:00.000Z')",
+		);
 		for (const id of ids) insert.run(id, `${id}.pdf`);
 		const a = await make('articles', { title: 'A', gallery: ids });
 		const res = await watch(`/api/articles/${a.id}?depth=1`);
@@ -153,7 +157,10 @@ describe('the path of a tree', () => {
 		await send('POST', `/api/pages/${a.id}/unpublish`);
 		await send('POST', `/api/pages/${b.id}/publish`);
 		expect((await send('GET', '/api/pages', undefined, false)).body.docs.map((d: any) => d.path)).toEqual([null]);
-		expect((await send('GET', '/api/pages?draft=1&sort=title')).body.docs.map((d: any) => d.path)).toEqual(['/a', '/a/b']);
+		expect((await send('GET', '/api/pages?draft=1&sort=title')).body.docs.map((d: any) => d.path)).toEqual([
+			'/a',
+			'/a/b',
+		]);
 	});
 });
 
@@ -163,11 +170,18 @@ describe('a field the reader may not see', () => {
 		const editor = await make('people', { name: 'Editor', photo: undefined });
 		const author = await make('people', { name: 'Author' });
 		const a = await make('articles', { title: 'A', author: author.id, editor: editor.id, badge: 'secret-file' });
-		for (const path of ['/api/articles?depth=2', `/api/articles/${a.id}?depth=2`, `/api/articles?depth=1&select=editor,badge,title`]) {
+		for (const path of [
+			'/api/articles?depth=2',
+			`/api/articles/${a.id}?depth=2`,
+			`/api/articles?depth=1&select=editor,badge,title`,
+		]) {
 			const res = await watch(path);
 			expect(res.status, path).toBe(200);
 			expect(JSON.stringify(res.body), path).not.toMatch(/Editor|secret-file/);
-			expect(queries.filter((q) => q.includes(editor.id) || q.includes('secret-file')), path).toEqual([]);
+			expect(
+				queries.filter((q) => q.includes(editor.id) || q.includes('secret-file')),
+				path,
+			).toEqual([]);
 		}
 		// the reader who may see them gets them
 		queries = [];
@@ -225,7 +239,10 @@ describe('a field rule', () => {
 	beforeEach(() => boot(rules as never));
 
 	it('runs once for each related entry, however many point to it', async () => {
-		const targets = [await make('targets', { name: 'T1', secret: 's' }), await make('targets', { name: 'T2', secret: 's' })];
+		const targets = [
+			await make('targets', { name: 'T1', secret: 's' }),
+			await make('targets', { name: 'T2', secret: 's' }),
+		];
 		for (let i = 0; i < 3; i++) await make('holders', { title: `H${i}`, targets: targets.map((t) => t.id) });
 		// holders of holders: depth 2 reads the targets of a target too
 		rulesRun.length = 0;
@@ -240,7 +257,9 @@ describe('a field rule', () => {
 		const owner = await make('targets', { name: 'Owner' });
 		const entry = await make('owned', { title: 'O', owner: owner.id });
 		// written past the rules that guard writes, which see no entry to read from
-		db.prepare("UPDATE entries SET data = json_set(data, '$.asId', 'x', '$.asEntry', 'y'), published = json_set(published, '$.asId', 'x', '$.asEntry', 'y') WHERE id = ?").run(entry.id);
+		db.prepare(
+			"UPDATE entries SET data = json_set(data, '$.asId', 'x', '$.asEntry', 'y'), published = json_set(published, '$.asId', 'x', '$.asEntry', 'y') WHERE id = ?",
+		).run(entry.id);
 		for (const path of [`/api/owned/${entry.id}?depth=1`, '/api/owned?depth=1']) {
 			const res = await send('GET', path, undefined, false);
 			const doc = res.body.docs?.[0] ?? res.body;
@@ -288,7 +307,9 @@ describe('what a list does not follow', () => {
 	/** Points a stored entry (draft and published copy) at something the API wouldn't let it. */
 	const point = (id: string, field: string, value: unknown) =>
 		db
-			.prepare("UPDATE entries SET data = json_set(data, '$.' || ?, json(?)), published = json_set(published, '$.' || ?, json(?)) WHERE id = ?")
+			.prepare(
+				"UPDATE entries SET data = json_set(data, '$.' || ?, json(?)), published = json_set(published, '$.' || ?, json(?)) WHERE id = ?",
+			)
 			.run(field, JSON.stringify(value), field, JSON.stringify(value), id);
 	const read = (path: string) => watch(`${path}${path.includes('?') ? '&' : '?'}site=main&depth=3`);
 
@@ -310,10 +331,19 @@ describe('what a list does not follow', () => {
 			expect(doc.buddy, path).toBeNull();
 			// an id into a collection the reader can't read stays an id
 			expect(doc.vault, path).toBe(vault);
-			expect(doc.friends.map((f: any) => f?.title ?? null), path).toEqual([null, 'Friend']);
+			expect(
+				doc.friends.map((f: any) => f?.title ?? null),
+				path,
+			).toEqual([null, 'Friend']);
 			// the vault is never looked up, nor what the entries left out point to (only they point to `deep`)
-			expect(queries.filter((q) => q.includes(vault)), path).toEqual([]);
-			expect(queries.filter((q) => q.includes(deep)), path).toEqual([]);
+			expect(
+				queries.filter((q) => q.includes(vault)),
+				path,
+			).toEqual([]);
+			expect(
+				queries.filter((q) => q.includes(deep)),
+				path,
+			).toEqual([]);
 			expect(JSON.stringify(doc), path).not.toContain('Deep');
 		}
 	});

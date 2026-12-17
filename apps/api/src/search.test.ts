@@ -28,7 +28,23 @@ describe('search query', () => {
 		const db = openDb(':memory:');
 		syncSearch(db, config);
 		const query = db.prepare('SELECT rowid FROM entries_search WHERE entries_search MATCH ?');
-		const inputs = ['"""', '""""', '***', 'NEAR(a b)', 'AND OR NOT', '{d}: x', '^abc', 'a"b"c', '\u0000abc\u0000', '\ud800abc', '"éte"', '---', '(((', 'abc*', "a'b'c"];
+		const inputs = [
+			'"""',
+			'""""',
+			'***',
+			'NEAR(a b)',
+			'AND OR NOT',
+			'{d}: x',
+			'^abc',
+			'a"b"c',
+			'\u0000abc\u0000',
+			'\ud800abc',
+			'"éte"',
+			'---',
+			'(((',
+			'abc*',
+			"a'b'c",
+		];
 		for (const input of inputs) {
 			const match = searchMatch(input, ['d', 'p']);
 			if (match !== null) expect(() => query.all(match), input).not.toThrow();
@@ -41,10 +57,12 @@ describe('search index', () => {
 		const db = openDb(':memory:');
 		syncSearch(db, config);
 		const found = (column: string, word: string) =>
-			db.prepare('SELECT count(*) AS n FROM entries_search WHERE entries_search MATCH ?').get(searchMatch(word, [column])) as { n: number };
-		db.prepare("INSERT INTO entries (id, collection, data, created_at, updated_at) VALUES ('1', 'pages', ?, '', '')").run(
-			JSON.stringify({ title: 'Draft words' }),
-		);
+			db
+				.prepare('SELECT count(*) AS n FROM entries_search WHERE entries_search MATCH ?')
+				.get(searchMatch(word, [column])) as { n: number };
+		db.prepare(
+			"INSERT INTO entries (id, collection, data, created_at, updated_at) VALUES ('1', 'pages', ?, '', '')",
+		).run(JSON.stringify({ title: 'Draft words' }));
 		expect([found('d', 'draft').n, found('p', 'draft').n]).toEqual([1, 0]);
 		db.exec('UPDATE entries SET published = data');
 		expect(found('p', 'draft').n).toBe(1);
@@ -83,7 +101,10 @@ const search = async (words: string, query = '') => {
 	expect(total).toBe(docs.length);
 	return docs.map((doc) => doc.id);
 };
-const paragraph = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+const paragraph = (text: string) => ({
+	type: 'doc',
+	content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+});
 
 describe('full-text search', () => {
 	beforeEach(() => start(example));
@@ -101,7 +122,17 @@ describe('full-text search', () => {
 		});
 		await make('posts', { title: 'Another' });
 		// part of a word, any case, with or without accents
-		for (const word of ['Kubernetes', 'ubernet', 'KUBERNETES', 'ЯБЪЛ', 'cafe', 'quotable', 'blockword', 'described', 'Photographer']) {
+		for (const word of [
+			'Kubernetes',
+			'ubernet',
+			'KUBERNETES',
+			'ЯБЪЛ',
+			'cafe',
+			'quotable',
+			'blockword',
+			'described',
+			'Photographer',
+		]) {
 			expect(await search(word), word).toEqual([id]);
 		}
 		expect(await search('kubernetes quotable')).toEqual([id]);
@@ -114,7 +145,10 @@ describe('full-text search', () => {
 	});
 
 	it('puts the best match first, unless a sort is given', async () => {
-		const once = await make('posts', { title: 'A walnut', seo: { description: 'a long text about many other things entirely' } });
+		const once = await make('posts', {
+			title: 'A walnut',
+			seo: { description: 'a long text about many other things entirely' },
+		});
 		const often = await make('posts', { title: 'Walnut walnut', seo: { description: 'walnut' } });
 		expect(await search('walnut')).toEqual([often, once]);
 		expect(await search('walnut', '&sort=title')).toEqual([once, often]);
@@ -144,7 +178,13 @@ describe('full-text search', () => {
 		await start(
 			defineConfig({
 				collections: [
-					{ slug: 'posts', fields: [{ name: 'title', type: 'text' }, { name: 'secret', type: 'text', access: { read: () => true } }] },
+					{
+						slug: 'posts',
+						fields: [
+							{ name: 'title', type: 'text' },
+							{ name: 'secret', type: 'text', access: { read: () => true } },
+						],
+					},
 				],
 			}),
 		);
@@ -229,7 +269,10 @@ describe('the search index in a database', () => {
 	const withRule = (hidden: boolean) =>
 		defineConfig({
 			collections: [
-				{ slug: 'posts', fields: [{ name: 'notes', type: 'textarea', access: hidden ? { read: () => false } : undefined }] },
+				{
+					slug: 'posts',
+					fields: [{ name: 'notes', type: 'textarea', access: hidden ? { read: () => false } : undefined }],
+				},
 			],
 		});
 

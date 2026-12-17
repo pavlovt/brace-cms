@@ -56,7 +56,10 @@ describe('webhooks', () => {
 describe('createApp', () => {
 	it('close() stops the timers, so the database can be closed without errors after it', async () => {
 		const db = openDb(':memory:');
-		const app = createApp({ config: defineConfig({ collections: [{ slug: 'pages', fields: [{ name: 'title', type: 'text' }] }] }), db });
+		const app = createApp({
+			config: defineConfig({ collections: [{ slug: 'pages', fields: [{ name: 'title', type: 'text' }] }] }),
+			db,
+		});
 		expect(typeof app.close).toBe('function');
 		const before = vi.getTimerCount();
 		app.close();

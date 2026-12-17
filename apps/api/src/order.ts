@@ -27,7 +27,9 @@ export function placeLast(db: DatabaseSync, collection: string, id: string, site
  */
 export function move(db: DatabaseSync, row: Row, to: { after: string | null } | { before: string }) {
 	const ids = (
-		db.prepare('SELECT id FROM entries WHERE collection = ? AND site IS ? ORDER BY sort_order, created_at, id').all(row.collection, row.site) as {
+		db
+			.prepare('SELECT id FROM entries WHERE collection = ? AND site IS ? ORDER BY sort_order, created_at, id')
+			.all(row.collection, row.site) as {
 			id: string;
 		}[]
 	)
@@ -41,7 +43,9 @@ export function move(db: DatabaseSync, row: Row, to: { after: string | null } | 
 
 /** Whether an entry's draft has itself among its parents. */
 export function inCycle(db: DatabaseSync, collection: string, id: string) {
-	const parent = db.prepare(`SELECT json_extract(data, '$.parent') AS parent FROM entries WHERE collection = ? AND id = ?`);
+	const parent = db.prepare(
+		`SELECT json_extract(data, '$.parent') AS parent FROM entries WHERE collection = ? AND id = ?`,
+	);
 	const seen = new Set<string>();
 	for (let next: string | null = id; next; ) {
 		if (seen.has(next)) return next === id;
@@ -69,7 +73,9 @@ export function loadTree(
 		for (let at = 0; at < wanted.length; at += 500) {
 			const chunk = wanted.slice(at, at + 500);
 			const rows = db
-				.prepare(`SELECT id, ${column} AS data FROM entries WHERE collection = ? AND id IN (SELECT value FROM json_each(?))`)
+				.prepare(
+					`SELECT id, ${column} AS data FROM entries WHERE collection = ? AND id IN (SELECT value FROM json_each(?))`,
+				)
 				.all(collection.slug, JSON.stringify(chunk)) as { id: string; data: string | null }[];
 			for (const id of chunk) into.set(id, null);
 			for (const row of rows) into.set(row.id, row.data);

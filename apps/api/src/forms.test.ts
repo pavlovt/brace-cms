@@ -39,7 +39,13 @@ const config = defineConfig({
 			},
 		},
 		{ slug: 'quiet', fields, store: false, notify: { to: ['team@example.com'] } },
-		{ slug: 'guarded', fields, captcha: { provider: 'turnstile', secret: 'shh' }, rateLimit: { max: 2, minutes: 10 }, retentionDays: 30 },
+		{
+			slug: 'guarded',
+			fields,
+			captcha: { provider: 'turnstile', secret: 'shh' },
+			rateLimit: { max: 2, minutes: 10 },
+			retentionDays: 30,
+		},
 	],
 });
 
@@ -56,11 +62,16 @@ const send = async (method: string, path: string, body?: unknown, token?: string
 		body: body === undefined ? undefined : JSON.stringify(body),
 	});
 	const text = await res.text();
-	return { status: res.status, headers: res.headers, body: res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text };
+	return {
+		status: res.status,
+		headers: res.headers,
+		body: res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text,
+	};
 };
 const submit = (form: string, data: unknown) => send('POST', `/api/forms/${form}`, data);
 const list = async (query = '') => (await send('GET', `/api/forms/contact/submissions${query}`, undefined, admin)).body;
-const count = (form: string) => (db.prepare('SELECT count(*) AS n FROM submissions WHERE form = ?').get(form) as { n: number }).n;
+const count = (form: string) =>
+	(db.prepare('SELECT count(*) AS n FROM submissions WHERE form = ?').get(form) as { n: number }).n;
 
 beforeEach(async () => {
 	db = openDb(':memory:');
@@ -90,7 +101,11 @@ describe('forms', () => {
 		expect(total).toBe(1);
 		expect(docs[0]).toMatchObject({ id: result.body.id, name: 'Ann', email: 'ann@example.com' });
 		await vi.waitFor(() => expect(mails).toHaveLength(2));
-		expect(mails[0]).toMatchObject({ to: ['team@example.com'], subject: 'New submission: Contact', replyTo: 'ann@example.com' });
+		expect(mails[0]).toMatchObject({
+			to: ['team@example.com'],
+			subject: 'New submission: Contact',
+			replyTo: 'ann@example.com',
+		});
 		expect(mails[0].text).toContain('Message: Hi');
 		expect(mails[1]).toMatchObject({ to: ['ann@example.com'], subject: 'Thanks', text: 'We got it.' });
 		// the sender's address and browser are nowhere, not in the audit log either
@@ -170,12 +185,16 @@ describe('forms', () => {
 	it('queues the webhook', async () => {
 		await send('POST', '/api/webhooks', { name: 'w', url: 'https://example.com/hook', events: ['form.submit'] }, admin);
 		await submit('contact', { name: 'a' });
-		expect(db.prepare('SELECT count(*) AS n FROM webhook_deliveries WHERE event = ?').get('form.submit')).toEqual({ n: 1 });
+		expect(db.prepare('SELECT count(*) AS n FROM webhook_deliveries WHERE event = ?').get('form.submit')).toEqual({
+			n: 1,
+		});
 	});
 
 	it('deletes submissions past their retention', async () => {
 		const old = new Date(Date.now() - 31 * 86_400_000).toISOString();
-		db.prepare(`INSERT INTO submissions (id, form, data, created_at) VALUES ('old', 'guarded', '{}', ?), ('kept', 'contact', '{}', ?)`).run(old, old);
+		db.prepare(
+			`INSERT INTO submissions (id, form, data, created_at) VALUES ('old', 'guarded', '{}', ?), ('kept', 'contact', '{}', ?)`,
+		).run(old, old);
 		// the purge runs when the server starts
 		createApp({ config, db });
 		expect([count('guarded'), count('contact')]).toEqual([0, 1]);
@@ -196,7 +215,9 @@ describe('forms', () => {
 
 		expect((await list('?where[people][gt]=4')).docs.map((d: any) => d.name)).toEqual(['=1+1']);
 		expect((await list('?sort=name')).docs.map((d: any) => d.name)).toEqual(['=1+1', 'Ann']);
-		expect((await send('GET', '/api/forms/contact/submissions?where[updatedAt][gt]=2020-01-01', undefined, admin)).status).toBe(400);
+		expect(
+			(await send('GET', '/api/forms/contact/submissions?where[updatedAt][gt]=2020-01-01', undefined, admin)).status,
+		).toBe(400);
 		const csv = await list('?format=csv&sort=name');
 		expect(csv.split('\r\n')[0]).toBe('id,createdAt,name,email,message,people,news');
 		expect(csv).toContain(",'=1+1,");

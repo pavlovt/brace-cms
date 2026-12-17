@@ -53,7 +53,19 @@ const valueSchema = (field: Field, shape: Shape, included: Set<string>): JsonSch
 			// a request sends the link
 			return shape === 'write'
 				? { type: 'string', format: 'uri' }
-				: object({ url: string, provider: string, title: string, html: string, author: string, thumbnail: string, width: { type: 'number' }, height: { type: 'number' } }, ['url', 'provider', 'title', 'html']);
+				: object(
+						{
+							url: string,
+							provider: string,
+							title: string,
+							html: string,
+							author: string,
+							thumbnail: string,
+							width: { type: 'number' },
+							height: { type: 'number' },
+						},
+						['url', 'provider', 'title', 'html'],
+					);
 		case 'relation':
 		case 'upload': {
 			const target = field.type === 'upload' ? 'brace.Media' : included.has(field.to) ? typeName(field.to) : null;
@@ -86,7 +98,8 @@ const fieldSchemas = (fields: Field[], shape: Shape, included: Set<string>) => {
 	const required: string[] = [];
 	for (const field of fields) {
 		// a field with a condition or a read rule may be missing; an empty slug is filled in on save
-		const always = !!field.required && !field.condition && !field.access?.read && !(shape === 'write' && field.type === 'slug');
+		const always =
+			!!field.required && !field.condition && !field.access?.read && !(shape === 'write' && field.type === 'slug');
 		if (always) required.push(field.name);
 		const value = valueSchema(field, shape, included);
 		const schema = always || field.type === 'json' ? value : nullable(value);
@@ -116,7 +129,12 @@ const whereSchema = (collection: Collection): JsonSchema => {
 	const op = (kind: FilterKind, name: Operator): JsonSchema =>
 		name === 'exists' || kind === 'boolean' ? { type: 'boolean' } : kind === 'number' ? { type: 'number' } : string;
 	return object(
-		Object.fromEntries([...system, ...fields].map(([name, kind]) => [name, object(Object.fromEntries(kindOps[kind].map((o) => [o, op(kind, o)])))])),
+		Object.fromEntries(
+			[...system, ...fields].map(([name, kind]) => [
+				name,
+				object(Object.fromEntries(kindOps[kind].map((o) => [o, op(kind, o)]))),
+			]),
+		),
 	);
 };
 
@@ -127,14 +145,33 @@ export function generateOpenApi(config: Config, collections: Collection[]): Reco
 
 	const schemas: Record<string, JsonSchema> = {
 		'brace.Error': object({ error: string }, ['error']),
-		'brace.Invalid': object({ error: { const: 'invalid' }, issues: { type: 'object', additionalProperties: array(string) }, details: { type: 'object', additionalProperties: array({ type: ['object', 'null'], required: ['code'], additionalProperties: true }) } }, ['error', 'issues']),
-		'brace.Media': { ...object({ id: string, url: string, filename: string, mimeType: string, alt: string }, ['id']), additionalProperties: true },
-		'brace.RichText': { ...object({ type: string, content: array(ref('brace.RichText')), text: string }, ['type']), additionalProperties: true },
+		'brace.Invalid': object(
+			{
+				error: { const: 'invalid' },
+				issues: { type: 'object', additionalProperties: array(string) },
+				details: {
+					type: 'object',
+					additionalProperties: array({ type: ['object', 'null'], required: ['code'], additionalProperties: true }),
+				},
+			},
+			['error', 'issues'],
+		),
+		'brace.Media': {
+			...object({ id: string, url: string, filename: string, mimeType: string, alt: string }, ['id']),
+			additionalProperties: true,
+		},
+		'brace.RichText': {
+			...object({ type: string, content: array(ref('brace.RichText')), text: string }, ['type']),
+			additionalProperties: true,
+		},
 	};
 	const paths: Record<string, Record<string, unknown>> = {};
 
 	const json = (schema: JsonSchema) => ({ 'application/json': { schema } });
-	const answer = (description: string, schema?: JsonSchema) => ({ description, ...(schema ? { content: json(schema) } : {}) });
+	const answer = (description: string, schema?: JsonSchema) => ({
+		description,
+		...(schema ? { content: json(schema) } : {}),
+	});
 	const failures = {
 		400: answer('Invalid input', ref('brace.Invalid')),
 		401: answer('A token is needed', ref('brace.Error')),
@@ -144,7 +181,15 @@ export function generateOpenApi(config: Config, collections: Collection[]): Reco
 	const signedIn = [{ bearer: [] }];
 	const open = [{}, { bearer: [] }];
 
-	const site = sites ? [query('site', { type: 'string', enum: sites.map((s) => s.name) }, 'Default: the site of the request’s host, or the first.')] : [];
+	const site = sites
+		? [
+				query(
+					'site',
+					{ type: 'string', enum: sites.map((s) => s.name) },
+					'Default: the site of the request’s host, or the first.',
+				),
+			]
+		: [];
 	const language = localization
 		? [
 				query('locale', { type: 'string', enum: [...localization.locales, 'all'] }),
@@ -161,7 +206,12 @@ export function generateOpenApi(config: Config, collections: Collection[]): Reco
 		const write = fieldSchemas(collection.fields, 'write', included);
 		const system = Object.fromEntries(['id', 'createdAt', 'updatedAt', 'publishedAt'].map((key) => [key, string]));
 		const path: Record<string, JsonSchema> = collection.tree ? { path: { type: ['string', 'null'] } } : {};
-		schemas[name] = object({ ...system, status: string, ...path, ...read.properties }, ['id', 'createdAt', 'updatedAt', ...read.required]);
+		schemas[name] = object({ ...system, status: string, ...path, ...read.properties }, [
+			'id',
+			'createdAt',
+			'updatedAt',
+			...read.required,
+		]);
 		schemas[`${name}.Create`] = object(write.properties, write.required);
 		schemas[`${name}.Patch`] = object(write.properties);
 
@@ -190,7 +240,13 @@ export function generateOpenApi(config: Config, collections: Collection[]): Reco
 				{ docs: array(ref(name)), total: { type: 'integer' }, page: { type: 'integer' }, limit: { type: 'integer' } },
 				['docs', 'total', 'page', 'limit'],
 			);
-			const sort = [...collection.fields.map((f) => f.name), 'createdAt', 'updatedAt', 'publishedAt', ...(collection.orderable ? ['order'] : [])];
+			const sort = [
+				...collection.fields.map((f) => f.name),
+				'createdAt',
+				'updatedAt',
+				'publishedAt',
+				...(collection.orderable ? ['order'] : []),
+			];
 			paths[base] = {
 				get: op('list', `List ${slug}`, {
 					security: readSecurity,
@@ -232,8 +288,16 @@ export function generateOpenApi(config: Config, collections: Collection[]): Reco
 				: {
 						delete: op('delete', `Delete one of ${slug}`, {
 							security: signedIn,
-							parameters: [id, query('force', { type: 'string', enum: ['1'] }, 'Delete even while other entries point to it.'), ...site],
-							responses: { ...failures, 204: answer('Deleted'), 409: answer('Other entries point to it', ref('brace.Error')) },
+							parameters: [
+								id,
+								query('force', { type: 'string', enum: ['1'] }, 'Delete even while other entries point to it.'),
+								...site,
+							],
+							responses: {
+								...failures,
+								204: answer('Deleted'),
+								409: answer('Other entries point to it', ref('brace.Error')),
+							},
 						}),
 					}),
 		};
@@ -251,7 +315,10 @@ export function generateOpenApi(config: Config, collections: Collection[]): Reco
 				get: op('references', `The entries that point to one of ${slug}`, {
 					security: signedIn,
 					parameters: [id, ...site],
-					responses: { ...failures, 200: answer('Where it is used', object({ docs: array({ type: 'object' }), total: { type: 'integer' } })) },
+					responses: {
+						...failures,
+						200: answer('Where it is used', object({ docs: array({ type: 'object' }), total: { type: 'integer' } })),
+					},
 				}),
 			};
 		}
@@ -259,7 +326,10 @@ export function generateOpenApi(config: Config, collections: Collection[]): Reco
 			get: op('events', `Changes to ${single ? slug : `one of ${slug}`}, as server-sent events`, {
 				security: readSecurity,
 				parameters: [...itemParameters, draft, ...language, ...site],
-				responses: { ...failures, 200: { description: 'Events', content: { 'text/event-stream': { schema: string } } } },
+				responses: {
+					...failures,
+					200: { description: 'Events', content: { 'text/event-stream': { schema: string } } },
+				},
 			}),
 		};
 		if (!single) {
@@ -270,7 +340,10 @@ export function generateOpenApi(config: Config, collections: Collection[]): Reco
 					tags: [slug],
 					security: readSecurity,
 					parameters: [draft, ...language, ...site],
-					responses: { ...failures, 200: { description: 'Events', content: { 'text/event-stream': { schema: string } } } },
+					responses: {
+						...failures,
+						200: { description: 'Events', content: { 'text/event-stream': { schema: string } } },
+					},
 				},
 			};
 		}
@@ -282,7 +355,9 @@ export function generateOpenApi(config: Config, collections: Collection[]): Reco
 	plain('/api/collections', 'collections', 'The content model');
 	if (localization) plain('/api/locales', 'locales', 'The languages of the content', open, site);
 	if (sites) plain('/api/sites', 'sites', 'The sites');
-	plain('/api/media/{id}', 'media', 'One file’s details', open, [{ name: 'id', in: 'path', required: true, schema: string }]);
+	plain('/api/media/{id}', 'media', 'One file’s details', open, [
+		{ name: 'id', in: 'path', required: true, schema: string },
+	]);
 
 	for (const { endpoint } of listEndpoints(config)) {
 		const names = [...endpoint.path.matchAll(/:([A-Za-z_]\w*)/g)].map((m) => m[1]);

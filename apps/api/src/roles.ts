@@ -7,11 +7,19 @@ const all = (value: Allowance) => Object.fromEntries(actions.map((a) => [a, valu
 
 export function createRoles(config: Config) {
 	const slugs = config.collections.map((c) => c.slug);
-	const each = (make: (slug: string) => Record<Action, Allowance>) => Object.fromEntries(slugs.map((s) => [s, make(s)]));
+	const each = (make: (slug: string) => Record<Action, Allowance>) =>
+		Object.fromEntries(slugs.map((s) => [s, make(s)]));
 
 	const build = (role: string): Permissions => {
 		if (role === 'admin' || role === 'editor') {
-			return { collections: each(() => all(true)), media: true, releases: true, forms: true, admin: role === 'admin', sites: null };
+			return {
+				collections: each(() => all(true)),
+				media: true,
+				releases: true,
+				forms: true,
+				admin: role === 'admin',
+				sites: null,
+			};
 		}
 		if (role === 'author') {
 			return {

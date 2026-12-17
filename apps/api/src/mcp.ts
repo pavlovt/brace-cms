@@ -24,14 +24,18 @@ export type McpCaller = {
 
 export type McpReply = { status: 200 | 202 | 400 | 404; body?: Record<string, unknown> };
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isObject = (value: unknown): value is Record<string, unknown> =>
+	typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** The schemas the named ones refer to, with themselves, rewritten to live under `$defs`. */
 function defsOf(schemas: Record<string, unknown>, names: string[]) {
 	const defs: Record<string, unknown> = {};
 	const add = (name: string) => {
 		if (name in defs || !(name in schemas)) return;
-		const text = JSON.stringify(schemas[name]).replace(/#\/components\/schemas\/([\w.-]+)/g, (_, other: string) => `#/$defs/${other}`);
+		const text = JSON.stringify(schemas[name]).replace(
+			/#\/components\/schemas\/([\w.-]+)/g,
+			(_, other: string) => `#/$defs/${other}`,
+		);
 		defs[name] = JSON.parse(text);
 		for (const [, other] of text.matchAll(/#\/\$defs\/([\w.-]+)/g)) add(other);
 	};
@@ -51,7 +55,9 @@ export function mcpTools(config: Config, { readable, writable }: Pick<McpCaller,
 	});
 	const oneOf = (list: Collection[]) => ({ type: 'string', enum: list.map((c) => c.slug) });
 	const locale = config.localization ? { locale: { type: 'string', enum: config.localization.locales } } : {};
-	const draft = { draft: { type: 'boolean', description: 'Read drafts rather than what is published. Needs a key that can write.' } };
+	const draft = {
+		draft: { type: 'boolean', description: 'Read drafts rather than what is published. Needs a key that can write.' },
+	};
 	const lists = readable.filter((c) => !c.single);
 	const tools: Tool[] = [];
 	if (readable.length) {
@@ -71,10 +77,14 @@ export function mcpTools(config: Config, { readable, writable }: Pick<McpCaller,
 						collection: oneOf(lists),
 						limit: { type: 'integer', minimum: 1, maximum: 100 },
 						page: { type: 'integer', minimum: 1 },
-						sort: { type: 'string', description: 'A field name or createdAt, updatedAt, publishedAt; "-" before it for descending.' },
+						sort: {
+							type: 'string',
+							description: 'A field name or createdAt, updatedAt, publishedAt; "-" before it for descending.',
+						},
 						where: {
 							type: 'object',
-							description: 'Filters as { field: { operator: value } }, with operators such as equals, contains, in, gt, lt and exists.',
+							description:
+								'Filters as { field: { operator: value } }, with operators such as equals, contains, in, gt, lt and exists.',
 						},
 						...draft,
 						...locale,
@@ -94,7 +104,11 @@ export function mcpTools(config: Config, { readable, writable }: Pick<McpCaller,
 	const data = (list: Collection[], kind: 'Create' | 'Patch') => {
 		const names = list.map((c) => `${typeName(c.slug)}.${kind}`);
 		return {
-			schema: { type: 'object', description: 'The fields, as the schema of the chosen collection has them.', anyOf: names.map((n) => ({ $ref: `#/$defs/${n}` })) },
+			schema: {
+				type: 'object',
+				description: 'The fields, as the schema of the chosen collection has them.',
+				anyOf: names.map((n) => ({ $ref: `#/$defs/${n}` })),
+			},
 			defs: { $defs: defsOf(schemas, names) },
 		};
 	};
@@ -111,8 +125,13 @@ export function mcpTools(config: Config, { readable, writable }: Pick<McpCaller,
 	tools.push(
 		{
 			name: 'update_draft',
-			description: 'Change fields of the draft of an entry. What is published stays as it is. Leave out the id for a single entry.',
-			inputSchema: object({ collection: oneOf(writable), id: string, data: schema, ...locale }, ['collection', 'data'], defs),
+			description:
+				'Change fields of the draft of an entry. What is published stays as it is. Leave out the id for a single entry.',
+			inputSchema: object(
+				{ collection: oneOf(writable), id: string, data: schema, ...locale },
+				['collection', 'data'],
+				defs,
+			),
 		},
 		{
 			name: 'publish_entry',
@@ -140,18 +159,26 @@ const reservedIds = new Set([
 ]);
 
 /** The API request that does what a tool call asks, or what is wrong with its arguments. */
-function requestFor(tool: Tool, args: Record<string, unknown>, collections: Collection[]): { method: string; path: string; body?: unknown } | string {
+function requestFor(
+	tool: Tool,
+	args: Record<string, unknown>,
+	collections: Collection[],
+): { method: string; path: string; body?: unknown } | string {
 	const properties = tool.inputSchema.properties as Record<string, { enum?: string[] }>;
 	const unknown = Object.keys(args).filter((key) => !(key in properties));
 	if (unknown.length) return `Unknown argument: ${unknown.join(', ')}`;
 	const missing = (tool.inputSchema.required as string[]).filter((key) => args[key] === undefined);
 	if (missing.length) return `Missing argument: ${missing.join(', ')}`;
 	const slug = args.collection as string;
-	if (!properties.collection.enum!.includes(slug)) return `collection must be one of: ${properties.collection.enum!.join(', ')}`;
+	if (!properties.collection.enum!.includes(slug))
+		return `collection must be one of: ${properties.collection.enum!.join(', ')}`;
 	const single = collections.find((c) => c.slug === slug)!.single;
 	const { id } = args;
 	// the id goes into the path
-	if (id !== undefined && (typeof id !== 'string' || !/^[\w.:-]{1,200}$/.test(id) || id === '.' || id === '..' || reservedIds.has(id))) {
+	if (
+		id !== undefined &&
+		(typeof id !== 'string' || !/^[\w.:-]{1,200}$/.test(id) || id === '.' || id === '..' || reservedIds.has(id))
+	) {
 		return 'That is not an id';
 	}
 	const needsId = ['get_entry', 'update_draft', 'publish_entry'].includes(tool.name);
@@ -188,12 +215,22 @@ function requestFor(tool: Tool, args: Record<string, unknown>, collections: Coll
 }
 
 /** Answers one JSON-RPC message. */
-export async function handleMcp(config: Config, message: unknown, headers: Headers, caller: McpCaller): Promise<McpReply> {
+export async function handleMcp(
+	config: Config,
+	message: unknown,
+	headers: Headers,
+	caller: McpCaller,
+): Promise<McpReply> {
 	const fail = (status: McpReply['status'], code: number, text: string, data?: unknown): McpReply => ({
 		status,
-		body: { jsonrpc: '2.0', id: isObject(message) ? (message.id ?? null) : null, error: { code, message: text, ...(data ? { data } : {}) } },
+		body: {
+			jsonrpc: '2.0',
+			id: isObject(message) ? (message.id ?? null) : null,
+			error: { code, message: text, ...(data ? { data } : {}) },
+		},
 	});
-	if (!isObject(message) || message.jsonrpc !== '2.0' || typeof message.method !== 'string') return fail(400, -32600, 'Not a JSON-RPC request');
+	if (!isObject(message) || message.jsonrpc !== '2.0' || typeof message.method !== 'string')
+		return fail(400, -32600, 'Not a JSON-RPC request');
 	const { method } = message;
 	// notifications need no answer
 	if (message.id === undefined) return { status: 202 };
@@ -203,7 +240,8 @@ export async function handleMcp(config: Config, message: unknown, headers: Heade
 	const modern = meta[metaKey] !== undefined || asked === current;
 
 	if (modern && method !== 'initialize') {
-		if (asked !== current) return fail(400, -32022, 'Unsupported protocol version', { supported: [current, ...legacy], requested: asked });
+		if (asked !== current)
+			return fail(400, -32022, 'Unsupported protocol version', { supported: [current, ...legacy], requested: asked });
 		// the headers repeat the body, so that what is in front of the server can trust them
 		const encoded = headers.get('mcp-name');
 		const named = encoded?.match(/^=\?base64\?(.*)\?=$/);
@@ -230,7 +268,12 @@ export async function handleMcp(config: Config, message: unknown, headers: Heade
 	}
 	if (method === 'ping' && !modern) return answer({});
 	if (method === 'server/discover' && modern) {
-		return answer({ supportedVersions: [current, ...legacy], capabilities, _meta: { 'io.modelcontextprotocol/serverInfo': serverInfo }, ...caching });
+		return answer({
+			supportedVersions: [current, ...legacy],
+			capabilities,
+			_meta: { 'io.modelcontextprotocol/serverInfo': serverInfo },
+			...caching,
+		});
 	}
 	if (method === 'tools/list') return answer({ tools: mcpTools(config, caller), ...caching });
 	if (method === 'tools/call') {

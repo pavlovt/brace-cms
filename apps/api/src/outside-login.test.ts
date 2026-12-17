@@ -28,11 +28,16 @@ describe('outside logins', () => {
 	it('signs in a user the app knows, without storing them', async () => {
 		const { db, send } = start();
 		const me = await send('GET', '/api/auth/me', editor);
-		expect(await me.json()).toMatchObject({ user: { id: 'outside:eve@example.com', email: 'eve@example.com', role: 'editor' }, outside: true });
+		expect(await me.json()).toMatchObject({
+			user: { id: 'outside:eve@example.com', email: 'eve@example.com', role: 'editor' },
+			outside: true,
+		});
 		expect((await send('POST', '/api/pages', editor, { title: 'Hello' })).status).toBe(201);
 		expect((await send('GET', '/api/users', editor)).status).toBe(403);
 		expect(db.prepare('SELECT count(*) AS n FROM users').get()).toEqual({ n: 0 });
-		expect(db.prepare("SELECT actor FROM audit_log WHERE action = 'entry.create'").get()).toEqual({ actor: 'eve@example.com' });
+		expect(db.prepare("SELECT actor FROM audit_log WHERE action = 'entry.create'").get()).toEqual({
+			actor: 'eve@example.com',
+		});
 	});
 
 	it('takes the stored role of a user with the same email', async () => {
@@ -44,7 +49,10 @@ describe('outside logins', () => {
 
 	it('refuses a user without a role it knows', async () => {
 		const { send } = start();
-		for (const headers of [{ 'x-user': 'new@example.com' } as Record<string, string>, { 'x-user': 'new@example.com', 'x-role': 'boss' }]) {
+		for (const headers of [
+			{ 'x-user': 'new@example.com' } as Record<string, string>,
+			{ 'x-user': 'new@example.com', 'x-role': 'boss' },
+		]) {
 			const res = await send('GET', '/api/pages?draft=1', headers);
 			expect([res.status, await res.json()]).toEqual([403, { error: 'no_role' }]);
 		}
@@ -52,7 +60,8 @@ describe('outside logins', () => {
 
 	it('ignores the login on a change sent from another origin, scheme, or Sec-Fetch-Site', async () => {
 		const { send } = start();
-		const from = (headers: Record<string, string>) => send('POST', '/api/pages', { ...editor, host: 'cms.test', ...headers }, { title: 'x' });
+		const from = (headers: Record<string, string>) =>
+			send('POST', '/api/pages', { ...editor, host: 'cms.test', ...headers }, { title: 'x' });
 		expect((await from({ origin: 'https://evil.test' })).status).toBe(401);
 		expect((await from({ origin: 'null' })).status).toBe(401);
 		// scheme mismatch: http request must reject https origin
@@ -74,7 +83,9 @@ describe('outside logins', () => {
 		// Sec-Fetch-Site: same-origin still validates Origin scheme
 		expect((await from({ origin: 'https://cms.test', 'sec-fetch-site': 'same-origin' })).status).toBe(401);
 		// Safe GET requests are allowed even with cross-site Sec-Fetch-Site
-		expect((await send('GET', '/api/pages?draft=1', { ...editor, host: 'cms.test', 'sec-fetch-site': 'cross-site' })).status).toBe(200);
+		expect(
+			(await send('GET', '/api/pages?draft=1', { ...editor, host: 'cms.test', 'sec-fetch-site': 'cross-site' })).status,
+		).toBe(200);
 
 		// With trustProxy: true, x-forwarded-proto and x-forwarded-host determine expected origin
 		const proxied = start({ resolveUser }, true);
@@ -83,7 +94,13 @@ describe('outside logins', () => {
 				await proxied.send(
 					'POST',
 					'/api/pages',
-					{ ...editor, host: 'internal:4000', 'x-forwarded-host': 'cms.test', 'x-forwarded-proto': 'https', origin: 'https://cms.test' },
+					{
+						...editor,
+						host: 'internal:4000',
+						'x-forwarded-host': 'cms.test',
+						'x-forwarded-proto': 'https',
+						origin: 'https://cms.test',
+					},
 					{ title: 'x' },
 				)
 			).status,
@@ -93,7 +110,13 @@ describe('outside logins', () => {
 				await proxied.send(
 					'POST',
 					'/api/pages',
-					{ ...editor, host: 'internal:4000', 'x-forwarded-host': 'cms.test', 'x-forwarded-proto': 'https', origin: 'http://cms.test' },
+					{
+						...editor,
+						host: 'internal:4000',
+						'x-forwarded-host': 'cms.test',
+						'x-forwarded-proto': 'https',
+						origin: 'http://cms.test',
+					},
 					{ title: 'x' },
 				)
 			).status,
@@ -123,7 +146,9 @@ describe('outside logins', () => {
 		const { send } = start();
 		const { token } = (await (await send('POST', '/api/auth/setup', {}, admin)).json()) as { token: string };
 		const bearer = { authorization: `Bearer ${token}` };
-		const { key } = (await (await send('POST', '/api/keys', bearer, { name: 'k', access: 'read' })).json()) as { key: string };
+		const { key } = (await (await send('POST', '/api/keys', bearer, { name: 'k', access: 'read' })).json()) as {
+			key: string;
+		};
 		expect((await send('GET', '/api/users', { ...editor, ...bearer })).status).toBe(403);
 		expect((await send('POST', '/api/pages', { ...editor, authorization: `Bearer ${key}` }, {})).status).toBe(403);
 		expect((await send('GET', '/api/users', bearer)).status).toBe(200);
@@ -140,7 +165,11 @@ describe('outside logins', () => {
 
 	it('can replace password login', async () => {
 		const { send } = start({ resolveUser, passwordLogin: false });
-		expect(await (await send('GET', '/api/auth/status')).json()).toEqual({ setupRequired: false, outside: true, passwordLogin: false });
+		expect(await (await send('GET', '/api/auth/status')).json()).toEqual({
+			setupRequired: false,
+			outside: true,
+			passwordLogin: false,
+		});
 		for (const path of ['/api/auth/setup', '/api/auth/login', '/api/auth/login/code', '/api/auth/invite/x']) {
 			const res = await send('POST', path, {}, admin);
 			expect([res.status, await res.json()], path).toEqual([404, { error: 'password_login_off' }]);

@@ -16,7 +16,13 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 
 	// a tree is shown whole when it fits, since a parent and its children can be pages apart
 	const whole = collection.tree && sort === 'order';
-	const query = new URLSearchParams({ limit: String(whole ? 100 : limit), page: String(page), sort, depth: '1', draft: '1' });
+	const query = new URLSearchParams({
+		limit: String(whole ? 100 : limit),
+		page: String(page),
+		sort,
+		depth: '1',
+		draft: '1',
+	});
 	if (q) query.set('q', q);
 	const stage = collection.workflow ? (url.searchParams.get('stage') ?? '') : '';
 	if (stage) query.set('stage', stage);
@@ -27,7 +33,17 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 	const { create } = await apiOrError<{ create: boolean }>(`/api/${collection.slug}/access`);
 	const columns = url.searchParams.get('columns')?.split(',').filter(Boolean) ?? [];
 	const saved = await api<SavedView[]>(`/api/views?collection=${collection.slug}`);
-	return { collection, list, q, sort, defaultSort, stage, columns, views: saved.ok ? saved.data : [], canCreate: create };
+	return {
+		collection,
+		list,
+		q,
+		sort,
+		defaultSort,
+		stage,
+		columns,
+		views: saved.ok ? saved.data : [],
+		canCreate: create,
+	};
 };
 
 export type SavedView = { id: string; name: string; query: string; columns: string[]; shared: boolean };
@@ -51,7 +67,9 @@ export const actions: Actions = {
 				ids: form.getAll('id').map(String),
 				action,
 				...(action === 'stage' ? { stage: String(form.get('stage')) } : {}),
-				...(action === 'set' ? { data: { [name]: typed(String(form.get('type')), String(form.get('value') ?? '')) } } : {}),
+				...(action === 'set'
+					? { data: { [name]: typed(String(form.get('type')), String(form.get('value') ?? '')) } }
+					: {}),
 			},
 		});
 		if (!result.ok) return fail(result.status, { message: serverMessage(result.body) });
@@ -61,7 +79,9 @@ export const actions: Actions = {
 	saveView: async ({ params, request, url }) => {
 		const form = await request.formData();
 		// the list as it is now, without the page and the name of this action
-		const query = new URLSearchParams([...url.searchParams].filter(([key]) => !key.startsWith('/') && key !== 'page' && key !== 'columns'));
+		const query = new URLSearchParams(
+			[...url.searchParams].filter(([key]) => !key.startsWith('/') && key !== 'page' && key !== 'columns'),
+		);
 		const result = await api('/api/views', {
 			method: 'POST',
 			body: {
@@ -95,7 +115,10 @@ export const actions: Actions = {
 		const other = form.get('other');
 		const key = form.get('where') === 'before' ? 'before' : 'after';
 		if (typeof id !== 'string' || typeof other !== 'string') return fail(400);
-		const result = await api(`/api/${params.collection}/${encodeURIComponent(id)}/move`, { method: 'POST', body: { [key]: other } });
+		const result = await api(`/api/${params.collection}/${encodeURIComponent(id)}/move`, {
+			method: 'POST',
+			body: { [key]: other },
+		});
 		if (!result.ok) return fail(result.status, { message: serverMessage(result.body) });
 		return { moved: true };
 	},

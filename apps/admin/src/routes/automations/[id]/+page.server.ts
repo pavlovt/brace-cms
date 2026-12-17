@@ -19,7 +19,11 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	if (params.id === 'new') {
 		const { collections } = await parent();
 		const first = collections[0]?.slug ?? '';
-		return { automation: null, runs: [], text: JSON.stringify({ ...example, on: { ...example.on, collection: first } }, null, '\t') };
+		return {
+			automation: null,
+			runs: [],
+			text: JSON.stringify({ ...example, on: { ...example.on, collection: first } }, null, '\t'),
+		};
 	}
 	const automation = all.find((a) => a.id === params.id);
 	if (!automation) error(404, m.not_found());
@@ -42,17 +46,21 @@ async function read(request: Request) {
 	return { form, text, parsed: parse(text) };
 }
 
-const refused = (status: number, text: string, issues: string[]) => fail(status, { text, issues, test: null as AutomationTest | null });
+const refused = (status: number, text: string, issues: string[]) =>
+	fail(status, { text, issues, test: null as AutomationTest | null });
 
 export const actions: Actions = {
 	save: async ({ params, request }) => {
 		const { text, parsed } = await read(request);
 		if (!parsed) return refused(400, text, [m.automation_bad_json()]);
 		const isNew = params.id === 'new';
-		const result = await api<AutomationInfo>(isNew ? '/api/automations' : `/api/automations/${encodeURIComponent(params.id)}`, {
-			method: isNew ? 'POST' : 'PATCH',
-			body: parsed.value,
-		});
+		const result = await api<AutomationInfo>(
+			isNew ? '/api/automations' : `/api/automations/${encodeURIComponent(params.id)}`,
+			{
+				method: isNew ? 'POST' : 'PATCH',
+				body: parsed.value,
+			},
+		);
 		if (!result.ok) return refused(result.status, text, result.issues?.[''] ?? [`API error ${result.status}`]);
 		if (isNew) redirect(303, localizeHref(resolve('/automations/[id]', { id: result.data.id })));
 		return { saved: true };
@@ -67,7 +75,11 @@ export const actions: Actions = {
 			body: { automation: parsed.value, id: String(form.get('entry') ?? '').trim() || undefined, form: data.value },
 		});
 		if (!result.ok) {
-			return refused(result.status, text, result.issues?.[''] ?? [result.status === 404 ? m.automation_no_entry() : `API error ${result.status}`]);
+			return refused(
+				result.status,
+				text,
+				result.issues?.[''] ?? [result.status === 404 ? m.automation_no_entry() : `API error ${result.status}`],
+			);
 		}
 		return { text, issues: [] as string[], test: result.data };
 	},

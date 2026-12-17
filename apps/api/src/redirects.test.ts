@@ -9,7 +9,13 @@ const named = [
 ];
 const config = defineConfig({
 	collections: [
-		{ slug: 'posts', useAsTitle: 'title', access: { read: 'public' }, path: (doc) => `/blog/${doc.slug}`, fields: [...named] },
+		{
+			slug: 'posts',
+			useAsTitle: 'title',
+			access: { read: 'public' },
+			path: (doc) => `/blog/${doc.slug}`,
+			fields: [...named],
+		},
 		{ slug: 'pages', useAsTitle: 'title', tree: true, access: { read: 'public' }, fields: [...named] },
 		{ slug: 'secrets', useAsTitle: 'title', path: (doc) => `/secret/${doc.slug}`, fields: [...named] },
 	],
@@ -26,9 +32,12 @@ const send = async (method: string, path: string, body?: unknown, auth = true) =
 	// a delete answers with no body
 	return { status: res.status, body: res.status === 204 ? null : ((await res.json()) as any) };
 };
-const publish = async (collection: string, data: object) => (await send('POST', `/api/${collection}?publish=1`, data)).body;
-const rename = (collection: string, id: string, data: object) => send('PATCH', `/api/${collection}/${id}?publish=1`, data);
-const list = async (auth = false) => (await send('GET', '/api/redirects', undefined, auth)).body.map((r: any) => `${r.from} ${r.to}`);
+const publish = async (collection: string, data: object) =>
+	(await send('POST', `/api/${collection}?publish=1`, data)).body;
+const rename = (collection: string, id: string, data: object) =>
+	send('PATCH', `/api/${collection}/${id}?publish=1`, data);
+const list = async (auth = false) =>
+	(await send('GET', '/api/redirects', undefined, auth)).body.map((r: any) => `${r.from} ${r.to}`);
 
 beforeEach(async () => {
 	app = createApp({ config, db: openDb(':memory:') });
@@ -95,7 +104,13 @@ describe('redirects made by hand', () => {
 	});
 
 	it('refuses bad ones, repeats, circles and strangers', async () => {
-		for (const body of [{}, { from: 'old', to: '/new' }, { from: '/old', to: '//evil.example' }, { from: '/old', to: 'javascript:alert(1)' }, { from: '/a', to: '/b', status: 307 }]) {
+		for (const body of [
+			{},
+			{ from: 'old', to: '/new' },
+			{ from: '/old', to: '//evil.example' },
+			{ from: '/old', to: 'javascript:alert(1)' },
+			{ from: '/a', to: '/b', status: 307 },
+		]) {
 			expect((await add(body)).status, JSON.stringify(body)).toBe(400);
 		}
 		expect((await add({ from: '/a', to: '/a' })).body.issues.to).toBeDefined();

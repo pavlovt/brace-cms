@@ -9,7 +9,12 @@ export function titleField(collection: Collection): string | undefined {
  * An entry's title. A localized title arrives as a map of locales when the entry was read with
  * `locale=all`: the one in `locale` if it has text, else the first that has.
  */
-export function entryTitle(collection: Collection, doc: Record<string, unknown>, fallback: string, locale?: string): string {
+export function entryTitle(
+	collection: Collection,
+	doc: Record<string, unknown>,
+	fallback: string,
+	locale?: string,
+): string {
 	const name = titleField(collection);
 	let value = name ? doc[name] : undefined;
 	if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
@@ -71,7 +76,8 @@ export function cellText(field: Field, value: unknown, relationTitle?: string): 
  * becomes a map with one such value per locale in `locales`.
  */
 export function blankValue(field: Field, value: unknown, locales?: string[]): unknown {
-	const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+	const isObject = (v: unknown): v is Record<string, unknown> =>
+		typeof v === 'object' && v !== null && !Array.isArray(v);
 	if (field.localized && locales) {
 		const map = isObject(value) ? value : {};
 		const plain = { ...field, localized: false } as Field;
@@ -103,5 +109,7 @@ export const jsonDrafts = Symbol('json drafts');
 
 /** Whether a path or draft key (`notes.bg`, `blocks.bg.3.text`) is inside a localized field's value in that locale. */
 export function inLocale(collection: Collection, path: string, code: string): boolean {
-	return collection.fields.some((f) => f.localized && (path === `${f.name}.${code}` || path.startsWith(`${f.name}.${code}.`)));
+	return collection.fields.some(
+		(f) => f.localized && (path === `${f.name}.${code}` || path.startsWith(`${f.name}.${code}.`)),
+	);
 }

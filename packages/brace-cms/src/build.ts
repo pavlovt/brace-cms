@@ -1,7 +1,16 @@
 // `brace-cms build`: one app.mjs with the content model, the API and the admin in it, and with
 // `--binary` one executable. esbuild and postject are optional: they are loaded only here.
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+	copyFileSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -98,7 +107,10 @@ const __braceUrl = __bpu(process.execPath).href;`,
 			},
 		};
 	}
-	return { define: {}, banner: { js: `import { createRequire as __bcr } from 'node:module';\nconst require = __bcr(import.meta.url);` } };
+	return {
+		define: {},
+		banner: { js: `import { createRequire as __bcr } from 'node:module';\nconst require = __bcr(import.meta.url);` },
+	};
 }
 
 /** Copies Node to `exe` and puts the blob in it. The copy, which is ~100 MB, is removed when that fails. */
@@ -123,13 +135,25 @@ export async function makeExecutable(
 	}
 }
 
-export async function build({ configPath, out, binary, version }: { configPath: string; out: string; binary: boolean; version: string }) {
+export async function build({
+	configPath,
+	out,
+	binary,
+	version,
+}: {
+	configPath: string;
+	out: string;
+	binary: boolean;
+	version: string;
+}) {
 	const esbuild = await optional('esbuild', 'brace-cms build');
 	// before any work is done, and before Node is copied
 	const postject = binary ? await optional('postject', 'brace-cms build --binary') : undefined;
 	if (binary) {
 		for (const name of missingPeers(process.cwd())) {
-			console.warn(`brace-cms: ${name} is not installed here, so the program will not find it: ${optionalPeers[name as keyof typeof optionalPeers]}, unless it is installed in the folder the program runs in`);
+			console.warn(
+				`brace-cms: ${name} is not installed here, so the program will not find it: ${optionalPeers[name as keyof typeof optionalPeers]}, unless it is installed in the folder the program runs in`,
+			);
 		}
 	}
 	const adminDir = join(here, 'admin');
@@ -158,7 +182,10 @@ run({ config, assets, version: ${JSON.stringify(version)}, loadAdmin: () => impo
 					name: 'brace-assets',
 					setup(b: { onResolve: Function; onLoad: Function }) {
 						b.onResolve({ filter: /^brace:assets$/ }, () => ({ path: 'assets', namespace: 'brace' }));
-						b.onLoad({ filter: /.*/, namespace: 'brace' }, () => ({ contents: `export default ${JSON.stringify(assets)};`, loader: 'js' }));
+						b.onLoad({ filter: /.*/, namespace: 'brace' }, () => ({
+							contents: `export default ${JSON.stringify(assets)};`,
+							loader: 'js',
+						}));
 					},
 				},
 				{
@@ -181,9 +208,17 @@ run({ config, assets, version: ${JSON.stringify(version)}, loadAdmin: () => impo
 		writeFileSync(join(work, 'starter.cjs'), starter);
 		writeFileSync(
 			join(work, 'sea-config.json'),
-			JSON.stringify({ main: 'starter.cjs', output: 'app.blob', disableExperimentalSEAWarning: true, assets: { 'app.mjs': 'app.mjs' } }),
+			JSON.stringify({
+				main: 'starter.cjs',
+				output: 'app.blob',
+				disableExperimentalSEAWarning: true,
+				assets: { 'app.mjs': 'app.mjs' },
+			}),
 		);
-		const made = spawnSync(process.execPath, ['--experimental-sea-config', 'sea-config.json'], { cwd: work, encoding: 'utf8' });
+		const made = spawnSync(process.execPath, ['--experimental-sea-config', 'sea-config.json'], {
+			cwd: work,
+			encoding: 'utf8',
+		});
 		if (made.status !== 0) throw new Error(`Node could not make the executable's blob: ${made.stderr || made.stdout}`);
 		const exe = resolve(process.platform === 'win32' && !out.endsWith('.exe') ? `${out}.exe` : out);
 		await makeExecutable(exe, readFileSync(join(work, 'app.blob')), postject!.inject);

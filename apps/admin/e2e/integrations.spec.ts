@@ -77,7 +77,10 @@ test.describe('webhooks', () => {
 		await page.getByRole('checkbox', { name: 'Entry published' }).check();
 		await page.getByRole('button', { name: 'Add webhook' }).click();
 		await expect(toast(page, 'Saved')).toBeVisible();
-		const card = page.locator('li, section, article').filter({ has: page.getByRole('heading', { name }) }).first();
+		const card = page
+			.locator('li, section, article')
+			.filter({ has: page.getByRole('heading', { name }) })
+			.first();
 		await expect(card).toBeVisible();
 		const secret = await card.getByLabel('Secret').inputValue();
 
@@ -100,7 +103,10 @@ test.describe('webhooks', () => {
 		await page.getByLabel('URL').fill(`${hookURL}/fail`);
 		await page.getByRole('checkbox', { name: 'Entry published' }).check();
 		await page.getByRole('button', { name: 'Add webhook' }).click();
-		const card = page.locator('li, section, article').filter({ has: page.getByRole('heading', { name }) }).first();
+		const card = page
+			.locator('li, section, article')
+			.filter({ has: page.getByRole('heading', { name }) })
+			.first();
 
 		await card.getByRole('button', { name: 'Send a test' }).click();
 		await expect(toast(page, 'Test sent')).toBeVisible();

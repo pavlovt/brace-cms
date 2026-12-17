@@ -3,14 +3,14 @@
 import { createUser, expect, field, pageWithToken, test, toast, unique, type Api } from './fixtures.ts';
 import type { Page } from '@playwright/test';
 
-
 /** Picks an option of a select field, or of a relation to one entry. */
 async function choose(page: Page, label: string, option: string) {
 	await field(page, label).click();
 	await page.getByRole('option', { name: option, exact: true }).click();
 }
 
-const newPost = (api: Api, body: Record<string, unknown> = {}) => api<{ id: string }>('POST', '/api/posts', { title: unique('Post'), ...body });
+const newPost = (api: Api, body: Record<string, unknown> = {}) =>
+	api<{ id: string }>('POST', '/api/posts', { title: unique('Post'), ...body });
 
 test('a new entry is saved as a draft, then published and unpublished', async ({ page, api }) => {
 	const title = unique('Harbour');
@@ -20,7 +20,12 @@ test('a new entry is saved as a draft, then published and unpublished', async ({
 
 	// a required field left empty
 	await page.getByRole('button', { name: 'Save draft' }).click();
-	await expect(page.getByText('Some fields need fixing.').or(page.getByText(/required/i)).first()).toBeVisible();
+	await expect(
+		page
+			.getByText('Some fields need fixing.')
+			.or(page.getByText(/required/i))
+			.first(),
+	).toBeVisible();
 	await expect(page).toHaveURL(/\/posts\/new$/);
 
 	await field(page, 'Title').fill(title);
@@ -224,7 +229,10 @@ test('publishing can be scheduled and the schedule cancelled', async ({ page, ap
 	await schedule.getByRole('button', { name: 'Schedule' }).click();
 	await expect(toast(page, 'Scheduled')).toBeVisible();
 	await expect(schedule.getByText(/2030/)).toBeVisible();
-	expect((await api('GET', `/api/posts/${id}/schedule`)).length ?? (await api('GET', `/api/posts/${id}/schedule`)).docs?.length).toBe(1);
+	expect(
+		(await api('GET', `/api/posts/${id}/schedule`)).length ??
+			(await api('GET', `/api/posts/${id}/schedule`)).docs?.length,
+	).toBe(1);
 
 	await schedule.getByRole('button', { name: 'Cancel' }).click();
 	await expect(schedule.getByText(/2030/)).toHaveCount(0);

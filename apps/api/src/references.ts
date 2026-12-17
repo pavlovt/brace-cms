@@ -2,7 +2,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { eachFieldDeep, rowFields, type Config, type Field } from '@brace-cms/schema';
 import { entriesStamp, type Row } from './db.ts';
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isObject = (value: unknown): value is Record<string, unknown> =>
+	typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
  * Where a stored document points to one entry, as paths such as `author`, `credits.0.person` or,
@@ -12,7 +13,11 @@ export function pathsTo(fields: Field[], doc: Record<string, unknown>, to: strin
 	const found: string[] = [];
 	const walk = (field: Field, value: unknown, path: string) => {
 		if (field.type === 'relation' || field.type === 'upload') {
-			if ((field.type === 'upload' ? to === uploadTarget : field.to === to) && (value === id || (Array.isArray(value) && value.includes(id)))) found.push(path);
+			if (
+				(field.type === 'upload' ? to === uploadTarget : field.to === to) &&
+				(value === id || (Array.isArray(value) && value.includes(id)))
+			)
+				found.push(path);
 		} else if (field.type === 'group') {
 			if (isObject(value)) visit(field.fields, value, `${path}.`);
 		} else if ((field.type === 'array' || field.type === 'blocks') && Array.isArray(value)) {
@@ -74,7 +79,7 @@ function pointersIn(fields: Field[], doc: Record<string, unknown>, type: 'relati
 /** What `entry_refs.to_collection` holds for a file: not a collection slug, which always starts with a letter. */
 export const uploadTarget = '@upload';
 
-export type Reference ={ collection: string; row: Row; fields: string[] };
+export type Reference = { collection: string; row: Row; fields: string[] };
 
 /**
  * Keeps `entry_refs` up to date: one row for each entry that points to another, in its draft or its published
@@ -116,13 +121,17 @@ export function syncReferences(db: DatabaseSync, config: Config) {
 		`INSERT OR IGNORE INTO main.entry_refs (to_collection, to_id, from_id)
 		 SELECT json_extract(r.value, '$[0]'), json_extract(r.value, '$[1]'), ${row}.id
 		 FROM json_each(brace_refs(${row}.collection, ${row}.data, ${row}.published)) r`;
-	const saved = db.prepare(`SELECT value FROM settings WHERE key = 'references_index'`).get() as { value: string } | undefined;
+	const saved = db.prepare(`SELECT value FROM settings WHERE key = 'references_index'`).get() as
+		| { value: string }
+		| undefined;
 	if (saved?.value !== wanted) {
 		db.exec('BEGIN');
 		try {
 			db.exec('DELETE FROM entry_refs');
 			db.exec(insertFor('e').replace('FROM json_each', 'FROM main.entries e, json_each'));
-			db.prepare(`INSERT INTO settings (key, value) VALUES ('references_index', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`).run(wanted);
+			db.prepare(
+				`INSERT INTO settings (key, value) VALUES ('references_index', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+			).run(wanted);
 			db.exec('COMMIT');
 		} catch (e) {
 			db.exec('ROLLBACK');
@@ -184,7 +193,9 @@ export function createReferences(db: DatabaseSync, config: Config) {
 		uploads(id: string): (Reference & { trashed: boolean })[] {
 			const found = (rows: unknown, trashed: boolean) =>
 				(rows as Row[]).map((row) => ({ collection: row.collection, row, fields: fieldsOf(row, id), trashed }));
-			return [...found(holdingFile.all(id), false), ...found(trashedHoldingFile.all(id, id), true)].filter((one) => one.fields.length);
+			return [...found(holdingFile.all(id), false), ...found(trashedHoldingFile.all(id, id), true)].filter(
+				(one) => one.fields.length,
+			);
 		},
 		to(collection: string, id: string): Reference[] {
 			return (sources.get(collection) ?? []).flatMap((source) =>
@@ -192,7 +203,9 @@ export function createReferences(db: DatabaseSync, config: Config) {
 					// an entry that points to itself doesn't hold itself in place
 					if (source.slug === collection && row.id === id) return [];
 					const copies = [row.data, row.published].filter((copy): copy is string => copy !== null);
-					const fields = [...new Set(copies.flatMap((copy) => pathsTo(source.fields, JSON.parse(copy), collection, id)))];
+					const fields = [
+						...new Set(copies.flatMap((copy) => pathsTo(source.fields, JSON.parse(copy), collection, id))),
+					];
 					return fields.length ? [{ collection: source.slug, row, fields }] : [];
 				}),
 			);

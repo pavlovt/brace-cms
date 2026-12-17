@@ -14,7 +14,9 @@ export const POST: RequestHandler = async ({ params, url, locals }) => {
 		await api(path, { method: 'DELETE' });
 		return json({ lockedBy: null });
 	}
-	const result = await api<{ lockedBy: unknown }>(url.searchParams.has('takeover') ? `${path}?takeover=1` : path, { method: 'POST' });
+	const result = await api<{ lockedBy: unknown }>(url.searchParams.has('takeover') ? `${path}?takeover=1` : path, {
+		method: 'POST',
+	});
 	if (result.ok) return json({ mine: true });
 	return json({ mine: false, lockedBy: result.status === 409 ? result.body.lockedBy : null });
 };

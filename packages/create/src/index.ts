@@ -3,7 +3,18 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import * as p from '@clack/prompts';
-import { featureHints, features, packageManagers, scaffold, templateHints, templates, type Feature, type Options, type PackageManager, type Template } from './scaffold.ts';
+import {
+	featureHints,
+	features,
+	packageManagers,
+	scaffold,
+	templateHints,
+	templates,
+	type Feature,
+	type Options,
+	type PackageManager,
+	type Template,
+} from './scaffold.ts';
 
 const version: string = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
@@ -70,8 +81,15 @@ const oneOf = <T extends string>(what: string, list: readonly T[], value: string
 	return value as T;
 };
 const template = oneOf('--template', templates, values.template);
-const pm: PackageManager = oneOf('--pm', packageManagers, values.pm) ?? (process.env.npm_config_user_agent?.match(/^(npm|pnpm|yarn|bun)\//)?.[1] as PackageManager | undefined) ?? 'npm';
-const given = values.features?.split(',').map((f) => f.trim()).filter(Boolean).map((f) => oneOf('--features', features, f)!);
+const pm: PackageManager =
+	oneOf('--pm', packageManagers, values.pm) ??
+	(process.env.npm_config_user_agent?.match(/^(npm|pnpm|yarn|bun)\//)?.[1] as PackageManager | undefined) ??
+	'npm';
+const given = values.features
+	?.split(',')
+	.map((f) => f.trim())
+	.filter(Boolean)
+	.map((f) => oneOf('--features', features, f)!);
 
 const interactive = !values.yes && Boolean(process.stdin.isTTY) && Boolean(process.stdout.isTTY);
 const cancelled = (): never => {
@@ -88,20 +106,68 @@ if (interactive) p.intro('Create a brace-cms project');
 
 // where
 let dir = positionals[0];
-if (dir === undefined) dir = interactive ? await ask(p.text({ message: 'Where should it go?', placeholder: 'my-site', defaultValue: 'my-site' })) : 'my-site';
+if (dir === undefined)
+	dir = interactive
+		? await ask(p.text({ message: 'Where should it go?', placeholder: 'my-site', defaultValue: 'my-site' }))
+		: 'my-site';
 const target = resolve(dir);
 if (existsSync(target) && readdirSync(target).some((f) => f !== '.git')) fail(`${target} is not empty`);
-const name = basename(target).toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[-._]+|-+$/g, '') || 'my-site';
+const name =
+	basename(target)
+		.toLowerCase()
+		.replace(/[^a-z0-9._-]+/g, '-')
+		.replace(/^[-._]+|-+$/g, '') || 'my-site';
 
 // what
-const chosenTemplate: Template = template ?? (interactive ? await ask(p.select<Template>({ message: 'Which template?', initialValue: 'site', options: templates.map((t) => ({ value: t, label: t, hint: templateHints[t] })) })) : 'site');
-const example = values.example ? true : values['no-example'] ? false : interactive ? await ask(p.confirm({ message: 'Add example content?', initialValue: true })) : true;
+const chosenTemplate: Template =
+	template ??
+	(interactive
+		? await ask(
+				p.select<Template>({
+					message: 'Which template?',
+					initialValue: 'site',
+					options: templates.map((t) => ({ value: t, label: t, hint: templateHints[t] })),
+				}),
+			)
+		: 'site');
+const example = values.example
+	? true
+	: values['no-example']
+		? false
+		: interactive
+			? await ask(p.confirm({ message: 'Add example content?', initialValue: true }))
+			: true;
 const chosenFeatures: Feature[] =
-	given ?? (interactive ? await ask(p.multiselect<Feature>({ message: 'Anything else? (space selects, enter goes on)', required: false, options: features.map((f) => ({ value: f, label: f, hint: featureHints[f] })) })) : []);
-const install = values['no-install'] ? false : interactive ? await ask(p.confirm({ message: `Install the packages with ${pm}?`, initialValue: true })) : true;
-const git = values['no-git'] ? false : interactive ? await ask(p.confirm({ message: 'Start a git repository?', initialValue: true })) : true;
+	given ??
+	(interactive
+		? await ask(
+				p.multiselect<Feature>({
+					message: 'Anything else? (space selects, enter goes on)',
+					required: false,
+					options: features.map((f) => ({ value: f, label: f, hint: featureHints[f] })),
+				}),
+			)
+		: []);
+const install = values['no-install']
+	? false
+	: interactive
+		? await ask(p.confirm({ message: `Install the packages with ${pm}?`, initialValue: true }))
+		: true;
+const git = values['no-git']
+	? false
+	: interactive
+		? await ask(p.confirm({ message: 'Start a git repository?', initialValue: true }))
+		: true;
 
-const options: Options = { name, template: chosenTemplate, example, features: chosenFeatures, types: !values['no-types'], pm, version };
+const options: Options = {
+	name,
+	template: chosenTemplate,
+	example,
+	features: chosenFeatures,
+	types: !values['no-types'],
+	pm,
+	version,
+};
 const files = scaffold(options);
 mkdirSync(target, { recursive: true });
 for (const [path, text] of Object.entries(files)) {
@@ -118,7 +184,10 @@ function run(command: string, commandArgs: string[]): boolean {
 	const options = { cwd: target, stdio: 'inherit' } as const;
 	// on Windows the package managers are .cmd files, which need a shell; a shell splits arguments at spaces, so git,
 	// whose commit message has them, runs without one
-	const result = process.platform === 'win32' && command !== 'git' ? spawnSync([command, ...commandArgs].join(' '), { ...options, shell: true }) : spawnSync(command, commandArgs, options);
+	const result =
+		process.platform === 'win32' && command !== 'git'
+			? spawnSync([command, ...commandArgs].join(' '), { ...options, shell: true })
+			: spawnSync(command, commandArgs, options);
 	return result.status === 0;
 }
 
@@ -129,7 +198,8 @@ if (install) {
 	if (run(pm, ['install'])) {
 		if (example) {
 			say('Loading the example content…');
-			if (!run(...script('seed'))) warnings.push(`The example content did not load. Run "${pm} run seed" when you can.`);
+			if (!run(...script('seed')))
+				warnings.push(`The example content did not load. Run "${pm} run seed" when you can.`);
 		}
 		if (options.types) {
 			if (!run(...script('types'))) warnings.push(`The types were not written. Run "${pm} run types" when you can.`);
@@ -139,11 +209,21 @@ if (install) {
 	}
 }
 if (git && !existsSync(join(target, '.git'))) {
-	if (run('git', ['init', '--quiet']) && run('git', ['add', '-A']) && run('git', ['commit', '--quiet', '-m', 'Start a brace-cms project'])) say('Started a git repository');
+	if (
+		run('git', ['init', '--quiet']) &&
+		run('git', ['add', '-A']) &&
+		run('git', ['commit', '--quiet', '-m', 'Start a brace-cms project'])
+	)
+		say('Started a git repository');
 	else warnings.push('Git could not make the first commit; the files are there.');
 }
 
-const next = [shown === '.' ? undefined : `cd ${shown.includes(' ') ? `"${shown}"` : shown}`, install ? undefined : `${pm} install`, !install && example ? `${pm} run seed` : undefined, `${pm} run dev`].filter(Boolean);
+const next = [
+	shown === '.' ? undefined : `cd ${shown.includes(' ') ? `"${shown}"` : shown}`,
+	install ? undefined : `${pm} install`,
+	!install && example ? `${pm} run seed` : undefined,
+	`${pm} run dev`,
+].filter(Boolean);
 const text = `${warnings.map((w) => `Note: ${w}\n`).join('')}Next:\n${next.map((n) => `  ${n}`).join('\n')}\n\nThen open http://localhost:4000 and create the first admin account. Do it before anyone else\ncan reach the server: until then, whoever opens it first gets the account.`;
 if (interactive) {
 	p.note(text, 'Done');

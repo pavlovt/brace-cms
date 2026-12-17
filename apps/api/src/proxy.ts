@@ -11,6 +11,9 @@ export function trustedHops(trustProxy: boolean | number | undefined): number {
  */
 export function forwardedHop(value: string | null | undefined, hops: number): string | null {
 	if (hops < 1 || !value) return null;
-	const parts = value.split(',').map((s) => s.trim()).filter(Boolean);
+	const parts = value
+		.split(',')
+		.map((s) => s.trim())
+		.filter(Boolean);
 	return parts.length ? parts[Math.max(0, parts.length - hops)] : null;
 }

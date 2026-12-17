@@ -10,7 +10,12 @@ import { createWebhooks } from './webhooks.ts';
 
 const config = defineConfig({
 	collections: [
-		{ slug: 'authors', access: { read: 'public' }, cache: { maxAge: 60 }, fields: [{ name: 'name', type: 'text', required: true }] },
+		{
+			slug: 'authors',
+			access: { read: 'public' },
+			cache: { maxAge: 60 },
+			fields: [{ name: 'name', type: 'text', required: true }],
+		},
 		{
 			slug: 'posts',
 			access: { read: 'public' },
@@ -34,7 +39,11 @@ async function setup() {
 	const { token } = (await res.json()) as { token: string };
 	const as = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
 	const made = async (slug: string, body: unknown) =>
-		((await (await app.request(`/api/${slug}?publish=1`, { method: 'POST', headers: as, body: JSON.stringify(body) })).json()) as { id: string }).id;
+		(
+			(await (
+				await app.request(`/api/${slug}?publish=1`, { method: 'POST', headers: as, body: JSON.stringify(body) })
+			).json()) as { id: string }
+		).id;
 	const author = await made('authors', { name: 'Ann' });
 	const post = await made('posts', { title: 'Hello', author });
 	const page = await made('pages', { title: 'About' });
@@ -55,7 +64,11 @@ describe('cache tags on public cached reads', () => {
 
 	it('puts the entry, but no list, on one entry', async () => {
 		const { app, post } = await setup();
-		expect(tagsOf(await app.request(`/api/posts/${post}`))).toEqual(['collection:posts', `entry:posts:${post}`, 'brace']);
+		expect(tagsOf(await app.request(`/api/posts/${post}`))).toEqual([
+			'collection:posts',
+			`entry:posts:${post}`,
+			'brace',
+		]);
 	});
 
 	it('adds the entry a relation filled in by depth, and nothing for a relation left as an id', async () => {
@@ -81,9 +94,17 @@ describe('cache tags on public cached reads', () => {
 
 	it('sends no tags with an API key either', async () => {
 		const { app, as } = await setup();
-		const key = ((await (await app.request('/api/keys', { method: 'POST', headers: as, body: JSON.stringify({ name: 'reader', access: 'read' }) })).json()) as {
-			key: string;
-		}).key;
+		const key = (
+			(await (
+				await app.request('/api/keys', {
+					method: 'POST',
+					headers: as,
+					body: JSON.stringify({ name: 'reader', access: 'read' }),
+				})
+			).json()) as {
+				key: string;
+			}
+		).key;
 		const res = await app.request('/api/posts', { headers: { authorization: `Bearer ${key}` } });
 		expect(res.status).toBe(200);
 		expect(res.headers.get('cache-tag')).toBeNull();
@@ -101,7 +122,13 @@ describe('cache tags on public cached reads', () => {
 
 	it('leaves no tag for an id or a slug that is a property of Object', async () => {
 		const { app } = await setup();
-		for (const path of ['/api/posts/constructor', '/api/posts/__proto__', '/api/constructor', '/api/__proto__', '/api/__proto__/constructor']) {
+		for (const path of [
+			'/api/posts/constructor',
+			'/api/posts/__proto__',
+			'/api/constructor',
+			'/api/__proto__',
+			'/api/__proto__/constructor',
+		]) {
 			const res = await app.request(path);
 			expect(res.status, path).toBe(404);
 			expect(res.headers.get('cache-tag'), path).toBeNull();
@@ -120,7 +147,16 @@ describe('tagHeaders', () => {
 	});
 
 	it('drops a tag that is not a safe header token', () => {
-		const tags = new Set(['ok:1', 'two words', 'a,b', 'x\r\nset-cookie: a=b', '', 'é', 'a'.repeat(201), 'entry:posts:__proto__']);
+		const tags = new Set([
+			'ok:1',
+			'two words',
+			'a,b',
+			'x\r\nset-cookie: a=b',
+			'',
+			'é',
+			'a'.repeat(201),
+			'entry:posts:__proto__',
+		]);
 		expect(tagHeaders(tags)['cache-tag']).toBe('ok:1,entry:posts:__proto__,brace');
 	});
 
@@ -163,7 +199,11 @@ describe('purgeRequests', () => {
 		expect(requests).toHaveLength(2);
 		expect(requests[0].url).toBe('https://api.fastly.com/service/svc1/purge');
 		expect(requests[0].method).toBe('POST');
-		expect(requests[0].headers).toEqual({ 'fastly-key': token, 'content-type': 'application/json', accept: 'application/json' });
+		expect(requests[0].headers).toEqual({
+			'fastly-key': token,
+			'content-type': 'application/json',
+			accept: 'application/json',
+		});
 		expect(JSON.parse(requests[0].body!)).toEqual({ surrogate_keys: manyTags(256) });
 		expect(JSON.parse(requests[1].body!)).toEqual({ surrogate_keys: ['entry:posts:256'] });
 	});
@@ -185,18 +225,34 @@ describe('purgeRequests', () => {
 				headers: { 'x-token': `Token ${token}`, 'content-type': 'text/plain' },
 				body: 'keys=a,b json=["a","b"] $&',
 			},
-			{ url: 'https://purge.example.com/hook', method: 'PURGE', headers: { 'x-token': `Token ${token}`, 'content-type': 'text/plain' }, body: 'keys=c json=["c"] $&' },
+			{
+				url: 'https://purge.example.com/hook',
+				method: 'PURGE',
+				headers: { 'x-token': `Token ${token}`, 'content-type': 'text/plain' },
+				body: 'keys=c json=["c"] $&',
+			},
 		]);
 		// by default a POST of {"tags":[...]}, 100 tags at a time
 		const plain = purgeRequests({ provider: 'url', url: 'https://purge.example.com/' }, manyTags(101), {});
 		expect(plain).toHaveLength(2);
-		expect(plain[0]).toMatchObject({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tags: manyTags(100) }) });
+		expect(plain[0]).toMatchObject({
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ tags: manyTags(100) }),
+		});
 	});
 
 	it('names a missing or unusable variable, never a value', () => {
-		expect(() => purgeRequests({ provider: 'cloudflare', zoneId: 'z' }, ['a'], {})).toThrow(/^The environment variable CLOUDFLARE_API_TOKEN is not set$/);
-		expect(() => purgeRequests({ provider: 'fastly', serviceId: 's', tokenEnv: 'MY_KEY' }, ['a'], { MY_KEY: '' })).toThrow(/MY_KEY is not set/);
-		const bad = () => purgeRequests({ provider: 'url', url: 'https://a.example.com/', headers: { a: '{env:X}' } }, ['a'], { X: `${token}\r\nx: y` });
+		expect(() => purgeRequests({ provider: 'cloudflare', zoneId: 'z' }, ['a'], {})).toThrow(
+			/^The environment variable CLOUDFLARE_API_TOKEN is not set$/,
+		);
+		expect(() =>
+			purgeRequests({ provider: 'fastly', serviceId: 's', tokenEnv: 'MY_KEY' }, ['a'], { MY_KEY: '' }),
+		).toThrow(/MY_KEY is not set/);
+		const bad = () =>
+			purgeRequests({ provider: 'url', url: 'https://a.example.com/', headers: { a: '{env:X}' } }, ['a'], {
+				X: `${token}\r\nx: y`,
+			});
 		expect(bad).toThrow(/^The environment variable X has a character a header can't hold$/);
 	});
 });
@@ -216,12 +272,21 @@ describe('the purge queue', () => {
 	};
 
 	it('queues one delivery per request, sends it, and keeps the token out of the database', async () => {
-		const { webhooks, purgeTags, calls, rows } = setup({ provider: 'cloudflare', zoneId: 'zone123' }, { CLOUDFLARE_API_TOKEN: token });
+		const { webhooks, purgeTags, calls, rows } = setup(
+			{ provider: 'cloudflare', zoneId: 'zone123' },
+			{ CLOUDFLARE_API_TOKEN: token },
+		);
 		const ids = purgeTags([...manyTags(31), 'entry:posts:0', 'two words', 'a,b', 'x\r\ny', '', 'é', 'a'.repeat(201)]);
 		expect(ids).toHaveLength(2);
 		await webhooks.sendDue();
-		expect(calls.map((c) => c.url)).toEqual(Array(2).fill('https://api.cloudflare.com/client/v4/zones/zone123/purge_cache'));
-		expect(calls[0].init).toMatchObject({ method: 'POST', headers: { authorization: `Bearer ${token}` }, redirect: 'manual' });
+		expect(calls.map((c) => c.url)).toEqual(
+			Array(2).fill('https://api.cloudflare.com/client/v4/zones/zone123/purge_cache'),
+		);
+		expect(calls[0].init).toMatchObject({
+			method: 'POST',
+			headers: { authorization: `Bearer ${token}` },
+			redirect: 'manual',
+		});
 		expect(JSON.parse(calls[0].init.body as string)).toEqual({ tags: manyTags(30) });
 		expect(JSON.parse(calls[1].init.body as string)).toEqual({ tags: ['entry:posts:30'] });
 
@@ -241,7 +306,9 @@ describe('the purge queue', () => {
 		const [id] = purgeTags(['brace'], 'automation-1');
 		await webhooks.sendDue();
 		expect(calls).toHaveLength(0);
-		expect(rows('webhook_attempts').map((a) => [a.delivery_id, a.status_code, a.error])).toEqual([[id, null, 'The environment variable FASTLY_API_TOKEN is not set']]);
+		expect(rows('webhook_attempts').map((a) => [a.delivery_id, a.status_code, a.error])).toEqual([
+			[id, null, 'The environment variable FASTLY_API_TOKEN is not set'],
+		]);
 		const [waiting] = rows('webhook_deliveries');
 		expect(waiting).toMatchObject({ webhook_id: 'automation-1', status: 'pending', attempts: 1 });
 		const next = Date.parse(waiting.next_attempt_at as string);
@@ -260,7 +327,11 @@ describe('the purge queue', () => {
 		const failing = (async () => {
 			throw new Error('connect ECONNREFUSED');
 		}) as unknown as typeof fetch;
-		const { webhooks, purgeTags, rows } = setup({ provider: 'cloudflare', zoneId: 'z' }, { CLOUDFLARE_API_TOKEN: token }, failing);
+		const { webhooks, purgeTags, rows } = setup(
+			{ provider: 'cloudflare', zoneId: 'z' },
+			{ CLOUDFLARE_API_TOKEN: token },
+			failing,
+		);
 		purgeTags(['brace']);
 		await webhooks.sendDue();
 		expect(rows('webhook_attempts').map((a) => a.error)).toEqual(['connect ECONNREFUSED']);
@@ -307,7 +378,13 @@ describe('the purge queue', () => {
 		await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
 		const { port } = server.address() as AddressInfo;
 		const db = openDb(':memory:');
-		const purge: CachePurge = { provider: 'url', url: `http://127.0.0.1:${port}/`, method: 'PURGE', headers: { 'xkey-purge': '{env:VARNISH_KEY}' }, body: '{tags}' };
+		const purge: CachePurge = {
+			provider: 'url',
+			url: `http://127.0.0.1:${port}/`,
+			method: 'PURGE',
+			headers: { 'xkey-purge': '{env:VARNISH_KEY}' },
+			body: '{tags}',
+		};
 		const webhooks = createWebhooks(db, { custom: purgeSender(purge, { VARNISH_KEY: 'k1' }) }); // allowPrivate is off
 		createPurger({ webhooks, config: { cache: { purge } } })(['list:posts', 'brace']);
 		await webhooks.sendDue();

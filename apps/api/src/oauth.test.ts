@@ -14,14 +14,19 @@ const providers: Record<string, AuthProvider> = {
 
 /** A provider that says whoever the test says, after checking the answer carries the state it was given. */
 function fakeProvider() {
-	const state = { who: { subject: 'sub-1', email: 'a@example.test', emailVerified: true } as Identity, redirectUris: [] as string[], fail: false };
+	const state = {
+		who: { subject: 'sub-1', email: 'a@example.test', emailVerified: true } as Identity,
+		redirectUris: [] as string[],
+		fail: false,
+	};
 	const client: OAuthClient = {
 		async authorizationUrl(_provider, flow) {
 			state.redirectUris.push(flow.redirectUri);
 			return `https://idp.example.test/auth?state=${flow.state}&code_challenge=${flow.challenge}`;
 		},
 		async complete(_provider, flow) {
-			if (state.fail || flow.callbackUrl.searchParams.get('state') !== flow.state || !flow.verifier) throw new Error('bad answer');
+			if (state.fail || flow.callbackUrl.searchParams.get('state') !== flow.state || !flow.verifier)
+				throw new Error('bad answer');
 			return state.who;
 		},
 	};
@@ -38,15 +43,26 @@ async function setup(extra: { defaultRole?: string } = {}) {
 	});
 	const app = createApp({ config, db, oauthClient: fake.client });
 	const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
-		app.request(path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+		app.request(path, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', ...headers },
+			body: JSON.stringify(body),
+		});
 	const res = await post('/api/auth/setup', { email: 'a@example.test', password: 'password123' });
 	const { token } = (await res.json()) as { token: string };
 	/** Starts a flow, and finishes it the way the provider would send the browser back. */
 	const run = async (name = 'google', { binding, link }: { binding?: string; link?: string } = {}) => {
-		const started = await post(`/api/auth/oauth/${name}/start`, { link: !!link }, link ? { authorization: `Bearer ${link}` } : {});
+		const started = await post(
+			`/api/auth/oauth/${name}/start`,
+			{ link: !!link },
+			link ? { authorization: `Bearer ${link}` } : {},
+		);
 		const { url, binding: given } = (await started.json()) as { url: string; binding: string };
 		const state = new URL(url).searchParams.get('state')!;
-		return post(`/api/auth/oauth/${name}/finish`, { callbackUrl: `https://cms.example.test/login/oauth/${name}/callback?code=c&state=${state}`, binding: binding ?? given });
+		return post(`/api/auth/oauth/${name}/finish`, {
+			callbackUrl: `https://cms.example.test/login/oauth/${name}/callback?code=c&state=${state}`,
+			binding: binding ?? given,
+		});
 	};
 	return { app, db, post, token, run, fake };
 }
@@ -54,9 +70,13 @@ async function setup(extra: { defaultRole?: string } = {}) {
 describe('sign in through a provider', () => {
 	it('lists the providers for the login page, and sends people back to the address in the config', async () => {
 		const { app, post, fake } = await setup();
-		const status = (await (await app.request('/api/auth/status')).json()) as { providers: { name: string; label: string }[] };
+		const status = (await (await app.request('/api/auth/status')).json()) as {
+			providers: { name: string; label: string }[];
+		};
 		expect(status.providers.map((p) => p.name)).toEqual(['google', 'microsoft', 'trusting']);
-		const started = (await (await post('/api/auth/oauth/google/start', {}, { host: 'evil.example' })).json()) as { url: string };
+		const started = (await (await post('/api/auth/oauth/google/start', {}, { host: 'evil.example' })).json()) as {
+			url: string;
+		};
 		expect(started.url).toContain('code_challenge=');
 		expect(fake.state.redirectUris).toEqual(['https://cms.example.test/login/oauth/google/callback']);
 		expect((await post('/api/auth/oauth/nope/start', {})).status).toBe(404);
@@ -83,7 +103,10 @@ describe('sign in through a provider', () => {
 		expect((await post('/api/auth/oauth/google/finish', answer)).status).toBe(400);
 		const again = (await (await post('/api/auth/oauth/google/start', {})).json()) as { url: string; binding: string };
 		db.prepare('UPDATE auth_flows SET expires_at = ?').run(new Date(Date.now() - 1000).toISOString());
-		const late = { callbackUrl: `https://cms.example.test/x?state=${new URL(again.url).searchParams.get('state')}`, binding: again.binding };
+		const late = {
+			callbackUrl: `https://cms.example.test/x?state=${new URL(again.url).searchParams.get('state')}`,
+			binding: again.binding,
+		};
 		expect((await post('/api/auth/oauth/google/finish', late)).status).toBe(400);
 	});
 
@@ -110,7 +133,9 @@ describe('sign in through a provider', () => {
 		const res = await open.run();
 		expect(res.status).toBe(200);
 		expect(((await res.json()) as { user: { role: string } }).user.role).toBe('editor');
-		const row = open.db.prepare("SELECT password_hash FROM users WHERE email = 'new@example.test'").get() as { password_hash: string };
+		const row = open.db.prepare("SELECT password_hash FROM users WHERE email = 'new@example.test'").get() as {
+			password_hash: string;
+		};
 		expect(row.password_hash).toBe('');
 		expect(await verifyPassword('', row.password_hash)).toBe(false);
 		expect((await open.post('/api/auth/login', { email: 'new@example.test', password: '' })).status).toBe(401);
@@ -134,10 +159,20 @@ describe('sign in through a provider', () => {
 	it('links a provider to a signed-in user, lists it and unlinks it', async () => {
 		const { app, run, token, fake } = await setup();
 		fake.state.who = { subject: 'sub-9', email: 'unrelated@example.test', emailVerified: true };
-		expect((await (await run('google', { link: token })).json())).toEqual({ linked: true });
+		expect(await (await run('google', { link: token })).json()).toEqual({ linked: true });
 		const as = { headers: { authorization: `Bearer ${token}` } };
-		expect(((await (await app.request('/api/auth/identities', as)).json()) as { provider: string }[]).map((i) => i.provider)).toEqual(['google']);
-		expect((await app.request('/api/auth/identities/google', { method: 'DELETE', headers: { ...as.headers, 'content-type': 'application/json' }, body: JSON.stringify({ password: 'password123' }) })).status).toBe(204);
+		expect(
+			((await (await app.request('/api/auth/identities', as)).json()) as { provider: string }[]).map((i) => i.provider),
+		).toEqual(['google']);
+		expect(
+			(
+				await app.request('/api/auth/identities/google', {
+					method: 'DELETE',
+					headers: { ...as.headers, 'content-type': 'application/json' },
+					body: JSON.stringify({ password: 'password123' }),
+				})
+			).status,
+		).toBe(204);
 		expect(await (await app.request('/api/auth/identities', as)).json()).toEqual([]);
 	});
 
@@ -145,21 +180,40 @@ describe('sign in through a provider', () => {
 		const { app, run, fake } = await setup({ defaultRole: 'editor' });
 		fake.state.who = { subject: 'new', email: 'new@example.test', emailVerified: true };
 		const { token } = (await (await run()).json()) as { token: string };
-		const res = await app.request('/api/auth/identities/google', { method: 'DELETE', headers: { authorization: `Bearer ${token}` } });
+		const res = await app.request('/api/auth/identities/google', {
+			method: 'DELETE',
+			headers: { authorization: `Bearer ${token}` },
+		});
 		expect(res.status).toBe(409);
 	});
 
-	it('passes Apple\'s posted answer on to the admin', async () => {
+	it("passes Apple's posted answer on to the admin", async () => {
 		const db = openDb(':memory:');
 		const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
 		const config = defineConfig({
 			url: 'https://cms.example.test',
-			auth: { providers: { apple: { type: 'apple', clientId: 'c', teamId: 't', keyId: 'k', privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() } } },
+			auth: {
+				providers: {
+					apple: {
+						type: 'apple',
+						clientId: 'c',
+						teamId: 't',
+						keyId: 'k',
+						privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+					},
+				},
+			},
 			collections: [],
 		});
 		const app = createApp({ config, db });
-		const res = await app.request('/api/auth/oauth/apple/callback', { method: 'POST', body: new URLSearchParams({ code: 'c1', state: 's1' }) });
-		expect([res.status, res.headers.get('location')]).toEqual([303, 'https://cms.example.test/login/oauth/apple/callback?code=c1&state=s1']);
+		const res = await app.request('/api/auth/oauth/apple/callback', {
+			method: 'POST',
+			body: new URLSearchParams({ code: 'c1', state: 's1' }),
+		});
+		expect([res.status, res.headers.get('location')]).toEqual([
+			303,
+			'https://cms.example.test/login/oauth/apple/callback?code=c1&state=s1',
+		]);
 	});
 });
 
@@ -167,7 +221,13 @@ describe("Apple's client secret", () => {
 	it('is a JWT signed with the team key', () => {
 		const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
 		const jwt = appleClientSecret(
-			{ type: 'apple', clientId: 'com.example.web', teamId: 'TEAM', keyId: 'KEY', privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() },
+			{
+				type: 'apple',
+				clientId: 'com.example.web',
+				teamId: 'TEAM',
+				keyId: 'KEY',
+				privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+			},
 			1_700_000_000_000,
 		);
 		const [head, body, signature] = jwt.split('.');
@@ -179,19 +239,39 @@ describe("Apple's client secret", () => {
 			aud: 'https://appleid.apple.com',
 			sub: 'com.example.web',
 		});
-		expect(verify('sha256', Buffer.from(`${head}.${body}`), { key: publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(signature, 'base64url'))).toBe(true);
+		expect(
+			verify(
+				'sha256',
+				Buffer.from(`${head}.${body}`),
+				{ key: publicKey, dsaEncoding: 'ieee-p1363' },
+				Buffer.from(signature, 'base64url'),
+			),
+		).toBe(true);
 	});
 });
 
 describe('provider settings', () => {
 	it('are checked', () => {
 		const bad = (providers: Record<string, unknown>, extra: object = {}) =>
-			defineConfig({ url: 'https://cms.example.test', collections: [], auth: { providers: providers as never }, ...extra });
-		expect(() => defineConfig({ collections: [], auth: { providers: { google: providers.google } } })).toThrow('auth.providers needs url');
+			defineConfig({
+				url: 'https://cms.example.test',
+				collections: [],
+				auth: { providers: providers as never },
+				...extra,
+			});
+		expect(() => defineConfig({ collections: [], auth: { providers: { google: providers.google } } })).toThrow(
+			'auth.providers needs url',
+		);
 		expect(() => bad({ google: { type: 'google', clientId: 'x' } })).toThrow('clientSecret is required');
-		expect(() => bad({ m: { type: 'microsoft', clientId: 'x', clientSecret: 'y', tenant: 'common' } })).toThrow('not "common"');
-		expect(() => bad({ o: { type: 'oidc', issuer: 'http://insecure', clientId: 'x', clientSecret: 'y' } })).toThrow('https');
+		expect(() => bad({ m: { type: 'microsoft', clientId: 'x', clientSecret: 'y', tenant: 'common' } })).toThrow(
+			'not "common"',
+		);
+		expect(() => bad({ o: { type: 'oidc', issuer: 'http://insecure', clientId: 'x', clientSecret: 'y' } })).toThrow(
+			'https',
+		);
 		expect(() => bad({ Google: providers.google })).toThrow('lowercase');
-		expect(() => defineConfig({ url: 'https://cms.example.test', collections: [], auth: { defaultRole: 'boss' } })).toThrow('is not a role');
+		expect(() =>
+			defineConfig({ url: 'https://cms.example.test', collections: [], auth: { defaultRole: 'boss' } }),
+		).toThrow('is not a role');
 	});
 });

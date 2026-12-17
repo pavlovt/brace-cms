@@ -22,7 +22,7 @@ test('Arabic is written right to left', async ({ page }) => {
 	// the sidebar sits on the right
 	const sidebar = page.getByRole('link', { name: 'سجل التدقيق' });
 	const box = await sidebar.boundingBox();
-	expect(box!.x).toBeGreaterThan((page.viewportSize()!.width) / 2);
+	expect(box!.x).toBeGreaterThan(page.viewportSize()!.width / 2);
 	await page.getByRole('navigation', { name: /.+/ }).getByRole('link', { name: 'English' }).first().click();
 	await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
 });

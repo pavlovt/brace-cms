@@ -105,5 +105,7 @@ test('a user is removed after asking, and their session ends', async ({ page, ap
 
 test('the admin’s own row is marked', async ({ page }) => {
 	await page.goto('/users');
-	await expect(page.getByRole('row').filter({ has: page.getByRole('combobox', { name: `Role: ${admin.email}` }) })).toContainText('(you)');
+	await expect(
+		page.getByRole('row').filter({ has: page.getByRole('combobox', { name: `Role: ${admin.email}` }) }),
+	).toContainText('(you)');
 });

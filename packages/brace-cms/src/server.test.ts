@@ -7,7 +7,9 @@ const key = Symbol.for('brace-cms.api');
 const global = globalThis as Record<symbol, unknown>;
 const env = { ...process.env };
 const config = defineConfig({ collections: [] });
-const loadAdmin = async () => ({ handler: ((_req: unknown, res: { end: (s: string) => void }) => res.end('admin')) as never });
+const loadAdmin = async () => ({
+	handler: ((_req: unknown, res: { end: (s: string) => void }) => res.end('admin')) as never,
+});
 
 afterEach(() => {
 	delete global[key];
@@ -68,7 +70,11 @@ describe('the admin and the API in one process', () => {
 		Object.assign(process.env, env);
 
 		// trustProxy: true sets ADDRESS_HEADER, XFF_DEPTH=1, PROTOCOL_HEADER=x-forwarded-proto, HOST_HEADER=host (never the client-controllable x-forwarded-host)
-		const cmsOn = await createCms({ config: defineConfig({ collections: [], trustProxy: true }), db: ':memory:', loadAdmin: captureAdmin });
+		const cmsOn = await createCms({
+			config: defineConfig({ collections: [], trustProxy: true }),
+			db: ':memory:',
+			loadAdmin: captureAdmin,
+		});
 		expect(process.env.ADDRESS_HEADER).toBe('x-forwarded-for');
 		expect(process.env.XFF_DEPTH).toBe('1');
 		expect(process.env.PROTOCOL_HEADER).toBe('x-forwarded-proto');
@@ -84,7 +90,11 @@ describe('the admin and the API in one process', () => {
 		for (const name of Object.keys(process.env)) if (!(name in env)) delete process.env[name];
 		Object.assign(process.env, env);
 
-		const cmsTwo = await createCms({ config: defineConfig({ collections: [], trustProxy: 2 }), db: ':memory:', loadAdmin: captureAdmin });
+		const cmsTwo = await createCms({
+			config: defineConfig({ collections: [], trustProxy: 2 }),
+			db: ':memory:',
+			loadAdmin: captureAdmin,
+		});
 		expect(process.env.ADDRESS_HEADER).toBe('x-forwarded-for');
 		expect(process.env.XFF_DEPTH).toBe('2');
 		await runReq(cmsTwo, {
@@ -99,7 +109,11 @@ describe('the admin and the API in one process', () => {
 
 	it('enforces trustProxy on real HTTP requests handled by cms.handler', async () => {
 		const run = async (trustProxy: boolean | number, forwardedFor: string) => {
-			const cms = await createCms({ config: defineConfig({ collections: [], trustProxy }), db: ':memory:', admin: false });
+			const cms = await createCms({
+				config: defineConfig({ collections: [], trustProxy }),
+				db: ':memory:',
+				admin: false,
+			});
 			const server = createServer(cms.handler);
 			await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
 			try {

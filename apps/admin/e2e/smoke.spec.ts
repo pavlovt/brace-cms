@@ -29,7 +29,11 @@ test.describe('every page opens from the sidebar', () => {
 			const errors: string[] = [];
 			page.on('pageerror', (e) => errors.push(e.message));
 			await page.goto('/');
-			await page.getByRole('navigation').or(page.locator('[data-sidebar=sidebar]')).getByRole('link', { name: link, exact: true }).click();
+			await page
+				.getByRole('navigation')
+				.or(page.locator('[data-sidebar=sidebar]'))
+				.getByRole('link', { name: link, exact: true })
+				.click();
 			await expect(page).toHaveURL(new RegExp(`${path === '/' ? '/$' : path + '$'}`));
 			await expect(page.getByRole('heading', { level: 1 }).first()).toContainText(heading);
 			expect(errors).toEqual([]);

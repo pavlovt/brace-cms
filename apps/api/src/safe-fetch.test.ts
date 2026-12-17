@@ -25,7 +25,12 @@ const local = async (answer: (req: http.IncomingMessage, res: http.ServerRespons
 		if (!res.writableEnded && req.url !== '/slow') res.end(req.url?.endsWith('.png') ? png : 'ok');
 	});
 	await new Promise<void>((resolve) => made.listen(0, '127.0.0.1', resolve));
-	return { server: made, calls, port: (made.address() as AddressInfo).port, url: `http://127.0.0.1:${(made.address() as AddressInfo).port}` };
+	return {
+		server: made,
+		calls,
+		port: (made.address() as AddressInfo).port,
+		url: `http://127.0.0.1:${(made.address() as AddressInfo).port}`,
+	};
 };
 const servers: Server[] = [];
 let server: Awaited<ReturnType<typeof local>>;
@@ -55,31 +60,93 @@ afterEach(async () => {
 /** Makes `dns.lookup` answer with these addresses, one list per call, the last one again after that. */
 const resolveTo = (...answers: string[][]) => {
 	let call = 0;
-	return vi.spyOn(dns, 'lookup').mockImplementation(((_host: string, _options: unknown, callback: (e: null, a: dns.LookupAddress[]) => void) => {
+	return vi.spyOn(dns, 'lookup').mockImplementation(((
+		_host: string,
+		_options: unknown,
+		callback: (e: null, a: dns.LookupAddress[]) => void,
+	) => {
 		const list = answers[Math.min(call++, answers.length - 1)];
-		process.nextTick(() => callback(null, list.map((address) => ({ address, family: address.includes(':') ? 6 : 4 }))));
+		process.nextTick(() =>
+			callback(
+				null,
+				list.map((address) => ({ address, family: address.includes(':') ? 6 : 4 })),
+			),
+		);
 	}) as unknown as typeof dns.lookup);
 };
 
 describe('isPrivateAddress', () => {
 	it('refuses loopback, private, link-local, CGNAT, metadata, multicast and reserved addresses', () => {
 		const refused = [
-			'0.0.0.0', '0.1.2.3', '10.0.0.1', '10.255.255.255', '100.64.0.1', '100.100.100.200', '100.127.255.255', '127.0.0.1', '127.255.255.254',
-			'169.254.0.1', '169.254.169.254', '172.16.0.1', '172.31.255.255', '192.0.0.192', '192.0.2.1', '192.88.99.1', '192.168.1.1',
-			'198.18.0.1', '198.51.100.1', '203.0.113.1', '224.0.0.1', '239.255.255.250', '240.0.0.1', '255.255.255.255',
-			'::', '::1', '::7f00:1', 'fe80::1', 'fe80::1%eth0', 'febf::1', 'fc00::1', 'fd00:ec2::254', 'ff02::1', '2001::1', '2001:db8::1', '100::1',
+			'0.0.0.0',
+			'0.1.2.3',
+			'10.0.0.1',
+			'10.255.255.255',
+			'100.64.0.1',
+			'100.100.100.200',
+			'100.127.255.255',
+			'127.0.0.1',
+			'127.255.255.254',
+			'169.254.0.1',
+			'169.254.169.254',
+			'172.16.0.1',
+			'172.31.255.255',
+			'192.0.0.192',
+			'192.0.2.1',
+			'192.88.99.1',
+			'192.168.1.1',
+			'198.18.0.1',
+			'198.51.100.1',
+			'203.0.113.1',
+			'224.0.0.1',
+			'239.255.255.250',
+			'240.0.0.1',
+			'255.255.255.255',
+			'::',
+			'::1',
+			'::7f00:1',
+			'fe80::1',
+			'fe80::1%eth0',
+			'febf::1',
+			'fc00::1',
+			'fd00:ec2::254',
+			'ff02::1',
+			'2001::1',
+			'2001:db8::1',
+			'100::1',
 			// IPv4 inside IPv6: mapped, NAT64 and 6to4
-			'::ffff:127.0.0.1', '::ffff:7f00:1', '0:0:0:0:0:ffff:a9fe:a9fe', '::ffff:10.0.0.1', '64:ff9b::a00:1', '64:ff9b::127.0.0.1', '2002:7f00:1::1', '2002:a9fe:a9fe::',
+			'::ffff:127.0.0.1',
+			'::ffff:7f00:1',
+			'0:0:0:0:0:ffff:a9fe:a9fe',
+			'::ffff:10.0.0.1',
+			'64:ff9b::a00:1',
+			'64:ff9b::127.0.0.1',
+			'2002:7f00:1::1',
+			'2002:a9fe:a9fe::',
 			// not an address at all
-			'', 'localhost', '127.0.0.1.nip.io',
+			'',
+			'localhost',
+			'127.0.0.1.nip.io',
 		];
 		expect(refused.filter((ip) => !isPrivateAddress(ip))).toEqual([]);
 	});
 
 	it('lets public addresses through', () => {
 		const allowed = [
-			'8.8.8.8', '1.1.1.1', '93.184.215.14', '100.63.255.255', '100.128.0.1', '172.15.255.255', '172.32.0.1', '192.169.0.1', '11.0.0.1',
-			'2606:4700:4700::1111', '2a00:1450:4001:80b::200e', '::ffff:8.8.8.8', '64:ff9b::808:808', '2002:808:808::1',
+			'8.8.8.8',
+			'1.1.1.1',
+			'93.184.215.14',
+			'100.63.255.255',
+			'100.128.0.1',
+			'172.15.255.255',
+			'172.32.0.1',
+			'192.169.0.1',
+			'11.0.0.1',
+			'2606:4700:4700::1111',
+			'2a00:1450:4001:80b::200e',
+			'::ffff:8.8.8.8',
+			'64:ff9b::808:808',
+			'2002:808:808::1',
 		];
 		expect(allowed.filter((ip) => isPrivateAddress(ip))).toEqual([]);
 	});
@@ -88,7 +155,19 @@ describe('isPrivateAddress', () => {
 describe('safeFetch', () => {
 	it('refuses a loopback address in any spelling, and calls it only with allowPrivate', async () => {
 		const { port } = server;
-		const spellings = ['127.0.0.1', '2130706433', '0x7f000001', '0x7f.1', '017700000001', '0177.0.0.1', '127.1', '0', '[::1]', '[::ffff:127.0.0.1]', '[::ffff:7f00:1]'];
+		const spellings = [
+			'127.0.0.1',
+			'2130706433',
+			'0x7f000001',
+			'0x7f.1',
+			'017700000001',
+			'0177.0.0.1',
+			'127.1',
+			'0',
+			'[::1]',
+			'[::ffff:127.0.0.1]',
+			'[::ffff:7f00:1]',
+		];
 		for (const host of spellings) {
 			await expect(safeFetch(`http://${host}:${port}/`), host).rejects.toThrow(/is a private address/);
 		}
@@ -102,10 +181,14 @@ describe('safeFetch', () => {
 
 	it('refuses a name that resolves to a private address, or to any private one among others', async () => {
 		resolveTo(['169.254.169.254']);
-		await expect(safeFetch('http://metadata.example/latest')).rejects.toThrow(/^metadata\.example resolves to a private address$/);
+		await expect(safeFetch('http://metadata.example/latest')).rejects.toThrow(
+			/^metadata\.example resolves to a private address$/,
+		);
 		vi.restoreAllMocks();
 		resolveTo(['93.184.215.14', '127.0.0.1']);
-		await expect(safeFetch(`http://mixed.example:${server.port}/`)).rejects.toThrow(/^mixed\.example resolves to a private address$/);
+		await expect(safeFetch(`http://mixed.example:${server.port}/`)).rejects.toThrow(
+			/^mixed\.example resolves to a private address$/,
+		);
 		expect(hits()).toEqual([]);
 	});
 
@@ -121,8 +204,20 @@ describe('safeFetch', () => {
 	it('checks every redirect by the same rules', async () => {
 		// the first answer comes from a public server, faked so that nothing leaves this machine
 		const redirectFrom = (location: string) =>
-			vi.spyOn(http, 'request').mockImplementationOnce(((_url: URL, _options: unknown, callback: (res: http.IncomingMessage) => void) => {
-				process.nextTick(() => callback(Object.assign(Readable.from([]), { statusCode: 302, statusMessage: 'Found', headers: { location } }) as unknown as http.IncomingMessage));
+			vi.spyOn(http, 'request').mockImplementationOnce(((
+				_url: URL,
+				_options: unknown,
+				callback: (res: http.IncomingMessage) => void,
+			) => {
+				process.nextTick(() =>
+					callback(
+						Object.assign(Readable.from([]), {
+							statusCode: 302,
+							statusMessage: 'Found',
+							headers: { location },
+						}) as unknown as http.IncomingMessage,
+					),
+				);
 				return new PassThrough() as unknown as http.ClientRequest;
 			}) as unknown as typeof http.request);
 
@@ -130,7 +225,9 @@ describe('safeFetch', () => {
 		await expect(safeFetch('http://public.example/')).rejects.toThrow('127.0.0.1 is a private address');
 		redirectFrom(`http://inside.example:${server.port}/`);
 		resolveTo(['10.0.0.1']);
-		await expect(safeFetch('http://public.example/')).rejects.toThrow(/^inside\.example resolves to a private address$/);
+		await expect(safeFetch('http://public.example/')).rejects.toThrow(
+			/^inside\.example resolves to a private address$/,
+		);
 		redirectFrom('file:///etc/passwd');
 		await expect(safeFetch('http://public.example/')).rejects.toThrow('file: addresses are not called');
 		expect(hits()).toEqual([]);
@@ -140,7 +237,9 @@ describe('safeFetch', () => {
 		await expect(safeFetch(`${base}/loop`, { allowPrivate: true })).rejects.toThrow('more than 5 redirects');
 		expect(hits()).toHaveLength(6);
 		expect((await safeFetch(`${base}/loop`, { allowPrivate: true, redirect: 'manual' })).status).toBe(302);
-		await expect(safeFetch(`${base}/loop`, { allowPrivate: true, redirect: 'error' })).rejects.toThrow('answered with a redirect');
+		await expect(safeFetch(`${base}/loop`, { allowPrivate: true, redirect: 'error' })).rejects.toThrow(
+			'answered with a redirect',
+		);
 	});
 
 	it('drops credentials on a redirect to another origin, and a POST body on a 302', async () => {
@@ -166,21 +265,36 @@ describe('safeFetch', () => {
 	it('stops a long answer and a slow server', async () => {
 		const big = await safeFetch(`${base}/big`, { allowPrivate: true, maxBytes: 1000 });
 		await expect(big.text()).rejects.toThrow();
-		await expect(safeFetch(`${base}/x.png`, { allowPrivate: true, maxBytes: 10 })).rejects.toThrow('the answer is larger than 10 bytes');
-		expect(Buffer.from(await (await safeFetch(`${base}/x.png`, { allowPrivate: true, maxBytes: 100 })).arrayBuffer())).toEqual(png);
+		await expect(safeFetch(`${base}/x.png`, { allowPrivate: true, maxBytes: 10 })).rejects.toThrow(
+			'the answer is larger than 10 bytes',
+		);
+		expect(
+			Buffer.from(await (await safeFetch(`${base}/x.png`, { allowPrivate: true, maxBytes: 100 })).arrayBuffer()),
+		).toEqual(png);
 		const slow = safeFetch(`${base}/slow`, { allowPrivate: true, signal: AbortSignal.timeout(50) });
 		await expect(slow).rejects.toMatchObject({ name: 'TimeoutError' });
 	});
 
 	it('fails on a 101 Switching Protocols answer instead of waiting for ever', async () => {
 		const upgrading = createNetServer((socket) =>
-			socket.once('data', () => socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n')),
+			socket.once('data', () =>
+				socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n'),
+			),
 		);
 		await new Promise<void>((resolve) => upgrading.listen(0, '127.0.0.1', resolve));
 		try {
 			const started = Date.now();
-			const call = safeFetch(`http://127.0.0.1:${(upgrading.address() as AddressInfo).port}/`, { allowPrivate: true, signal: AbortSignal.timeout(1000) });
-			const settled = await Promise.race([call.then(() => 'answered', () => 'failed'), new Promise((resolve) => setTimeout(resolve, 2000, 'pending'))]);
+			const call = safeFetch(`http://127.0.0.1:${(upgrading.address() as AddressInfo).port}/`, {
+				allowPrivate: true,
+				signal: AbortSignal.timeout(1000),
+			});
+			const settled = await Promise.race([
+				call.then(
+					() => 'answered',
+					() => 'failed',
+				),
+				new Promise((resolve) => setTimeout(resolve, 2000, 'pending')),
+			]);
 			expect(settled).toBe('failed');
 			expect(Date.now() - started).toBeLessThan(1500);
 		} finally {
@@ -212,12 +326,17 @@ describe('callers of safeFetch', () => {
 
 	const ping = async (config: Config) => {
 		const send = await adminOf(config);
-		const { id } = (await (await send('POST', '/api/webhooks', { name: 'Local', url: `${base}/hook`, events: ['entry.publish'] })).json()) as {
+		const { id } = (await (
+			await send('POST', '/api/webhooks', { name: 'Local', url: `${base}/hook`, events: ['entry.publish'] })
+		).json()) as {
 			id: string;
 		};
 		expect((await send('POST', `/api/webhooks/${id}/test`)).status).toBe(202);
 		return vi.waitFor(async () => {
-			const [delivery] = (await (await send('GET', `/api/webhooks/${id}/deliveries`)).json()) as { status: string; attempts: { error: string | null }[] }[];
+			const [delivery] = (await (await send('GET', `/api/webhooks/${id}/deliveries`)).json()) as {
+				status: string;
+				attempts: { error: string | null }[];
+			}[];
 			expect(delivery.attempts).toHaveLength(1);
 			return delivery;
 		});
@@ -236,7 +355,10 @@ describe('callers of safeFetch', () => {
 	});
 
 	it('an oEmbed lookup at a private address is refused', async () => {
-		const send = await adminOf({ collections: [{ slug: 'pages', fields: [{ name: 'video', type: 'embed' }] }], embeds: { mastodon: ['127.0.0.1'] } });
+		const send = await adminOf({
+			collections: [{ slug: 'pages', fields: [{ name: 'video', type: 'embed' }] }],
+			embeds: { mastodon: ['127.0.0.1'] },
+		});
 		const res = await send('POST', '/api/pages', { video: 'https://127.0.0.1/@ana/1' });
 		expect(res.status).toBe(400);
 		expect(((await res.json()) as { issues: Record<string, string[]> }).issues.video[0]).toMatch(/private address/);
@@ -250,7 +372,18 @@ describe('callers of safeFetch', () => {
 		afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 		const config = (more: Partial<Config> = {}) =>
-			defineConfig({ collections: [{ slug: 'posts', fields: [{ name: 'title', type: 'text' }, { name: 'cover', type: 'upload' }] }], ...more });
+			defineConfig({
+				collections: [
+					{
+						slug: 'posts',
+						fields: [
+							{ name: 'title', type: 'text' },
+							{ name: 'cover', type: 'upload' },
+						],
+					},
+				],
+				...more,
+			});
 		const xml = () => `<?xml version="1.0"?><rss xmlns:wp="http://wordpress.org/export/1.2/"><channel>
 <item><title>Hi</title><wp:post_id>1</wp:post_id><wp:post_type>post</wp:post_type><wp:status>publish</wp:status>
 <wp:postmeta><wp:meta_key>_thumbnail_id</wp:meta_key><wp:meta_value>2</wp:meta_value></wp:postmeta></item>
@@ -265,7 +398,13 @@ describe('callers of safeFetch', () => {
 		});
 
 		it('downloads it with webhooks.allowPrivate', async () => {
-			const result = await importWordpress(openDb(':memory:'), config({ webhooks: { allowPrivate: true } }), xml(), mapping, { uploadsDir: dir });
+			const result = await importWordpress(
+				openDb(':memory:'),
+				config({ webhooks: { allowPrivate: true } }),
+				xml(),
+				mapping,
+				{ uploadsDir: dir },
+			);
 			expect(result).toMatchObject({ problems: [], images: 1 });
 			expect(hits()).toEqual(['GET /photo.png']);
 		});
@@ -273,7 +412,10 @@ describe('callers of safeFetch', () => {
 		it('lets go of a failed answer without reading it', async () => {
 			const cancel = vi.fn();
 			const gone = (async () => new Response(new ReadableStream({ cancel }), { status: 404 })) as typeof fetch;
-			const result = await importWordpress(openDb(':memory:'), config(), xml(), mapping, { uploadsDir: dir, fetchFn: gone });
+			const result = await importWordpress(openDb(':memory:'), config(), xml(), mapping, {
+				uploadsDir: dir,
+				fetchFn: gone,
+			});
 			expect(result.notes.join('\n')).toContain('the server answered 404');
 			expect(cancel).toHaveBeenCalled();
 		});
@@ -281,8 +423,15 @@ describe('callers of safeFetch', () => {
 
 	it('an oEmbed lookup lets go of a failed answer without reading it', async () => {
 		const cancel = vi.fn();
-		const resolve = createEmbeds({ mastodon: [], fetchFn: (async () => new Response(new ReadableStream({ cancel }), { status: 404 })) as typeof fetch });
-		const issues = await resolve({ slug: 'pages', fields: [{ name: 'video', type: 'embed' }] }, { video: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }, null);
+		const resolve = createEmbeds({
+			mastodon: [],
+			fetchFn: (async () => new Response(new ReadableStream({ cancel }), { status: 404 })) as typeof fetch,
+		});
+		const issues = await resolve(
+			{ slug: 'pages', fields: [{ name: 'video', type: 'embed' }] },
+			{ video: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
+			null,
+		);
 		expect(issues.video[0]).toMatch(/404/);
 		expect(cancel).toHaveBeenCalled();
 	});

@@ -40,7 +40,9 @@ describe('OpenAPI document', () => {
 			body: JSON.stringify({ email: 'admin@example.com', password: 'correct horse' }),
 		});
 		const { token } = (await setup.json()) as { token: string };
-		const all = (await (await app.request('/api/openapi.json', { headers: { authorization: `Bearer ${token}` } })).json()) as Spec;
+		const all = (await (
+			await app.request('/api/openapi.json', { headers: { authorization: `Bearer ${token}` } })
+		).json()) as Spec;
 		expect(all.paths).toHaveProperty('/api/authors');
 	});
 });

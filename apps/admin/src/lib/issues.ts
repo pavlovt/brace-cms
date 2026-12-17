@@ -51,9 +51,15 @@ export function issueText(detail: IssueDetail | null | undefined, fallback: stri
 }
 
 /** The API's issues with each message that has a code said in the current language. */
-export function localizeIssues(issues: Issues | undefined, details: Record<string, (IssueDetail | null)[]> | undefined): Issues | undefined {
+export function localizeIssues(
+	issues: Issues | undefined,
+	details: Record<string, (IssueDetail | null)[]> | undefined,
+): Issues | undefined {
 	if (!issues || !details) return issues;
 	return Object.fromEntries(
-		Object.entries(issues).map(([path, messages]) => [path, messages.map((message, i) => issueText(details[path]?.[i], message))]),
+		Object.entries(issues).map(([path, messages]) => [
+			path,
+			messages.map((message, i) => issueText(details[path]?.[i], message)),
+		]),
 	);
 }

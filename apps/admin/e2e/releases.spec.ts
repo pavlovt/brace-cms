@@ -10,7 +10,7 @@ test('a release is made, filled from entries, and published at once', async ({ p
 	await page.getByRole('textbox', { name: 'Release name' }).fill(name);
 	await page.getByRole('button', { name: 'New release' }).click();
 	await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
-	await expect(page.getByText('No entries yet. Add them from an entry\'s editor.')).toBeVisible();
+	await expect(page.getByText("No entries yet. Add them from an entry's editor.")).toBeVisible();
 	const releasePage = page.url();
 
 	// the entry page adds to it
@@ -88,7 +88,9 @@ test.describe('redirects', () => {
 		await expect(page.getByLabel('From', { exact: true })).toHaveValue('');
 
 		const list = await api('GET', '/api/redirects');
-		expect(list.docs ?? list).toEqual(expect.arrayContaining([expect.objectContaining({ from, to: '/new-page', status: 302 })]));
+		expect(list.docs ?? list).toEqual(
+			expect.arrayContaining([expect.objectContaining({ from, to: '/new-page', status: 302 })]),
+		);
 
 		await row.getByRole('button', { name: `Delete: ${from}` }).click();
 		await expect(toast(page, 'Deleted')).toBeVisible();
@@ -110,7 +112,10 @@ test.describe('redirects', () => {
 		const post = await api('POST', '/api/posts?publish=1', { title: 'Moved', slug });
 		await api('PATCH', `/api/posts/${post.id}?publish=1`, { slug: `${slug}-new` });
 		await page.goto('/redirects');
-		const row = page.getByRole('row').filter({ hasText: `/blog/${slug}` }).first();
+		const row = page
+			.getByRole('row')
+			.filter({ hasText: `/blog/${slug}` })
+			.first();
 		await expect(row).toContainText(`/blog/${slug}-new`);
 		await expect(row).toContainText('automatic');
 	});

@@ -20,7 +20,8 @@ const send = async (method: string, path: string, body?: unknown, token = '', he
 };
 const setup = async () => {
 	app = createApp({ config, db: openDb(':memory:') });
-	return (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body.token as string;
+	return (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body
+		.token as string;
 };
 
 afterEach(() => vi.useRealTimers());

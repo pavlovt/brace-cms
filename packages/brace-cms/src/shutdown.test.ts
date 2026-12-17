@@ -11,7 +11,11 @@ async function listen() {
 		else res.end('ok');
 	});
 	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-	return { server, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, release: () => releases.splice(0).forEach((r) => r()) };
+	return {
+		server,
+		url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+		release: () => releases.splice(0).forEach((r) => r()),
+	};
 }
 
 describe('shutting down', () => {

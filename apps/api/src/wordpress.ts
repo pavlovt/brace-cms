@@ -2,7 +2,16 @@
 // takes, with the images downloaded. A mapping file names the collections and fields to use.
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { embedProvider, localeInfo, richTextToText, slugify, type Collection, type Config, type Field, type RichTextNode } from '@brace-cms/schema';
+import {
+	embedProvider,
+	localeInfo,
+	richTextToText,
+	slugify,
+	type Collection,
+	type Config,
+	type Field,
+	type RichTextNode,
+} from '@brace-cms/schema';
 import { createEmbeds } from './embeds.ts';
 import { defaultMaxSize, imageInfo, safeFilename } from './media.ts';
 import { diskStorage, type Storage } from './storage.ts';
@@ -31,7 +40,8 @@ type Author = { login: string; name: string; email: string };
 export type Wxr = { items: Item[]; categories: Term[]; tags: Term[]; authors: Author[] };
 
 export function readWxr(xml: string): Wxr {
-	if (!/<rss[\s>]/.test(xml) || !xml.includes('wordpress.org/export')) throw new Error('this is not a WordPress export (WXR) file');
+	if (!/<rss[\s>]/.test(xml) || !xml.includes('wordpress.org/export'))
+		throw new Error('this is not a WordPress export (WXR) file');
 	// CDATA first, so that markup inside it isn't taken for the export's own
 	const kept: string[] = [];
 	const text = xml.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, data: string) => `\u0000${kept.push(data) - 1}\u0000`);
@@ -40,7 +50,8 @@ export function readWxr(xml: string): Wxr {
 			.split('\u0000')
 			.map((part, i) => (i % 2 ? kept[Number(part)] : decodeEntities(part)))
 			.join('');
-	const blocks = (source: string, tag: string) => [...source.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'g'))].map((m) => m[1]);
+	const blocks = (source: string, tag: string) =>
+		[...source.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'g'))].map((m) => m[1]);
 	const get = (source: string, tag: string) => value(blocks(source, tag)[0]?.trim() ?? '');
 	const items = blocks(text, 'item').map((item): Item => {
 		const terms = [...item.matchAll(/<category ([^>]*)>/g)].map(([, attrs]) => ({
@@ -65,7 +76,9 @@ export function readWxr(xml: string): Wxr {
 			url: get(item, 'wp:attachment_url'),
 			categories: terms.filter((t) => t.domain === 'category').map((t) => t.slug),
 			tags: terms.filter((t) => t.domain === 'post_tag').map((t) => t.slug),
-			meta: Object.fromEntries(blocks(item, 'wp:postmeta').map((m) => [get(m, 'wp:meta_key'), get(m, 'wp:meta_value')])),
+			meta: Object.fromEntries(
+				blocks(item, 'wp:postmeta').map((m) => [get(m, 'wp:meta_key'), get(m, 'wp:meta_value')]),
+			),
 		};
 	});
 	const term = (source: string, slug: string, name: string): Term => ({
@@ -115,7 +128,12 @@ export async function importWordpress(
 		storage = diskStorage(uploadsDir),
 		dryRun = false,
 		fetchFn,
-	}: { uploadsDir: string; /** Where files go instead of `uploadsDir`. */ storage?: Storage; dryRun?: boolean; fetchFn?: typeof fetch },
+	}: {
+		uploadsDir: string /** Where files go instead of `uploadsDir`. */;
+		storage?: Storage;
+		dryRun?: boolean;
+		fetchFn?: typeof fetch;
+	},
 ): Promise<WordpressResult> {
 	const empty = { created: 0, updated: 0, notes: [] as string[], images: 0 };
 	const bySlug = new Map(config.collections.map((c) => [c.slug, c]));
@@ -124,11 +142,13 @@ export async function importWordpress(
 		const known = sources[part as keyof typeof sources];
 		const collection = bySlug.get(to?.collection);
 		if (!known) wrong.push(`mapping: unknown part "${part}"; use ${Object.keys(sources).join(', ')}`);
-		else if (!collection || collection.single) wrong.push(`mapping ${part}: "${to?.collection}" is not a collection with entries`);
+		else if (!collection || collection.single)
+			wrong.push(`mapping ${part}: "${to?.collection}" is not a collection with entries`);
 		else {
 			for (const [source, field] of Object.entries(to.fields ?? {})) {
 				if (!known.includes(source)) wrong.push(`mapping ${part}: unknown value "${source}"; use ${known.join(', ')}`);
-				if (!collection.fields.some((f) => f.name === field)) wrong.push(`mapping ${part}: "${to.collection}" has no field "${field}"`);
+				if (!collection.fields.some((f) => f.name === field))
+					wrong.push(`mapping ${part}: "${to.collection}" has no field "${field}"`);
 			}
 		}
 	}
@@ -142,10 +162,12 @@ export async function importWordpress(
 	const resolveEmbed = createEmbeds({ mastodon, fetchFn, allowPrivate });
 	const maxSize = config.media?.maxSize ?? defaultMaxSize;
 	// the file's image addresses are called like a webhook's: public ones only, unless allowPrivate
-	const download = fetchFn ?? ((url: string, init: SafeInit) => safeFetch(url, { ...init, allowPrivate, maxBytes: maxSize }));
+	const download =
+		fetchFn ?? ((url: string, init: SafeInit) => safeFetch(url, { ...init, allowPrivate, maxBytes: maxSize }));
 	const attachments = new Map(wxr.items.filter((i) => i.type === 'attachment').map((i) => [i.id, i]));
 	/** Ids come from WordPress's, so running the import again updates instead of adding copies. */
-	const idOf = (part: string, key: string) => `wp-${part}-${/^\d+$/.test(key) ? key : createHash('sha256').update(key).digest('hex').slice(0, 12)}`;
+	const idOf = (part: string, key: string) =>
+		`wp-${part}-${/^\d+$/.test(key) ? key : createHash('sha256').update(key).digest('hex').slice(0, 12)}`;
 
 	const media = new Map<string, { row: Record<string, unknown>; bytes: Buffer } | null>();
 	/** Downloads an image once; the id of its media row, or null when it can't be had. */
@@ -165,7 +187,15 @@ export async function importWordpress(
 				const info = imageInfo(bytes);
 				if (!info) throw new Error('it is not an image');
 				const filename = safeFilename(decodeURIComponent(new URL(src).pathname));
-				const row = { id, filename, mime_type: info.mimeType, size: bytes.length, width: info.width, height: info.height, alt: alt.slice(0, 500) || null };
+				const row = {
+					id,
+					filename,
+					mime_type: info.mimeType,
+					size: bytes.length,
+					width: info.width,
+					height: info.height,
+					alt: alt.slice(0, 500) || null,
+				};
 				media.set(src, { row, bytes });
 			} catch (e) {
 				notes.push(`${where}: the image ${src} was not downloaded (${(e as Error).message})`);
@@ -181,13 +211,20 @@ export async function importWordpress(
 			const url = String(node.attrs!.url);
 			if (!embeds.has(url)) {
 				const data: Record<string, unknown> = { embed: url };
-				const issues = await resolveEmbed({ slug: '', fields: [{ name: 'embed', type: 'embed' }] } as Collection, data, null);
+				const issues = await resolveEmbed(
+					{ slug: '', fields: [{ name: 'embed', type: 'embed' }] } as Collection,
+					data,
+					null,
+				);
 				embeds.set(url, Object.keys(issues).length ? null : (data.embed as Record<string, unknown>));
 			}
 			const found = embeds.get(url);
 			if (found) return { type: 'embed', attrs: found };
 			notes.push(`${where}: ${url} could not be looked up, so it is a link`);
-			return { type: 'paragraph', content: [{ type: 'text', text: url, marks: [{ type: 'link', attrs: { href: url } }] }] };
+			return {
+				type: 'paragraph',
+				content: [{ type: 'text', text: url, marks: [{ type: 'link', attrs: { href: url } }] }],
+			};
 		}
 		if (!node.content) return node;
 		const content = [];
@@ -204,7 +241,8 @@ export async function importWordpress(
 
 	/** A value as the field takes it; undefined leaves the field out. */
 	const convert = async (field: Field, source: string, value: unknown, where: string): Promise<unknown> => {
-		if (value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length)) return undefined;
+		if (value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length))
+			return undefined;
 		if (source === 'content' || source === 'excerpt' || source === 'description') {
 			const doc = await richText(String(value), where);
 			if (field.type === 'richText') return doc;
@@ -214,7 +252,8 @@ export async function importWordpress(
 		if (field.type === 'slug') return slugify(String(value)) || undefined;
 		if ((field.type === 'relation' || field.type === 'upload') && Array.isArray(value)) {
 			if (field.many) return value;
-			if (value.length > 1) notes.push(`${where}: ${field.name} takes one, so only the first of ${value.length} is kept`);
+			if (value.length > 1)
+				notes.push(`${where}: ${field.name} takes one, so only the first of ${value.length} is kept`);
 			return value[0];
 		}
 		if (field.type === 'relation' || field.type === 'upload') return field.many ? [value] : value;
@@ -223,7 +262,13 @@ export async function importWordpress(
 	};
 
 	const entries: Partial<ExportedEntry>[] = [];
-	const add = async (part: keyof typeof sources, id: string, values: Record<string, unknown>, where: string, extra: Partial<ExportedEntry> = {}) => {
+	const add = async (
+		part: keyof typeof sources,
+		id: string,
+		values: Record<string, unknown>,
+		where: string,
+		extra: Partial<ExportedEntry> = {},
+	) => {
 		const to = mapping[part]!;
 		const collection = bySlug.get(to.collection)!;
 		const data: Record<string, unknown> = {};
@@ -242,7 +287,9 @@ export async function importWordpress(
 					value = keys.map((key) => idOf(target, key));
 				} else {
 					const names = new Map(
-						target === 'authors' ? wxr.authors.map((a) => [a.login, a.name]) : wxr[target as 'tags'].map((t) => [t.slug, t.name]),
+						target === 'authors'
+							? wxr.authors.map((a) => [a.login, a.name])
+							: wxr[target as 'tags'].map((t) => [t.slug, t.name]),
 					);
 					value = keys.map((key) => names.get(key) ?? key);
 				}
@@ -250,7 +297,9 @@ export async function importWordpress(
 			if (source === 'parent' && value) value = idOf(part, String(value));
 			if (source === 'image' && value) {
 				const attachment = attachments.get(String(value));
-				const found = attachment && (await image(attachment.url, attachment.meta._wp_attachment_image_alt || attachment.title, where));
+				const found =
+					attachment &&
+					(await image(attachment.url, attachment.meta._wp_attachment_image_alt || attachment.title, where));
 				value = found || undefined;
 			}
 			const converted = await convert(field, source, value, where);
@@ -267,7 +316,8 @@ export async function importWordpress(
 		}
 	};
 	if (mapping.authors) {
-		for (const a of wxr.authors) await add('authors', idOf('authors', a.login), { ...a }, `author ${a.login}`, { published: true as never });
+		for (const a of wxr.authors)
+			await add('authors', idOf('authors', a.login), { ...a }, `author ${a.login}`, { published: true as never });
 	}
 	for (const part of ['categories', 'tags'] as const) {
 		if (!mapping[part]) continue;
@@ -277,7 +327,10 @@ export async function importWordpress(
 			await add(part, idOf(part, t.slug), values, `${part} ${t.slug}`, { published: true as never });
 		}
 	}
-	for (const [part, type] of [['posts', 'post'], ['pages', 'page']] as const) {
+	for (const [part, type] of [
+		['posts', 'post'],
+		['pages', 'page'],
+	] as const) {
 		if (!mapping[part]) continue;
 		const wanted = wxr.items.filter((i) => i.type === type && !['trash', 'auto-draft', 'inherit'].includes(i.status));
 		const ids = new Set(wanted.map((i) => i.id));
@@ -290,7 +343,8 @@ export async function importWordpress(
 				parent: ids.has(item.parent) ? item.parent : '',
 			};
 			// private, pending and scheduled posts come in as drafts
-			if (item.status !== 'publish' && item.status !== 'draft') notes.push(`${where}: its status "${item.status}" became draft`);
+			if (item.status !== 'publish' && item.status !== 'draft')
+				notes.push(`${where}: its status "${item.status}" became draft`);
 			await add(part, idOf(part, item.id), values, where, {
 				...(item.status === 'publish' ? { published: true as never, publishedAt: item.date } : {}),
 				...(item.date ? { createdAt: item.date, updatedAt: item.date } : {}),

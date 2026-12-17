@@ -14,9 +14,17 @@ const config = defineConfig({
 async function setup(options: { config?: typeof config } = {}) {
 	const sent: Message[] = [];
 	const db = openDb(':memory:');
-	const app = createApp({ config: options.config ?? config, db, sendEmail: async (_smtp, message) => void sent.push(message) });
+	const app = createApp({
+		config: options.config ?? config,
+		db,
+		sendEmail: async (_smtp, message) => void sent.push(message),
+	});
 	const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
-		app.request(path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+		app.request(path, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', ...headers },
+			body: JSON.stringify(body),
+		});
 	const res = await post('/api/auth/setup', { email: 'a@example.test', password: 'password123' });
 	const { token } = (await res.json()) as { token: string };
 	/** The token in the last email sent. */
@@ -31,9 +39,13 @@ describe('password reset and magic links', () => {
 	it('removes the passkeys of the user, so one added from a stolen session does not stay', async () => {
 		const { post, db, lastToken } = await setup();
 		const user = db.prepare('SELECT id FROM users').get() as { id: string };
-		db.prepare("INSERT INTO passkeys (credential_id, user_id, public_key, counter, transports, name, created_at) VALUES ('c1', ?, x'00', 0, '[]', 'Laptop', '2026-01-01')").run(user.id);
+		db.prepare(
+			"INSERT INTO passkeys (credential_id, user_id, public_key, counter, transports, name, created_at) VALUES ('c1', ?, x'00', 0, '[]', 'Laptop', '2026-01-01')",
+		).run(user.id);
 		await post('/api/auth/password-reset', { email: 'a@example.test' });
-		expect((await post('/api/auth/password-reset/confirm', { token: await lastToken(), password: 'new-password-1' })).status).toBe(200);
+		expect(
+			(await post('/api/auth/password-reset/confirm', { token: await lastToken(), password: 'new-password-1' })).status,
+		).toBe(200);
 		expect(db.prepare('SELECT count(*) AS n FROM passkeys').get()).toEqual({ n: 0 });
 	});
 
@@ -44,8 +56,12 @@ describe('password reset and magic links', () => {
 		expect(link).not.toBe('');
 		expect(JSON.stringify(db.prepare('SELECT * FROM auth_tokens').all())).not.toContain(link);
 		expect((await post('/api/auth/password-reset/confirm', { token: link, password: 'short' })).status).toBe(400);
-		expect((await post('/api/auth/password-reset/confirm', { token: link, password: 'new-password-1' })).status).toBe(200);
-		expect((await post('/api/auth/password-reset/confirm', { token: link, password: 'another-pass-2' })).status).toBe(404);
+		expect((await post('/api/auth/password-reset/confirm', { token: link, password: 'new-password-1' })).status).toBe(
+			200,
+		);
+		expect((await post('/api/auth/password-reset/confirm', { token: link, password: 'another-pass-2' })).status).toBe(
+			404,
+		);
 		expect((await app.request('/api/auth/me', { headers: { authorization: `Bearer ${token}` } })).status).toBe(401);
 		expect((await post('/api/auth/login', { email: 'a@example.test', password: 'new-password-1' })).status).toBe(200);
 	});
@@ -62,7 +78,8 @@ describe('password reset and magic links', () => {
 	it('limits how often a link is asked for, the same for any email', async () => {
 		const { post } = await setup();
 		const statuses = [];
-		for (let i = 0; i < 6; i++) statuses.push((await post('/api/auth/password-reset', { email: 'nobody@example.test' })).status);
+		for (let i = 0; i < 6; i++)
+			statuses.push((await post('/api/auth/password-reset', { email: 'nobody@example.test' })).status);
 		expect(statuses).toEqual([202, 202, 202, 202, 202, 429]);
 	});
 
@@ -70,7 +87,9 @@ describe('password reset and magic links', () => {
 		const { post, lastToken } = await setup();
 		await post('/api/auth/magic-link', { email: 'a@example.test' });
 		const link = await lastToken();
-		expect((await post('/api/auth/password-reset/confirm', { token: link, password: 'new-password-1' })).status).toBe(404);
+		expect((await post('/api/auth/password-reset/confirm', { token: link, password: 'new-password-1' })).status).toBe(
+			404,
+		);
 		const signedIn = await post('/api/auth/magic-link/confirm', { token: link });
 		expect(signedIn.status).toBe(200);
 		expect(((await signedIn.json()) as { token: string }).token).toBeTruthy();
@@ -91,7 +110,10 @@ describe('password reset and magic links', () => {
 		await app.request('/api/auth/two-factor/setup', { method: 'POST', headers: as });
 		db.prepare('UPDATE users SET totp_enabled_at = ?').run(new Date().toISOString());
 		await post('/api/auth/magic-link', { email: 'a@example.test' });
-		const result = (await (await post('/api/auth/magic-link/confirm', { token: await lastToken() })).json()) as Record<string, unknown>;
+		const result = (await (await post('/api/auth/magic-link/confirm', { token: await lastToken() })).json()) as Record<
+			string,
+			unknown
+		>;
 		expect(result.twoFactor).toBe(true);
 		expect(result.token).toBeUndefined();
 	});
@@ -109,7 +131,11 @@ describe('password reset and magic links', () => {
 		expect((await post('/api/auth/magic-link', { email: 'a@example.test' })).status).toBe(404);
 		expect((await post('/api/auth/password-reset', { email: 'a@example.test' })).status).toBe(202);
 		expect(sent.length).toBeLessThanOrEqual(1);
-		expect(() => defineConfig({ collections: [], auth: { magicLinks: true } })).toThrow('auth.magicLinks needs email and url');
-		expect(() => defineConfig({ collections: [], url: 'https://cms.example.test/admin' })).toThrow('url must be an address with no path');
+		expect(() => defineConfig({ collections: [], auth: { magicLinks: true } })).toThrow(
+			'auth.magicLinks needs email and url',
+		);
+		expect(() => defineConfig({ collections: [], url: 'https://cms.example.test/admin' })).toThrow(
+			'url must be an address with no path',
+		);
 	});
 });

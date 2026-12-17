@@ -19,9 +19,13 @@ copyFileSync(here('./cms.config.ts'), `${run}cms.config.ts`);
 writeFileSync(`${run}cms.schema.json`, '{ "collections": [] }\n');
 
 const port = process.env.E2E_PORT ?? '4500';
-const child = spawn(process.execPath, [cli, 'dev', '--config', `${run}cms.config.ts`, '--db', `${run}cms.db`, '--port', port], {
-	stdio: 'inherit',
-	env: { ...process.env, NODE_ENV: 'development' },
-});
+const child = spawn(
+	process.execPath,
+	[cli, 'dev', '--config', `${run}cms.config.ts`, '--db', `${run}cms.db`, '--port', port],
+	{
+		stdio: 'inherit',
+		env: { ...process.env, NODE_ENV: 'development' },
+	},
+);
 child.on('exit', (code) => process.exit(code ?? 0));
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));

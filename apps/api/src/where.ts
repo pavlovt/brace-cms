@@ -1,18 +1,40 @@
 import type { SQLInputValue } from 'node:sqlite';
-import { kindOf, kindOps, type Collection, type Field, type FilterKind, type Issues, type Operator } from '@brace-cms/schema';
+import {
+	kindOf,
+	kindOps,
+	type Collection,
+	type Field,
+	type FilterKind,
+	type Issues,
+	type Operator,
+} from '@brace-cms/schema';
 
 export { kindOf, kindOps, type FilterKind, type Operator };
 
 /** One checked condition. */
-export type Filter = { field: string; kind: FilterKind; op: Operator; value: string | number | boolean | (string | number)[] };
+export type Filter = {
+	field: string;
+	kind: FilterKind;
+	op: Operator;
+	value: string | number | boolean | (string | number)[];
+};
 
 const maxValues = 100;
 
 /** The keys every entry has. */
-const systemKinds: Record<string, FilterKind> = { id: 'id', createdAt: 'datetime', updatedAt: 'datetime', publishedAt: 'datetime' };
+const systemKinds: Record<string, FilterKind> = {
+	id: 'id',
+	createdAt: 'datetime',
+	updatedAt: 'datetime',
+	publishedAt: 'datetime',
+};
 
 /** A query value as it is stored, or the message saying what it must be. */
-function convert(kind: FilterKind, field: Field | undefined, raw: string): { value: string | number | boolean } | { message: string } {
+function convert(
+	kind: FilterKind,
+	field: Field | undefined,
+	raw: string,
+): { value: string | number | boolean } | { message: string } {
 	if (kind === 'number') {
 		const value = Number(raw);
 		return raw.trim() && Number.isFinite(value) ? { value } : { message: 'Must be a number' };
@@ -21,7 +43,8 @@ function convert(kind: FilterKind, field: Field | undefined, raw: string): { val
 		return raw === 'true' || raw === 'false' ? { value: raw === 'true' } : { message: 'Must be true or false' };
 	}
 	if (kind === 'date') {
-		const valid = /^\d{4}-\d{2}-\d{2}$/.test(raw) && !Number.isNaN(Date.parse(raw)) && new Date(raw).toISOString().startsWith(raw);
+		const valid =
+			/^\d{4}-\d{2}-\d{2}$/.test(raw) && !Number.isNaN(Date.parse(raw)) && new Date(raw).toISOString().startsWith(raw);
 		return valid ? { value: raw } : { message: 'Must be a date (YYYY-MM-DD)' };
 	}
 	if (kind === 'datetime') {
@@ -41,7 +64,10 @@ function convert(kind: FilterKind, field: Field | undefined, raw: string): { val
  * entry has can be filtered on, and no field with a read rule: a rule depends on the entry, so
  * matching on such a field would give its value away. Issues are keyed by the query key.
  */
-export function parseWhere(collection: Collection, query: Record<string, string | undefined>): { filters: Filter[]; issues: Issues } {
+export function parseWhere(
+	collection: Collection,
+	query: Record<string, string | undefined>,
+): { filters: Filter[]; issues: Issues } {
 	const filters: Filter[] = [];
 	const issues: Issues = {};
 	for (const [key, value] of Object.entries(query)) {
@@ -88,7 +114,10 @@ const comparisons = { eq: '=', lt: '<', lte: '<=', gt: '>', gte: '>=' } as const
  * The conditions as SQL. `expr` gives a field's value as SQL without parameters; every value from
  * the request is a parameter.
  */
-export function filterSql(filters: Filter[], expr: (field: string) => string): { where: string[]; params: SQLInputValue[] } {
+export function filterSql(
+	filters: Filter[],
+	expr: (field: string) => string,
+): { where: string[]; params: SQLInputValue[] } {
 	const where: string[] = [];
 	const params: SQLInputValue[] = [];
 	for (const { field, kind, op, value } of filters) {

@@ -70,7 +70,9 @@ export async function backupInWorker(db: DatabaseSync, file: string) {
 		await new Promise<void>((resolve, reject) => {
 			const worker = new Worker(copier, { eval: true, workerData: { database, file } });
 			worker.once('error', reject);
-			worker.once('exit', (code) => (code === 0 ? resolve() : reject(new Error(`the backup stopped with code ${code}`))));
+			worker.once('exit', (code) =>
+				code === 0 ? resolve() : reject(new Error(`the backup stopped with code ${code}`)),
+			);
 		});
 	} catch (e) {
 		rmSync(file, { force: true });
@@ -116,11 +118,15 @@ export function createBackups(db: DatabaseSync, { keep = 14 }: { keep?: number |
 				}
 			}
 		}
-		return c.json(made.find((b) => b.name === name), 201);
+		return c.json(
+			made.find((b) => b.name === name),
+			201,
+		);
 	});
 
 	/** The file of a backup named in the path; undefined for any other name, so a name can't leave the folder. */
-	const fileOf = (name: string) => (namePattern.test(name) && existsSync(join(dir!, name)) ? join(dir!, name) : undefined);
+	const fileOf = (name: string) =>
+		namePattern.test(name) && existsSync(join(dir!, name)) ? join(dir!, name) : undefined;
 
 	routes.delete('/:name', (c) => {
 		const name = c.req.param('name');

@@ -54,7 +54,19 @@ import type { WebAuthn } from './passkeys.ts';
 import { createTokens } from './tokens.ts';
 import { createVisitors, visitorPrefix, visitorRealm, type Visitor } from './visitors.ts';
 import { createForms } from './forms.ts';
-import { jsonPath, singleId, syncLocalizedFields, syncFieldIndexes, syncSites, syncUniqueIndexes, transaction, uniqueIndexName, requestWork, type Row, type Work } from './db.ts';
+import {
+	jsonPath,
+	singleId,
+	syncLocalizedFields,
+	syncFieldIndexes,
+	syncSites,
+	syncUniqueIndexes,
+	transaction,
+	uniqueIndexName,
+	requestWork,
+	type Row,
+	type Work,
+} from './db.ts';
 import { Cancel, createContext, runHook } from './hooks.ts';
 import { searchMatch, syncSearch } from './search.ts';
 import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
@@ -215,7 +227,8 @@ export function createApp({
 	const singleIdOf = (collection: Collection, site: string | null) =>
 		singleId(collection.slug, perSite(collection) ? site : null);
 	/** The languages a site uses: its own, or all of them. */
-	const siteLocales = (site: string | null) => (loc ? (sites?.sites.find((s) => s.name === site)?.locales ?? loc.locales) : []);
+	const siteLocales = (site: string | null) =>
+		loc ? (sites?.sites.find((s) => s.name === site)?.locales ?? loc.locales) : [];
 	/** The site of a webhook or log entry, when the config has sites. */
 	const siteField = (row: Pick<Row, 'site'> | undefined) => (sites ? { site: row?.site ?? null } : {});
 
@@ -248,7 +261,11 @@ export function createApp({
 	 */
 	const searchColumns = (view: View, locale: Loc) => {
 		const column = view === 'draft' ? 'd' : 'p';
-		const indexes = !loc ? [] : !locale || locale.code === 'all' ? loc.locales.map((_, i) => i) : [loc.locales.indexOf(locale.code)];
+		const indexes = !loc
+			? []
+			: !locale || locale.code === 'all'
+				? loc.locales.map((_, i) => i)
+				: [loc.locales.indexOf(locale.code)];
 		return [column, ...indexes.map((i) => `${column}${i}`)];
 	};
 
@@ -296,7 +313,12 @@ export function createApp({
 	/** The collection's read rule: true without one, and for a preview token reading its own entry. */
 	const readRule = async (p: Principal, collection: Collection, previewId?: string) => {
 		const rule = collection.access?.read;
-		return typeof rule !== 'function' || p.type === 'system' || isPreviewFor(p, collection, previewId) || (await rule(argsOf(p)));
+		return (
+			typeof rule !== 'function' ||
+			p.type === 'system' ||
+			isPreviewFor(p, collection, previewId) ||
+			(await rule(argsOf(p)))
+		);
 	};
 
 	/**
@@ -335,7 +357,11 @@ export function createApp({
 	};
 
 	/** A copy of the document without the fields the caller can't read. */
-	const hideFields = async <T extends Record<string, unknown>>(p: Principal, collection: Collection, doc: T): Promise<T> => {
+	const hideFields = async <T extends Record<string, unknown>>(
+		p: Principal,
+		collection: Collection,
+		doc: T,
+	): Promise<T> => {
 		const rights = await fieldRights(p, collection, doc as unknown as AccessDoc);
 		const hidden = Object.keys(rights).filter((name) => !rights[name].read);
 		if (!hidden.length) return doc;
@@ -423,9 +449,7 @@ export function createApp({
 	const reinsertRow = db.prepare(
 		'INSERT INTO entries (id, collection, data, created_at, updated_at, published, published_at, created_by, stage, locale_changes, site, sort_order, revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
 	);
-	const setPublished = db.prepare(
-		'UPDATE entries SET published = ?, published_at = ? WHERE collection = ? AND id = ?',
-	);
+	const setPublished = db.prepare('UPDATE entries SET published = ?, published_at = ? WHERE collection = ? AND id = ?');
 	const setStage = db.prepare('UPDATE entries SET stage = ? WHERE collection = ? AND id = ?');
 
 	/** The entry as the view sees it; an entry that was never published doesn't exist for `published`. */
@@ -444,7 +468,9 @@ export function createApp({
 			const by = author ? `Scheduled by ${author}` : 'Scheduled';
 			const system: Actor = { type: 'system', name: by, id: null };
 			if (action === 'publish' && notReady(row) !== null) {
-				console.warn(`brace-cms: skipped the scheduled publish of ${collection}/${entryId}: it isn't at stage "${notReady(row)}"`);
+				console.warn(
+					`brace-cms: skipped the scheduled publish of ${collection}/${entryId}: it isn't at stage "${notReady(row)}"`,
+				);
 				audit.write(system, { action: 'entry.publish_skipped', collection, entryId, details: { stage: stageOf(row) } });
 				return;
 			}
@@ -463,11 +489,17 @@ export function createApp({
 			const result = await releases.publish(id, { skipUnready: true });
 			const system: Actor = { type: 'system', name: 'Scheduled', id: null };
 			if (!result.ok && result.refused && !result.refused.saved) {
-				audit.write(system, { action: 'release.publish_failed', collection: 'releases', entryId: id, details: result.refused.body });
+				audit.write(system, {
+					action: 'release.publish_failed',
+					collection: 'releases',
+					entryId: id,
+					details: result.refused.body,
+				});
 				// the scheduler leaves it open, without a time
 				throw new Error(JSON.stringify(result.refused.body));
 			}
-			if (result.ok || result.refused) audit.write(system, { action: 'release.publish', collection: 'releases', entryId: id });
+			if (result.ok || result.refused)
+				audit.write(system, { action: 'release.publish', collection: 'releases', entryId: id });
 		},
 	);
 
@@ -496,7 +528,11 @@ export function createApp({
 			const row = bySlug.has(collection) ? (getRow.get(collection, id) as Row | undefined) : undefined;
 			if (!row) return undefined;
 			const doc = toDoc(row, 'draft');
-			return { title: titleOf(bySlug.get(collection)!, doc), status: String(doc.status), ready: notReady(row) === null };
+			return {
+				title: titleOf(bySlug.get(collection)!, doc),
+				status: String(doc.status),
+				ready: notReady(row) === null,
+			};
 		},
 		notReady: (collection, id) => {
 			const row = getRow.get(collection, id) as Row | undefined;
@@ -532,7 +568,12 @@ export function createApp({
 		},
 		onPublished: (release, items) => {
 			webhooks.emit('release.publish', { release, items });
-			automations.trigger({ event: 'release.published', release: { id: release.id, name: release.name }, site: null, user: null });
+			automations.trigger({
+				event: 'release.published',
+				release: { id: release.id, name: release.name },
+				site: null,
+				user: null,
+			});
 		},
 		onScheduleChange: () => scheduler.arm(),
 		author: (c) => authorOf((c as unknown as C).get('principal')),
@@ -543,7 +584,14 @@ export function createApp({
 	 * field. The path is written into the SQL, as in the unique index, so SQLite uses that index;
 	 * names are checked by defineConfig.
 	 */
-	const freeSlug = (collection: Collection, field: Field, source: unknown, id: string | null, site: string | null, locale?: string) => {
+	const freeSlug = (
+		collection: Collection,
+		field: Field,
+		source: unknown,
+		id: string | null,
+		site: string | null,
+		locale?: string,
+	) => {
 		const base = typeof source === 'string' ? slugify(source) : '';
 		let slug = base;
 		if (!slug || !isUnique(field)) return slug;
@@ -552,7 +600,8 @@ export function createApp({
 		const taken = db.prepare(
 			`SELECT 1 FROM entries WHERE collection = ? AND json_extract(data, '${jsonPath(field.name, locale)}') = ? AND id IS NOT ?${own ? ' AND site IS ?' : ''}`,
 		);
-		for (let n = 2; (own ? taken.get(collection.slug, slug, id, site) : taken.get(collection.slug, slug, id)); n++) slug = `${base}-${n}`;
+		for (let n = 2; own ? taken.get(collection.slug, slug, id, site) : taken.get(collection.slug, slug, id); n++)
+			slug = `${base}-${n}`;
 		return slug;
 	};
 
@@ -628,7 +677,10 @@ export function createApp({
 		const changes: Record<string, Record<string, string>> = record ? JSON.parse(record) : {};
 		for (const field of fields) {
 			for (const code of loc.locales) {
-				if (JSON.stringify(inLocale(before, field.name, code) ?? null) !== JSON.stringify(inLocale(after, field.name, code) ?? null)) {
+				if (
+					JSON.stringify(inLocale(before, field.name, code) ?? null) !==
+					JSON.stringify(inLocale(after, field.name, code) ?? null)
+				) {
 					(changes[field.name] ??= {})[code] = now;
 				}
 			}
@@ -652,7 +704,11 @@ export function createApp({
 			if (!field.localized || !loc) continue;
 			const codes = new Set(review[field.name]);
 			for (const code of loc.locales) {
-				if (JSON.stringify(inLocale(before, field.name, code) ?? null) === JSON.stringify(inLocale(after, field.name, code) ?? null)) continue;
+				if (
+					JSON.stringify(inLocale(before, field.name, code) ?? null) ===
+					JSON.stringify(inLocale(after, field.name, code) ?? null)
+				)
+					continue;
 				if (machine?.fields.includes(field.name) && machine.locale === code) codes.add(code);
 				else codes.delete(code);
 			}
@@ -667,7 +723,11 @@ export function createApp({
 		collection.fields.flatMap((f) => {
 			if (f.localized && loc) {
 				return loc.locales
-					.filter((code) => JSON.stringify(inLocale(before, f.name, code) ?? null) !== JSON.stringify(inLocale(after, f.name, code) ?? null))
+					.filter(
+						(code) =>
+							JSON.stringify(inLocale(before, f.name, code) ?? null) !==
+							JSON.stringify(inLocale(after, f.name, code) ?? null),
+					)
 					.map((code) => `${f.name}.${code}`);
 			}
 			return JSON.stringify(before[f.name] ?? null) !== JSON.stringify(after[f.name] ?? null) ? [f.name] : [];
@@ -681,7 +741,11 @@ export function createApp({
 		for (const field of collection.fields) {
 			for (const locale of field.localized && loc ? loc.locales : [undefined]) {
 				if (message.includes(`'${uniqueIndexName(collection.slug, field.name, locale, perSite(collection))}'`)) {
-					return { [locale ? `${field.name}.${locale}` : field.name]: [coded('Another entry already has this value', { code: 'not_unique' })] };
+					return {
+						[locale ? `${field.name}.${locale}` : field.name]: [
+							coded('Another entry already has this value', { code: 'not_unique' }),
+						],
+					};
 				}
 			}
 		}
@@ -700,13 +764,18 @@ export function createApp({
 				for (const id of field.many ? (value as string[]) : [value as string]) {
 					const file = media.find(id);
 					// a file of another site isn't there for this one; shared files are
-					const problem = !file || (file.site !== null && file.site !== site)
-						? coded(`No file with id "${id}"`, { code: 'no_file', id })
-						: !typeAllowed(file.mimeType, field.mimeTypes)
-							? coded(`${file.filename} isn't one of: ${field.mimeTypes!.join(', ')}`, { code: 'file_type', filename: file.filename, types: field.mimeTypes!.join(', ') })
-							: file.mimeType.startsWith('image/') && !file.alt
-								? coded(`${file.filename} needs alt text first`, { code: 'needs_alt', filename: file.filename })
-								: undefined;
+					const problem =
+						!file || (file.site !== null && file.site !== site)
+							? coded(`No file with id "${id}"`, { code: 'no_file', id })
+							: !typeAllowed(file.mimeType, field.mimeTypes)
+								? coded(`${file.filename} isn't one of: ${field.mimeTypes!.join(', ')}`, {
+										code: 'file_type',
+										filename: file.filename,
+										types: field.mimeTypes!.join(', '),
+									})
+								: file.mimeType.startsWith('image/') && !file.alt
+									? coded(`${file.filename} needs alt text first`, { code: 'needs_alt', filename: file.filename })
+									: undefined;
 					if (problem) (issues[path] ??= []).push(problem);
 				}
 			}
@@ -716,7 +785,9 @@ export function createApp({
 				const row = getRow.get(field.to, id) as Row | undefined;
 				// an entry of another site doesn't exist for this one
 				if (!row || (perSite(bySlug.get(field.to)!) && row.site !== site)) {
-					(issues[path] ??= []).push(coded(`No ${field.to} entry with id "${id}"`, { code: 'no_entry', collection: field.to, id }));
+					(issues[path] ??= []).push(
+						coded(`No ${field.to} entry with id "${id}"`, { code: 'no_entry', collection: field.to, id }),
+					);
 				}
 			}
 		};
@@ -726,7 +797,8 @@ export function createApp({
 				const path = prefix + field.name;
 				if (value == null) continue;
 				if (field.localized && isObject(value)) {
-					for (const [code, localeValue] of Object.entries(value)) if (localeValue != null) check(field, localeValue, `${path}.${code}`);
+					for (const [code, localeValue] of Object.entries(value))
+						if (localeValue != null) check(field, localeValue, `${path}.${code}`);
 				} else check(field, value, path);
 			}
 		};
@@ -765,7 +837,12 @@ export function createApp({
 		const visible: Fetched['visible'] = new Map();
 		const wantedFiles = new Set<string>();
 		const readable = new Map<string, boolean>();
-		let level = [{ fields: select ? collection.fields.filter((f) => select.has(f.name)) : collection.fields, docs: docs as Record<string, unknown>[] }];
+		let level = [
+			{
+				fields: select ? collection.fields.filter((f) => select.has(f.name)) : collection.fields,
+				docs: docs as Record<string, unknown>[],
+			},
+		];
 		for (let d = 0; d < depth && level.length; d++) {
 			const wanted = new Map<string, Set<string>>();
 			for (const { fields, docs } of level) {
@@ -785,7 +862,11 @@ export function createApp({
 				for (const row of rowsByIds.all(to, JSON.stringify([...ids])) as unknown as Row[]) {
 					rows.set(`${to}\n${row.id}`, row);
 					// what `populate` goes on with: an entry of this site, in this view
-					if ((perSite(target) && row.site !== principal.site) || (view === 'published' ? row.published : row.data) === null) continue;
+					if (
+						(perSite(target) && row.site !== principal.site) ||
+						(view === 'published' ? row.published : row.data) === null
+					)
+						continue;
 					const shown = await hideFields(principal, target, toDoc(row, view));
 					visible.set(`${to}\n${row.id}`, shown);
 					level.push({ fields: target.fields, docs: [shown] });
@@ -824,7 +905,11 @@ export function createApp({
 			const visible = got.visible.get(key) ?? (await hideFields(principal, target, toDoc(row, view)));
 			// the tag of an entry that is in the body, so a relation left out leaves none
 			seen?.add(`entry:${to}:${row.id}`);
-			return flatten(target, depth > 1 ? await populate(target, visible, principal, view, locale, depth - 1, null, got, seen) : visible, locale);
+			return flatten(
+				target,
+				depth > 1 ? await populate(target, visible, principal, view, locale, depth - 1, null, got, seen) : visible,
+				locale,
+			);
 		};
 		const fillField = async (field: Field, value: unknown): Promise<unknown> => {
 			if (field.type === 'group') return fill(field.fields, value as Record<string, unknown>);
@@ -848,7 +933,9 @@ export function createApp({
 				if (value == null) continue;
 				if (field.localized && isObject(value)) {
 					out[field.name] = Object.fromEntries(
-						await Promise.all(Object.entries(value).map(async ([code, v]) => [code, v == null ? v : await fillField(field, v)])),
+						await Promise.all(
+							Object.entries(value).map(async ([code, v]) => [code, v == null ? v : await fillField(field, v)]),
+						),
 					);
 				} else out[field.name] = await fillField(field, value);
 			}
@@ -858,7 +945,8 @@ export function createApp({
 	};
 
 	/** An entry as the caller may see it: relations filled in with `depth`, hidden fields left out. */
-	const present = async (c: C, doc: Doc) => presentVisible(c, await hideFields(c.get('principal'), c.get('collection'), doc));
+	const present = async (c: C, doc: Doc) =>
+		presentVisible(c, await hideFields(c.get('principal'), c.get('collection'), doc));
 
 	/**
 	 * `present` for an entry whose hidden fields are already left out. They go first, so that what they point
@@ -873,12 +961,24 @@ export function createApp({
 		// a preview token may only see published data (never drafts) for related entries
 		const filled =
 			depth > 0
-				? await populate(collection, visible, p, p.type === 'preview' ? 'published' : c.get('view'), locale, depth, select, fetched, c.get('cacheTags'))
+				? await populate(
+						collection,
+						visible,
+						p,
+						p.type === 'preview' ? 'published' : c.get('view'),
+						locale,
+						depth,
+						select,
+						fetched,
+						c.get('cacheTags'),
+					)
 				: visible;
 		c.get('cacheTags').add(`entry:${collection.slug}:${visible.id}`);
 		const out = flatten(collection, filled, locale);
 		await addPath(c, visible, out, tree);
-		return select ? (Object.fromEntries(Object.entries(out).filter(([key]) => key === 'id' || select.has(key))) as Doc) : out;
+		return select
+			? (Object.fromEntries(Object.entries(out).filter(([key]) => key === 'id' || select.has(key))) as Doc)
+			: out;
 	};
 
 	/**
@@ -895,7 +995,8 @@ export function createApp({
 		const view = c.get('view');
 		const ancestorView =
 			p.type === 'preview' && view === 'draft' ? ((await canRead(p, collection)) ? 'published' : 'none') : view;
-		const of = (codes: (string | null)[]) => (tree ? pathIn(tree, collection, doc.id, codes) : treePath(db, collection, doc.id, view, codes, ancestorView));
+		const of = (codes: (string | null)[]) =>
+			tree ? pathIn(tree, collection, doc.id, codes) : treePath(db, collection, doc.id, view, codes, ancestorView);
 		out.path =
 			locale?.code === 'all' && slugField.localized
 				? Object.fromEntries(siteLocales(p.site).map((code) => [code, of([code])]))
@@ -927,20 +1028,30 @@ export function createApp({
 	type Machine = { locale: string; fields: string[] };
 	/** `ifMatch`: the request's If-Match, which every entry it changes must still meet. */
 	type Who = { principal: Principal | null; author: string | null; ifMatch?: string };
-	type Refusal = { ok: false; saved: boolean; status: 400 | 404 | 409 | 412 | 422 | 500; body: Record<string, unknown> };
+	type Refusal = {
+		ok: false;
+		saved: boolean;
+		status: 400 | 404 | 409 | 412 | 422 | 500;
+		body: Record<string, unknown>;
+	};
 	/** `rows`: the rows as the changes wrote them, in order; none for a delete. */
 	type Outcome = { ok: true; rows: (Row | undefined)[] } | Refusal;
 	/** What else belongs in the transaction that writes the changes, or undoes them. */
 	type Transaction = { inCommit?: () => void; onUndo?: () => void };
 
-	const publishes = (ch: Change) => ch.operation === 'publish' || (!!ch.publish && (ch.operation === 'create' || ch.operation === 'update'));
+	const publishes = (ch: Change) =>
+		ch.operation === 'publish' || (!!ch.publish && (ch.operation === 'create' || ch.operation === 'update'));
 
 	/**
 	 * Whether an If-Match header names the draft of an entry: a tag names the revision; until 0.21.0 also the
 	 * `updatedAt` tags of 0.18 and before.
 	 */
 	const matches = (header: string, row: Row) =>
-		header.split(',').some((tag) => ['*', String(row.revision), row.updated_at].includes(tag.trim().replace(/^W\//, '').replaceAll('"', '')));
+		header
+			.split(',')
+			.some((tag) =>
+				['*', String(row.revision), row.updated_at].includes(tag.trim().replace(/^W\//, '').replaceAll('"', '')),
+			);
 
 	/**
 	 * One SQLite transaction, or part of the one open already. node:sqlite is synchronous and `fn` mustn't
@@ -950,13 +1061,22 @@ export function createApp({
 
 	const hooks = listHooks(config);
 	const hooksOf = (collection: Collection, kind: HookKind) =>
-		hooks.filter((h) => h.kind === kind && h.collections.includes(collection.slug)).sort((a, b) => a.priority - b.priority);
+		hooks
+			.filter((h) => h.kind === kind && h.collections.includes(collection.slug))
+			.sort((a, b) => a.priority - b.priority);
 
 	const moduleOf = (name: string | null) => config.modules?.find((m) => m.name === name) ?? null;
-	const contextFor = (name: string, module: string | null, principal: Principal | null, site: string | null, signal: AbortSignal) => {
+	const contextFor = (
+		name: string,
+		module: string | null,
+		principal: Principal | null,
+		site: string | null,
+		signal: AbortSignal,
+	) => {
 		const depth = (principal?.type === 'system' ? principal.depth : 0) + 1;
 		return createContext({
-			call: async (path, init) => app.request(path, init, { braceCall: { name, depth, automation: principal?.automation } }),
+			call: async (path, init) =>
+				app.request(path, init, { braceCall: { name, depth, automation: principal?.automation } }),
 			config,
 			name,
 			site,
@@ -1028,11 +1148,20 @@ export function createApp({
 				}));
 				const next = result.ok ? (result.value ?? copy) : undefined;
 				if (!result.ok && result.error instanceof Cancel) {
-					const body = { error: 'cancelled', reason: result.error.message, hook: hook.name, collection: ch.collection.slug, id: ch.id };
+					const body = {
+						error: 'cancelled',
+						reason: result.error.message,
+						hook: hook.name,
+						collection: ch.collection.slug,
+						id: ch.id,
+					};
 					return { ok: false, saved: false, status: 422, body };
 				}
 				if (!isObject(next)) {
-					console.error(`brace-cms: hook ${hook.name} failed:`, result.ok ? 'it must return the data or nothing' : result.error);
+					console.error(
+						`brace-cms: hook ${hook.name} failed:`,
+						result.ok ? 'it must return the data or nothing' : result.error,
+					);
 					if (hook.onError === 'abort') return failed(hook, ch, false);
 					continue;
 				}
@@ -1063,7 +1192,10 @@ export function createApp({
 			if (Object.keys(unknown).length) return refuse(unknown);
 			const full = validate(ch.collection, next, { locales: loc });
 			if (!full.ok) return refuse(full.issues);
-			const issues = { ...checkRelations(ch.collection, full.data, site), ...(await validateCustom(ch.collection, full.data)) };
+			const issues = {
+				...checkRelations(ch.collection, full.data, site),
+				...(await validateCustom(ch.collection, full.data)),
+			};
 			if (Object.keys(issues).length) return refuse(issues);
 			ch.data = full.data;
 			ch.writesDraft = true;
@@ -1109,7 +1241,9 @@ export function createApp({
 			}
 		};
 		/** With after hooks, the rows wait until they pass, in a transaction of their own. */
-		const later = changes.some((ch) => hooksOf(ch.collection, ch.operation === 'delete' ? 'afterDelete' : 'afterChange').length > 0);
+		const later = changes.some(
+			(ch) => hooksOf(ch.collection, ch.operation === 'delete' ? 'afterDelete' : 'afterChange').length > 0,
+		);
 
 		try {
 			atomically(() => {
@@ -1119,7 +1253,14 @@ export function createApp({
 					const prev = getRow.get(slug, ch.id) as Row | undefined;
 					befores[i] = prev;
 					const stop = (status: 404 | 409, error: string) => {
-						throw { refusal: { ok: false, saved: false, status, body: { error, collection: slug, id: ch.id } } satisfies Refusal };
+						throw {
+							refusal: {
+								ok: false,
+								saved: false,
+								status,
+								body: { error, collection: slug, id: ch.id },
+							} satisfies Refusal,
+						};
 					};
 					// the entry may have changed while the before hooks or the caller's own checks ran, which were
 					// about what it was; here, in the transaction, so nothing can be written between the check and the write
@@ -1132,14 +1273,27 @@ export function createApp({
 					if (moved && !stale) stop(409, 'conflict');
 					if (!prev && ch.operation !== 'create') stop(404, 'not_found');
 					if (stale) {
-						const body = { error: 'stale', updatedAt: prev!.updated_at, revision: prev!.revision, collection: slug, id: ch.id };
+						const body = {
+							error: 'stale',
+							updatedAt: prev!.updated_at,
+							revision: prev!.revision,
+							collection: slug,
+							id: ch.id,
+						};
 						throw { refusal: { ok: false, saved: false, status: 412, body } satisfies Refusal };
 					}
 					// a publish was checked against the stage the entry was at; it may have been moved since
 					if (prev && publishes(ch) && ch.operation !== 'create') {
 						const needed = notReady(prev);
 						if (needed !== null) {
-							throw { refusal: { ok: false, saved: false, status: 409, body: { error: 'stage', stage: needed, collection: slug, id: ch.id } } satisfies Refusal };
+							throw {
+								refusal: {
+									ok: false,
+									saved: false,
+									status: 409,
+									body: { error: 'stage', stage: needed, collection: slug, id: ch.id },
+								} satisfies Refusal,
+							};
 						}
 					}
 					// another entry may have taken a slug made for this one, or gone, while the checks ran
@@ -1154,7 +1308,9 @@ export function createApp({
 						if (slugs.length) fillSlugs(ch.collection, ch.data, ch.operation === 'create' ? null : ch.id, site);
 						const issues = checkRelations(ch.collection, relations, site);
 						if (Object.keys(issues).length) {
-							throw { refusal: { ok: false, saved: false, status: 400, body: { error: 'invalid', issues } } satisfies Refusal };
+							throw {
+								refusal: { ok: false, saved: false, status: 400, body: { error: 'invalid', issues } } satisfies Refusal,
+							};
 						}
 					}
 					const now = new Date().toISOString();
@@ -1176,7 +1332,11 @@ export function createApp({
 					} else if (ch.writesDraft) {
 						const locales = changesOf(ch.collection, JSON.parse(prev!.data), ch.data, prev!.locale_changes, now);
 						updateRow.run(JSON.stringify(ch.data), now, locales, slug, ch.id);
-						setReview.run(reviewOf(ch.collection, JSON.parse(prev!.data), ch.data, prev!.locale_review, ch.machine), slug, ch.id);
+						setReview.run(
+							reviewOf(ch.collection, JSON.parse(prev!.data), ch.data, prev!.locale_review, ch.machine),
+							slug,
+							ch.id,
+						);
 					}
 					if (publishes(ch)) {
 						// the very text of the draft, so its status reads as published
@@ -1189,7 +1349,9 @@ export function createApp({
 					// checked here, once the writes are in, so every way of writing is covered
 					if (ch.collection.tree && ch.writesDraft && inCycle(db, slug, ch.id)) {
 						const issues = { parent: ['An entry can’t be inside itself'] };
-						throw { refusal: { ok: false, saved: false, status: 400, body: { error: 'invalid', issues } } satisfies Refusal };
+						throw {
+							refusal: { ok: false, saved: false, status: 400, body: { error: 'invalid', issues } } satisfies Refusal,
+						};
 					}
 					afters[i] = getRow.get(slug, ch.id) as Row | undefined;
 				}
@@ -1220,12 +1382,36 @@ export function createApp({
 						if (!was) deleteRow.run(slug, ch.id);
 						else if (!now) {
 							trash.forget(slug, was.id);
-							reinsertRow.run(was.id, slug, was.data, was.created_at, was.updated_at, was.published, was.published_at, was.created_by, was.stage, was.locale_changes, was.site, was.sort_order, was.revision);
+							reinsertRow.run(
+								was.id,
+								slug,
+								was.data,
+								was.created_at,
+								was.updated_at,
+								was.published,
+								was.published_at,
+								was.created_by,
+								was.stage,
+								was.locale_changes,
+								was.site,
+								was.sort_order,
+								was.revision,
+							);
 							setReview.run(was.locale_review, slug, was.id);
 						} else {
 							// a draft written back is a write too, so a tag read meanwhile doesn't match it again
 							const revision = ch.writesDraft ? now.revision + 1 : now.revision;
-							undoUpdate.run(was.data, was.updated_at, was.published, was.published_at, was.stage, was.locale_changes, revision, slug, ch.id);
+							undoUpdate.run(
+								was.data,
+								was.updated_at,
+								was.published,
+								was.published_at,
+								was.stage,
+								was.locale_changes,
+								revision,
+								slug,
+								ch.id,
+							);
 							setReview.run(was.locale_review, slug, ch.id);
 						}
 					}
@@ -1266,10 +1452,14 @@ export function createApp({
 			if ((ch.operation === 'update' || ch.operation === 'restore') && !ch.autosave) {
 				send('entry.updated', row, 'draft', { changed: differing(was?.data, row.data) });
 			}
-			if (publishes(ch)) send('entry.published', row, 'published', { changed: differing(was?.published, row.published) });
+			if (publishes(ch))
+				send('entry.published', row, 'published', { changed: differing(was?.published, row.published) });
 			if (ch.operation === 'unpublish') send('entry.unpublished', row, 'draft');
 			if (ch.operation === 'stage' && stageOf(was!) !== ch.stage) {
-				send('stage.changed', row, 'draft', { from: stageOf(was!) ?? undefined, changed: differing(was!.data, row.data) });
+				send('stage.changed', row, 'draft', {
+					from: stageOf(was!) ?? undefined,
+					changed: differing(was!.data, row.data),
+				});
 			}
 		};
 
@@ -1347,7 +1537,10 @@ export function createApp({
 		await next();
 		if (c.res.status !== 400 && c.res.status !== 422) return;
 		if (!c.res.headers.get('content-type')?.includes('application/json')) return;
-		const body = (await c.res.clone().json().catch(() => null)) as { error?: unknown; issues?: unknown; details?: unknown } | null;
+		const body = (await c.res
+			.clone()
+			.json()
+			.catch(() => null)) as { error?: unknown; issues?: unknown; details?: unknown } | null;
 		if (body?.error !== 'invalid' || !isObject(body.issues) || body.details !== undefined) return;
 		const details = detailsOf(body.issues as Issues);
 		if (!details) return;
@@ -1389,7 +1582,10 @@ export function createApp({
 		onFailure: (message, error, about) => {
 			// a form's slug, or "automation: <name>"
 			const automation = about.startsWith('automation: ') ? about.slice('automation: '.length) : null;
-			console.error(`brace-cms: an email of ${automation || about === 'sign-in' ? about : `form ${about}`} was not sent:`, error);
+			console.error(
+				`brace-cms: an email of ${automation || about === 'sign-in' ? about : `form ${about}`} was not sent:`,
+				error,
+			);
 			if (!db.isOpen) return;
 			// who it was for and what it said stay out of the log
 			audit.write(
@@ -1422,7 +1618,8 @@ export function createApp({
 			const collection = bySlug.get(slug);
 			if (p.type !== 'user' || !collection) return false;
 			if (perSite(collection) && !roles.mayUseSite(p.user.role, p.site)) return false;
-			if (id === null) return userMay(p.user, slug, 'update') || userMay(p.user, slug, 'update', { created_by: p.user.id } as Row);
+			if (id === null)
+				return userMay(p.user, slug, 'update') || userMay(p.user, slug, 'update', { created_by: p.user.id } as Row);
 			const row = getRow.get(slug, id) as Row | undefined;
 			if (!row || (perSite(collection) && row.site !== p.site) || !userMay(p.user, slug, 'update', row)) return false;
 			c.set('collection', collection);
@@ -1432,7 +1629,12 @@ export function createApp({
 		audit: (name, status, what, id) =>
 			audit.write(
 				{ type: 'system', name: `Automation: ${name}`, id: null },
-				{ action: 'automation.run', collection: what.collection ?? 'automations', entryId: what.id ?? null, details: { automation: id, status } },
+				{
+					action: 'automation.run',
+					collection: what.collection ?? 'automations',
+					entryId: what.id ?? null,
+					details: { automation: id, status },
+				},
 			),
 	});
 	// before anything else, as a browser's preflight request carries no token. Credentials stay off,
@@ -1453,7 +1655,9 @@ export function createApp({
 
 	/** The sites a role works in, for the admin's switcher. */
 	const sitesOf = (role: string) =>
-		(sites?.sites ?? []).filter((s) => roles.mayUseSite(role, s.name)).map((s) => ({ name: s.name, label: s.label ?? null }));
+		(sites?.sites ?? [])
+			.filter((s) => roles.mayUseSite(role, s.name))
+			.map((s) => ({ name: s.name, label: s.label ?? null }));
 	const roleNames = new Set<string>([...builtInRoles, ...Object.keys(config.roles ?? {})]);
 	const outside = createOutside(db, config, (role) => roleNames.has(role));
 	const theme = themeCss(config.admin);
@@ -1475,8 +1679,16 @@ export function createApp({
 	const auth = createAuth<User>(db, {
 		issuer: 'brace-cms',
 		columns: ['role'],
-		newAccount: (how) => (how.via === 'setup' ? { role: 'admin' } : how.via === 'invite' ? { role: String(how.data.role) } : defaultRole ? { role: defaultRole } : null),
-		twoFactorRequired: () => (twoFactorSetting.get(twoFactorRequiredKey) as { value: string } | undefined)?.value === 'true',
+		newAccount: (how) =>
+			how.via === 'setup'
+				? { role: 'admin' }
+				: how.via === 'invite'
+					? { role: String(how.data.role) }
+					: defaultRole
+						? { role: defaultRole }
+						: null,
+		twoFactorRequired: () =>
+			(twoFactorSetting.get(twoFactorRequiredKey) as { value: string } | undefined)?.value === 'true',
 		onEvent: noteEvent,
 		providers: Object.entries(providers).map(([name, provider]) => ({ name, label: labelOf(name, provider) })),
 		passkeys: !!config.auth?.passkeys,
@@ -1488,10 +1700,14 @@ export function createApp({
 			...(theme ? { theme } : {}),
 		}),
 		status: theme ? { theme } : undefined,
-		external: outside && (async (request) => {
-			const found = await outside(request);
-			return found && 'refused' in found ? { refused: found.refused, status: found.refused === 'no_role' ? 403 : 500 } : found;
-		}),
+		external:
+			outside &&
+			(async (request) => {
+				const found = await outside(request);
+				return found && 'refused' in found
+					? { refused: found.refused, status: found.refused === 'no_role' ? 403 : 500 }
+					: found;
+			}),
 		passwordLogin: config.auth?.passwordLogin,
 		addressOf: audit.addressOf,
 		links:
@@ -1508,7 +1724,10 @@ export function createApp({
 		auth,
 		providers,
 		urls: config.url
-			? { page: (name) => `${config.url}/login/oauth/${name}/callback`, api: (name) => `${config.url}/api/auth/oauth/${name}/callback` }
+			? {
+					page: (name) => `${config.url}/login/oauth/${name}/callback`,
+					api: (name) => `${config.url}/api/auth/oauth/${name}/callback`,
+				}
 			: undefined,
 		client: oauthClient,
 		onEvent: noteEvent,
@@ -1520,7 +1739,10 @@ export function createApp({
 	app.route(
 		'/api/auth',
 		createPasskeys(db, {
-			settings: config.auth?.passkeys && { ...config.auth.passkeys, rpName: config.auth.passkeys.rpName ?? 'brace-cms' },
+			settings: config.auth?.passkeys && {
+				...config.auth.passkeys,
+				rpName: config.auth.passkeys.rpName ?? 'brace-cms',
+			},
 			realm: userRealm,
 			webauthn,
 			personById: (id) => db.prepare('SELECT id, email, role FROM users WHERE id = ?').get(id) as User | undefined,
@@ -1538,7 +1760,10 @@ export function createApp({
 	app.route(
 		'/api/visitors',
 		createPasskeys(db, {
-			settings: config.visitors?.passkeys && { ...config.visitors.passkeys, rpName: config.visitors.passkeys.rpName ?? 'brace-cms' },
+			settings: config.visitors?.passkeys && {
+				...config.visitors.passkeys,
+				rpName: config.visitors.passkeys.rpName ?? 'brace-cms',
+			},
 			realm: visitorRealm,
 			webauthn,
 			personById: visitors.personById,
@@ -1553,7 +1778,10 @@ export function createApp({
 		}).routes,
 	);
 
-	const keys = createKeys(db, config.collections.map((c) => c.slug));
+	const keys = createKeys(
+		db,
+		config.collections.map((c) => c.slug),
+	);
 
 	// a token that is sent must be valid; no token at all reaches only public collections
 	app.use(
@@ -1572,7 +1800,11 @@ export function createApp({
 					site = asked;
 				} else {
 					const forwarded = forwardedHop(c.req.header('x-forwarded-host'), trustedHops(config.trustProxy));
-					const host = (forwarded ?? c.req.header('host') ?? '').split(',')[0].trim().toLowerCase().replace(/:\d+$/, '');
+					const host = (forwarded ?? c.req.header('host') ?? '')
+						.split(',')[0]
+						.trim()
+						.toLowerCase()
+						.replace(/:\d+$/, '');
 					site = sites.sites.find((s) => s.domains?.includes(host))?.name ?? sites.defaultSite;
 				}
 			}
@@ -1583,8 +1815,7 @@ export function createApp({
 				const { user, name, depth, automation } = inProcess;
 				// an automation is a user with a role, so it meets the checks a user does
 				principal = user ? { type: 'user', user, automation, site } : { type: 'system', name, depth, automation, site };
-			}
-			else if (token?.startsWith(visitorPrefix)) {
+			} else if (token?.startsWith(visitorPrefix)) {
 				const visitor = visitors.forToken(token);
 				if (visitor) principal = { type: 'visitor', visitor, site };
 			} else if (token?.startsWith(keyPrefix)) {
@@ -1630,11 +1861,14 @@ export function createApp({
 	app.route('/api/visitors', visitorOAuth);
 	app.route('/api/visitors', visitors.routes);
 	app.use('/api/users/*', adminsOnly);
-	app.route('/api/users', createUsers(db, {
-		roles,
-		author: (c) => authorOf((c as unknown as C).get('principal')),
-		userId: (c) => userIdOf((c as unknown as C).get('principal')),
-	}).routes);
+	app.route(
+		'/api/users',
+		createUsers(db, {
+			roles,
+			author: (c) => authorOf((c as unknown as C).get('principal')),
+			userId: (c) => userIdOf((c as unknown as C).get('principal')),
+		}).routes,
+	);
 	app.use('/api/releases/*', publishers);
 	app.route('/api/releases', releases.routes);
 	app.get('/api/:collection/:id/releases', publishers, (c) =>
@@ -1663,7 +1897,14 @@ export function createApp({
 				allowedHosts: module?.allowedHosts ?? [],
 				hooks: hooks
 					.filter((h) => h.module === name)
-					.map(({ name, kind, collections, priority, timeout, onError }) => ({ name, kind, collections, priority, timeout, onError })),
+					.map(({ name, kind, collections, priority, timeout, onError }) => ({
+						name,
+						kind,
+						collections,
+						priority,
+						timeout,
+						onError,
+					})),
 				endpoints: listEndpoints(config)
 					.filter((e) => e.module === name)
 					.map(({ endpoint: { method, path, access } }) => ({
@@ -1697,14 +1938,17 @@ export function createApp({
 	const formReaders = createMiddleware<Env>(async (c, next) => {
 		if (c.req.method === 'POST') return next();
 		const p = c.get('principal');
-		if (p.type !== 'user' || !roles.of(p.user.role).forms || (sites && !roles.mayUseSite(p.user.role, p.site))) return deny(p);
+		if (p.type !== 'user' || !roles.of(p.user.role).forms || (sites && !roles.mayUseSite(p.user.role, p.site)))
+			return deny(p);
 		await next();
 	});
 	app.use('/api/forms/*', formReaders);
 	app.route('/api/forms', forms.routes);
 	// anyone who may change an entry may start a manual automation on it; the rest is for admins
 	const automationUsers = createMiddleware<Env>(async (c, next) => {
-		const manual = (c.req.method === 'GET' && c.req.path.endsWith('/automations/manual')) || (c.req.method === 'POST' && c.req.path.endsWith('/run'));
+		const manual =
+			(c.req.method === 'GET' && c.req.path.endsWith('/automations/manual')) ||
+			(c.req.method === 'POST' && c.req.path.endsWith('/run'));
 		const p = c.get('principal');
 		if (p.type !== 'user' || p.automation || (!manual && !roles.of(p.user.role).admin)) return deny(p);
 		await next();
@@ -1719,7 +1963,9 @@ export function createApp({
 		const p = c.get('principal');
 		const allowed =
 			c.req.method === 'GET' ||
-			(p.type === 'user' ? roles.of(p.user.role).media : p.type === 'key' && p.key.access === 'write' && !p.key.collections);
+			(p.type === 'user'
+				? roles.of(p.user.role).media
+				: p.type === 'key' && p.key.access === 'write' && !p.key.collections);
 		if (!allowed || (p.type === 'user' && !roles.mayUseSite(p.user.role, p.site))) return deny(p);
 		await next();
 	});
@@ -1742,21 +1988,32 @@ export function createApp({
 			if (!collections.length) return [];
 			const marks = collections.map(() => '?').join(', ');
 			const rows = db
-				.prepare(`SELECT * FROM entries WHERE collection IN (${marks}) AND (site IS NULL OR site = ?) ${more} ORDER BY updated_at DESC LIMIT 10`)
+				.prepare(
+					`SELECT * FROM entries WHERE collection IN (${marks}) AND (site IS NULL OR site = ?) ${more} ORDER BY updated_at DESC LIMIT 10`,
+				)
 				.all(...collections.map((x) => x.slug), site) as unknown as Row[];
 			return Promise.all(
 				rows.map(async (row) => {
 					const latest = db
 						.prepare('SELECT author FROM versions WHERE collection = ? AND entry_id = ? ORDER BY id DESC LIMIT 1')
 						.get(row.collection, row.id) as { author: string | null } | undefined;
-					return { ...(await titled(row)), stage: stageOf(row), updatedAt: row.updated_at, author: latest?.author ?? null };
+					return {
+						...(await titled(row)),
+						stage: stageOf(row),
+						updatedAt: row.updated_at,
+						author: latest?.author ?? null,
+					};
 				}),
 			);
 		};
 		// waiting for review: unpublished work that has left the first stage of its workflow
 		const inWorkflow = readable.filter((x) => x.workflow);
-		const waiting = inWorkflow.map((x) => `(collection = '${x.slug}' AND stage != '${x.workflow!.stages[0].name.replaceAll("'", "''")}')`);
-		const review = waiting.length ? await newest(inWorkflow, `AND (published IS NULL OR published != data) AND (${waiting.join(' OR ')})`) : [];
+		const waiting = inWorkflow.map(
+			(x) => `(collection = '${x.slug}' AND stage != '${x.workflow!.stages[0].name.replaceAll("'", "''")}')`,
+		);
+		const review = waiting.length
+			? await newest(inWorkflow, `AND (published IS NULL OR published != data) AND (${waiting.join(' OR ')})`)
+			: [];
 
 		const scheduled: object[] = [];
 		for (const item of scheduler.all()) {
@@ -1766,7 +2023,9 @@ export function createApp({
 			scheduled.push({ ...(await titled(row)), action: item.action, at: item.at });
 		}
 		if (roles.of(user.role).releases) {
-			const releasesDue = db.prepare("SELECT id, name, scheduled_at FROM releases WHERE status = 'open' AND scheduled_at IS NOT NULL").all();
+			const releasesDue = db
+				.prepare("SELECT id, name, scheduled_at FROM releases WHERE status = 'open' AND scheduled_at IS NOT NULL")
+				.all();
 			for (const release of releasesDue as { id: string; name: string; scheduled_at: string }[]) {
 				scheduled.push({ release: release.id, title: release.name, action: 'publish', at: release.scheduled_at });
 			}
@@ -1779,7 +2038,12 @@ export function createApp({
 			if (!row || (row.site !== null && row.site !== site) || !userMay(user, row.collection, 'read', row)) continue;
 			tasks.push({ ...(await titled(row)), task: task.body, from: task.author_email, at: task.created_at });
 		}
-		return c.json({ recent: await newest(readable), review, scheduled: scheduled.slice(0, 10), tasks: tasks.slice(0, 10) });
+		return c.json({
+			recent: await newest(readable),
+			review,
+			scheduled: scheduled.slice(0, 10),
+			tasks: tasks.slice(0, 10),
+		});
 	});
 
 	// the sites, for the admin's switcher and for sites that want to know their languages
@@ -1808,13 +2072,17 @@ export function createApp({
 		return listed;
 	};
 
-	app.get('/api/openapi.json', async (c) => c.json(generateOpenApi(config, await readableCollections(c.get('principal')))));
+	app.get('/api/openapi.json', async (c) =>
+		c.json(generateOpenApi(config, await readableCollections(c.get('principal')))),
+	);
 
 	app.get('/api/collections', async (c) => {
 		const listed = await readableCollections(c.get('principal'));
 		// functions stay on the server; the admin only needs to know there is a preview, and asks
 		// /access what the rules allow
-		return c.json(listed.map((collection) => ({ ...collection, preview: collection.preview ? true : undefined, hooks: undefined })));
+		return c.json(
+			listed.map((collection) => ({ ...collection, preview: collection.preview ? true : undefined, hooks: undefined })),
+		);
 	});
 
 	// the languages of the content, for the admin and for sites that build a language switcher
@@ -1831,7 +2099,8 @@ export function createApp({
 		const p = c.get('principal');
 		const locale = c.req.query('locale') ?? null;
 		const readable = new Set((await readableCollections(p)).map((collection) => collection.slug));
-		if (p.type === 'anonymous') for (const [name, value] of Object.entries(tagHeaders(new Set(['redirects'])))) c.header(name, value);
+		if (p.type === 'anonymous')
+			for (const [name, value] of Object.entries(tagHeaders(new Set(['redirects'])))) c.header(name, value);
 		return c.json(redirects.list(p.site, locale, readable));
 	});
 	app.post('/api/redirects', publishers, async (c) => {
@@ -1840,14 +2109,21 @@ export function createApp({
 		return 'issues' in result ? c.json({ error: 'invalid', issues: result.issues }, 400) : c.json(result.redirect, 201);
 	});
 	app.delete('/api/redirects/:id', publishers, (c) =>
-		redirects.remove(c.req.param('id'), c.get('principal').site) ? c.json({ ok: true }) : c.json({ error: 'not_found' }, 404),
+		redirects.remove(c.req.param('id'), c.get('principal').site)
+			? c.json({ ok: true })
+			: c.json({ error: 'not_found' }, 404),
 	);
 
 	/** The trashed entry when the caller may delete it, which is what it takes to see and restore it. */
 	const trashed = async (c: Context<Env>, row: TrashRow | undefined) => {
 		const p = c.get('principal');
 		const collection = row && bySlug.get(row.collection);
-		if (!collection || p.type !== 'user' || (perSite(collection) && (row.site !== p.site || !roles.mayUseSite(p.user.role, p.site)))) return undefined;
+		if (
+			!collection ||
+			p.type !== 'user' ||
+			(perSite(collection) && (row.site !== p.site || !roles.mayUseSite(p.user.role, p.site)))
+		)
+			return undefined;
 		c.set('collection', collection);
 		if (may(c, 'delete', row) || (await rule(c, 'delete', { doc: toDoc(row, 'draft') }))) return undefined;
 		return { row, collection };
@@ -1885,8 +2161,22 @@ export function createApp({
 			return c.json({ error: 'invalid', issues }, 400);
 		}
 		const row = getRow.get(slug, id) as unknown as Row;
-		realtime.emit({ collection: slug, id, site: row.site, operation: 'create', row, published: false, wasPublished: false });
-		note(c, { action: 'entry.restore_from_trash', collection: slug, entryId: id, details: siteField(row), always: true });
+		realtime.emit({
+			collection: slug,
+			id,
+			site: row.site,
+			operation: 'create',
+			row,
+			published: false,
+			wasPublished: false,
+		});
+		note(c, {
+			action: 'entry.restore_from_trash',
+			collection: slug,
+			entryId: id,
+			details: siteField(row),
+			always: true,
+		});
 		return c.json({ ok: true });
 	});
 	// for good: only an admin
@@ -1913,7 +2203,9 @@ export function createApp({
 	const viewer = async (c: Context<Env>, slug: string) => {
 		const p = c.get('principal');
 		const collection = bySlug.get(slug);
-		return p.type === 'user' && collection && userMay(p.user, slug, 'read') && (await readRule(p, collection)) ? p.user : undefined;
+		return p.type === 'user' && collection && userMay(p.user, slug, 'read') && (await readRule(p, collection))
+			? p.user
+			: undefined;
 	};
 	app.get('/api/views', signedIn, async (c) => {
 		const slug = c.req.query('collection') ?? '';
@@ -1935,7 +2227,8 @@ export function createApp({
 		const p = c.get('principal');
 		const view = views.find(c.req.param('id'));
 		// someone else's own view isn't there; a shared one takes an admin
-		if (p.type !== 'user' || !view || (view.user_id !== null && view.user_id !== p.user.id)) return c.json({ error: 'not_found' }, 404);
+		if (p.type !== 'user' || !view || (view.user_id !== null && view.user_id !== p.user.id))
+			return c.json({ error: 'not_found' }, 404);
 		if (view.user_id === null && !roles.of(p.user.role).admin) return deny(p);
 		views.remove(view.id);
 		return c.json({ ok: true });
@@ -1944,7 +2237,8 @@ export function createApp({
 	app.all('/api/mcp', async (c) => {
 		// a page of another site must not reach it through someone's browser
 		const origin = c.req.header('origin');
-		if (origin && origin !== new URL(c.req.url).origin && !config.cors?.origins.includes(origin)) return c.json({ error: 'forbidden' }, 403);
+		if (origin && origin !== new URL(c.req.url).origin && !config.cors?.origins.includes(origin))
+			return c.json({ error: 'forbidden' }, 403);
 		const p = c.get('principal');
 		if (p.type !== 'key') return c.json({ error: 'unauthorized' }, 401);
 		if (c.req.method !== 'POST') return c.json({ error: 'method_not_allowed' }, 405, { Allow: 'POST' });
@@ -1952,7 +2246,9 @@ export function createApp({
 		for (const collection of await readableCollections(p)) {
 			if (keyCanWrite(p, collection) || (await canRead(p, collection))) readable.push(collection);
 		}
-		const writable = config.collections.filter((collection) => keyCanWrite(p, collection) && readable.includes(collection));
+		const writable = config.collections.filter(
+			(collection) => keyCanWrite(p, collection) && readable.includes(collection),
+		);
 		const api = async (method: string, path: string, body?: unknown) => {
 			const url = new URL(path, c.req.url);
 			// the site the MCP endpoint was reached for
@@ -1966,7 +2262,10 @@ export function createApp({
 				const value = c.req.header(name);
 				if (value) headers.set(name, value);
 			}
-			return app.fetch(new Request(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), c.env);
+			return app.fetch(
+				new Request(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }),
+				c.env,
+			);
 		};
 		let message: unknown;
 		try {
@@ -1987,7 +2286,8 @@ export function createApp({
 		// drafts are unfinished work, so reading them takes the same rights as writing (or a scoped preview token)
 		const view: View = c.req.query('draft') === '1' ? 'draft' : 'published';
 		const readsPublished = c.req.method === 'GET' && view === 'published';
-		const previewCandidate = principal.type === 'preview' && c.req.method === 'GET' && principal.collection === collection.slug;
+		const previewCandidate =
+			principal.type === 'preview' && c.req.method === 'GET' && principal.collection === collection.slug;
 		const base =
 			principal.type === 'system' ||
 			(principal.type === 'user'
@@ -2010,9 +2310,17 @@ export function createApp({
 			const asked = c.req.query('depth');
 			if (asked !== undefined && !/^[0-3]$/.test(asked)) issues.depth = ['Must be 0, 1, 2 or 3'];
 			else depth = Number(asked ?? 0);
-			const names = c.req.query('select')?.split(',').map((name) => name.trim()).filter(Boolean) ?? [];
+			const names =
+				c.req
+					.query('select')
+					?.split(',')
+					.map((name) => name.trim())
+					.filter(Boolean) ?? [];
 			const unknown = names.filter(
-				(name) => !systemKeys.includes(name) && !(name === 'path' && collection.tree) && !collection.fields.some((f) => f.name === name),
+				(name) =>
+					!systemKeys.includes(name) &&
+					!(name === 'path' && collection.tree) &&
+					!collection.fields.some((f) => f.name === name),
 			);
 			if (unknown.length) issues.select = unknown.map((name) => `Unknown field "${name}"`);
 			if (names.length) select = new Set(names);
@@ -2028,7 +2336,10 @@ export function createApp({
 			if (fallback !== undefined && fallback !== 'none' && !allowed.includes(fallback)) {
 				issues.fallback = [`Must be one of: ${[...allowed, 'none'].join(', ')}`];
 			}
-			c.set('locale', { code: wanted ?? loc.defaultLocale, fallback: fallback === 'none' ? null : (fallback ?? loc.defaultLocale) });
+			c.set('locale', {
+				code: wanted ?? loc.defaultLocale,
+				fallback: fallback === 'none' ? null : (fallback ?? loc.defaultLocale),
+			});
 		} else c.set('locale', null);
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
 		c.set('depth', depth);
@@ -2053,7 +2364,9 @@ export function createApp({
 		) {
 			return deny(p);
 		}
-		const row = perSite(collection) ? (getRow.get(collection.slug, c.req.param('id') ?? '') as Row | undefined) : undefined;
+		const row = perSite(collection)
+			? (getRow.get(collection.slug, c.req.param('id') ?? '') as Row | undefined)
+			: undefined;
 		if (row && row.site !== p.site) return c.json({ error: 'not_found' }, 404);
 		await next();
 	});
@@ -2110,7 +2423,9 @@ export function createApp({
 		if (Object.keys(parsed.issues).length) return c.json({ error: 'invalid', issues: parsed.issues }, 400);
 		// the published view filters the published copy, so a draft's changes can't be found out
 		const filtered = filterSql(parsed.filters, (name) =>
-			name === 'id' ? 'id' : (system.get(name) ?? fieldExpr(column, collection.fields.find((f) => f.name === name)!, locale)),
+			name === 'id'
+				? 'id'
+				: (system.get(name) ?? fieldExpr(column, collection.fields.find((f) => f.name === name)!, locale)),
 		);
 		where.push(...filtered.where);
 		whereParams.push(...filtered.params);
@@ -2132,7 +2447,10 @@ export function createApp({
 			orderBy = system.get(sortName)!;
 		} else if (sortField) {
 			if (sortField.access?.read) {
-				return c.json({ error: 'invalid', issues: { sort: ["Can't be sorted on, because the field has read rules"] } }, 400);
+				return c.json(
+					{ error: 'invalid', issues: { sort: ["Can't be sorted on, because the field has read rules"] } },
+					400,
+				);
 			}
 			orderBy = fieldExpr(column, sortField, locale);
 		} else {
@@ -2144,17 +2462,30 @@ export function createApp({
 		const total =
 			c.req.query('total') === '0'
 				? null
-				: (db.prepare(`SELECT count(*) AS total FROM ${from} WHERE ${whereSql}`).get(...whereParams) as { total: number }).total;
+				: (
+						db.prepare(`SELECT count(*) AS total FROM ${from} WHERE ${whereSql}`).get(...whereParams) as {
+							total: number;
+						}
+					).total;
 
 		// after a cursor: the entries that sort after the one it names, by the sort and then the id
 		let rowsWhere = whereSql;
 		const rowsParams = [...whereParams];
 		if (after !== undefined) {
-			if (ranked) return c.json({ error: 'invalid', issues: { after: ['Can\u2019t be used with a search that has no sort'] } }, 400);
+			if (ranked)
+				return c.json(
+					{ error: 'invalid', issues: { after: ['Can\u2019t be used with a search that has no sort'] } },
+					400,
+				);
 			let key: [string | number | null, string] | undefined;
 			try {
 				const decoded = JSON.parse(Buffer.from(after, 'base64url').toString('utf8'));
-				if (Array.isArray(decoded) && decoded.length === 2 && typeof decoded[1] === 'string' && (decoded[0] === null || ['string', 'number'].includes(typeof decoded[0]))) {
+				if (
+					Array.isArray(decoded) &&
+					decoded.length === 2 &&
+					typeof decoded[1] === 'string' &&
+					(decoded[0] === null || ['string', 'number'].includes(typeof decoded[0]))
+				) {
 					key = decoded as [string | number | null, string];
 				}
 			} catch {
@@ -2164,7 +2495,9 @@ export function createApp({
 			const [value, id] = key;
 			// SQLite puts NULL first when ascending and last when descending, and `=` never matches it
 			if (value === null) {
-				rowsWhere += desc ? ` AND ${orderBy} IS NULL AND id < ?` : ` AND (${orderBy} IS NOT NULL OR (${orderBy} IS NULL AND id > ?))`;
+				rowsWhere += desc
+					? ` AND ${orderBy} IS NULL AND id < ?`
+					: ` AND (${orderBy} IS NOT NULL OR (${orderBy} IS NULL AND id > ?))`;
 				rowsParams.push(id);
 			} else {
 				rowsWhere += ` AND (${orderBy} ${desc ? '<' : '>'} ? OR (${orderBy} = ? AND id ${desc ? '<' : '>'} ?)${desc ? ` OR ${orderBy} IS NULL` : ''})`;
@@ -2176,11 +2509,14 @@ export function createApp({
 			.prepare(
 				`SELECT entries.*, ${ranked ? 'NULL' : orderBy} AS cursor_key FROM ${from} WHERE ${rowsWhere} ORDER BY ${orderBy} ${desc ? 'DESC, id DESC' : 'ASC, id'} LIMIT ? OFFSET ?`,
 			)
-			.all(...rowsParams, limit + 1, after === undefined ? (page - 1) * limit : 0) as unknown as (Row & { cursor_key: string | number | null })[];
+			.all(...rowsParams, limit + 1, after === undefined ? (page - 1) * limit : 0) as unknown as (Row & {
+			cursor_key: string | number | null;
+		})[];
 		const more = rows.length > limit ? rows.slice(0, limit) : undefined;
 		const shown = more ?? rows;
 		const last = shown.at(-1);
-		const next = more && last && !ranked ? Buffer.from(JSON.stringify([last.cursor_key, last.id])).toString('base64url') : null;
+		const next =
+			more && last && !ranked ? Buffer.from(JSON.stringify([last.cursor_key, last.id])).toString('base64url') : null;
 
 		// hidden fields go first, so what they point to is never looked up
 		const listed = await Promise.all(shown.map((row) => hideFields(p, collection, toDoc(row, view))));
@@ -2189,7 +2525,12 @@ export function createApp({
 		// the parents of every entry with a slug to show, a level at a time (a preview token never lists drafts)
 		const slugName = collection.tree ? collection.fields.find((f) => f.type === 'slug')!.name : undefined;
 		const tree = slugName
-			? loadTree(db, collection, listed.filter((doc) => slugName in doc).map((doc) => doc.id), view)
+			? loadTree(
+					db,
+					collection,
+					listed.filter((doc) => slugName in doc).map((doc) => doc.id),
+					view,
+				)
 			: undefined;
 		const docs = await Promise.all(listed.map((doc) => presentVisible(c, doc, fetched, tree)));
 		return reading(c, { docs, total, page, limit, next }, true);
@@ -2227,7 +2568,10 @@ export function createApp({
 		const p = c.get('principal');
 		const collection = c.get('collection');
 		const view = c.get('view');
-		if (p.type === 'preview' && (view === 'draft' ? !isPreviewFor(p, collection, id) : !(await canRead(p, collection, id)))) {
+		if (
+			p.type === 'preview' &&
+			(view === 'draft' ? !isPreviewFor(p, collection, id) : !(await canRead(p, collection, id)))
+		) {
 			return deny(p);
 		}
 		const doc = findDoc(collection.slug, id, view);
@@ -2253,13 +2597,20 @@ export function createApp({
 
 	/** A refused change as the answer; a stale one carries the tag that is current. */
 	const refusal = (c: C, refused: Refusal) => {
-		if (refused.status === 412 && typeof refused.body.revision === 'number') c.header('etag', `"${refused.body.revision}"`);
+		if (refused.status === 412 && typeof refused.body.revision === 'number')
+			c.header('etag', `"${refused.body.revision}"`);
 		return c.json(refused.body, refused.status);
 	};
 
 	/** Who made a change, for the history: a user's email or an API key's name. */
 	const authorOf = (p: Principal) =>
-		p.type === 'user' ? p.user.email : p.type === 'key' ? `API key: ${p.key.name}` : p.type === 'system' ? p.name : null;
+		p.type === 'user'
+			? p.user.email
+			: p.type === 'key'
+				? `API key: ${p.key.name}`
+				: p.type === 'system'
+					? p.name
+					: null;
 
 	/** The user who creates an entry owns it; an API key's entries have no owner. */
 	const userIdOf = (p: Principal) => (p.type === 'user' ? p.user.id : null);
@@ -2291,9 +2642,14 @@ export function createApp({
 	 * A 401 or 403 unless the collection's rule for the action passes. Runs after the role or key
 	 * check, which `may` and withCollection do; without a rule, it passes.
 	 */
-	const rule = async (c: C, action: Exclude<Action, 'read'>, extra: { doc?: AccessDoc; data?: Record<string, unknown> }) => {
+	const rule = async (
+		c: C,
+		action: Exclude<Action, 'read'>,
+		extra: { doc?: AccessDoc; data?: Record<string, unknown> },
+	) => {
 		const fn = c.get('collection').access?.[action] as ((args: object) => boolean | Promise<boolean>) | undefined;
-		if (!fn || c.get('principal').type === 'system' || (await fn({ ...argsOf(c.get('principal')), ...extra }))) return undefined;
+		if (!fn || c.get('principal').type === 'system' || (await fn({ ...argsOf(c.get('principal')), ...extra })))
+			return undefined;
 		return deny(c.get('principal'));
 	};
 
@@ -2328,7 +2684,10 @@ export function createApp({
 		if (Object.keys(unknown).length) return c.json({ error: 'invalid', issues: unknown }, 400);
 		const result = validate(collection, input, { locales: loc });
 		if (!result.ok) return c.json({ error: 'invalid', issues: result.issues }, 400);
-		const issues = { ...checkRelations(collection, result.data, c.get('principal').site), ...(await validateCustom(collection, result.data)) };
+		const issues = {
+			...checkRelations(collection, result.data, c.get('principal').site),
+			...(await validateCustom(collection, result.data)),
+		};
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
 		const refused =
 			(await rule(c, 'create', { data: result.data })) ??
@@ -2351,7 +2710,13 @@ export function createApp({
 		);
 		if (!outcome.ok && !outcome.saved) return refusal(c, outcome);
 		// always: it is logged even when an after hook failed but the change was kept
-		note(c, { action: 'entry.create', collection: collection.slug, entryId: id, details: publishing ? { published: true } : null, always: true });
+		note(c, {
+			action: 'entry.create',
+			collection: collection.slug,
+			entryId: id,
+			details: publishing ? { published: true } : null,
+			always: true,
+		});
 		return outcome.ok ? written(c, id, outcome.rows[0], 201) : c.json(outcome.body, outcome.status);
 	};
 
@@ -2369,7 +2734,8 @@ export function createApp({
 		toMaps(collection, input, existing, given ? { code: 'all', fallback: null } : c.get('locale'));
 		// an empty slug means "make one", which only the merged document can do
 		if (isObject(input)) {
-			for (const field of collection.fields) if (field.type === 'slug' && input[field.name] === '') input[field.name] = null;
+			for (const field of collection.fields)
+				if (field.type === 'slug' && input[field.name] === '') input[field.name] = null;
 			fillRowIds(collection.fields, input);
 		}
 		const unknown = await resolveEmbeds(collection, input, existing);
@@ -2396,7 +2762,19 @@ export function createApp({
 		// an autosave never publishes; only the relations sent are looked up again, as above
 		const recheck = { site: c.get('principal').site, slugs, relations: result.data };
 		const outcome = await change(
-			[{ collection, id, operation: 'update', data: full.data, publish: publishing, autosave, machine: given?.machine, base: row!.revision, recheck }],
+			[
+				{
+					collection,
+					id,
+					operation: 'update',
+					data: full.data,
+					publish: publishing,
+					autosave,
+					machine: given?.machine,
+					base: row!.revision,
+					recheck,
+				},
+			],
 			whoOf(c),
 		);
 		if (!outcome.ok && !outcome.saved) return refusal(c, outcome);
@@ -2438,7 +2816,9 @@ export function createApp({
 			const source = bySlug.get(reference.collection)!;
 			if (perSite(source) && reference.row.site !== p.site) continue;
 			const readable =
-				p.type === 'system' || (p.type === 'user' && userMay(p.user, source.slug, 'read', reference.row)) || keyCanWrite(p, source);
+				p.type === 'system' ||
+				(p.type === 'user' && userMay(p.user, source.slug, 'read', reference.row)) ||
+				keyCanWrite(p, source);
 			if (!readable || !(await readRule(p, source))) continue;
 			const doc = toDoc(reference.row, 'draft');
 			const rights = await fieldRights(p, source, doc as unknown as AccessDoc);
@@ -2463,14 +2843,22 @@ export function createApp({
 			const source = bySlug.get(reference.collection)!;
 			if (perSite(source) && reference.row.site !== p.site) continue;
 			const readable =
-				p.type === 'system' || (p.type === 'user' && userMay(p.user, source.slug, 'read', reference.row)) || keyCanWrite(p, source);
+				p.type === 'system' ||
+				(p.type === 'user' && userMay(p.user, source.slug, 'read', reference.row)) ||
+				keyCanWrite(p, source);
 			if (!readable || !(await readRule(p, source))) continue;
 			const doc = toDoc(reference.row, 'draft');
 			const rights = await fieldRights(p, source, doc as unknown as AccessDoc);
 			const fields = reference.fields.filter((path) => rights[path.split('.')[0]]?.read !== false);
 			if (!fields.length) continue;
 			const title = titleOf(source, await hideFields(p, source, doc));
-			docs.push({ collection: source.slug, id: reference.row.id, title, status: reference.trashed ? 'trashed' : statusOf(reference.row), fields });
+			docs.push({
+				collection: source.slug,
+				id: reference.row.id,
+				title,
+				status: reference.trashed ? 'trashed' : statusOf(reference.row),
+				fields,
+			});
 		}
 		return { docs, total: all.length };
 	};
@@ -2484,7 +2872,10 @@ export function createApp({
 		const collection = c.get('collection');
 		const p = c.get('principal');
 		const view = c.get('view');
-		if (p.type === 'preview' && (view === 'draft' ? !id || !isPreviewFor(p, collection, id) : !(await canRead(p, collection, id ?? undefined)))) {
+		if (
+			p.type === 'preview' &&
+			(view === 'draft' ? !id || !isPreviewFor(p, collection, id) : !(await canRead(p, collection, id ?? undefined)))
+		) {
 			return deny(p);
 		}
 		const locale = c.get('locale');
@@ -2509,7 +2900,11 @@ export function createApp({
 				queue = queue
 					.then(async () => {
 						const shown = doc && flatten(collection, await hideFields(p, collection, doc), locale);
-						await stream.writeSSE({ event, id: String(++sent), data: JSON.stringify({ collection: e.collection, id: e.id, doc: shown }) });
+						await stream.writeSSE({
+							event,
+							id: String(++sent),
+							data: JSON.stringify({ collection: e.collection, id: e.id, doc: shown }),
+						});
 					})
 					.catch((error) => console.error('brace-cms: a change could not be sent:', error));
 			});
@@ -2539,7 +2934,10 @@ export function createApp({
 		const version = versions.get(c.get('collection').slug, id, Number(c.req.param('version')));
 		if (!version) return c.json({ error: 'not_found' }, 404);
 		const collection = c.get('collection');
-		return c.json({ ...version, data: flatten(collection, await hideFields(c.get('principal'), collection, version.data), c.get('locale')) });
+		return c.json({
+			...version,
+			data: flatten(collection, await hideFields(c.get('principal'), collection, version.data), c.get('locale')),
+		});
 	};
 
 	/**
@@ -2578,7 +2976,10 @@ export function createApp({
 								: 'ok';
 			}
 			const all = Object.values(states);
-			out[code] = { status: (['missing', 'outdated', 'review'] as const).find((s) => all.includes(s)) ?? 'ok', fields: states };
+			out[code] = {
+				status: (['missing', 'outdated', 'review'] as const).find((s) => all.includes(s)) ?? 'ok',
+				fields: states,
+			};
 		}
 		return c.json(out);
 	};
@@ -2601,7 +3002,8 @@ export function createApp({
 		const { from, to } = (isObject(body) ? body : {}) as { from?: unknown; to?: unknown };
 		const issues: Issues = {};
 		if (typeof from !== 'string' || !codes.includes(from)) issues.from = ['Must be one of the site’s locales'];
-		if (typeof to !== 'string' || !codes.includes(to) || to === from) issues.to = ['Must be another of the site’s locales'];
+		if (typeof to !== 'string' || !codes.includes(to) || to === from)
+			issues.to = ['Must be another of the site’s locales'];
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
 
 		const rights = await fieldRights(p, collection, doc);
@@ -2620,7 +3022,13 @@ export function createApp({
 		}
 		if (!texts.length) return c.json({ translated: [] });
 		try {
-			const done = await translate(config.translation, texts.map((t) => t.text), from as string, to as string, translateFetch);
+			const done = await translate(
+				config.translation,
+				texts.map((t) => t.text),
+				from as string,
+				to as string,
+				translateFetch,
+			);
 			done.forEach((text, i) => texts[i].set(text));
 		} catch (e) {
 			if (!(e instanceof TranslationFailed)) throw e;
@@ -2663,7 +3071,10 @@ export function createApp({
 			url = new URL(String(page));
 			if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error();
 		} catch {
-			return c.json({ error: 'bad_preview_url', message: `The preview function returned "${page}", not an http(s) URL` }, 500);
+			return c.json(
+				{ error: 'bad_preview_url', message: `The preview function returned "${page}", not an http(s) URL` },
+				500,
+			);
 		}
 		const { token, expiresAt } = preview.issue({ collection: collection.slug, id, site: p.site });
 		note(c, { action: 'entry.preview_link', collection: collection.slug, entryId: id });
@@ -2736,14 +3147,26 @@ export function createApp({
 		}
 		const full = validate(collection, restored, { locales: loc });
 		if (!full.ok) return c.json({ error: 'invalid', issues: full.issues }, 400);
-		const issues = { ...checkRelations(collection, full.data, c.get('principal').site), ...(await validateCustom(collection, full.data)) };
+		const issues = {
+			...checkRelations(collection, full.data, c.get('principal').site),
+			...(await validateCustom(collection, full.data)),
+		};
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
 		const refused = await rule(c, 'update', { doc: current, data: full.data });
 		if (refused) return refused;
 		const recheck = { site: c.get('principal').site, slugs: [], relations: full.data };
-		const outcome = await change([{ collection, id, operation: 'restore', data: full.data, base: row.revision, recheck }], whoOf(c));
+		const outcome = await change(
+			[{ collection, id, operation: 'restore', data: full.data, base: row.revision, recheck }],
+			whoOf(c),
+		);
 		if (!outcome.ok && !outcome.saved) return refusal(c, outcome);
-		note(c, { action: 'entry.restore', collection: collection.slug, entryId: id, details: { version: version.id }, always: true });
+		note(c, {
+			action: 'entry.restore',
+			collection: collection.slug,
+			entryId: id,
+			details: { version: version.id },
+			always: true,
+		});
 		return outcome.ok ? written(c, id, outcome.rows[0]) : c.json(outcome.body, outcome.status);
 	};
 
@@ -2752,14 +3175,21 @@ export function createApp({
 		const row = rowOf(c, id);
 		if (!row) return c.json({ error: 'not_found' }, 404);
 		const denied =
-			may(c, 'publish', row) ?? (live ? stageBlocks(c, row) : undefined) ?? (await rule(c, 'publish', { doc: toDoc(row, 'draft') }));
+			may(c, 'publish', row) ??
+			(live ? stageBlocks(c, row) : undefined) ??
+			(await rule(c, 'publish', { doc: toDoc(row, 'draft') }));
 		if (denied) return denied;
 		const outcome = await change(
 			[{ collection, id, operation: live ? 'publish' : 'unpublish', data: JSON.parse(row.data), base: row.revision }],
 			whoOf(c),
 		);
 		if (!outcome.ok && !outcome.saved) return refusal(c, outcome);
-		note(c, { action: live ? 'entry.publish' : 'entry.unpublish', collection: collection.slug, entryId: id, always: true });
+		note(c, {
+			action: live ? 'entry.publish' : 'entry.unpublish',
+			collection: collection.slug,
+			entryId: id,
+			always: true,
+		});
 		return outcome.ok ? written(c, id, outcome.rows[0]) : c.json(outcome.body, outcome.status);
 	};
 
@@ -2777,10 +3207,14 @@ export function createApp({
 		return existing ? update(c, existing) : create(c, id);
 	});
 	api.post('/:collection/publish', (c) =>
-		c.get('collection').single ? setLive(c, singleIdOf(c.get('collection'), c.get('principal').site), true) : c.json({ error: 'not_found' }, 404),
+		c.get('collection').single
+			? setLive(c, singleIdOf(c.get('collection'), c.get('principal').site), true)
+			: c.json({ error: 'not_found' }, 404),
 	);
 	api.post('/:collection/unpublish', (c) =>
-		c.get('collection').single ? setLive(c, singleIdOf(c.get('collection'), c.get('principal').site), false) : c.json({ error: 'not_found' }, 404),
+		c.get('collection').single
+			? setLive(c, singleIdOf(c.get('collection'), c.get('principal').site), false)
+			: c.json({ error: 'not_found' }, 404),
 	);
 
 	/** Moves an entry to another stage of its collection's workflow. */
@@ -2809,7 +3243,13 @@ export function createApp({
 			whoOf(c),
 		);
 		if (!outcome.ok && !outcome.saved) return refusal(c, outcome);
-		note(c, { action: 'entry.stage', collection: collection.slug, entryId: id, details: { from, to: target.name }, always: true });
+		note(c, {
+			action: 'entry.stage',
+			collection: collection.slug,
+			entryId: id,
+			details: { from, to: target.name },
+			always: true,
+		});
 		return outcome.ok ? written(c, id, outcome.rows[0]) : c.json(outcome.body, outcome.status);
 	};
 
@@ -2822,7 +3262,8 @@ export function createApp({
 		if (!collection.orderable) return c.json({ error: 'not_orderable' }, 404);
 		const row = rowOf(c, id);
 		// an entry of another site isn't there
-		if (!row || (perSite(collection) && row.site !== c.get('principal').site)) return c.json({ error: 'not_found' }, 404);
+		if (!row || (perSite(collection) && row.site !== c.get('principal').site))
+			return c.json({ error: 'not_found' }, 404);
 		const doc = toDoc(row, 'draft');
 		const denied = may(c, 'update', row) ?? (await rule(c, 'update', { doc, data: fieldsOf(doc) }));
 		if (denied) return denied;
@@ -2831,10 +3272,21 @@ export function createApp({
 		const target = isObject(body) ? body[key] : undefined;
 		const other = typeof target === 'string' && target !== id ? rowOf(c, target) : undefined;
 		if (!(key === 'after' && target === null) && (!other || other.site !== row.site)) {
-			return c.json({ error: 'invalid', issues: { [key]: ['Must be the id of another entry of this collection'] } }, 400);
+			return c.json(
+				{ error: 'invalid', issues: { [key]: ['Must be the id of another entry of this collection'] } },
+				400,
+			);
 		}
-		atomically(() => move(db, row, key === 'before' ? { before: target as string } : { after: target as string | null }));
-		note(c, { action: 'entry.move', collection: collection.slug, entryId: id, details: { [key]: target, ...siteField(row) }, always: true });
+		atomically(() =>
+			move(db, row, key === 'before' ? { before: target as string } : { after: target as string | null }),
+		);
+		note(c, {
+			action: 'entry.move',
+			collection: collection.slug,
+			entryId: id,
+			details: { [key]: target, ...siteField(row) },
+			always: true,
+		});
 		return written(c, id, rowOf(c, id));
 	};
 
@@ -2862,7 +3314,9 @@ export function createApp({
 			// whether this entry can be machine translated
 			translate: update && !!config.translation && collection.fields.some((f) => f.localized),
 			publish: doc ? await can('publish', { doc }) : false,
-			fields: Object.fromEntries(collection.fields.map((f) => [f.name, rights[f.name] ?? { read: true, update: true }])),
+			fields: Object.fromEntries(
+				collection.fields.map((f) => [f.name, rights[f.name] ?? { read: true, update: true }]),
+			),
 			// the stages the caller may move the entry to
 			stages:
 				row && update && collection.workflow
@@ -2872,7 +3326,9 @@ export function createApp({
 	};
 
 	const single = (handler: (c: C, id: string) => Response | Promise<Response>) => (c: C) =>
-		c.get('collection').single ? handler(c, singleIdOf(c.get('collection'), c.get('principal').site)) : c.json({ error: 'not_found' }, 404);
+		c.get('collection').single
+			? handler(c, singleIdOf(c.get('collection'), c.get('principal').site))
+			: c.json({ error: 'not_found' }, 404);
 	api.post('/:collection/translate', single(translateEntry));
 	api.post('/:collection/:id/translate', notSingle, (c) => translateEntry(c, c.req.param('id')));
 	api.post('/:collection/preview', single(previewLink));
@@ -2896,9 +3352,11 @@ export function createApp({
 		const collection = c.get('collection');
 		const p = c.get('principal');
 		const field = collection.fields.find((f) => f.name === c.req.param('field') && f.type === 'tags');
-		if (!field || (await fieldRights(p, collection, null))[field.name]?.read === false) return c.json({ error: 'not_found' }, 404);
+		if (!field || (await fieldRights(p, collection, null))[field.name]?.read === false)
+			return c.json({ error: 'not_found' }, 404);
 		const locale = c.get('locale');
-		const code = field.localized && loc ? (!locale || locale.code === 'all' ? loc.defaultLocale : locale.code) : undefined;
+		const code =
+			field.localized && loc ? (!locale || locale.code === 'all' ? loc.defaultLocale : locale.code) : undefined;
 		const own = perSite(collection);
 		const rows = db
 			.prepare(
@@ -2932,7 +3390,8 @@ export function createApp({
 		const issues: Issues = {};
 		// ids go into a URL path
 		const usable = (id: unknown) => typeof id === 'string' && /^[\w.:-]{1,200}$/.test(id) && id !== '.' && id !== '..';
-		if (!Array.isArray(ids) || !ids.length || ids.length > maxLimit || !ids.every(usable)) issues.ids = [`Must be 1 to ${maxLimit} ids`];
+		if (!Array.isArray(ids) || !ids.length || ids.length > maxLimit || !ids.every(usable))
+			issues.ids = [`Must be 1 to ${maxLimit} ids`];
 		const bulkActions = ['publish', 'unpublish', 'trash', 'stage', 'set'];
 		if (!bulkActions.includes(action as string)) issues.action = [`Must be one of: ${bulkActions.join(', ')}`];
 		if (action === 'stage' && typeof stage !== 'string') issues.stage = ['Required'];
@@ -2956,9 +3415,17 @@ export function createApp({
 			const path = new URL(`${url.pathname.replace(/\/bulk$/, '')}/${id}${suffix}${url.search}`, url);
 			// other requests get their turn between entries
 			await new Promise((resolve) => setImmediate(resolve));
-			const res = await app.fetch(new Request(path, { method: method as string, headers, body: send ? JSON.stringify(send) : undefined }), c.env);
+			const res = await app.fetch(
+				new Request(path, { method: method as string, headers, body: send ? JSON.stringify(send) : undefined }),
+				c.env,
+			);
 			const failed = res.ok ? null : ((await res.json().catch(() => ({}))) as { error?: string; issues?: Issues });
-			results.push({ id, ok: res.ok, status: res.status, ...(failed ? { error: failed.error, issues: failed.issues } : {}) });
+			results.push({
+				id,
+				ok: res.ok,
+				status: res.status,
+				...(failed ? { error: failed.error, issues: failed.issues } : {}),
+			});
 		}
 		return c.json({ results });
 	});
@@ -2983,15 +3450,22 @@ export function createApp({
 	/** Who a task on the entry can be given to: those who may read it. */
 	const peopleFor = (c: C, row: Row) =>
 		(db.prepare('SELECT id, email, role FROM users ORDER BY email').all() as User[])
-			.filter((u) => userMay(u, row.collection, 'read', row) && (!perSite(c.get('collection')) || roles.mayUseSite(u.role, c.get('principal').site)))
+			.filter(
+				(u) =>
+					userMay(u, row.collection, 'read', row) &&
+					(!perSite(c.get('collection')) || roles.mayUseSite(u.role, c.get('principal').site)),
+			)
 			.map(({ id, email }) => ({ id, email }));
-	const invalidAssignee = (c: C) => c.json({ error: 'invalid', issues: { assignee: ['Must be a user who may read the entry'] } }, 400);
+	const invalidAssignee = (c: C) =>
+		c.json({ error: 'invalid', issues: { assignee: ['Must be a user who may read the entry'] } }, 400);
 
 	// the lock is for those who may change the entry
 	const locking = (c: C) => {
 		const found = commenting(c);
 		if (found.refused) return found;
-		return userMay(found.user, found.row.collection, 'update', found.row) ? found : { refused: deny(c.get('principal')) };
+		return userMay(found.user, found.row.collection, 'update', found.row)
+			? found
+			: { refused: deny(c.get('principal')) };
 	};
 	api.get('/:collection/:id/lock', (c) => {
 		const found = locking(c);
@@ -3025,7 +3499,12 @@ export function createApp({
 		const { assignee } = parsed.output;
 		if (assignee && !peopleFor(c, found.row).some((u) => u.id === assignee)) return invalidAssignee(c);
 		const comment = comments.add(found.row.collection, found.row.id, found.user, parsed.output);
-		note(c, { action: 'comment.create', collection: found.row.collection, entryId: found.row.id, details: { task: comment.task } });
+		note(c, {
+			action: 'comment.create',
+			collection: found.row.collection,
+			entryId: found.row.id,
+			details: { task: comment.task },
+		});
 		return c.json(comment, 201);
 	});
 	api.patch('/:collection/:id/comments/:comment', async (c) => {
@@ -3039,12 +3518,21 @@ export function createApp({
 		const own = existing.author_id === found.user.id;
 		const editor = own || userMay(found.user, found.row.collection, 'update', found.row);
 		// the words are their author's; a task is also for whoever has it or may change the entry
-		if ((body !== undefined && !own) || (assignee !== undefined && !editor) || (done !== undefined && !editor && existing.assignee_id !== found.user.id)) {
+		if (
+			(body !== undefined && !own) ||
+			(assignee !== undefined && !editor) ||
+			(done !== undefined && !editor && existing.assignee_id !== found.user.id)
+		) {
 			return deny(c.get('principal'));
 		}
 		if (assignee && !peopleFor(c, found.row).some((u) => u.id === assignee)) return invalidAssignee(c);
 		const comment = comments.change(existing, parsed.output, found.user.email);
-		note(c, { action: 'comment.update', collection: found.row.collection, entryId: found.row.id, details: { fields: Object.keys(parsed.output) } });
+		note(c, {
+			action: 'comment.update',
+			collection: found.row.collection,
+			entryId: found.row.id,
+			details: { fields: Object.keys(parsed.output) },
+		});
 		return c.json(comment);
 	});
 	api.delete('/:collection/:id/comments/:comment', (c) => {
@@ -3078,13 +3566,20 @@ export function createApp({
 		const used = references.to(collection.slug, id).length;
 		const forced = c.req.query('force') === '1';
 		if (used && !forced) return c.json({ error: 'referenced', total: used }, 409);
-		const outcome = await change([{ collection, id, operation: 'delete', data: JSON.parse(row.data), base: row.revision }], whoOf(c));
+		const outcome = await change(
+			[{ collection, id, operation: 'delete', data: JSON.parse(row.data), base: row.revision }],
+			whoOf(c),
+		);
 		if (!outcome.ok && !outcome.saved) return refusal(c, outcome);
 		note(c, {
 			action: 'entry.delete',
 			collection: collection.slug,
 			entryId: id,
-			details: { title: titleOf(collection, toDoc(row, 'draft')), ...(used ? { references: used, forced } : {}), ...siteField(row) },
+			details: {
+				title: titleOf(collection, toDoc(row, 'draft')),
+				...(used ? { references: used, forced } : {}),
+				...siteField(row),
+			},
 			always: true,
 		});
 		return outcome.ok ? c.body(null, 204) : c.json(outcome.body, outcome.status);

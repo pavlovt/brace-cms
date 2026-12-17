@@ -39,7 +39,8 @@ const sha256 = (data: string | Buffer) => createHash('sha256').update(data).dige
 const hmac = (key: string | Buffer, data: string) => createHmac('sha256', key).update(data).digest();
 
 /** Percent-encoding as AWS wants it: everything but letters, digits and `-._~`. */
-const encode = (text: string) => encodeURIComponent(text).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+const encode = (text: string) =>
+	encodeURIComponent(text).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 
 export const emptyHash = sha256('');
 
@@ -84,7 +85,10 @@ export function signRequest(input: {
 }
 
 const unxml = (text: string) =>
-	text.replace(/&(lt|gt|quot|apos|amp);/g, (_, e: string) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' })[e]!);
+	text.replace(
+		/&(lt|gt|quot|apos|amp);/g,
+		(_, e: string) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' })[e]!,
+	);
 
 export class StorageFailed extends Error {}
 
@@ -94,9 +98,14 @@ export function s3Storage(config: MediaStorage, fetchFn: typeof fetch = fetch): 
 	const endpoint = new URL(config.endpoint ?? `https://s3.${region}.amazonaws.com`);
 
 	/** One signed request; the path is the key, or empty for the bucket itself. */
-	const call = async (method: string, key: string, { query = {}, body, type }: { query?: Record<string, string>; body?: Buffer; type?: string } = {}) => {
+	const call = async (
+		method: string,
+		key: string,
+		{ query = {}, body, type }: { query?: Record<string, string>; body?: Buffer; type?: string } = {},
+	) => {
 		const url = new URL(endpoint);
-		if (pathStyle) url.pathname = `${endpoint.pathname.replace(/\/$/, '')}/${encode(bucket)}${key ? `/${key.split('/').map(encode).join('/')}` : ''}`;
+		if (pathStyle)
+			url.pathname = `${endpoint.pathname.replace(/\/$/, '')}/${encode(bucket)}${key ? `/${key.split('/').map(encode).join('/')}` : ''}`;
 		else {
 			url.hostname = `${bucket}.${endpoint.hostname}`;
 			url.pathname = `${endpoint.pathname.replace(/\/$/, '')}/${key.split('/').map(encode).join('/')}`;
@@ -105,12 +114,27 @@ export function s3Storage(config: MediaStorage, fetchFn: typeof fetch = fetch): 
 		const payloadHash = body ? sha256(body) : emptyHash;
 		const amzDate = new Date().toISOString().replace(/[-:]|\.\d{3}/g, '');
 		const signed = { host: url.host, 'x-amz-content-sha256': payloadHash, 'x-amz-date': amzDate };
-		const authorization = signRequest({ method, url, headers: signed, payloadHash, accessKeyId, secretAccessKey, region, service: 's3', amzDate });
+		const authorization = signRequest({
+			method,
+			url,
+			headers: signed,
+			payloadHash,
+			accessKeyId,
+			secretAccessKey,
+			region,
+			service: 's3',
+			amzDate,
+		});
 		let res: Response;
 		try {
 			res = await fetchFn(url, {
 				method,
-				headers: { 'x-amz-content-sha256': payloadHash, 'x-amz-date': amzDate, authorization, ...(type ? { 'content-type': type } : {}) },
+				headers: {
+					'x-amz-content-sha256': payloadHash,
+					'x-amz-date': amzDate,
+					authorization,
+					...(type ? { 'content-type': type } : {}),
+				},
 				body: body ? new Uint8Array(body) : undefined,
 				signal: AbortSignal.timeout(60_000),
 			});
@@ -136,18 +160,25 @@ export function s3Storage(config: MediaStorage, fetchFn: typeof fetch = fetch): 
 		async remove(prefix) {
 			let token: string | undefined;
 			do {
-				const res = await call('GET', '', { query: { 'list-type': '2', prefix: `${prefix}/`, ...(token ? { 'continuation-token': token } : {}) } });
+				const res = await call('GET', '', {
+					query: { 'list-type': '2', prefix: `${prefix}/`, ...(token ? { 'continuation-token': token } : {}) },
+				});
 				if (!res.ok) throw refused(res, 'the files were not listed');
 				const xml = await res.text();
 				for (const [, key] of xml.matchAll(/<Key>([^<]*)<\/Key>/g)) {
 					const gone = await call('DELETE', unxml(key));
 					if (!gone.ok && gone.status !== 404) throw refused(gone, 'a file was not removed');
 				}
-				token = /<IsTruncated>true<\/IsTruncated>/.test(xml) ? unxml(/<NextContinuationToken>([^<]*)<\/NextContinuationToken>/.exec(xml)?.[1] ?? '') : undefined;
+				token = /<IsTruncated>true<\/IsTruncated>/.test(xml)
+					? unxml(/<NextContinuationToken>([^<]*)<\/NextContinuationToken>/.exec(xml)?.[1] ?? '')
+					: undefined;
 			} while (token);
 		},
 	};
 }
 
-export const createStorage = (config: MediaStorage | undefined, dir: string | undefined, fetchFn?: typeof fetch): Storage =>
-	config ? s3Storage(config, fetchFn) : diskStorage(dir ?? '');
+export const createStorage = (
+	config: MediaStorage | undefined,
+	dir: string | undefined,
+	fetchFn?: typeof fetch,
+): Storage => (config ? s3Storage(config, fetchFn) : diskStorage(dir ?? ''));

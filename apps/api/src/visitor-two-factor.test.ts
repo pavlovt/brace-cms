@@ -6,7 +6,13 @@ import { openDb } from './db.ts';
 
 const config = defineConfig({
 	email: { from: 'cms@example.test', smtp: { host: 'smtp.example.test', port: 587 } },
-	visitors: { links: { verify: 'https://site.example.test/verify?t={token}', reset: 'https://site.example.test/reset?t={token}', magic: 'https://site.example.test/in?t={token}' } },
+	visitors: {
+		links: {
+			verify: 'https://site.example.test/verify?t={token}',
+			reset: 'https://site.example.test/reset?t={token}',
+			magic: 'https://site.example.test/in?t={token}',
+		},
+	},
 	collections: [],
 });
 
@@ -15,13 +21,22 @@ async function setup() {
 	const db = openDb(':memory:');
 	const app = createApp({ config, db, sendEmail: async (_smtp, message) => void sent.push(message.text) });
 	const post = (path: string, body?: unknown, headers: Record<string, string> = {}) =>
-		app.request(path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body ?? {}) });
-	const { token: admin } = (await (await post('/api/auth/setup', { email: 'admin@example.test', password: 'password123' })).json()) as { token: string };
+		app.request(path, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', ...headers },
+			body: JSON.stringify(body ?? {}),
+		});
+	const { token: admin } = (await (
+		await post('/api/auth/setup', { email: 'admin@example.test', password: 'password123' })
+	).json()) as { token: string };
 	const asAdmin = { authorization: `Bearer ${admin}` };
 	await post('/api/visitors/signup', { email: 'v@example.test', password: 'visitor-pass-1' });
 	await new Promise((resolve) => setImmediate(resolve));
 	await post('/api/visitors/verify/confirm', { token: decodeURIComponent(sent[0].match(/t=([\w%-]+)/)![1]) });
-	const login = async () => (await post('/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' })).json() as Promise<Record<string, any>>;
+	const login = async () =>
+		(await post('/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' })).json() as Promise<
+			Record<string, any>
+		>;
 	const { token } = await login();
 	const as = { authorization: `Bearer ${token}` };
 	const code = () => {
@@ -30,7 +45,11 @@ async function setup() {
 	};
 	const enable = async () => {
 		await post('/api/visitors/two-factor/setup', {}, as);
-		return ((await (await post('/api/visitors/two-factor/enable', { code: code(), password: 'visitor-pass-1' }, as)).json()) as { backupCodes: string[] }).backupCodes;
+		return (
+			(await (
+				await post('/api/visitors/two-factor/enable', { code: code(), password: 'visitor-pass-1' }, as)
+			).json()) as { backupCodes: string[] }
+		).backupCodes;
 	};
 	return { app, db, post, as, asAdmin, login, code, enable, sent };
 }
@@ -38,16 +57,32 @@ async function setup() {
 describe('two-factor login for visitors', () => {
 	it('is set up with a code, hands out backup codes, and is turned off with a code', async () => {
 		const { post, as, code, enable, app } = await setup();
-		const set = (await (await post('/api/visitors/two-factor/setup', {}, as)).json()) as { secret: string; uri: string };
+		const set = (await (await post('/api/visitors/two-factor/setup', {}, as)).json()) as {
+			secret: string;
+			uri: string;
+		};
 		expect(set.uri).toContain('otpauth://totp/site.example.test:');
-		expect((await post('/api/visitors/two-factor/enable', { code: '000000', password: 'visitor-pass-1' }, as)).status).toBe(400);
-		const codes = ((await (await post('/api/visitors/two-factor/enable', { code: code(), password: 'visitor-pass-1' }, as)).json()) as { backupCodes: string[] }).backupCodes;
+		expect(
+			(await post('/api/visitors/two-factor/enable', { code: '000000', password: 'visitor-pass-1' }, as)).status,
+		).toBe(400);
+		const codes = (
+			(await (
+				await post('/api/visitors/two-factor/enable', { code: code(), password: 'visitor-pass-1' }, as)
+			).json()) as { backupCodes: string[] }
+		).backupCodes;
 		expect(codes).toHaveLength(10);
-		expect(await (await app.request('/api/visitors/two-factor', { headers: as })).json()).toMatchObject({ enabled: true, backupCodes: 10 });
+		expect(await (await app.request('/api/visitors/two-factor', { headers: as })).json()).toMatchObject({
+			enabled: true,
+			backupCodes: 10,
+		});
 		expect((await post('/api/visitors/two-factor/setup', {}, as)).status).toBe(409);
 		void enable;
-		expect((await post('/api/visitors/two-factor/disable', { code: codes[0], password: 'visitor-pass-1' }, as)).status).toBe(204);
-		expect(await (await app.request('/api/visitors/two-factor', { headers: as })).json()).toMatchObject({ enabled: false });
+		expect(
+			(await post('/api/visitors/two-factor/disable', { code: codes[0], password: 'visitor-pass-1' }, as)).status,
+		).toBe(204);
+		expect(await (await app.request('/api/visitors/two-factor', { headers: as })).json()).toMatchObject({
+			enabled: false,
+		});
 	});
 
 	it('is turned on and off only with the password, which also ends the other sessions', async () => {
@@ -55,7 +90,9 @@ describe('two-factor login for visitors', () => {
 		const second = { authorization: `Bearer ${(await login()).token}` };
 		await post('/api/visitors/two-factor/setup', {}, as);
 		expect((await post('/api/visitors/two-factor/enable', { code: code() }, as)).status).toBe(401);
-		expect((await post('/api/visitors/two-factor/enable', { code: code(), password: 'wrong-password' }, as)).status).toBe(401);
+		expect(
+			(await post('/api/visitors/two-factor/enable', { code: code(), password: 'wrong-password' }, as)).status,
+		).toBe(401);
 		expect((await app.request('/api/visitors/two-factor', { headers: second })).status).toBe(200);
 		const done = await post('/api/visitors/two-factor/enable', { code: code(), password: 'visitor-pass-1' }, as);
 		expect(done.status).toBe(200);
@@ -63,7 +100,9 @@ describe('two-factor login for visitors', () => {
 		expect((await app.request('/api/visitors/two-factor', { headers: as })).status).toBe(200);
 		const [backup] = ((await done.json()) as { backupCodes: string[] }).backupCodes;
 		expect((await post('/api/visitors/two-factor/disable', { code: backup }, as)).status).toBe(401);
-		expect((await post('/api/visitors/two-factor/disable', { code: backup, password: 'visitor-pass-1' }, as)).status).toBe(204);
+		expect(
+			(await post('/api/visitors/two-factor/disable', { code: backup, password: 'visitor-pass-1' }, as)).status,
+		).toBe(204);
 	});
 
 	it('asks for the code after the password, and takes a code or a backup code once', async () => {
@@ -89,7 +128,9 @@ describe('two-factor login for visitors', () => {
 		const step = await login();
 		for (let i = 0; i < 5; i++) await post('/api/visitors/login/code', { ticket: step.ticket, code: '000000' });
 		expect((await post('/api/visitors/login/code', { ticket: step.ticket, code: '000000' })).status).toBe(429);
-		expect((await post('/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' })).status).toBe(429);
+		expect((await post('/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' })).status).toBe(
+			429,
+		);
 	});
 
 	it('also stands in front of a sign-in link', async () => {
@@ -108,7 +149,9 @@ describe('two-factor login for visitors', () => {
 		await enable();
 		const id = (db.prepare('SELECT id FROM visitors').get() as { id: string }).id;
 		expect((await app.request(`/api/visitors/${id}/two-factor`, { method: 'DELETE', headers: as })).status).toBe(403);
-		expect((await app.request(`/api/visitors/${id}/two-factor`, { method: 'DELETE', headers: asAdmin })).status).toBe(204);
+		expect((await app.request(`/api/visitors/${id}/two-factor`, { method: 'DELETE', headers: asAdmin })).status).toBe(
+			204,
+		);
 		expect(await login()).toMatchObject({ token: expect.any(String) });
 	});
 });

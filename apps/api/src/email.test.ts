@@ -42,7 +42,12 @@ async function fake(refuse?: string) {
 	return { smtp: { host: '127.0.0.1', port: (server.address() as AddressInfo).port }, lines };
 }
 
-const message: Message = { from: 'site@example.com', to: ['a@example.com', 'b@example.com'], subject: 'Hello', text: 'Line one\n.\nLine two' };
+const message: Message = {
+	from: 'site@example.com',
+	to: ['a@example.com', 'b@example.com'],
+	subject: 'Hello',
+	text: 'Line one\n.\nLine two',
+};
 
 describe('SMTP', () => {
 	it('logs in, names every recipient and sends the message', async () => {
@@ -66,8 +71,12 @@ describe('SMTP', () => {
 
 	it('encodes other alphabets and refuses headers with line breaks', () => {
 		const subject = 'Ново запитване от сайта — съобщение, което е доста дълго';
-		const header = formatMessage({ ...message, subject }).split('\r\nDate:')[0].split('Subject: ')[1];
-		const decoded = [...header.matchAll(/=\?UTF-8\?B\?([^?]+)\?=/g)].map((m) => Buffer.from(m[1], 'base64').toString()).join('');
+		const header = formatMessage({ ...message, subject })
+			.split('\r\nDate:')[0]
+			.split('Subject: ')[1];
+		const decoded = [...header.matchAll(/=\?UTF-8\?B\?([^?]+)\?=/g)]
+			.map((m) => Buffer.from(m[1], 'base64').toString())
+			.join('');
 		expect(decoded).toBe(subject);
 		expect(header.split('\r\n ').every((word) => word.length <= 75)).toBe(true);
 		expect(() => formatMessage({ ...message, subject: 'x\r\nBcc: evil@example.com' })).toThrow(/line break/);
@@ -85,11 +94,18 @@ describe('SMTP', () => {
 			throw new Error('down');
 		});
 		const onFailure = vi.fn();
-		createMailer({ from: 'site@example.com', smtp: { host: 'x' } }, { send, onFailure })({ to: ['a@example.com'], subject: 's', text: 't' }, 'contact');
+		createMailer({ from: 'site@example.com', smtp: { host: 'x' } }, { send, onFailure })(
+			{ to: ['a@example.com'], subject: 's', text: 't' },
+			'contact',
+		);
 		await vi.advanceTimersByTimeAsync(60_000);
 		expect(send).toHaveBeenCalledTimes(2);
 		await vi.advanceTimersByTimeAsync(5 * 60_000);
 		expect(send).toHaveBeenCalledTimes(3);
-		expect(onFailure).toHaveBeenCalledWith(expect.objectContaining({ from: 'site@example.com' }), expect.any(Error), 'contact');
+		expect(onFailure).toHaveBeenCalledWith(
+			expect.objectContaining({ from: 'site@example.com' }),
+			expect.any(Error),
+			'contact',
+		);
 	});
 });

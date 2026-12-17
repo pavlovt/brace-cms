@@ -78,7 +78,7 @@ export function cleanRichText(value: unknown): { ok: true; value: RichTextNode }
 		const { type } = node as RichTextNode;
 		if (!nodeTypes.has(type)) fail(`Unknown element "${type}"`);
 		if (depth === 0 && type !== 'doc') fail('Rich text must be a document');
-		if (depth > 0 && type === 'doc') fail('A document can\'t contain another one');
+		if (depth > 0 && type === 'doc') fail("A document can't contain another one");
 
 		if (type === 'text') {
 			const text = (node as RichTextNode).text;
@@ -129,7 +129,12 @@ export function isRichTextEmpty(doc: RichTextNode): boolean {
 }
 
 const escapeHtml = (text: string) =>
-	text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+	text
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;')
+		.replace(/'/g, '&#39;');
 
 const markTags: Record<string, string> = { bold: 'strong', italic: 'em', underline: 'u', strike: 's', code: 'code' };
 
@@ -142,7 +147,10 @@ const markTags: Record<string, string> = { bold: 'strong', italic: 'em', underli
  * when no player can be built for it. A Mastodon post is a frame only when its server is in
  * `mastodon` (the `embeds.mastodon` list of your config).
  */
-export function renderRichText(doc: unknown, { embeds = false, mastodon = [] }: { embeds?: boolean; mastodon?: string[] } = {}): string {
+export function renderRichText(
+	doc: unknown,
+	{ embeds = false, mastodon = [] }: { embeds?: boolean; mastodon?: string[] } = {},
+): string {
 	const checked = cleanRichText(doc);
 	if (!checked.ok) return '';
 	const render = (node: RichTextNode): string => {
@@ -157,7 +165,9 @@ export function renderRichText(doc: unknown, { embeds = false, mastodon = [] }: 
 			case 'bulletList':
 				return `<ul>${inner()}</ul>`;
 			case 'orderedList':
-				return node.attrs?.start !== undefined ? `<ol start="${node.attrs.start}">${inner()}</ol>` : `<ol>${inner()}</ol>`;
+				return node.attrs?.start !== undefined
+					? `<ol start="${node.attrs.start}">${inner()}</ol>`
+					: `<ol>${inner()}</ol>`;
 			case 'listItem':
 				return `<li>${inner()}</li>`;
 			case 'blockquote':
@@ -180,7 +190,9 @@ export function renderRichText(doc: unknown, { embeds = false, mastodon = [] }: 
 			case 'text': {
 				let html = escapeHtml(node.text ?? '');
 				// the link outermost, then the styles in a fixed order
-				for (const mark of [...(node.marks ?? [])].sort((a, b) => markTypes.indexOf(b.type as never) - markTypes.indexOf(a.type as never))) {
+				for (const mark of [...(node.marks ?? [])].sort(
+					(a, b) => markTypes.indexOf(b.type as never) - markTypes.indexOf(a.type as never),
+				)) {
 					html =
 						mark.type === 'link'
 							? `<a href="${escapeHtml(String(mark.attrs!.href))}">${html}</a>`
@@ -207,5 +219,7 @@ export function richTextToText(doc: unknown): string {
 		const text = (node.content ?? []).map(walk).join('');
 		return blocks.has(node.type) ? `${text}\n` : text;
 	};
-	return walk(checked.value).replace(/\n{2,}/g, '\n').trim();
+	return walk(checked.value)
+		.replace(/\n{2,}/g, '\n')
+		.trim();
 }

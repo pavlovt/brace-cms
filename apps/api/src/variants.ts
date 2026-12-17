@@ -40,7 +40,8 @@ export function parseVariant(query: Record<string, string | undefined>): Variant
 	const size = (value: string | undefined, name: string) => {
 		if (value === undefined) return undefined;
 		const n = Number(value);
-		if (!Number.isInteger(n) || n < 1 || n > maxDimension) throw `${name} must be a whole number from 1 to ${maxDimension}`;
+		if (!Number.isInteger(n) || n < 1 || n > maxDimension)
+			throw `${name} must be a whole number from 1 to ${maxDimension}`;
 		return n;
 	};
 	try {
@@ -73,8 +74,10 @@ export function coverCrop(
 ) {
 	const srcRatio = source.width / source.height;
 	const boxRatio = box.width / box.height;
-	const width = srcRatio > boxRatio ? Math.max(1, Math.min(source.width, Math.round(source.height * boxRatio))) : source.width;
-	const height = srcRatio > boxRatio ? source.height : Math.max(1, Math.min(source.height, Math.round(source.width / boxRatio)));
+	const width =
+		srcRatio > boxRatio ? Math.max(1, Math.min(source.width, Math.round(source.height * boxRatio))) : source.width;
+	const height =
+		srcRatio > boxRatio ? source.height : Math.max(1, Math.min(source.height, Math.round(source.width / boxRatio)));
 	const clamp = (n: number, max: number) => Math.min(Math.max(n, 0), max);
 	return {
 		extract: {
@@ -168,7 +171,9 @@ export async function makeVariant(
 			);
 			// sharp runs pre-resize extract before EXIF rotate; materialize rotated pixels when orientation is 2..8
 			const input = needsRotate ? await sharpFn(source.path, sharpOpts).rotate().toBuffer() : source.path;
-			image = sharpFn(input, sharpOpts).extract(crop.extract).resize({ ...crop.resize, fit: 'fill' });
+			image = sharpFn(input, sharpOpts)
+				.extract(crop.extract)
+				.resize({ ...crop.resize, fit: 'fill' });
 		} else {
 			image = sharpFn(source.path, sharpOpts).rotate();
 			if (spec.width || spec.height) {

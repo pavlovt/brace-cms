@@ -35,7 +35,8 @@ oracleProperty({
 		statement:
 			'An entry is live after create or restore and trashed after delete. Live entries can be read, updated, deleted and listed; trashed or missing ones answer 404 to all of these, and only trashed ones can be restored, coming back with their last title. The trash lists exactly the trashed entries, by their last title.',
 		authority: 'apps/api/src/trash.test.ts and the trash section of the API docs',
-		limits: 'One collection, drafts only, an admin caller; no publishing, versions, unique fields, purge or permanent delete.',
+		limits:
+			'One collection, drafts only, an admin caller; no publishing, versions, unique fields, purge or permanent delete.',
 	},
 	histories: {
 		arbitrary: fc.array(step, { minLength: 1, maxLength: 12 }),
@@ -66,10 +67,20 @@ oracleProperty({
 				return { status: 201, title: s.title };
 			}
 			if (s.op === 'list') {
-				const titles = entries.filter((e) => e.live).map((e) => e.title).sort();
+				const titles = entries
+					.filter((e) => e.live)
+					.map((e) => e.title)
+					.sort();
 				return { status: 200, titles, total: titles.length };
 			}
-			if (s.op === 'trash') return { status: 200, titles: entries.filter((e) => !e.live).map((e) => e.title).sort() };
+			if (s.op === 'trash')
+				return {
+					status: 200,
+					titles: entries
+						.filter((e) => !e.live)
+						.map((e) => e.title)
+						.sort(),
+				};
 			const e = entries[at(entries.length, s.pick)];
 			if (s.op === 'restore') {
 				if (!e || e.live) return { status: 404 };
@@ -99,7 +110,8 @@ oracleProperty({
 			});
 			return { status: res.status, body: res.status === 204 ? null : ((await res.json()) as any) };
 		};
-		token = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body.token;
+		token = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body
+			.token;
 
 		const ids: string[] = [];
 		const idOf = (pick: number) => ids[at(ids.length, pick)] ?? 'missing';
@@ -115,7 +127,9 @@ oracleProperty({
 				observe(checkpoint, { status: res.status, titles, total: res.body.total });
 			} else if (s.op === 'trash') {
 				const res = await send('GET', '/api/trash');
-				const titles = Array.isArray(res.body) ? (res.body as { title: string }[]).map((t) => t.title).sort() : undefined;
+				const titles = Array.isArray(res.body)
+					? (res.body as { title: string }[]).map((t) => t.title).sort()
+					: undefined;
 				observe(checkpoint, { status: res.status, titles });
 			} else if (s.op === 'update') {
 				const res = await send('PATCH', `/api/posts/${idOf(s.pick)}`, { title: s.title });

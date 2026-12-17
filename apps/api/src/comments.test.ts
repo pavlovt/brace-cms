@@ -21,7 +21,8 @@ describe('comments and tasks', () => {
 			const text = await res.text();
 			return { status: res.status, body: (text ? JSON.parse(text) : null) as any };
 		};
-		const admin = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body.token;
+		const admin = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' }))
+			.body.token;
 		const join = async (email: string, role: string) => {
 			const invite = (await send('POST', '/api/users/invites', { email, role }, admin)).body;
 			const code = invite.token ?? invite.url.split('/').at(-1);
@@ -41,8 +42,14 @@ describe('comments and tasks', () => {
 		expect((await send('POST', path, { body: 'x', task: true, assignee: 'nobody' }, reader)).status).toBe(400);
 
 		const mine = (await send('POST', path, { body: 'Check this', task: true, assignee: people[1].id }, reader)).body;
-		expect(mine).toMatchObject({ task: true, assignee: { email: 'o@example.com' }, author: { email: 'r@example.com' } });
-		expect((await send('GET', '/api/dashboard', undefined, other)).body.tasks).toMatchObject([{ task: 'Check this', title: 'Post' }]);
+		expect(mine).toMatchObject({
+			task: true,
+			assignee: { email: 'o@example.com' },
+			author: { email: 'r@example.com' },
+		});
+		expect((await send('GET', '/api/dashboard', undefined, other)).body.tasks).toMatchObject([
+			{ task: 'Check this', title: 'Post' },
+		]);
 		expect((await send('GET', '/api/dashboard', undefined, reader)).body.tasks).toEqual([]);
 
 		// the one it is for may close it, but not rewrite or delete it

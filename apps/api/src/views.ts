@@ -5,7 +5,14 @@ import type { Issues } from '@brace-cms/schema';
 
 type ViewRow = { id: string; collection: string; name: string; query: string; columns: string; user_id: string | null };
 
-export type SavedView = { id: string; collection: string; name: string; query: string; columns: string[]; shared: boolean };
+export type SavedView = {
+	id: string;
+	collection: string;
+	name: string;
+	query: string;
+	columns: string[];
+	shared: boolean;
+};
 
 const toView = (row: ViewRow): SavedView => ({
 	id: row.id,
@@ -24,18 +31,27 @@ export function createViews(db: DatabaseSync) {
 		list: (collection: string, userId: string) =>
 			(
 				db
-					.prepare('SELECT * FROM views WHERE collection = ? AND (user_id IS NULL OR user_id = ?) ORDER BY name, created_at')
+					.prepare(
+						'SELECT * FROM views WHERE collection = ? AND (user_id IS NULL OR user_id = ?) ORDER BY name, created_at',
+					)
 					.all(collection, userId) as unknown as ViewRow[]
 			).map(toView),
-		add(input: Record<string, unknown>, collection: string, userId: string | null): { view: SavedView } | { issues: Issues } {
+		add(
+			input: Record<string, unknown>,
+			collection: string,
+			userId: string | null,
+		): { view: SavedView } | { issues: Issues } {
 			const { name, query = '', columns = [] } = input;
 			const issues: Issues = {};
 			if (typeof name !== 'string' || !name.trim() || name.length > 100) issues.name = ['Must be 1 to 100 characters'];
 			if (typeof query !== 'string' || query.length > 2000) issues.query = ['Must be a query string'];
-			if (!Array.isArray(columns) || columns.length > 50 || !columns.every((c) => typeof c === 'string')) issues.columns = ['Must be a list of field names'];
+			if (!Array.isArray(columns) || columns.length > 50 || !columns.every((c) => typeof c === 'string'))
+				issues.columns = ['Must be a list of field names'];
 			if (Object.keys(issues).length) return { issues };
 			const id = randomUUID();
-			db.prepare('INSERT INTO views (id, collection, name, query, columns, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+			db.prepare(
+				'INSERT INTO views (id, collection, name, query, columns, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+			).run(
 				id,
 				collection,
 				(name as string).trim(),

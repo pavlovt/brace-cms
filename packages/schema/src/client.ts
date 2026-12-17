@@ -52,26 +52,39 @@ export type ExistsFilter = { exists?: boolean };
 export type SchemaShape = {
 	locale: string;
 	site: string;
-	collections: Record<string, { single: boolean; doc: Record<Depth, object>; stage: string; sort: string; where: object }>;
+	collections: Record<
+		string,
+		{ single: boolean; doc: Record<Depth, object>; stage: string; sort: string; where: object }
+	>;
 };
 
 type Slug<S extends SchemaShape> = keyof S['collections'] & string;
 type Of<S extends SchemaShape, K extends Slug<S>> = S['collections'][K];
 /** What a draft has besides the published keys; `stage` only with a workflow. */
-type DraftKeys<Stage> = { status: 'draft' | 'published' | 'changed'; publishedAt: string | null; createdBy: string | null } & ([
-	Stage,
-] extends [never]
-	? unknown
-	: { stage: Stage });
+type DraftKeys<Stage> = {
+	status: 'draft' | 'published' | 'changed';
+	publishedAt: string | null;
+	createdBy: string | null;
+} & ([Stage] extends [never] ? unknown : { stage: Stage });
 /** An entry as the API returns it. */
-export type Entry<S extends SchemaShape, K extends Slug<S>, D extends Depth = 0, Draft extends boolean = false> = Draft extends true
-	? Omit<Of<S, K>['doc'][D], 'publishedAt'> & DraftKeys<Of<S, K>['stage']>
-	: Of<S, K>['doc'][D];
+export type Entry<
+	S extends SchemaShape,
+	K extends Slug<S>,
+	D extends Depth = 0,
+	Draft extends boolean = false,
+> = Draft extends true ? Omit<Of<S, K>['doc'][D], 'publishedAt'> & DraftKeys<Of<S, K>['stage']> : Of<S, K>['doc'][D];
 
 /** The keys `select` can name. */
-type Keys<S extends SchemaShape, K extends Slug<S>, D extends Depth, Draft extends boolean> = readonly (keyof Entry<S, K, D, Draft> &
+type Keys<S extends SchemaShape, K extends Slug<S>, D extends Depth, Draft extends boolean> = readonly (keyof Entry<
+	S,
+	K,
+	D,
+	Draft
+> &
 	string)[];
-type Picked<T, Sel extends readonly string[]> = Sel extends readonly [] ? T : Pick<T, Extract<'id' | Sel[number], keyof T>>;
+type Picked<T, Sel extends readonly string[]> = Sel extends readonly []
+	? T
+	: Pick<T, Extract<'id' | Sel[number], keyof T>>;
 
 export type ReadOptions<S extends SchemaShape, D extends Depth, Draft extends boolean, Sel> = {
 	/** How deep relations and uploads are filled in. */
@@ -84,12 +97,13 @@ export type ReadOptions<S extends SchemaShape, D extends Depth, Draft extends bo
 	site?: S['site'];
 };
 
-export type ListOptions<S extends SchemaShape, K extends Slug<S>, D extends Depth, Draft extends boolean, Sel> = ReadOptions<
-	S,
-	D,
-	Draft,
-	Sel
-> & {
+export type ListOptions<
+	S extends SchemaShape,
+	K extends Slug<S>,
+	D extends Depth,
+	Draft extends boolean,
+	Sel,
+> = ReadOptions<S, D, Draft, Sel> & {
 	where?: Of<S, K>['where'];
 	/** A field name, with `-` in front for descending. */
 	sort?: Of<S, K>['sort'] | `-${Of<S, K>['sort']}`;
@@ -163,7 +177,11 @@ export class CmsError extends Error {
 
 	constructor(
 		status: number,
-		body: { error?: unknown; issues?: Record<string, string[]>; details?: Record<string, (IssueDetail | null)[]> } | null,
+		body: {
+			error?: unknown;
+			issues?: Record<string, string[]>;
+			details?: Record<string, (IssueDetail | null)[]>;
+		} | null,
 	) {
 		const error = typeof body?.error === 'string' ? body.error : 'http_error';
 		super(`brace-cms: ${status} ${error}${body?.issues ? ` ${JSON.stringify(body.issues)}` : ''}`);
@@ -215,7 +233,8 @@ export function createClient<S extends SchemaShape>(options: ClientOptions<S>): 
 				if (value === undefined) continue;
 				const list = Array.isArray(value) ? value.map(text) : undefined;
 				// the API splits a list at its commas
-				if (list?.some((item) => item.includes(','))) throw new Error(`brace-cms: a value of where.${field}.${op} has a comma`);
+				if (list?.some((item) => item.includes(',')))
+					throw new Error(`brace-cms: a value of where.${field}.${op} has a comma`);
 				set(`where[${field}][${op}]`, list ? list.join(',') : text(value));
 			}
 		}

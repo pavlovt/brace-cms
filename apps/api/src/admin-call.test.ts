@@ -18,12 +18,20 @@ async function auditedAddress(env?: Record<string, unknown>, forwardedFor = '203
 	await app.fetch(
 		new Request('http://127.0.0.1/api/posts', {
 			method: 'POST',
-			headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...(forwardedFor ? { 'x-forwarded-for': forwardedFor } : {}) },
+			headers: {
+				authorization: `Bearer ${token}`,
+				'content-type': 'application/json',
+				...(forwardedFor ? { 'x-forwarded-for': forwardedFor } : {}),
+			},
 			body: JSON.stringify({ title: 'Hi' }),
 		}),
 		env,
 	);
-	return (db.prepare("SELECT ip FROM audit_log WHERE collection = 'posts' ORDER BY id DESC LIMIT 1").get() as { ip: string | null }).ip;
+	return (
+		db.prepare("SELECT ip FROM audit_log WHERE collection = 'posts' ORDER BY id DESC LIMIT 1").get() as {
+			ip: string | null;
+		}
+	).ip;
 }
 
 describe('a call from the admin in the same process', () => {
@@ -33,6 +41,10 @@ describe('a call from the admin in the same process', () => {
 	});
 	it('is not trusted without the flag, even from loopback, which an HTTP request cannot carry', async () => {
 		expect(await auditedAddress()).toBeNull();
-		expect(await auditedAddress({ incoming: { socket: { remoteAddress: '127.0.0.1', remotePort: 1, remoteFamily: 'IPv4' } } })).toBe('127.0.0.1');
+		expect(
+			await auditedAddress({
+				incoming: { socket: { remoteAddress: '127.0.0.1', remotePort: 1, remoteFamily: 'IPv4' } },
+			}),
+		).toBe('127.0.0.1');
 	});
 });

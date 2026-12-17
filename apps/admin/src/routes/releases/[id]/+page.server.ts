@@ -23,7 +23,9 @@ export type ReleaseDetail = {
 
 const path = (id: string) => `/api/releases/${encodeURIComponent(id)}`;
 
-export const load: PageServerLoad = async ({ params }) => ({ release: await apiOrError<ReleaseDetail>(path(params.id)) });
+export const load: PageServerLoad = async ({ params }) => ({
+	release: await apiOrError<ReleaseDetail>(path(params.id)),
+});
 
 export const actions: Actions = {
 	publish: async ({ params }) => {

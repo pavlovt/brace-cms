@@ -7,7 +7,8 @@ const union = (values: string[]) => (values.length ? values.map(literal).join(' 
 const key = (name: string) => (/^[A-Za-z_$][\w$]*$/.test(name) ? name : literal(name));
 
 /** `blog-posts` → `BlogPosts`: from the slug, so that editing a label never renames a type. */
-export const typeName = (slug: string) => slug.replace(/(?:^|-+)([a-z0-9])/g, (_, ch: string) => ch.toUpperCase()).replace(/-/g, '');
+export const typeName = (slug: string) =>
+	slug.replace(/(?:^|-+)([a-z0-9])/g, (_, ch: string) => ch.toUpperCase()).replace(/-/g, '');
 
 const filterTypes: Record<Exclude<FilterKind, 'select'>, string> = {
 	text: 'brace.TextFilter',
@@ -77,7 +78,8 @@ export function generateTypes(config: Config): string {
 		fields
 			.map((field) => {
 				// missing groups and lists are filled in; other values are certain only when required
-				const filled = (field.type === 'group' || field.type === 'array' || field.type === 'blocks') && !field.localized;
+				const filled =
+					(field.type === 'group' || field.type === 'array' || field.type === 'blocks') && !field.localized;
 				const always = !field.access?.read && (filled || (field.required && !field.condition));
 				const type = valueType(field, indent);
 				const nullable = always || type === 'unknown' ? type : `${type} | null`;
@@ -113,7 +115,15 @@ export function generateTypes(config: Config): string {
 				]
 					.map((line) => `\t\t\t\t${line};\n`)
 					.join('')}\t\t\t}`;
-		const sort = single ? [] : [...fields.map((f) => f.name), 'createdAt', 'updatedAt', 'publishedAt', ...(collection.orderable ? ['order'] : [])];
+		const sort = single
+			? []
+			: [
+					...fields.map((f) => f.name),
+					'createdAt',
+					'updatedAt',
+					'publishedAt',
+					...(collection.orderable ? ['order'] : []),
+				];
 		return [
 			`\t\t${key(slug)}: {`,
 			`\t\t\tsingle: ${!!single};`,

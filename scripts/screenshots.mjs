@@ -43,10 +43,14 @@ async function ready(url) {
 
 // ---- the CMS, on a fresh database
 
-const server = spawn(process.execPath, ['packages/brace-cms/dist/cli.js', '--config', 'cms.config.ts', '--db', join(work, 'cms.db'), '-p', String(port)], {
-	cwd: root,
-	stdio: 'inherit',
-});
+const server = spawn(
+	process.execPath,
+	['packages/brace-cms/dist/cli.js', '--config', 'cms.config.ts', '--db', join(work, 'cms.db'), '-p', String(port)],
+	{
+		cwd: root,
+		stdio: 'inherit',
+	},
+);
 // Chrome, headless, with its own profile
 const browser = spawn(chrome, [
 	'--headless=new',
@@ -112,7 +116,11 @@ try {
 
 	const admin = { email: 'editor@example.com', password: `demo-${Math.random().toString(36).slice(2)}` };
 	const { token } = await (
-		await fetch(`${cms}/api/auth/setup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(admin) })
+		await fetch(`${cms}/api/auth/setup`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify(admin),
+		})
 	).json();
 	const api = async (method, path, body) => {
 		const res = await fetch(`${cms}${path}`, {
@@ -146,14 +154,30 @@ try {
 		const form = new FormData();
 		form.set('file', new File([bytes], name, { type: 'image/jpeg' }));
 		form.set('alt', alt);
-		const res = await fetch(`${cms}/api/media`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: form });
+		const res = await fetch(`${cms}/api/media`, {
+			method: 'POST',
+			headers: { authorization: `Bearer ${token}` },
+			body: form,
+		});
 		const file = await res.json();
 		await api('PATCH', `/api/media/${file.id}`, { focalX, focalY });
 		return file;
 	}
 
-	const harbour = await upload('harbour-at-dawn.jpg', await picture(28, 230, 880, 230), 'A harbour at dawn, the sun low over the water', 0.73, 0.29);
-	const valley = await upload('green-valley.jpg', await picture(110, 170, 300, 200), 'A green valley under a pale sun', 0.25, 0.25);
+	const harbour = await upload(
+		'harbour-at-dawn.jpg',
+		await picture(28, 230, 880, 230),
+		'A harbour at dawn, the sun low over the water',
+		0.73,
+		0.29,
+	);
+	const valley = await upload(
+		'green-valley.jpg',
+		await picture(110, 170, 300, 200),
+		'A green valley under a pale sun',
+		0.25,
+		0.25,
+	);
 	await upload('city-at-night.jpg', await picture(260, 300, 600, 160), '', 0.5, 0.2);
 	await upload('autumn-forest.jpg', await picture(18, 350, 960, 300), 'An autumn forest in warm light', 0.8, 0.38);
 
@@ -180,7 +204,11 @@ try {
 		author: mara.id,
 		body: doc(
 			{ type: 'heading', attrs: { level: 2 }, content: [text('Before the boats go out')] },
-			paragraph(text('The harbour wakes slowly. Nets are folded, coffee is poured, and the '), text('first light', [{ type: 'bold' }]), text(' turns the water copper.')),
+			paragraph(
+				text('The harbour wakes slowly. Nets are folded, coffee is poured, and the '),
+				text('first light', [{ type: 'bold' }]),
+				text(' turns the water copper.'),
+			),
 			{
 				type: 'bulletList',
 				content: [
@@ -188,7 +216,11 @@ try {
 					{ type: 'listItem', content: [paragraph(text('Ferry to the islands at eight'))] },
 				],
 			},
-			paragraph(text('Read more about the '), text('ferry timetable', [{ type: 'link', attrs: { href: '/ferries' } }]), text('.')),
+			paragraph(
+				text('Read more about the '),
+				text('ferry timetable', [{ type: 'link', attrs: { href: '/ferries' } }]),
+				text('.'),
+			),
 		),
 		content: [
 			{ blockType: 'hero', heading: 'Where the day starts early', image: harbour.id },
@@ -218,14 +250,32 @@ try {
 		author: jon.id,
 		body: doc(paragraph(text('Three days, two villages and one very old bridge.'))),
 	});
-	const winter = await api('POST', '/api/posts', { title: 'Winter timetable for the island ferries', category: 'news', author: mara.id });
-	await api('POST', '/api/posts', { title: 'Ten places to eat by the water', category: 'guide', video: 'https://example.com/v/food', author: jon.id });
+	const winter = await api('POST', '/api/posts', {
+		title: 'Winter timetable for the island ferries',
+		category: 'news',
+		author: mara.id,
+	});
+	await api('POST', '/api/posts', {
+		title: 'Ten places to eat by the water',
+		category: 'guide',
+		video: 'https://example.com/v/food',
+		author: jon.id,
+	});
 
 	const release = await api('POST', '/api/releases', { name: 'Winter season' });
 	await api('POST', `/api/releases/${release.id}/items`, { collection: 'posts', id: winter.id, action: 'publish' });
-	await api('POST', `/api/releases/${release.id}/items`, { collection: 'posts', id: valleyPost.id, action: 'unpublish' });
-	await api('POST', `/api/releases/${release.id}/schedule`, { at: new Date(Date.now() + 7 * 86_400_000).toISOString() });
-	await api('POST', `/api/posts/${morning.id}/schedule`, { action: 'publish', at: new Date(Date.now() + 2 * 86_400_000).toISOString() });
+	await api('POST', `/api/releases/${release.id}/items`, {
+		collection: 'posts',
+		id: valleyPost.id,
+		action: 'unpublish',
+	});
+	await api('POST', `/api/releases/${release.id}/schedule`, {
+		at: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+	});
+	await api('POST', `/api/posts/${morning.id}/schedule`, {
+		action: 'publish',
+		at: new Date(Date.now() + 2 * 86_400_000).toISOString(),
+	});
 
 	// ---- the screenshots
 
@@ -262,9 +312,17 @@ try {
 		['posts', '/posts'],
 		['editor', `/posts/${morning.id}`],
 		['blocks', `/posts/${morning.id}`, scrollTo('Page content')],
-		['history', `/posts/${morning.id}`, `${click('History')}; setTimeout(() => [...document.querySelectorAll('[data-slot=sheet-content] ol button')].pop()?.click(), 400)`],
+		[
+			'history',
+			`/posts/${morning.id}`,
+			`${click('History')}; setTimeout(() => [...document.querySelectorAll('[data-slot=sheet-content] ol button')].pop()?.click(), 400)`,
+		],
 		['media', '/media'],
-		['image', '/media', `[...document.querySelectorAll('main li button')].find((b) => b.innerText.includes('harbour'))?.click()`],
+		[
+			'image',
+			'/media',
+			`[...document.querySelectorAll('main li button')].find((b) => b.innerText.includes('harbour'))?.click()`,
+		],
 		['releases', `/releases/${release.id}`],
 	];
 	for (const [name, path, act] of screens) {

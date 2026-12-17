@@ -14,7 +14,15 @@ export { appleClientSecret, type Identity, type OAuthClient };
 /** The routes of visitors signing in through a provider, to be mounted at /api/visitors. */
 export function createVisitorOAuth(
 	config: Config,
-	{ oauth, tokens, visitors }: { oauth: ReturnType<typeof createOAuth>; tokens: ReturnType<typeof createTokens>; visitors: ReturnType<typeof createVisitors> },
+	{
+		oauth,
+		tokens,
+		visitors,
+	}: {
+		oauth: ReturnType<typeof createOAuth>;
+		tokens: ReturnType<typeof createTokens>;
+		visitors: ReturnType<typeof createVisitors>;
+	},
 ) {
 	const providers = config.auth?.providers ?? {};
 	const visitorRoutes = new Hono();
@@ -26,7 +34,9 @@ export function createVisitorOAuth(
 	// can't sign a visitor in as them.
 	if (visitors.enabled) {
 		const allowedProviders = new Set(config.visitors?.providers ?? []);
-		const returnOrigins = new Set(Object.values(config.visitors?.links ?? {}).map((t) => new URL(String(t).replace('{token}', 'x')).origin));
+		const returnOrigins = new Set(
+			Object.values(config.visitors?.links ?? {}).map((t) => new URL(String(t).replace('{token}', 'x')).origin),
+		);
 
 		visitorRoutes.post('/oauth/:provider/start', async (c) => {
 			const name = c.req.param('provider');
@@ -39,9 +49,17 @@ export function createVisitorOAuth(
 				// refused below
 			}
 			// only to the sites the config names, so this can't send anyone anywhere
-			if (!returnTo || !returnOrigins.has(returnTo.origin)) return c.json({ error: 'invalid', issues: { return: ['Must be a page of your site'] } }, 400);
+			if (!returnTo || !returnOrigins.has(returnTo.origin))
+				return c.json({ error: 'invalid', issues: { return: ['Must be a page of your site'] } }, 400);
 			try {
-				return c.json(await oauth.flows.begin(name, { audience: 'visitor', owner: null, returnTo: returnTo.href, redirectUri: redirectUri(name) }));
+				return c.json(
+					await oauth.flows.begin(name, {
+						audience: 'visitor',
+						owner: null,
+						returnTo: returnTo.href,
+						redirectUri: redirectUri(name),
+					}),
+				);
 			} catch (e) {
 				console.error('brace-cms: sign-in through a provider could not be started:', e);
 				return c.json({ error: 'oauth_unavailable' }, 502);
@@ -52,8 +70,9 @@ export function createVisitorOAuth(
 			const name = c.req.param('provider') ?? '';
 			const provider = providers[name];
 			const state = params.get('state') ?? '';
-			const flow = provider ? (oauth.flows.take(state)) : undefined;
-			if (!flow || flow.audience !== 'visitor' || flow.provider !== name || !flow.return_to) return c.json({ error: 'oauth_failed' }, 400);
+			const flow = provider ? oauth.flows.take(state) : undefined;
+			if (!flow || flow.audience !== 'visitor' || flow.provider !== name || !flow.return_to)
+				return c.json({ error: 'oauth_failed' }, 400);
 			const back = new URL(flow.return_to);
 			const fail = (error: string) => {
 				back.searchParams.set('error', error);
@@ -63,7 +82,13 @@ export function createVisitorOAuth(
 			params.forEach((value, key) => callbackUrl.searchParams.set(key, value));
 			let who: Identity;
 			try {
-				who = await oauth.client.complete(provider, { redirectUri: redirectUri(name), state, nonce: flow.nonce, verifier: flow.code_verifier, callbackUrl });
+				who = await oauth.client.complete(provider, {
+					redirectUri: redirectUri(name),
+					state,
+					nonce: flow.nonce,
+					verifier: flow.code_verifier,
+					callbackUrl,
+				});
 			} catch (e) {
 				console.error(`brace-cms: a visitor's sign-in through ${name} failed:`, e);
 				return fail('oauth_failed');
@@ -78,18 +103,21 @@ export function createVisitorOAuth(
 		// Apple posts its answer
 		visitorRoutes.post('/oauth/:provider/callback', async (c) => {
 			const form: Record<string, unknown> = await c.req.parseBody().catch(() => ({}));
-			return callback(c, new URLSearchParams(Object.entries(form).filter((e): e is [string, string] => typeof e[1] === 'string')));
+			return callback(
+				c,
+				new URLSearchParams(Object.entries(form).filter((e): e is [string, string] => typeof e[1] === 'string')),
+			);
 		});
 
 		visitorRoutes.post('/oauth/exchange', async (c) => {
 			const body: any = await c.req.json().catch(() => null);
 			const used = tokens.consume(body?.code, 'exchange');
-			if (!used || used.subject !== 'visitor' || used.extra !== hashToken(String(body?.binding ?? ''))) return c.json({ error: 'not_found' }, 404);
+			if (!used || used.subject !== 'visitor' || used.extra !== hashToken(String(body?.binding ?? '')))
+				return c.json({ error: 'not_found' }, 404);
 			const session = visitors.sessionFor(used.subject_id);
 			return session ? c.json(session) : c.json({ error: 'not_found' }, 404);
 		});
 	}
-
 
 	return visitorRoutes;
 }

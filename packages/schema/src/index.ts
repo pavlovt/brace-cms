@@ -334,7 +334,8 @@ export interface Workflow {
 }
 
 /** The stage an entry must be at to be published. */
-export const publishStage = (workflow: Workflow) => workflow.publishAt ?? workflow.stages[workflow.stages.length - 1].name;
+export const publishStage = (workflow: Workflow) =>
+	workflow.publishAt ?? workflow.stages[workflow.stages.length - 1].name;
 
 /** A stage's label, or its name. */
 export const stageLabel = (stage: WorkflowStage) => stage.label ?? stage.name;
@@ -354,10 +355,24 @@ export interface HookContext {
 		get(collection: string, id: string, options?: ContentOptions): Promise<AccessDoc | null>;
 		list(
 			collection: string,
-			options?: ContentOptions & { where?: Record<string, Record<string, unknown>>; sort?: string; limit?: number; page?: number },
+			options?: ContentOptions & {
+				where?: Record<string, Record<string, unknown>>;
+				sort?: string;
+				limit?: number;
+				page?: number;
+			},
 		): Promise<{ docs: AccessDoc[]; total: number; page: number; limit: number }>;
-		create(collection: string, data: Record<string, unknown>, options?: { publish?: boolean; site?: string }): Promise<AccessDoc>;
-		update(collection: string, id: string, data: Record<string, unknown>, options?: { publish?: boolean; site?: string }): Promise<AccessDoc>;
+		create(
+			collection: string,
+			data: Record<string, unknown>,
+			options?: { publish?: boolean; site?: string },
+		): Promise<AccessDoc>;
+		update(
+			collection: string,
+			id: string,
+			data: Record<string, unknown>,
+			options?: { publish?: boolean; site?: string },
+		): Promise<AccessDoc>;
 		publish(collection: string, id: string, options?: { site?: string }): Promise<AccessDoc>;
 		unpublish(collection: string, id: string, options?: { site?: string }): Promise<AccessDoc>;
 		/** An entry that others point to is only deleted with `force`. */
@@ -365,7 +380,10 @@ export interface HookContext {
 	};
 	media: {
 		get(id: string): Promise<Record<string, unknown> | null>;
-		list(options?: { limit?: number; page?: number }): Promise<{ docs: Record<string, unknown>[]; total: number; page: number; limit: number }>;
+		list(options?: {
+			limit?: number;
+			page?: number;
+		}): Promise<{ docs: Record<string, unknown>[]; total: number; page: number; limit: number }>;
 	};
 	/** `fetch`, stopped when the hook is. */
 	fetch: typeof fetch;
@@ -542,7 +560,10 @@ export interface Collection {
 	 * changes, the old path is kept as a redirect. Trees have one without this, and give theirs as
 	 * `doc.path`. Runs on the server only.
 	 */
-	path?: (doc: Record<string, unknown>, context: { site: string | null; locale: string | null }) => string | null | undefined;
+	path?: (
+		doc: Record<string, unknown>,
+		context: { site: string | null; locale: string | null },
+	) => string | null | undefined;
 	/**
 	 * With `config.sites`, entries belong to one site unless the collection is `shared`: then
 	 * there is one set of entries for all sites. A singleton that isn't shared is one entry per site.
@@ -663,7 +684,14 @@ export type AuthProvider =
 export type CachePurge =
 	| { provider: 'cloudflare'; zoneId: string; tokenEnv?: string }
 	| { provider: 'fastly'; serviceId: string; tokenEnv?: string }
-	| { provider: 'url'; url: string; method?: string; headers?: Record<string, string>; body?: string; tagsPerRequest?: number };
+	| {
+			provider: 'url';
+			url: string;
+			method?: string;
+			headers?: Record<string, string>;
+			body?: string;
+			tagsPerRequest?: number;
+	  };
 
 /** The methods a `url` cache purge may use; PURGE and BAN are Varnish's. */
 export const purgeMethods = ['POST', 'PUT', 'PATCH', 'DELETE', 'PURGE', 'BAN'] as const;
@@ -677,9 +705,11 @@ function checkCachePurge(purge: CachePurge, allowPrivate: boolean) {
 		const key = purge.provider === 'cloudflare' ? 'zoneId' : 'serviceId';
 		const id = p[key];
 		// it goes into the address of the provider's API
-		if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(id)) throw new Error(`${where}.${key} must be the ${purge.provider} id: letters and digits`);
+		if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(id))
+			throw new Error(`${where}.${key} must be the ${purge.provider} id: letters and digits`);
 		const env = p.tokenEnv;
-		if (env !== undefined && (typeof env !== 'string' || !envName.test(env))) throw new Error(`${where}.tokenEnv must be the name of an environment variable, such as CDN_TOKEN`);
+		if (env !== undefined && (typeof env !== 'string' || !envName.test(env)))
+			throw new Error(`${where}.tokenEnv must be the name of an environment variable, such as CDN_TOKEN`);
 		return;
 	}
 	if (purge.provider !== 'url') throw new Error(`${where}.provider must be cloudflare, fastly or url`);
@@ -696,19 +726,28 @@ function checkCachePurge(purge: CachePurge, allowPrivate: boolean) {
 	if (purge.method !== undefined && !(purgeMethods as readonly string[]).includes(String(purge.method).toUpperCase())) {
 		throw new Error(`${where}.method must be one of ${purgeMethods.join(', ')}`);
 	}
-	if (purge.headers !== undefined && (typeof purge.headers !== 'object' || purge.headers === null)) throw new Error(`${where}.headers must be an object`);
+	if (purge.headers !== undefined && (typeof purge.headers !== 'object' || purge.headers === null))
+		throw new Error(`${where}.headers must be an object`);
 	for (const [name, value] of Object.entries(purge.headers ?? {})) {
-		if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name) || ['host', 'content-length', 'transfer-encoding', 'connection'].includes(name.toLowerCase())) {
+		if (
+			!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name) ||
+			['host', 'content-length', 'transfer-encoding', 'connection'].includes(name.toLowerCase())
+		) {
 			throw new Error(`${where}.headers: "${name}" can't be set`);
 		}
-		if (typeof value !== 'string' || /[^\t\x20-\x7e]/.test(value)) throw new Error(`${where}.headers.${name} must be text a header can hold`);
+		if (typeof value !== 'string' || /[^\t\x20-\x7e]/.test(value))
+			throw new Error(`${where}.headers.${name} must be text a header can hold`);
 		for (const [, env] of value.matchAll(/\{env:([^}]*)\}/g)) {
-			if (!envName.test(env)) throw new Error(`${where}.headers.${name}: {env:${env}} must name an environment variable, such as {env:CDN_TOKEN}`);
+			if (!envName.test(env))
+				throw new Error(
+					`${where}.headers.${name}: {env:${env}} must name an environment variable, such as {env:CDN_TOKEN}`,
+				);
 		}
 	}
 	if (purge.body !== undefined && typeof purge.body !== 'string') throw new Error(`${where}.body must be text`);
 	const size = purge.tagsPerRequest;
-	if (size !== undefined && (!Number.isInteger(size) || size < 1 || size > 1000)) throw new Error(`${where}.tagsPerRequest must be a whole number from 1 to 1000`);
+	if (size !== undefined && (!Number.isInteger(size) || size < 1 || size > 1000))
+		throw new Error(`${where}.tagsPerRequest must be a whole number from 1 to 1000`);
 }
 
 export interface Config {
@@ -740,7 +779,9 @@ export interface Config {
 	 * `passwordLogin: false` turns off brace-cms's own login.
 	 */
 	auth?: {
-		resolveUser?: (args: { request: Request }) => OutsideUser | null | undefined | Promise<OutsideUser | null | undefined>;
+		resolveUser?: (args: {
+			request: Request;
+		}) => OutsideUser | null | undefined | Promise<OutsideUser | null | undefined>;
 		passwordLogin?: boolean;
 		/** Lets users sign in with a link sent by email, instead of the password. Needs `email` and `url`. */
 		magicLinks?: boolean;
@@ -934,11 +975,14 @@ export interface TranslationConfig {
 
 /** The theme goes into a style element, so nothing in it may end a rule or the element. */
 function checkTheme({ brandColor, cssVariables }: AdminTheme) {
-	if (brandColor !== undefined && !/^#[0-9a-f]{6}$/i.test(brandColor)) throw new Error('admin.brandColor must be a colour such as #1a7f37');
+	if (brandColor !== undefined && !/^#[0-9a-f]{6}$/i.test(brandColor))
+		throw new Error('admin.brandColor must be a colour such as #1a7f37');
 	for (const variables of [cssVariables?.light, cssVariables?.dark]) {
 		for (const [name, value] of Object.entries(variables ?? {})) {
-			if (!/^--[a-z0-9-]+$/.test(name)) throw new Error(`admin.cssVariables: "${name}" is not the name of a CSS variable`);
-			if (typeof value !== 'string' || /[;{}<>]/.test(value)) throw new Error(`admin.cssVariables: the value of ${name} can't have ; { } < or >`);
+			if (!/^--[a-z0-9-]+$/.test(name))
+				throw new Error(`admin.cssVariables: "${name}" is not the name of a CSS variable`);
+			if (typeof value !== 'string' || /[;{}<>]/.test(value))
+				throw new Error(`admin.cssVariables: the value of ${name} can't have ; { } < or >`);
 		}
 	}
 }
@@ -955,13 +999,64 @@ export const textDirection = (locale: string): 'ltr' | 'rtl' =>
 
 const slugPattern = /^[a-z][a-z0-9-]*$/;
 /** Field types that `index` works for: those that `unique` does, and booleans. */
-const indexTypes = new Set<FieldType>(['text', 'number', 'date', 'select', 'relation', 'upload', 'slug', 'email', 'url', 'datetime', 'boolean']);
+const indexTypes = new Set<FieldType>([
+	'text',
+	'number',
+	'date',
+	'select',
+	'relation',
+	'upload',
+	'slug',
+	'email',
+	'url',
+	'datetime',
+	'boolean',
+]);
 /** Field types whose values can be compared for `unique`. */
-const uniqueTypes = new Set<FieldType>(['text', 'number', 'date', 'select', 'relation', 'upload', 'slug', 'email', 'url', 'datetime']);
+const uniqueTypes = new Set<FieldType>([
+	'text',
+	'number',
+	'date',
+	'select',
+	'relation',
+	'upload',
+	'slug',
+	'email',
+	'url',
+	'datetime',
+]);
 const namePattern = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 const collectionRules = new Set(['read', 'create', 'update', 'delete', 'publish']);
 /** Paths the API (`/api/<slug>`) or the admin (`/<slug>`) use for something else. */
-const reservedSlugs = new Set(['collections', 'auth', 'keys', 'login', 'setup', 'backups', 'media', 'uploads', 'webhooks', 'schedules', 'releases', 'users', 'invite', 'audit', 'locales', 'sites', 'account', 'modules', 'redirects', 'trash', 'views', 'mcp', 'builder', 'forms', 'automations', 'dashboard', 'visitors']);
+const reservedSlugs = new Set([
+	'collections',
+	'auth',
+	'keys',
+	'login',
+	'setup',
+	'backups',
+	'media',
+	'uploads',
+	'webhooks',
+	'schedules',
+	'releases',
+	'users',
+	'invite',
+	'audit',
+	'locales',
+	'sites',
+	'account',
+	'modules',
+	'redirects',
+	'trash',
+	'views',
+	'mcp',
+	'builder',
+	'forms',
+	'automations',
+	'dashboard',
+	'visitors',
+]);
 /** Keys the API adds to every document. */
 const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'publishedAt', 'status', 'createdBy', 'stage']);
 
@@ -986,7 +1081,8 @@ export function listHooks(config: Config): HookInfo[] {
 	const infos = (module: string | null, collections: string[], hooks: CollectionHooks | undefined) =>
 		hookKinds.flatMap((kind) =>
 			(hooks?.[kind] ?? []).map((hook, i) => {
-				const { handler, name, priority, timeout, onError } = typeof hook === 'function' ? ({ handler: hook } as Exclude<Hook<never>, Function>) : hook;
+				const { handler, name, priority, timeout, onError } =
+					typeof hook === 'function' ? ({ handler: hook } as Exclude<Hook<never>, Function>) : hook;
 				return {
 					name: name ?? `${module ?? collections[0]}.${kind}[${i}]`,
 					kind,
@@ -1018,10 +1114,12 @@ function checkModules(modules: Module[], slugs: Set<string>) {
 		const where = `module "${module.name}"`;
 		if (!slugPattern.test(module.name)) throw new Error(`${where}: the name must match ${slugPattern}`);
 		// a collection's own hooks are named after it
-		if (names.has(module.name) || slugs.has(module.name)) throw new Error(`${where}: the name is used twice, or is a collection`);
+		if (names.has(module.name) || slugs.has(module.name))
+			throw new Error(`${where}: the name is used twice, or is a collection`);
 		names.add(module.name);
 		for (const permission of module.permissions ?? []) {
-			if (!permissions.includes(permission)) throw new Error(`${where}: unknown permission "${permission}"; use ${permissions.join(', ')}`);
+			if (!permissions.includes(permission))
+				throw new Error(`${where}: unknown permission "${permission}"; use ${permissions.join(', ')}`);
 		}
 		if (!!module.permissions?.includes('network') !== !!module.allowedHosts?.length) {
 			throw new Error(`${where}: the network permission and allowedHosts go together`);
@@ -1052,7 +1150,8 @@ function checkHooks(where: string, hooks: object, kinds: readonly string[] = hoo
 			if (timeout !== undefined && (!Number.isInteger(timeout) || (timeout as number) < 1)) {
 				throw new Error(`${at}: timeout must be a whole number of milliseconds, 1 or more`);
 			}
-			if (onError !== undefined && onError !== 'abort' && onError !== 'continue') throw new Error(`${at}: onError must be abort or continue`);
+			if (onError !== undefined && onError !== 'abort' && onError !== 'continue')
+				throw new Error(`${at}: onError must be abort or continue`);
 		}
 	}
 }
@@ -1076,9 +1175,11 @@ function checkForms({ forms = [], email }: Config) {
 		checkFields(where, form.fields, true, false);
 		eachFieldDeep(form.fields, (field) => {
 			if (notInForms.has(field.type)) throw new Error(`${where}: a form can't have a ${field.type} field`);
-			if (field.unique || field.access) throw new Error(`${where}: field "${field.name}" can't be unique or have access rules`);
+			if (field.unique || field.access)
+				throw new Error(`${where}: field "${field.name}" can't be unique or have access rules`);
 		});
-		if ((form.notify || form.autoReply) && !email) throw new Error(`${where}: notify and autoReply need email in the config`);
+		if ((form.notify || form.autoReply) && !email)
+			throw new Error(`${where}: notify and autoReply need email in the config`);
 		if (form.notify && (!form.notify.to?.length || form.notify.to.some((to) => !emailAddress.test(to)))) {
 			throw new Error(`${where}: notify.to must be email addresses`);
 		}
@@ -1090,11 +1191,14 @@ function checkForms({ forms = [], email }: Config) {
 			if (!reply.subject || !reply.text) throw new Error(`${where}: autoReply needs a subject and a text`);
 		}
 		const days = form.retentionDays;
-		if (days !== undefined && (!Number.isInteger(days) || days < 1)) throw new Error(`${where}: retentionDays must be a whole number of 1 or more`);
-		if (days !== undefined && form.store === false) throw new Error(`${where}: retentionDays means nothing with store: false`);
+		if (days !== undefined && (!Number.isInteger(days) || days < 1))
+			throw new Error(`${where}: retentionDays must be a whole number of 1 or more`);
+		if (days !== undefined && form.store === false)
+			throw new Error(`${where}: retentionDays means nothing with store: false`);
 		if (form.rateLimit) {
 			const { max, minutes } = form.rateLimit;
-			if (!Number.isInteger(max) || max < 1 || !(minutes > 0)) throw new Error(`${where}: rateLimit needs max and minutes of 1 or more`);
+			if (!Number.isInteger(max) || max < 1 || !(minutes > 0))
+				throw new Error(`${where}: rateLimit needs max and minutes of 1 or more`);
 		}
 		if (form.captcha && (!['turnstile', 'hcaptcha'].includes(form.captcha.provider) || !form.captcha.secret)) {
 			throw new Error(`${where}: captcha needs a provider, turnstile or hcaptcha, and its secret`);
@@ -1110,7 +1214,8 @@ function checkEndpoints(endpoints: Endpoint[], slugs: Set<string>) {
 	const taken = new Set<string>();
 	for (const endpoint of endpoints) {
 		const where = `endpoint ${endpoint.method} ${endpoint.path}`;
-		if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(endpoint.method)) throw new Error(`${where}: unknown method`);
+		if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(endpoint.method))
+			throw new Error(`${where}: unknown method`);
 		if (!/^(\/([a-z0-9-]+|:[a-zA-Z_][a-zA-Z0-9_]*))+$/.test(endpoint.path)) {
 			throw new Error(`${where}: the path must look like /name or /name/:id`);
 		}
@@ -1130,14 +1235,18 @@ function checkEndpoints(endpoints: Endpoint[], slugs: Set<string>) {
 /** Checks the config and returns it unchanged. Throws on the first problem found. */
 export function defineConfig(config: Config): Config {
 	for (const host of config.embeds?.mastodon ?? []) {
-		if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host)) throw new Error(`embeds.mastodon: "${host}" must be a host name such as mastodon.social`);
+		if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host))
+			throw new Error(`embeds.mastodon: "${host}" must be a host name such as mastodon.social`);
 	}
 	const allowPrivate = config.webhooks?.allowPrivate;
-	if (allowPrivate !== undefined && typeof allowPrivate !== 'boolean') throw new Error('webhooks.allowPrivate must be true or false');
+	if (allowPrivate !== undefined && typeof allowPrivate !== 'boolean')
+		throw new Error('webhooks.allowPrivate must be true or false');
 	if (config.cache?.purge) checkCachePurge(config.cache.purge, allowPrivate === true);
 	const { resolveUser, passwordLogin } = config.auth ?? {};
-	if (resolveUser !== undefined && typeof resolveUser !== 'function') throw new Error('auth.resolveUser must be a function');
-	if (passwordLogin === false && !resolveUser) throw new Error('auth.passwordLogin: false needs auth.resolveUser, or nobody could sign in');
+	if (resolveUser !== undefined && typeof resolveUser !== 'function')
+		throw new Error('auth.resolveUser must be a function');
+	if (passwordLogin === false && !resolveUser)
+		throw new Error('auth.passwordLogin: false needs auth.resolveUser, or nobody could sign in');
 	if (config.url !== undefined) {
 		let origin: URL | undefined;
 		try {
@@ -1149,19 +1258,24 @@ export function defineConfig(config: Config): Config {
 			throw new Error('url must be an address with no path, such as https://cms.example.com');
 		}
 	}
-	if (config.auth?.magicLinks && !(config.email && config.url)) throw new Error('auth.magicLinks needs email and url, to send the links');
+	if (config.auth?.magicLinks && !(config.email && config.url))
+		throw new Error('auth.magicLinks needs email and url, to send the links');
 	const providers = Object.entries(config.auth?.providers ?? {});
-	if (providers.length && !config.url) throw new Error('auth.providers needs url: the providers send people back to it');
+	if (providers.length && !config.url)
+		throw new Error('auth.providers needs url: the providers send people back to it');
 	for (const [name, p] of providers) {
 		const where = `auth.providers.${name}`;
 		if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error(`${where}: the name must be lowercase letters, digits and -`);
 		const need = (keys: string[]) => {
-			for (const key of keys) if (typeof (p as Record<string, unknown>)[key] !== 'string' || !(p as Record<string, string>)[key]) throw new Error(`${where}.${key} is required`);
+			for (const key of keys)
+				if (typeof (p as Record<string, unknown>)[key] !== 'string' || !(p as Record<string, string>)[key])
+					throw new Error(`${where}.${key} is required`);
 		};
 		if (p.type === 'google' || p.type === 'github') need(['clientId', 'clientSecret']);
 		else if (p.type === 'microsoft') {
 			need(['clientId', 'clientSecret', 'tenant']);
-			if (['common', 'organizations', 'consumers'].includes(p.tenant)) throw new Error(`${where}.tenant must be a tenant id or domain, not "${p.tenant}"`);
+			if (['common', 'organizations', 'consumers'].includes(p.tenant))
+				throw new Error(`${where}.tenant must be a tenant id or domain, not "${p.tenant}"`);
 		} else if (p.type === 'apple') need(['clientId', 'teamId', 'keyId', 'privateKey']);
 		else if (p.type === 'oidc') {
 			need(['issuer', 'clientId', 'clientSecret']);
@@ -1179,7 +1293,8 @@ export function defineConfig(config: Config): Config {
 			} catch {
 				// reported below
 			}
-			if (!u || !/^https?:$/.test(u.protocol) || !template.includes('{token}')) throw new Error(`visitors.links.${name} must be a page of your site containing {token}`);
+			if (!u || !/^https?:$/.test(u.protocol) || !template.includes('{token}'))
+				throw new Error(`visitors.links.${name} must be a page of your site containing {token}`);
 		}
 		if (!links?.verify || !links?.reset) throw new Error('visitors.links needs verify and reset');
 		if (fields?.length) checkFields('visitors', fields, true, false);
@@ -1188,10 +1303,17 @@ export function defineConfig(config: Config): Config {
 			if (!config.url) throw new Error('visitors.providers needs url: the providers send people back to it');
 		}
 	}
-	const checkPasskeys = (name: string, passkeys: { rpId: string; origins: string[] } | undefined, where: string, example: string) => {
+	const checkPasskeys = (
+		name: string,
+		passkeys: { rpId: string; origins: string[] } | undefined,
+		where: string,
+		example: string,
+	) => {
 		if (!passkeys) return;
-		if (!/^[a-z0-9.-]+$/i.test(passkeys.rpId ?? '')) throw new Error(`${name}.rpId must be a domain such as ${example}`);
-		if (!Array.isArray(passkeys.origins) || !passkeys.origins.length) throw new Error(`${name}.origins must list the addresses ${where}`);
+		if (!/^[a-z0-9.-]+$/i.test(passkeys.rpId ?? ''))
+			throw new Error(`${name}.rpId must be a domain such as ${example}`);
+		if (!Array.isArray(passkeys.origins) || !passkeys.origins.length)
+			throw new Error(`${name}.origins must list the addresses ${where}`);
 		for (const origin of passkeys.origins) {
 			let u: URL | undefined;
 			try {
@@ -1199,7 +1321,8 @@ export function defineConfig(config: Config): Config {
 			} catch {
 				// reported below
 			}
-			if (!u || u.origin !== origin || !/^https?:$/.test(u.protocol)) throw new Error(`${name}.origins: "${origin}" must be an origin such as https://${example}`);
+			if (!u || u.origin !== origin || !/^https?:$/.test(u.protocol))
+				throw new Error(`${name}.origins: "${origin}" must be an origin such as https://${example}`);
 		}
 	};
 	checkPasskeys('auth.passkeys', config.auth?.passkeys, 'the admin is reached at', 'cms.example.com');
@@ -1209,7 +1332,8 @@ export function defineConfig(config: Config): Config {
 		const { rpId, origins } = config.visitors.passkeys;
 		for (const origin of origins) {
 			const host = new URL(origin).hostname;
-			if (host !== rpId.toLowerCase() && !host.endsWith(`.${rpId.toLowerCase()}`)) throw new Error(`visitors.passkeys.origins: "${origin}" is not on ${rpId}`);
+			if (host !== rpId.toLowerCase() && !host.endsWith(`.${rpId.toLowerCase()}`))
+				throw new Error(`visitors.passkeys.origins: "${origin}" is not on ${rpId}`);
 		}
 	}
 	const defaultRole = config.auth?.defaultRole;
@@ -1217,11 +1341,17 @@ export function defineConfig(config: Config): Config {
 		throw new Error(`auth.defaultRole: "${defaultRole}" is not a role`);
 	}
 	const max = config.versions?.max;
-	if (max !== undefined && (!Number.isInteger(max) || max < 1)) throw new Error('versions.max must be a whole number of 1 or more');
+	if (max !== undefined && (!Number.isInteger(max) || max < 1))
+		throw new Error('versions.max must be a whole number of 1 or more');
 	const keepDays = config.versions?.days;
-	if (keepDays !== undefined && (!Number.isInteger(keepDays) || keepDays < 1)) throw new Error('versions.days must be a whole number of 1 or more');
+	if (keepDays !== undefined && (!Number.isInteger(keepDays) || keepDays < 1))
+		throw new Error('versions.days must be a whole number of 1 or more');
 	const keepPublished = config.versions?.keepPublished;
-	if (keepPublished !== undefined && keepPublished !== false && (!Number.isInteger(keepPublished) || keepPublished < 1)) {
+	if (
+		keepPublished !== undefined &&
+		keepPublished !== false &&
+		(!Number.isInteger(keepPublished) || keepPublished < 1)
+	) {
 		throw new Error('versions.keepPublished must be a whole number of 1 or more, or false to keep them all');
 	}
 	const deliveryDays = config.webhooks?.keepDays;
@@ -1235,13 +1365,15 @@ export function defineConfig(config: Config): Config {
 		}
 	}
 	const keep = config.trash?.days;
-	if (keep !== undefined && (!Number.isInteger(keep) || keep < 1)) throw new Error('trash.days must be a whole number of 1 or more');
+	if (keep !== undefined && (!Number.isInteger(keep) || keep < 1))
+		throw new Error('trash.days must be a whole number of 1 or more');
 	const backups = config.backups?.keep;
 	if (backups !== undefined && backups !== false && (!Number.isInteger(backups) || backups < 1)) {
 		throw new Error('backups.keep must be a whole number of 1 or more, or false to keep them all');
 	}
 	const days = config.audit?.days;
-	if (days !== undefined && (!Number.isInteger(days) || days < 1)) throw new Error('audit.days must be a whole number of 1 or more');
+	if (days !== undefined && (!Number.isInteger(days) || days < 1))
+		throw new Error('audit.days must be a whole number of 1 or more');
 	if (
 		config.trustProxy !== undefined &&
 		typeof config.trustProxy !== 'boolean' &&
@@ -1252,7 +1384,8 @@ export function defineConfig(config: Config): Config {
 	const localization = config.localization;
 	if (localization) {
 		const { locales, defaultLocale } = localization;
-		if (!Array.isArray(locales) || locales.length === 0) throw new Error('localization.locales needs at least one locale');
+		if (!Array.isArray(locales) || locales.length === 0)
+			throw new Error('localization.locales needs at least one locale');
 		for (const code of locales) {
 			if (typeof code !== 'string' || !localePattern.test(code)) {
 				throw new Error(`localization: locale "${code}" must match ${localePattern}`);
@@ -1284,7 +1417,8 @@ export function defineConfig(config: Config): Config {
 				const unknown = site.locales.find((code) => !localization.locales.includes(code));
 				if (unknown !== undefined) throw new Error(`${where}: locale "${unknown}" is not one of localization.locales`);
 				const base = localization.defaultLocale ?? localization.locales[0];
-				if (!site.locales.includes(base)) throw new Error(`${where}: locales must include the default locale "${base}"`);
+				if (!site.locales.includes(base))
+					throw new Error(`${where}: locales must include the default locale "${base}"`);
 			}
 		}
 	}
@@ -1301,20 +1435,27 @@ export function defineConfig(config: Config): Config {
 
 		if (collection.cache) {
 			if (collection.access?.read !== 'public') throw new Error(`${where}: cache needs access.read to be 'public'`);
-			if (!Number.isInteger(collection.cache.maxAge) || collection.cache.maxAge < 0) throw new Error(`${where}: cache.maxAge must be a whole number of seconds`);
+			if (!Number.isInteger(collection.cache.maxAge) || collection.cache.maxAge < 0)
+				throw new Error(`${where}: cache.maxAge must be a whole number of seconds`);
 		}
-		if (collection.single && (collection.orderable || collection.tree)) throw new Error(`${where}: a single entry can't be orderable or a tree`);
+		if (collection.single && (collection.orderable || collection.tree))
+			throw new Error(`${where}: a single entry can't be orderable or a tree`);
 		const has = (name: string) => collection.fields.find((f) => f.name === name);
 		// the sort parameter and the key of a document that these two use
-		if (collection.orderable && has('order')) throw new Error(`${where}: field name "order" is reserved in an orderable collection`);
+		if (collection.orderable && has('order'))
+			throw new Error(`${where}: field name "order" is reserved in an orderable collection`);
 		if (collection.tree) {
 			if (has('path')) throw new Error(`${where}: field name "path" is reserved in a tree`);
 			if (!collection.fields.some((f) => f.type === 'slug')) throw new Error(`${where}: a tree needs a slug field`);
 			const own = has('parent');
-			if (own && !(own.type === 'relation' && own.treeParent)) throw new Error(`${where}: tree adds the "parent" field, so remove yours`);
+			if (own && !(own.type === 'relation' && own.treeParent))
+				throw new Error(`${where}: tree adds the "parent" field, so remove yours`);
 			// once, so defining a config twice adds nothing
 			if (!own) {
-				collection.fields = [...collection.fields, { name: 'parent', label: 'Parent', type: 'relation', to: collection.slug, treeParent: true }];
+				collection.fields = [
+					...collection.fields,
+					{ name: 'parent', label: 'Parent', type: 'relation', to: collection.slug, treeParent: true },
+				];
 			}
 		}
 
@@ -1325,14 +1466,16 @@ export function defineConfig(config: Config): Config {
 			if (field.type !== 'slug') continue;
 			const from = slugSource(collection, field);
 			if (!from) throw new Error(`${where}: slug field "${field.name}" needs \`from\` or a useAsTitle`);
-			if (!names.has(from)) throw new Error(`${where}: slug field "${field.name}" is made from unknown field "${from}"`);
+			if (!names.has(from))
+				throw new Error(`${where}: slug field "${field.name}" is made from unknown field "${from}"`);
 			if (localized.has(from) !== !!field.localized) {
 				throw new Error(
 					`${where}: slug field "${field.name}" and the field it is made from, "${from}", must both be localized or both not`,
 				);
 			}
 		}
-		if (collection.path !== undefined && typeof collection.path !== 'function') throw new Error(`${where}: path must be a function`);
+		if (collection.path !== undefined && typeof collection.path !== 'function')
+			throw new Error(`${where}: path must be a function`);
 		const read = collection.access?.read;
 		if (read !== undefined && read !== 'public' && typeof read !== 'function') {
 			throw new Error(`${where}: access.read must be 'public', a function or left out`);
@@ -1353,11 +1496,15 @@ export function defineConfig(config: Config): Config {
 	for (const { name, collections } of listHooks(config)) {
 		// one hook may serve several collections, but a collection can't have two of a name
 		for (const slug of collections) {
-			if (hookNames.has(`${slug} ${name}`)) throw new Error(`collection "${slug}": the hook name "${name}" is used twice`);
+			if (hookNames.has(`${slug} ${name}`))
+				throw new Error(`collection "${slug}": the hook name "${name}" is used twice`);
 			hookNames.add(`${slug} ${name}`);
 		}
 	}
-	checkEndpoints(listEndpoints(config).map((e) => e.endpoint), slugs);
+	checkEndpoints(
+		listEndpoints(config).map((e) => e.endpoint),
+		slugs,
+	);
 	checkForms(config);
 	if (config.admin) checkTheme(config.admin);
 	const storage = config.media?.storage;
@@ -1366,9 +1513,11 @@ export function defineConfig(config: Config): Config {
 		for (const name of ['bucket', 'accessKeyId', 'secretAccessKey'] as const) {
 			if (!storage[name]) throw new Error(`media.storage.${name} is missing; read keys from environment variables`);
 		}
-		if (storage.endpoint !== undefined && !/^https?:\/\//.test(storage.endpoint)) throw new Error('media.storage.endpoint must be a URL');
+		if (storage.endpoint !== undefined && !/^https?:\/\//.test(storage.endpoint))
+			throw new Error('media.storage.endpoint must be a URL');
 	}
-	if (config.translation && !config.translation.deepl?.key) throw new Error('translation.deepl.key is missing; read it from an environment variable');
+	if (config.translation && !config.translation.deepl?.key)
+		throw new Error('translation.deepl.key is missing; read it from an environment variable');
 	const automationNames = new Set<string>();
 	for (const automation of config.automations ?? []) {
 		const where = `automation "${automation.name}"`;
@@ -1427,7 +1576,8 @@ export function defineConfig(config: Config): Config {
 		for (const [slug, list] of Object.entries(role.collections ?? {})) {
 			if (!slugs.has(slug)) throw new Error(`${where}: unknown collection "${slug}"`);
 			const bad = list.find((a) => !actions.includes(a));
-			if (bad !== undefined) throw new Error(`${where}: unknown action "${bad}" for "${slug}"; use ${actions.join(', ')}`);
+			if (bad !== undefined)
+				throw new Error(`${where}: unknown action "${bad}" for "${slug}"; use ${actions.join(', ')}`);
 		}
 	}
 	return config;
@@ -1447,8 +1597,13 @@ function checkFields(where: string, fields: Field[], top: boolean, localization:
 		if (names.has(field.name)) throw new Error(`${where}: field "${field.name}" is defined twice`);
 		names.add(field.name);
 		const from = field.renamedFrom;
-		if (from !== undefined && (!top || !namePattern.test(from) || reservedNames.has(from) || fields.some((f) => f.name === from))) {
-			throw new Error(`${where}: field "${field.name}": renamedFrom must be the old name of a top-level field, not one in use`);
+		if (
+			from !== undefined &&
+			(!top || !namePattern.test(from) || reservedNames.has(from) || fields.some((f) => f.name === from))
+		) {
+			throw new Error(
+				`${where}: field "${field.name}": renamedFrom must be the old name of a top-level field, not one in use`,
+			);
 		}
 		if (field.type === 'select' && field.options.length === 0) {
 			throw new Error(`${where}: select field "${field.name}" has no options`);
@@ -1464,7 +1619,8 @@ function checkFields(where: string, fields: Field[], top: boolean, localization:
 			throw new Error(`${where}: field "${field.name}" can't be unique`);
 		}
 		if (field.localized) {
-			if (!localization) throw new Error(`${where}: field "${field.name}" is localized, but the config has no localization`);
+			if (!localization)
+				throw new Error(`${where}: field "${field.name}" is localized, but the config has no localization`);
 			if (!top) throw new Error(`${where}: field "${field.name}" can be localized only at the top level`);
 		}
 		if (field.type === 'slug' && !top) {
@@ -1473,8 +1629,10 @@ function checkFields(where: string, fields: Field[], top: boolean, localization:
 		if (field.access) {
 			if (!top) throw new Error(`${where}: field "${field.name}" can have access rules only at the top level`);
 			for (const [key, rule] of Object.entries(field.access)) {
-				if (key !== 'read' && key !== 'update') throw new Error(`${where}: field "${field.name}" has unknown access rule "${key}"`);
-				if (typeof rule !== 'function') throw new Error(`${where}: access.${key} of field "${field.name}" must be a function`);
+				if (key !== 'read' && key !== 'update')
+					throw new Error(`${where}: field "${field.name}" has unknown access rule "${key}"`);
+				if (typeof rule !== 'function')
+					throw new Error(`${where}: access.${key} of field "${field.name}" must be a function`);
 			}
 		}
 		if (field.type === 'group' || field.type === 'array') {
@@ -1489,7 +1647,8 @@ function checkFields(where: string, fields: Field[], top: boolean, localization:
 				if (!slugPattern.test(block.slug)) throw new Error(`${at}: the slug must match ${slugPattern}`);
 				if (blockSlugs.has(block.slug)) throw new Error(`${at} is defined twice`);
 				blockSlugs.add(block.slug);
-				if (block.fields.some((f) => f.name === 'blockType')) throw new Error(`${at}: field name "blockType" is reserved`);
+				if (block.fields.some((f) => f.name === 'blockType'))
+					throw new Error(`${at}: field name "blockType" is reserved`);
 				// a block may have no fields, such as a divider
 				checkFields(at, block.fields, false, localization);
 			}
@@ -1537,7 +1696,8 @@ export function fromSchema(schema: SchemaFile, code: Record<string, CollectionCo
 			const at = `${where}, field "${field.name}"`;
 			noCode(at, field, ['validate', 'access']);
 			if (field.type === 'group' || field.type === 'array') checkData(at, field.fields);
-			if (field.type === 'blocks') for (const block of field.blocks ?? []) checkData(`${at}, block "${block.slug}"`, block.fields);
+			if (field.type === 'blocks')
+				for (const block of field.blocks ?? []) checkData(`${at}, block "${block.slug}"`, block.fields);
 		}
 	};
 	for (const collection of collections) {
@@ -1550,11 +1710,14 @@ export function fromSchema(schema: SchemaFile, code: Record<string, CollectionCo
 		checkData(where, collection.fields);
 	}
 	for (const [slug, { fields = {}, access, ...rest }] of Object.entries(code)) {
-		const collection = collections.find((c) => c.slug === slug) ?? fail(`there is no collection "${slug}" to add code to`);
+		const collection =
+			collections.find((c) => c.slug === slug) ?? fail(`there is no collection "${slug}" to add code to`);
 		Object.assign(collection, rest);
 		if (access) collection.access = { ...collection.access, ...access };
 		for (const [name, extra] of Object.entries(fields)) {
-			const field = collection.fields.find((f) => f.name === name) ?? fail(`collection "${slug}" has no field "${name}" to add code to`);
+			const field =
+				collection.fields.find((f) => f.name === name) ??
+				fail(`collection "${slug}" has no field "${name}" to add code to`);
 			Object.assign(field, extra);
 		}
 	}
@@ -1644,9 +1807,36 @@ export const isUnique = (field: Field) => field.unique ?? field.type === 'slug';
 
 // Bulgarian Cyrillic to Latin, as in the official streamlined system
 const cyrillic: Record<string, string> = {
-	а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k',
-	л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h',
-	ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sht', ъ: 'a', ь: 'y', ю: 'yu', я: 'ya',
+	а: 'a',
+	б: 'b',
+	в: 'v',
+	г: 'g',
+	д: 'd',
+	е: 'e',
+	ж: 'zh',
+	з: 'z',
+	и: 'i',
+	й: 'y',
+	к: 'k',
+	л: 'l',
+	м: 'm',
+	н: 'n',
+	о: 'o',
+	п: 'p',
+	р: 'r',
+	с: 's',
+	т: 't',
+	у: 'u',
+	ф: 'f',
+	х: 'h',
+	ц: 'ts',
+	ч: 'ch',
+	ш: 'sh',
+	щ: 'sht',
+	ъ: 'a',
+	ь: 'y',
+	ю: 'yu',
+	я: 'ya',
 };
 
 /**
@@ -1654,14 +1844,16 @@ const cyrillic: Record<string, string> = {
  * letters, such as Arabic, are kept.
  */
 export function slugify(text: string): string {
-	return text
-		.toLowerCase()
-		// before NFKD, which would split й into и and a mark
-		.replace(/[а-я]/g, (ch) => cyrillic[ch] ?? ch)
-		.normalize('NFKD')
-		.replace(/\p{M}/gu, '')
-		.replace(/[^\p{L}\p{N}]+/gu, '-')
-		.replace(/^-+|-+$/g, '');
+	return (
+		text
+			.toLowerCase()
+			// before NFKD, which would split й into и and a mark
+			.replace(/[а-я]/g, (ch) => cyrillic[ch] ?? ch)
+			.normalize('NFKD')
+			.replace(/\p{M}/gu, '')
+			.replace(/[^\p{L}\p{N}]+/gu, '-')
+			.replace(/^-+|-+$/g, '')
+	);
 }
 
 const slugValue = /^[\p{Ll}\p{Lo}\p{N}]+(?:-[\p{Ll}\p{Lo}\p{N}]+)*$/u;
@@ -1695,16 +1887,29 @@ function fieldSchema(field: Field, conditional = false): v.GenericSchema {
 		case 'array': {
 			const actions: v.PipeItem<unknown[], unknown[], v.BaseIssue<unknown>>[] = [];
 			const min = Math.max(field.minRows ?? 0, field.required && !conditional ? 1 : 0);
-			if (min > 0) actions.push(v.minLength(min, min === 1 ? required : coded(`At least ${min} rows`, { code: 'min_rows', min })));
-			if (field.maxRows !== undefined) actions.push(v.maxLength(field.maxRows, coded(`At most ${field.maxRows} rows`, { code: 'max_rows', max: field.maxRows })));
+			if (min > 0)
+				actions.push(v.minLength(min, min === 1 ? required : coded(`At least ${min} rows`, { code: 'min_rows', min })));
+			if (field.maxRows !== undefined)
+				actions.push(
+					v.maxLength(field.maxRows, coded(`At most ${field.maxRows} rows`, { code: 'max_rows', max: field.maxRows })),
+				);
 			const row = objectSchema(field.fields, { id: v.optional(v.string()) });
 			return v.pipe(v.array(row, notList), ...actions);
 		}
 		case 'blocks': {
 			const actions: v.PipeItem<unknown[], unknown[], v.BaseIssue<unknown>>[] = [];
 			const min = Math.max(field.minRows ?? 0, field.required && !conditional ? 1 : 0);
-			if (min > 0) actions.push(v.minLength(min, min === 1 ? required : coded(`At least ${min} blocks`, { code: 'min_blocks', min })));
-			if (field.maxRows !== undefined) actions.push(v.maxLength(field.maxRows, coded(`At most ${field.maxRows} blocks`, { code: 'max_blocks', max: field.maxRows })));
+			if (min > 0)
+				actions.push(
+					v.minLength(min, min === 1 ? required : coded(`At least ${min} blocks`, { code: 'min_blocks', min })),
+				);
+			if (field.maxRows !== undefined)
+				actions.push(
+					v.maxLength(
+						field.maxRows,
+						coded(`At most ${field.maxRows} blocks`, { code: 'max_blocks', max: field.maxRows }),
+					),
+				);
 			const kinds = field.blocks.map((block) =>
 				objectSchema(block.fields, { id: v.optional(v.string()), blockType: v.literal(block.slug) }),
 			);
@@ -1723,27 +1928,48 @@ function fieldSchema(field: Field, conditional = false): v.GenericSchema {
 			const actions: v.PipeItem<string, string, v.BaseIssue<unknown>>[] = [];
 			if (field.required && !conditional) actions.push(v.nonEmpty(required));
 			if (field.type === 'text' && field.maxLength !== undefined) {
-				actions.push(v.maxLength(field.maxLength, coded(`At most ${field.maxLength} characters`, { code: 'max_length', max: field.maxLength })));
+				actions.push(
+					v.maxLength(
+						field.maxLength,
+						coded(`At most ${field.maxLength} characters`, { code: 'max_length', max: field.maxLength }),
+					),
+				);
 			}
 			return v.pipe(v.string(notText), ...actions);
 		}
 		case 'number': {
 			const actions: v.PipeItem<number, number, v.BaseIssue<unknown>>[] = [];
-			if (field.min !== undefined) actions.push(v.minValue(field.min, coded(`Must be at least ${field.min}`, { code: 'min_value', min: field.min })));
-			if (field.max !== undefined) actions.push(v.maxValue(field.max, coded(`Must be at most ${field.max}`, { code: 'max_value', max: field.max })));
+			if (field.min !== undefined)
+				actions.push(
+					v.minValue(field.min, coded(`Must be at least ${field.min}`, { code: 'min_value', min: field.min })),
+				);
+			if (field.max !== undefined)
+				actions.push(
+					v.maxValue(field.max, coded(`Must be at most ${field.max}`, { code: 'max_value', max: field.max })),
+				);
 			return v.pipe(v.number(coded('Must be a number', { code: 'not_number' })), ...actions);
 		}
 		case 'boolean':
 			return v.boolean(coded('Must be true or false', { code: 'not_boolean' }));
 		case 'date':
-			return v.pipe(v.string(coded('Must be a date', { code: 'not_date' })), v.isoDate(coded('Must be a date (YYYY-MM-DD)', { code: 'invalid_date' })));
+			return v.pipe(
+				v.string(coded('Must be a date', { code: 'not_date' })),
+				v.isoDate(coded('Must be a date (YYYY-MM-DD)', { code: 'invalid_date' })),
+			);
 		case 'select': {
 			const values = field.options.map((option) => option.value);
-			return v.picklist(values, coded(`Must be one of: ${values.join(', ')}`, { code: 'invalid_option', options: values.join(', ') }));
+			return v.picklist(
+				values,
+				coded(`Must be one of: ${values.join(', ')}`, { code: 'invalid_option', options: values.join(', ') }),
+			);
 		}
 		case 'relation':
 			return field.many
-				? manyIds(v.string(coded('Must be an entry id', { code: 'not_entry_id' })), coded('Must be a list of entry ids', { code: 'not_entry_ids' }), !!field.required && !conditional)
+				? manyIds(
+						v.string(coded('Must be an entry id', { code: 'not_entry_id' })),
+						coded('Must be a list of entry ids', { code: 'not_entry_ids' }),
+						!!field.required && !conditional,
+					)
 				: v.string(coded('Must be an entry id', { code: 'not_entry_id' }));
 		case 'richText': {
 			const doc = v.pipe(
@@ -1756,16 +1982,25 @@ function fieldSchema(field: Field, conditional = false): v.GenericSchema {
 				}),
 			);
 			return field.required && !conditional
-				? v.pipe(doc, v.check((value: RichTextNode) => !isRichTextEmpty(value), required))
+				? v.pipe(
+						doc,
+						v.check((value: RichTextNode) => !isRichTextEmpty(value), required),
+					)
 				: doc;
 		}
 		case 'tags': {
 			const max = field.maxLength ?? 100;
 			const clean = (tags: string[]) => [...new Set(tags.map((tag) => tag.trim()).filter(Boolean))];
 			const list = v.pipe(
-				v.array(v.pipe(v.string(notText), v.maxLength(max, coded(`At most ${max} characters`, { code: 'max_length', max }))), coded('Must be a list of tags', { code: 'not_tag_list' })),
+				v.array(
+					v.pipe(v.string(notText), v.maxLength(max, coded(`At most ${max} characters`, { code: 'max_length', max }))),
+					coded('Must be a list of tags', { code: 'not_tag_list' }),
+				),
 				v.transform(clean),
-				v.maxLength(field.maxTags ?? 1000, coded(`At most ${field.maxTags ?? 1000} tags`, { code: 'max_tags', max: field.maxTags ?? 1000 })),
+				v.maxLength(
+					field.maxTags ?? 1000,
+					coded(`At most ${field.maxTags ?? 1000} tags`, { code: 'max_tags', max: field.maxTags ?? 1000 }),
+				),
 			);
 			return field.required && !conditional ? v.pipe(list, v.minLength(1, required)) : list;
 		}
@@ -1782,7 +2017,11 @@ function fieldSchema(field: Field, conditional = false): v.GenericSchema {
 			);
 		case 'upload':
 			return field.many
-				? manyIds(v.string(coded('Must be a media id', { code: 'not_media_id' })), coded('Must be a list of media ids', { code: 'not_media_ids' }), !!field.required && !conditional)
+				? manyIds(
+						v.string(coded('Must be a media id', { code: 'not_media_id' })),
+						coded('Must be a list of media ids', { code: 'not_media_ids' }),
+						!!field.required && !conditional,
+					)
 				: v.string(coded('Must be a media id', { code: 'not_media_id' }));
 		case 'slug':
 			return v.pipe(
@@ -1792,12 +2031,20 @@ function fieldSchema(field: Field, conditional = false): v.GenericSchema {
 		case 'email':
 			return v.pipe(v.string(notText), v.trim(), v.email(coded('Must be an email address', { code: 'invalid_email' })));
 		case 'url':
-			return v.pipe(v.string(notText), v.trim(), v.check(isWebUrl, coded('Must be a URL starting with http:// or https://', { code: 'invalid_url' })));
+			return v.pipe(
+				v.string(notText),
+				v.trim(),
+				v.check(isWebUrl, coded('Must be a URL starting with http:// or https://', { code: 'invalid_url' })),
+			);
 		case 'json':
 			// optional() lets an undefined key through, so a required value must be checked here
 			return v.custom((value) => value !== undefined && value !== null, required);
 		case 'color':
-			return v.pipe(v.string(notText), v.regex(colorValue, coded('Must be a colour like #1a2b3c', { code: 'invalid_color' })), v.toLowerCase());
+			return v.pipe(
+				v.string(notText),
+				v.regex(colorValue, coded('Must be a colour like #1a2b3c', { code: 'invalid_color' })),
+				v.toLowerCase(),
+			);
 		case 'datetime':
 			return v.pipe(
 				v.string(coded('Must be a date and time', { code: 'not_datetime' })),
@@ -1906,7 +2153,9 @@ function objectSchema(
 		else entries[field.name] = field.required ? schema : v.optional(v.nullable(schema));
 	}
 	const checks = partial ? [] : fields.filter((f) => f.required && f.condition);
-	const lists = partial ? [] : fields.filter((f) => f.condition && (f.type === 'group' || f.type === 'array' || f.type === 'blocks'));
+	const lists = partial
+		? []
+		: fields.filter((f) => f.condition && (f.type === 'group' || f.type === 'array' || f.type === 'blocks'));
 	const strict = v.strictObject(entries);
 	const object: v.GenericSchema = checks.length ? withChecks(strict, checks, locales) : strict;
 	if (!lists.length) return object;
@@ -1917,7 +2166,10 @@ function objectSchema(
 			dataset.value = settleConditional(lists, dataset.value, !!locales);
 			return object['~run'](dataset, config);
 		},
-		'~standard': { ...object['~standard'], validate: ((value: unknown) => settled['~run']({ value }, v.getGlobalConfig())) as never },
+		'~standard': {
+			...object['~standard'],
+			validate: ((value: unknown) => settled['~run']({ value }, v.getGlobalConfig())) as never,
+		},
 	};
 	return settled;
 }
@@ -2047,7 +2299,10 @@ export function localize(
 /** The field's label, or its name as words: `publishedOn` → "Published on". */
 export function fieldLabel(field: Field): string {
 	if (field.label) return field.label;
-	const words = field.name.replace(/_/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
+	const words = field.name
+		.replace(/_/g, ' ')
+		.replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+		.toLowerCase();
 	return words.charAt(0).toUpperCase() + words.slice(1);
 }
 

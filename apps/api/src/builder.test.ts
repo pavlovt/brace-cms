@@ -16,7 +16,14 @@ const file = () => ({
 				{ name: 'summary', type: 'text' },
 				{ name: 'code', type: 'text' },
 				{ name: 'checked', type: 'text' },
-				{ name: 'links', type: 'array', fields: [{ name: 'label', type: 'text' }, { name: 'url', type: 'url' }] },
+				{
+					name: 'links',
+					type: 'array',
+					fields: [
+						{ name: 'label', type: 'text' },
+						{ name: 'url', type: 'url' },
+					],
+				},
 			],
 		},
 		{ slug: 'notes', fields: [{ name: 'text', type: 'text' }] },
@@ -24,7 +31,9 @@ const file = () => ({
 });
 const users = { slug: 'authors', fields: [{ name: 'name', type: 'text' as const }] };
 const makeConfig = () =>
-	defineConfig({ collections: [...fromSchema(file(), { posts: { fields: { checked: { validate: () => true } } } }), users] });
+	defineConfig({
+		collections: [...fromSchema(file(), { posts: { fields: { checked: { validate: () => true } } } }), users],
+	});
 
 let dir: string;
 let schemaFile: string;
@@ -44,10 +53,15 @@ const current = async () => (await send('GET', '/api/builder')).body.current as 
 const change = async (edit: (c: any[]) => void, renames = {}, method: 'PUT' | 'POST' = 'PUT') => {
 	const collections = JSON.parse(readFileSync(schemaFile, 'utf8')).collections;
 	edit(collections);
-	return send(method, method === 'PUT' ? '/api/builder' : '/api/builder/preview', { base: await current(), collections, renames });
+	return send(method, method === 'PUT' ? '/api/builder' : '/api/builder/preview', {
+		base: await current(),
+		collections,
+		renames,
+	});
 };
 const written = () => JSON.parse(readFileSync(schemaFile, 'utf8')).collections;
-const stored = (id: string) => JSON.parse((db.prepare('SELECT data FROM entries WHERE id = ?').get(id) as { data: string }).data);
+const stored = (id: string) =>
+	JSON.parse((db.prepare('SELECT data FROM entries WHERE id = ?').get(id) as { data: string }).data);
 const create = async (data: object) => (await send('POST', '/api/posts?publish=1', data)).body.id as string;
 
 beforeEach(async () => {
@@ -70,7 +84,11 @@ describe('the content-type builder', () => {
 		const key = (await send('POST', '/api/keys', { name: 'k', access: 'write' })).body.key;
 		expect((await send('GET', '/api/builder', undefined, key)).status).toBe(403);
 		const read = (await send('GET', '/api/builder')).body;
-		expect(read).toMatchObject({ file: 'cms.schema.json', imported: ['posts', 'notes'], code: { posts: { fields: ['checked'] } } });
+		expect(read).toMatchObject({
+			file: 'cms.schema.json',
+			imported: ['posts', 'notes'],
+			code: { posts: { fields: ['checked'] } },
+		});
 		expect(read.loaded).toBe(read.current);
 	});
 
@@ -89,15 +107,23 @@ describe('the content-type builder', () => {
 		const id = await create({ title: 'One', summary: 'Short' });
 		const rename = (c: any[]) => (c[0].fields[1] = { name: 'intro', type: 'text' });
 		const preview = await change(rename, { posts: { intro: 'summary' } }, 'POST');
-		expect(preview.body).toEqual({ renamed: [{ collection: 'posts', from: 'summary', to: 'intro', entries: 1 }], removed: [], invalid: [] });
+		expect(preview.body).toEqual({
+			renamed: [{ collection: 'posts', from: 'summary', to: 'intro', entries: 1 }],
+			removed: [],
+			invalid: [],
+		});
 		expect(stored(id).summary).toBe('Short');
 		expect((await change(rename, { posts: { intro: 'summary' } })).status).toBe(200);
 		expect(stored(id)).toMatchObject({ intro: 'Short' });
-		expect((db.prepare('SELECT data FROM versions WHERE entry_id = ?').get(id) as { data: string }).data).toContain('intro');
+		expect((db.prepare('SELECT data FROM versions WHERE entry_id = ?').get(id) as { data: string }).data).toContain(
+			'intro',
+		);
 		// kept, so that production won't start until its values are moved too
 		expect(written()[0].fields[1]).toEqual({ name: 'intro', type: 'text', renamedFrom: 'summary' });
 
-		const restarted = defineConfig({ collections: [...fromSchema({ collections: written() }, { posts: { fields: { checked: {} } } }), users] });
+		const restarted = defineConfig({
+			collections: [...fromSchema({ collections: written() }, { posts: { fields: { checked: {} } } }), users],
+		});
 		app = createApp({ config: restarted, db, schemaFile });
 		expect((await change((c) => c[0].fields.push({ name: 'summary', type: 'text' }))).status).toBe(200);
 		expect(written()[0].fields[1]).toEqual({ name: 'intro', type: 'text' });
@@ -122,9 +148,12 @@ describe('the content-type builder', () => {
 	it('raises the revision of the entries whose values it moved or deleted', async () => {
 		const id = await create({ title: 'One', summary: 'Short' });
 		const other = await create({ title: 'Two' });
-		const revision = (of: string) => (db.prepare('SELECT revision FROM entries WHERE id = ?').get(of) as { revision: number }).revision;
+		const revision = (of: string) =>
+			(db.prepare('SELECT revision FROM entries WHERE id = ?').get(of) as { revision: number }).revision;
 		const [was, otherWas] = [revision(id), revision(other)];
-		expect((await change((c) => (c[0].fields = c[0].fields.filter((f: any) => f.name !== 'summary')))).status).toBe(200);
+		expect((await change((c) => (c[0].fields = c[0].fields.filter((f: any) => f.name !== 'summary')))).status).toBe(
+			200,
+		);
 		expect([revision(id), revision(other)]).toEqual([was + 1, otherWas]);
 	});
 

@@ -1,6 +1,13 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defineConfig, type Collection, type CollectionHooks, type Endpoint, type HookContext, type Module } from '@brace-cms/schema';
+import {
+	defineConfig,
+	type Collection,
+	type CollectionHooks,
+	type Endpoint,
+	type HookContext,
+	type Module,
+} from '@brace-cms/schema';
 import config from '../../../cms.config.ts';
 import { createApp } from './app.ts';
 import { openDb } from './db.ts';
@@ -63,8 +70,14 @@ const post = async (title: string) => {
 const approve = (id: string) => send('POST', `/api/posts/${id}/stage`, { stage: 'approved' });
 const draftOf = (id: string) => json(`/api/posts/${id}?draft=1`);
 const versions = (id: string) => json(`/api/posts/${id}/versions`) as Promise<{ kind: string; author: string }[]>;
-const audit = async () => (await json('/api/audit?limit=100')).docs as { action: string; entryId: string; actor: { type: string; name: string } }[];
-const rows = () => (db.prepare("SELECT COUNT(*) AS n FROM entries WHERE collection = 'posts'").get() as { n: number }).n;
+const audit = async () =>
+	(await json('/api/audit?limit=100')).docs as {
+		action: string;
+		entryId: string;
+		actor: { type: string; name: string };
+	}[];
+const rows = () =>
+	(db.prepare("SELECT COUNT(*) AS n FROM entries WHERE collection = 'posts'").get() as { n: number }).n;
 
 beforeEach(() => {
 	sent = [];
@@ -162,7 +175,9 @@ describe('before hooks', () => {
 	it('run for autosaves, restores, publishing, stages and singletons', async () => {
 		const seen: string[] = [];
 		await start({
-			beforeChange: [({ collection, operation, autosave }) => void seen.push(`${collection} ${operation}${autosave ? ' auto' : ''}`)],
+			beforeChange: [
+				({ collection, operation, autosave }) => void seen.push(`${collection} ${operation}${autosave ? ' auto' : ''}`),
+			],
 		});
 		const { id } = await post('x');
 		await send('PATCH', `/api/posts/${id}?autosave=1`, { title: 'y' });
@@ -252,7 +267,9 @@ describe('after hooks', () => {
 
 describe('hooks without a request', () => {
 	const refusePublish: CollectionHooks = {
-		beforeChange: [{ name: 'guard', handler: ({ operation, cancel }) => void (operation === 'publish' && cancel('No')) }],
+		beforeChange: [
+			{ name: 'guard', handler: ({ operation, cancel }) => void (operation === 'publish' && cancel('No')) },
+		],
 	};
 
 	it('stop a scheduled publish, which is logged', async () => {
@@ -260,7 +277,9 @@ describe('hooks without a request', () => {
 		const { id } = await post('x');
 		await approve(id);
 		await send('POST', `/api/posts/${id}/schedule`, { action: 'publish', at: soon(100) });
-		await vi.waitFor(async () => expect((await audit()).map((row) => row.action)).toContain('entry.publish_skipped'), { timeout: 5000 });
+		await vi.waitFor(async () => expect((await audit()).map((row) => row.action)).toContain('entry.publish_skipped'), {
+			timeout: 5000,
+		});
 		expect((await send('GET', `/api/posts/${id}`, undefined, '')).status).toBe(404);
 		expect(await json(`/api/posts/${id}/schedule`)).toEqual([]);
 	});
@@ -278,7 +297,11 @@ describe('hooks without a request', () => {
 	};
 
 	it('stop a whole release when they cancel one entry of it', async () => {
-		await start({ beforeChange: [({ data, operation, cancel }) => void (operation === 'publish' && data.title === 'b' && cancel('No'))] });
+		await start({
+			beforeChange: [
+				({ data, operation, cancel }) => void (operation === 'publish' && data.title === 'b' && cancel('No')),
+			],
+		});
 		const { release, ids } = await releaseOf(['a', 'b']);
 		const res = await send('POST', `/api/releases/${release}/publish`);
 		expect(res.status).toBe(422);
@@ -286,7 +309,9 @@ describe('hooks without a request', () => {
 		expect((await send('GET', `/api/posts/${ids[0]}`, undefined, '')).status).toBe(404);
 
 		await send('POST', `/api/releases/${release}/schedule`, { at: soon(100) });
-		await vi.waitFor(async () => expect((await audit()).map((row) => row.action)).toContain('release.publish_failed'), { timeout: 5000 });
+		await vi.waitFor(async () => expect((await audit()).map((row) => row.action)).toContain('release.publish_failed'), {
+			timeout: 5000,
+		});
 		expect(await json(`/api/releases/${release}`)).toMatchObject({ status: 'open', scheduledAt: null });
 	});
 
@@ -333,7 +358,9 @@ describe('ctx', () => {
 
 	it('stops a hook that keeps changing its own entry, undoing all of it', async () => {
 		await start({
-			afterChange: [async ({ id, doc, ctx }) => void (await ctx.content.update('posts', id, { title: `${doc.title}!` }))],
+			afterChange: [
+				async ({ id, doc, ctx }) => void (await ctx.content.update('posts', id, { title: `${doc.title}!` })),
+			],
 		});
 		const res = await send('POST', '/api/posts', { title: 'x' });
 		expect(res.status).toBe(500);
@@ -403,39 +430,50 @@ describe('endpoints', () => {
 describe('modules', () => {
 	/** Runs `use` in an endpoint of a module with these permissions; the error it threw, or "ok". */
 	const attempt = async (module: Partial<Module>, use: (ctx: HookContext) => Promise<unknown>) => {
-		await start({}, [], [
-			{
-				name: 'probe',
-				...module,
-				endpoints: [
-					{
-						method: 'POST',
-						path: '/probe',
-						handler: async ({ ctx }) => {
-							try {
-								await use(ctx);
-								return { said: 'ok' };
-							} catch (e) {
-								return { said: (e as Error).message };
-							}
+		await start(
+			{},
+			[],
+			[
+				{
+					name: 'probe',
+					...module,
+					endpoints: [
+						{
+							method: 'POST',
+							path: '/probe',
+							handler: async ({ ctx }) => {
+								try {
+									await use(ctx);
+									return { said: 'ok' };
+								} catch (e) {
+									return { said: (e as Error).message };
+								}
+							},
 						},
-					},
-				],
-			},
-		]);
+					],
+				},
+			],
+		);
 		return ((await (await send('POST', '/api/probe')).json()) as { said: string }).said;
 	};
 
 	it('give ctx only what they list', async () => {
-		const create = (publish?: boolean) => (ctx: HookContext) => ctx.content.create('authors', { name: 'a' }, { publish });
-		expect(await attempt({}, (ctx) => ctx.content.list('posts'))).toBe('module "probe" needs the "content:read" permission for ctx.content.list');
+		const create = (publish?: boolean) => (ctx: HookContext) =>
+			ctx.content.create('authors', { name: 'a' }, { publish });
+		expect(await attempt({}, (ctx) => ctx.content.list('posts'))).toBe(
+			'module "probe" needs the "content:read" permission for ctx.content.list',
+		);
 		expect(await attempt({ permissions: ['content:read'] }, (ctx) => ctx.content.list('posts'))).toBe('ok');
 		expect(await attempt({ permissions: ['content:read'] }, create())).toMatch(/"content:write"/);
 		expect(await attempt({ permissions: ['content:write'] }, create())).toBe('ok');
 		expect(await attempt({ permissions: ['content:write'] }, create(true))).toMatch(/"content:publish"/);
 		expect(await attempt({ permissions: ['content:write', 'content:publish'] }, create(true))).toBe('ok');
-		expect(await attempt({ permissions: ['content:write'] }, (ctx) => ctx.content.publish('posts', 'x'))).toMatch(/"content:publish"/);
-		expect(await attempt({ permissions: ['content:publish'] }, (ctx) => ctx.content.delete('posts', 'x'))).toMatch(/"content:write"/);
+		expect(await attempt({ permissions: ['content:write'] }, (ctx) => ctx.content.publish('posts', 'x'))).toMatch(
+			/"content:publish"/,
+		);
+		expect(await attempt({ permissions: ['content:publish'] }, (ctx) => ctx.content.delete('posts', 'x'))).toMatch(
+			/"content:write"/,
+		);
 		expect(await attempt({}, (ctx) => ctx.media.list())).toMatch(/"media:read"/);
 		expect(await attempt({ permissions: ['media:read'] }, (ctx) => ctx.media.list())).toBe('ok');
 	});
@@ -453,7 +491,12 @@ describe('modules', () => {
 			expect(await attempt({}, (ctx) => ctx.fetch('https://api.example.com'))).toMatch(/"network"/);
 			expect(await call('https://api.example.com/x')).toBe('ok');
 			expect(await call('https://a.b.example.org/x')).toBe('ok');
-			for (const url of ['https://example.com', 'https://example.org', 'https://badexample.org', 'https://api.example.com.evil.test']) {
+			for (const url of [
+				'https://example.com',
+				'https://example.org',
+				'https://badexample.org',
+				'https://api.example.com.evil.test',
+			]) {
 				expect(await call(url), url).toMatch(/may not call host/);
 			}
 			expect(calls).toEqual([
@@ -467,14 +510,18 @@ describe('modules', () => {
 
 	it('run their hooks for their collections, with their permissions', async () => {
 		const seen: string[] = [];
-		await start({}, [], [
-			{
-				name: 'search',
-				label: 'Search',
-				collections: ['posts'],
-				hooks: { afterChange: [({ collection }) => void seen.push(collection)] },
-			},
-		]);
+		await start(
+			{},
+			[],
+			[
+				{
+					name: 'search',
+					label: 'Search',
+					collections: ['posts'],
+					hooks: { afterChange: [({ collection }) => void seen.push(collection)] },
+				},
+			],
+		);
 		await post('x');
 		await send('PATCH', '/api/settings', { siteName: 'Site' });
 		expect(seen).toEqual(['posts']);
@@ -485,7 +532,16 @@ describe('modules', () => {
 				description: null,
 				permissions: [],
 				allowedHosts: [],
-				hooks: [{ name: 'search.afterChange[0]', kind: 'afterChange', collections: ['posts'], priority: 100, timeout: 5000, onError: 'abort' }],
+				hooks: [
+					{
+						name: 'search.afterChange[0]',
+						kind: 'afterChange',
+						collections: ['posts'],
+						priority: 100,
+						timeout: 5000,
+						onError: 'abort',
+					},
+				],
 				endpoints: [],
 			},
 		]);
@@ -495,7 +551,11 @@ describe('modules', () => {
 	it('are listed after the config’s own code', async () => {
 		await start({}, [{ method: 'GET', path: '/stats', access: 'public', handler: () => 1 }]);
 		expect(await json('/api/modules')).toEqual([
-			expect.objectContaining({ name: null, permissions: null, endpoints: [{ method: 'GET', path: '/api/stats', access: 'public' }] }),
+			expect.objectContaining({
+				name: null,
+				permissions: null,
+				endpoints: [{ method: 'GET', path: '/api/stats', access: 'public' }],
+			}),
 		]);
 	});
 });

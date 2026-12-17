@@ -30,7 +30,12 @@ test('submissions are listed, filtered, opened and deleted', async ({ page }) =>
 	await page.getByRole('link', { name: 'Clear filter' }).click();
 	await expect(page.getByRole('row').filter({ hasText: `Jon ${word}` })).toHaveCount(1);
 
-	await page.getByRole('row').filter({ hasText: `Mara ${word}` }).getByRole('link').first().click();
+	await page
+		.getByRole('row')
+		.filter({ hasText: `Mara ${word}` })
+		.getByRole('link')
+		.first()
+		.click();
 	await expect(page.getByText(`Is the ${word} running?`)).toBeVisible();
 	await page.getByRole('button', { name: 'Delete' }).click();
 	const dialog = page.getByRole('alertdialog', { name: 'Delete this submission?' });
@@ -53,9 +58,17 @@ test('deleting a submission returns to the filtered list', async ({ page }) => {
 	await page.getByRole('textbox', { name: 'Value' }).fill(word);
 	await page.getByRole('button', { name: 'Apply' }).click();
 	await expect(page.getByRole('row').filter({ hasText: `Cy ${word}` })).toHaveCount(0);
-	await page.getByRole('row').filter({ hasText: `Ana ${word}` }).getByRole('link').first().click();
+	await page
+		.getByRole('row')
+		.filter({ hasText: `Ana ${word}` })
+		.getByRole('link')
+		.first()
+		.click();
 	await page.getByRole('button', { name: 'Delete' }).click();
-	await page.getByRole('alertdialog', { name: 'Delete this submission?' }).getByRole('button', { name: 'Delete' }).click();
+	await page
+		.getByRole('alertdialog', { name: 'Delete this submission?' })
+		.getByRole('button', { name: 'Delete' })
+		.click();
 	await expect(page).toHaveURL(/\/forms\/contact\?where/);
 	await expect(page.getByRole('row').filter({ hasText: `Bo ${word}` })).toHaveCount(1);
 	await expect(page.getByRole('row').filter({ hasText: `Cy ${word}` })).toHaveCount(0);
@@ -79,7 +92,11 @@ test('submissions are exported as CSV', async ({ page }) => {
 test('each submission is emailed to the form’s inbox', async () => {
 	const word = unique('mail').split(' ')[1];
 	await submit({ name: `Notify ${word}`, email: 'n@example.com', message: 'Please write back' });
-	await expect.poll(async () => (await mailsTo('inbox@example.com')).some((m) => m.text.includes(`Notify ${word}`)), { timeout: 10_000 }).toBe(true);
+	await expect
+		.poll(async () => (await mailsTo('inbox@example.com')).some((m) => m.text.includes(`Notify ${word}`)), {
+			timeout: 10_000,
+		})
+		.toBe(true);
 });
 
 test('the form list counts the submissions', async ({ page }) => {

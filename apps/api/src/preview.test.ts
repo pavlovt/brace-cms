@@ -43,7 +43,9 @@ describe('preview tokens (unit)', () => {
 		const { token } = preview.issue(target, now);
 		const [payload, sig] = token.slice(previewPrefix.length).split('.');
 
-		const forgedPayload = Buffer.from(JSON.stringify({ collection: 'settings', id: 'settings', site: 'main', exp: now + 9_999_999 })).toString('base64url');
+		const forgedPayload = Buffer.from(
+			JSON.stringify({ collection: 'settings', id: 'settings', site: 'main', exp: now + 9_999_999 }),
+		).toString('base64url');
 		const wrongSig = `${sig.slice(0, -1)}${sig.endsWith('a') ? 'b' : 'a'}`;
 
 		for (const bad of [
@@ -76,7 +78,8 @@ describe('preview tokens (unit)', () => {
 	it('rejects legacy bp_<expiry>.<sig> tokens even when signed with the database secret', () => {
 		const db = openDb(':memory:');
 		const preview = createPreview(db);
-		const secret = (db.prepare("SELECT value FROM settings WHERE key = 'preview_secret'").get() as { value: string }).value;
+		const secret = (db.prepare("SELECT value FROM settings WHERE key = 'preview_secret'").get() as { value: string })
+			.value;
 		const futureExp = String(Date.now() + 3600_000);
 		const legacySig = createHmac('sha256', secret).update(futureExp).digest('base64url');
 		const legacyToken = `${previewPrefix}${futureExp}.${legacySig}`;
@@ -87,7 +90,8 @@ describe('preview tokens (unit)', () => {
 	it('rejects tokens with invalid claim shapes even when validly signed', () => {
 		const db = openDb(':memory:');
 		const preview = createPreview(db);
-		const secret = (db.prepare("SELECT value FROM settings WHERE key = 'preview_secret'").get() as { value: string }).value;
+		const secret = (db.prepare("SELECT value FROM settings WHERE key = 'preview_secret'").get() as { value: string })
+			.value;
 		const sign = (data: unknown) => {
 			const payload = Buffer.from(JSON.stringify(data)).toString('base64url');
 			const sig = createHmac('sha256', secret).update(payload).digest('base64url');
@@ -113,13 +117,15 @@ describe('preview tokens (unit)', () => {
 	it('rotates the secret immediately in memory and in settings', () => {
 		const db = openDb(':memory:');
 		const preview = createPreview(db);
-		const before = (db.prepare("SELECT value FROM settings WHERE key = 'preview_secret'").get() as { value: string }).value;
+		const before = (db.prepare("SELECT value FROM settings WHERE key = 'preview_secret'").get() as { value: string })
+			.value;
 		const { token: oldToken } = preview.issue(target);
 		expect(preview.verify(oldToken)).not.toBeNull();
 
 		preview.rotate();
 
-		const after = (db.prepare("SELECT value FROM settings WHERE key = 'preview_secret'").get() as { value: string }).value;
+		const after = (db.prepare("SELECT value FROM settings WHERE key = 'preview_secret'").get() as { value: string })
+			.value;
 		expect(after).not.toBe(before);
 		expect(preview.verify(oldToken)).toBeNull();
 
@@ -225,7 +231,9 @@ describe('scoped preview tokens (API)', () => {
 		const { send, initAdmin } = setup();
 		const admin = await initAdmin();
 
-		const p1 = await (await send('POST', '/api/posts?publish=1', { title: 'Post 1', internal: 'hidden' }, admin)).json();
+		const p1 = await (
+			await send('POST', '/api/posts?publish=1', { title: 'Post 1', internal: 'hidden' }, admin)
+		).json();
 		await send('PATCH', `/api/posts/${p1.id}`, { title: 'Post 1 Draft' }, admin);
 		const p2 = await (await send('POST', '/api/posts?publish=1', { title: 'Post 2 Published' }, admin)).json();
 		await send('PATCH', `/api/posts/${p2.id}`, { title: 'Post 2 Draft' }, admin);
@@ -335,7 +343,9 @@ describe('scoped preview tokens (API)', () => {
 		await send('PATCH', '/api/settings?site=main', { tagline: 'Main Tag' }, admin);
 		const shared = await (await send('POST', '/api/shared-pages?site=shop', { title: 'Shared Draft' }, admin)).json();
 
-		const { token: shopToken } = await (await send('POST', `/api/posts/${shopPost.id}/preview?site=shop`, undefined, admin)).json();
+		const { token: shopToken } = await (
+			await send('POST', `/api/posts/${shopPost.id}/preview?site=shop`, undefined, admin)
+		).json();
 		expect((await send('GET', `/api/posts/${shopPost.id}?draft=1&site=shop`, undefined, shopToken)).status).toBe(200);
 		// Refused on another site (?site=main or default site without ?site=)
 		expect((await send('GET', `/api/posts/${shopPost.id}?draft=1&site=main`, undefined, shopToken)).status).toBe(403);
@@ -354,14 +364,22 @@ describe('scoped preview tokens (API)', () => {
 		expect(hostWrong.status).toBe(403);
 
 		// Per-site singleton
-		const { token: shopSettingsToken } = await (await send('POST', '/api/settings/preview?site=shop', undefined, admin)).json();
+		const { token: shopSettingsToken } = await (
+			await send('POST', '/api/settings/preview?site=shop', undefined, admin)
+		).json();
 		expect((await send('GET', '/api/settings?draft=1&site=shop', undefined, shopSettingsToken)).status).toBe(200);
 		expect((await send('GET', '/api/settings?draft=1&site=main', undefined, shopSettingsToken)).status).toBe(403);
 
 		// Shared collection issued for shop still refuses main
-		const { token: sharedToken } = await (await send('POST', `/api/shared-pages/${shared.id}/preview?site=shop`, undefined, admin)).json();
-		expect((await send('GET', `/api/shared-pages/${shared.id}?draft=1&site=shop`, undefined, sharedToken)).status).toBe(200);
-		expect((await send('GET', `/api/shared-pages/${shared.id}?draft=1&site=main`, undefined, sharedToken)).status).toBe(403);
+		const { token: sharedToken } = await (
+			await send('POST', `/api/shared-pages/${shared.id}/preview?site=shop`, undefined, admin)
+		).json();
+		expect((await send('GET', `/api/shared-pages/${shared.id}?draft=1&site=shop`, undefined, sharedToken)).status).toBe(
+			200,
+		);
+		expect((await send('GET', `/api/shared-pages/${shared.id}?draft=1&site=main`, undefined, sharedToken)).status).toBe(
+			403,
+		);
 	});
 
 	it('populate returns only published data for relations and respects normal published visibility', async () => {
@@ -374,14 +392,21 @@ describe('scoped preview tokens (API)', () => {
 
 		// Author published pointing to pubOrg, then edited in draft to change name and point to draftOrg
 		const author = await (
-			await send('POST', '/api/authors?publish=1', { name: 'Published Author', secretEmail: 'a@example.test', org: pubOrg.id }, admin)
+			await send(
+				'POST',
+				'/api/authors?publish=1',
+				{ name: 'Published Author', secretEmail: 'a@example.test', org: pubOrg.id },
+				admin,
+			)
 		).json();
 		await send('PATCH', `/api/authors/${author.id}`, { name: 'Draft Author', org: draftOrg.id }, admin);
 
 		const draftAuthor = await (await send('POST', '/api/authors', { name: 'Never Published Author' }, admin)).json();
 		const privNote = await (await send('POST', '/api/notes?publish=1', { text: 'Private Note' }, admin)).json();
 		const gated = await (await send('POST', '/api/gated?publish=1', { secret: 'Top Secret' }, admin)).json();
-		const relatedPost = await (await send('POST', '/api/posts?publish=1', { title: 'Related Published' }, admin)).json();
+		const relatedPost = await (
+			await send('POST', '/api/posts?publish=1', { title: 'Related Published' }, admin)
+		).json();
 		await send('PATCH', `/api/posts/${relatedPost.id}`, { title: 'Related Draft' }, admin);
 
 		// Post draft points to published author (edited in draft), private note, gated entry, and published related post (edited in draft)
@@ -460,8 +485,12 @@ describe('scoped preview tokens (API)', () => {
 
 		// API key permissions: read key & wrongly-scoped write key refused; rightly-scoped write key allowed
 		const readKey = (await (await send('POST', '/api/keys', { name: 'r', access: 'read' }, admin)).json()).key;
-		const notesKey = (await (await send('POST', '/api/keys', { name: 'wn', access: 'write', collections: ['notes'] }, admin)).json()).key;
-		const postsKey = (await (await send('POST', '/api/keys', { name: 'wp', access: 'write', collections: ['posts'] }, admin)).json()).key;
+		const notesKey = (
+			await (await send('POST', '/api/keys', { name: 'wn', access: 'write', collections: ['notes'] }, admin)).json()
+		).key;
+		const postsKey = (
+			await (await send('POST', '/api/keys', { name: 'wp', access: 'write', collections: ['posts'] }, admin)).json()
+		).key;
 
 		expect((await send('POST', `/api/posts/${postA.id}/preview`, undefined, readKey)).status).toBe(403);
 		expect((await send('POST', `/api/posts/${postA.id}/preview`, undefined, notesKey)).status).toBe(403);
@@ -470,7 +499,13 @@ describe('scoped preview tokens (API)', () => {
 		// Site-restricted role cannot mint preview links for disallowed sites
 		const siteCfg = defineConfig({
 			sites: [{ name: 'main' }, { name: 'shop' }],
-			roles: { 'shop-only': { label: 'Shop', sites: ['shop'], collections: { posts: ['read', 'update'], settings: ['read', 'update'] } } },
+			roles: {
+				'shop-only': {
+					label: 'Shop',
+					sites: ['shop'],
+					collections: { posts: ['read', 'update'], settings: ['read', 'update'] },
+				},
+			},
 			collections: [
 				{
 					slug: 'settings',
@@ -493,9 +528,15 @@ describe('scoped preview tokens (API)', () => {
 		await multi.send('PATCH', '/api/settings?site=main', { title: 'MS' }, mAdmin);
 		await multi.send('PATCH', '/api/settings?site=shop', { title: 'SS' }, mAdmin);
 
-		expect((await multi.send('POST', `/api/posts/${mPost.id}/preview?site=main`, undefined, shopUser)).status).toBe(403);
-		expect((await multi.send('POST', `/api/posts/${mPost.id}/preview?site=shop`, undefined, shopUser)).status).toBe(404);
-		expect((await multi.send('POST', `/api/posts/${sPost.id}/preview?site=shop`, undefined, shopUser)).status).toBe(200);
+		expect((await multi.send('POST', `/api/posts/${mPost.id}/preview?site=main`, undefined, shopUser)).status).toBe(
+			403,
+		);
+		expect((await multi.send('POST', `/api/posts/${mPost.id}/preview?site=shop`, undefined, shopUser)).status).toBe(
+			404,
+		);
+		expect((await multi.send('POST', `/api/posts/${sPost.id}/preview?site=shop`, undefined, shopUser)).status).toBe(
+			200,
+		);
 		expect((await multi.send('POST', '/api/settings/preview?site=main', undefined, shopUser)).status).toBe(403);
 		expect((await multi.send('POST', '/api/settings/preview?site=shop', undefined, shopUser)).status).toBe(200);
 	});
@@ -569,7 +610,10 @@ describe('scoped preview tokens (API)', () => {
 				})
 			).json()
 		).token as string;
-		expect((await app1.request('/api/preview/rotate', { method: 'POST', headers: { authorization: `Bearer ${admin}` } })).status).toBe(200);
+		expect(
+			(await app1.request('/api/preview/rotate', { method: 'POST', headers: { authorization: `Bearer ${admin}` } }))
+				.status,
+		).toBe(200);
 		const newPreview = (
 			await (
 				await app1.request(`/api/posts/${post.id}/preview`, {
@@ -581,8 +625,14 @@ describe('scoped preview tokens (API)', () => {
 
 		// New app instance on the same DB preserves the rotated secret
 		const app2 = createApp({ config: cfg, db });
-		expect((await app2.request(`/api/posts/${post.id}?draft=1`, { headers: { authorization: `Bearer ${oldPreview}` } })).status).toBe(401);
-		expect((await app2.request(`/api/posts/${post.id}?draft=1`, { headers: { authorization: `Bearer ${newPreview}` } })).status).toBe(200);
+		expect(
+			(await app2.request(`/api/posts/${post.id}?draft=1`, { headers: { authorization: `Bearer ${oldPreview}` } }))
+				.status,
+		).toBe(401);
+		expect(
+			(await app2.request(`/api/posts/${post.id}?draft=1`, { headers: { authorization: `Bearer ${newPreview}` } }))
+				.status,
+		).toBe(200);
 	});
 
 	it('does not leak ancestor draft slugs through treePath to scoped preview tokens', async () => {
@@ -640,7 +690,12 @@ describe('scoped preview tokens (API)', () => {
 			})
 		).json();
 		const childPreview = (
-			await (await app.request(`/api/pages/${child.id}/preview`, { method: 'POST', headers: { authorization: `Bearer ${admin}` } })).json()
+			await (
+				await app.request(`/api/pages/${child.id}/preview`, {
+					method: 'POST',
+					headers: { authorization: `Bearer ${admin}` },
+				})
+			).json()
 		).token as string;
 		const childDoc = await (
 			await app.request(`/api/pages/${child.id}?draft=1`, { headers: { authorization: `Bearer ${childPreview}` } })
@@ -663,10 +718,17 @@ describe('scoped preview tokens (API)', () => {
 			})
 		).json();
 		const privPreview = (
-			await (await app.request(`/api/private-pages/${privChild.id}/preview`, { method: 'POST', headers: { authorization: `Bearer ${admin}` } })).json()
+			await (
+				await app.request(`/api/private-pages/${privChild.id}/preview`, {
+					method: 'POST',
+					headers: { authorization: `Bearer ${admin}` },
+				})
+			).json()
 		).token as string;
 		const privChildDoc = await (
-			await app.request(`/api/private-pages/${privChild.id}?draft=1`, { headers: { authorization: `Bearer ${privPreview}` } })
+			await app.request(`/api/private-pages/${privChild.id}?draft=1`, {
+				headers: { authorization: `Bearer ${privPreview}` },
+			})
 		).json();
 		expect(privChildDoc.path).toBeNull();
 	});

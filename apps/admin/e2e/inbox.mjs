@@ -16,9 +16,13 @@ function parse(raw, to) {
 	const head = raw.slice(0, split).replace(/\r\n[ \t]+/g, ' ');
 	const header = (name) => head.match(new RegExp(`^${name}: (.*)$`, 'mi'))?.[1] ?? '';
 	// the subject may be an encoded word: =?utf-8?B?...?=
-	const subject = header('Subject').replace(/=\?utf-8\?B\?([^?]*)\?=/gi, (_, b64) => Buffer.from(b64, 'base64').toString('utf8'));
+	const subject = header('Subject').replace(/=\?utf-8\?B\?([^?]*)\?=/gi, (_, b64) =>
+		Buffer.from(b64, 'base64').toString('utf8'),
+	);
 	const body = raw.slice(split + 4).replace(/\r\n/g, '');
-	const text = /base64/i.test(header('Content-Transfer-Encoding')) ? Buffer.from(body, 'base64').toString('utf8') : body;
+	const text = /base64/i.test(header('Content-Transfer-Encoding'))
+		? Buffer.from(body, 'base64').toString('utf8')
+		: body;
 	return { to, subject, text };
 }
 
@@ -70,4 +74,6 @@ createHttpServer((req, res) => {
 	}
 	res.setHeader('content-type', 'application/json');
 	res.end(JSON.stringify(req.url === '/hooks' ? hooks : messages));
-}).listen(httpPort, '127.0.0.1', () => console.log(`e2e inbox: smtp://127.0.0.1:${smtpPort}, read at http://127.0.0.1:${httpPort}`));
+}).listen(httpPort, '127.0.0.1', () =>
+	console.log(`e2e inbox: smtp://127.0.0.1:${smtpPort}, read at http://127.0.0.1:${httpPort}`),
+);

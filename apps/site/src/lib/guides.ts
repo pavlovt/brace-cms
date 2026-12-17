@@ -1,13 +1,31 @@
 import { Marked } from 'marked';
 
 // the guides are the markdown files in docs/guide at the repository root, read at build time
-const files = import.meta.glob('../../../../docs/guide/*.md', { query: '?raw', import: 'default', eager: true }) as Record<
-	string,
-	string
->;
+const files = import.meta.glob('../../../../docs/guide/*.md', {
+	query: '?raw',
+	import: 'default',
+	eager: true,
+}) as Record<string, string>;
 
 /** The guides in reading order. */
-const order = ['getting-started', 'content-model', 'builder', 'publishing', 'media', 'access', 'security', 'visitors', 'webhooks', 'forms', 'hooks', 'automations', 'api', 'types', 'performance', 'deployment'];
+const order = [
+	'getting-started',
+	'content-model',
+	'builder',
+	'publishing',
+	'media',
+	'access',
+	'security',
+	'visitors',
+	'webhooks',
+	'forms',
+	'hooks',
+	'automations',
+	'api',
+	'types',
+	'performance',
+	'deployment',
+];
 
 export const repo = 'https://github.com/pavlovt/brace-cms';
 
@@ -18,7 +36,11 @@ export const guides: Guide[] = order.map((slug) => {
 	if (!source) throw new Error(`docs/guide/${slug}.md is missing`);
 	const title = source.match(/^# (.+)$/m)?.[1] ?? slug;
 	// the first paragraph after the title
-	const intro = source.split(/\n\s*\n/).find((block) => block.trim() && !block.startsWith('#'))?.trim() ?? '';
+	const intro =
+		source
+			.split(/\n\s*\n/)
+			.find((block) => block.trim() && !block.startsWith('#'))
+			?.trim() ?? '';
 	return { slug, title, intro, source };
 });
 

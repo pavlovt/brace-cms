@@ -124,9 +124,18 @@ export function createScheduler(
 		/** Sets when to publish or unpublish an entry, replacing an earlier time for the same action. */
 		add(collection: string, entryId: string, action: ScheduledAction, at: Date, author: string | null): Schedule {
 			removeSame.run(collection, entryId, action);
-			const { lastInsertRowid } = insert.run(collection, entryId, action, at.toISOString(), author, new Date().toISOString());
+			const { lastInsertRowid } = insert.run(
+				collection,
+				entryId,
+				action,
+				at.toISOString(),
+				author,
+				new Date().toISOString(),
+			);
 			arm();
-			return toSchedule(db.prepare('SELECT * FROM schedules WHERE id = ?').get(lastInsertRowid) as unknown as ScheduleRow);
+			return toSchedule(
+				db.prepare('SELECT * FROM schedules WHERE id = ?').get(lastInsertRowid) as unknown as ScheduleRow,
+			);
 		},
 		forEntry: (collection: string, entryId: string) =>
 			(forEntry.all(collection, entryId) as unknown as ScheduleRow[]).map(toSchedule),

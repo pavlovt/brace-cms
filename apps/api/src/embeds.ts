@@ -23,7 +23,8 @@ const endpoints: Record<Exclude<EmbedProvider, 'mastodon'>, string> = {
 	bluesky: 'https://embed.bsky.app/oembed',
 };
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isObject = (value: unknown): value is Record<string, unknown> =>
+	typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** What to store for one embed value; undefined leaves it as it is. */
 type OnEmbed = (value: unknown, path: string) => Promise<Embed | undefined>;
@@ -72,8 +73,17 @@ async function eachEmbed(fields: Field[], doc: Record<string, unknown>, onEmbed:
 }
 
 /** `allowPrivate` lets a Mastodon server be at a private address, as `webhooks.allowPrivate` says. */
-export function createEmbeds({ mastodon, fetchFn, allowPrivate = false }: { mastodon: string[]; fetchFn?: typeof fetch; allowPrivate?: boolean }) {
-	const send = fetchFn ?? ((url: string, init: SafeInit) => safeFetch(url, { ...init, allowPrivate, maxBytes: maxAnswer }));
+export function createEmbeds({
+	mastodon,
+	fetchFn,
+	allowPrivate = false,
+}: {
+	mastodon: string[];
+	fetchFn?: typeof fetch;
+	allowPrivate?: boolean;
+}) {
+	const send =
+		fetchFn ?? ((url: string, init: SafeInit) => safeFetch(url, { ...init, allowPrivate, maxBytes: maxAnswer }));
 	async function lookUp(url: string, provider: EmbedProvider): Promise<Embed> {
 		const endpoint = provider === 'mastodon' ? `https://${new URL(url).hostname}/api/oembed` : endpoints[provider];
 		const res = await send(`${endpoint}?format=json&url=${encodeURIComponent(url)}`, {
@@ -123,7 +133,12 @@ export function createEmbeds({ mastodon, fetchFn, allowPrivate = false }: { mast
 		let lookups = 0;
 
 		const embedOf = async (value: unknown, path: string): Promise<Embed | undefined> => {
-			const url = typeof value === 'string' ? value.trim() : isObject(value) && typeof value.url === 'string' ? value.url.trim() : '';
+			const url =
+				typeof value === 'string'
+					? value.trim()
+					: isObject(value) && typeof value.url === 'string'
+						? value.url.trim()
+						: '';
 			const stored = known.get(url);
 			if (stored) return stored;
 			const provider = embedProvider(url, mastodon);

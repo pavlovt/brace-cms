@@ -58,7 +58,11 @@ const maxLimit = 200;
  */
 export function createAudit(
 	db: DatabaseSync,
-	{ days = 365, trustProxy = false, actorOf }: { days?: number; trustProxy?: boolean | number; actorOf: (c: Context) => Actor },
+	{
+		days = 365,
+		trustProxy = false,
+		actorOf,
+	}: { days?: number; trustProxy?: boolean | number; actorOf: (c: Context) => Actor },
 ) {
 	const insert = db.prepare(
 		'INSERT INTO audit_log (at, actor_type, actor, actor_id, action, collection, entry_id, details, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -71,7 +75,11 @@ export function createAudit(
 	let prunedAt = 0;
 
 	/** Writes one row. `from` is where the request came from, when there was one. */
-	function write(actor: Actor, value: AuditNote, from: { ip: string | null; userAgent: string | null } = { ip: null, userAgent: null }) {
+	function write(
+		actor: Actor,
+		value: AuditNote,
+		from: { ip: string | null; userAgent: string | null } = { ip: null, userAgent: null },
+	) {
 		const now = Date.now();
 		const at = new Date(now).toISOString();
 		if (now - prunedAt > 86_400_000) {
@@ -119,7 +127,10 @@ export function createAudit(
 		// a call from the admin in the same process has no socket, and sends the browser's address itself
 		const fromAdmin = (c.env as { braceAdmin?: boolean } | undefined)?.braceAdmin === true;
 		if (fromAdmin) {
-			const client = header?.split(',').map((s) => s.trim()).filter(Boolean)[0];
+			const client = header
+				?.split(',')
+				.map((s) => s.trim())
+				.filter(Boolean)[0];
 			return client ?? remote;
 		}
 		return forwardedHop(header, trustedHops(trustProxy)) ?? remote;
@@ -131,7 +142,8 @@ export function createAudit(
 		const method = c.req.method;
 		// reads aren't logged, but an action that must be (a visitor's data export) asks to be
 		const asked = c.get('audit' as never) as AuditNote | undefined;
-		if ((method === 'GET' || method === 'HEAD' || method === 'OPTIONS') && !(asked?.always && c.res.status < 400)) return;
+		if ((method === 'GET' || method === 'HEAD' || method === 'OPTIONS') && !(asked?.always && c.res.status < 400))
+			return;
 		// every MCP message is a POST, and the changes one makes are requests of their own
 		if (c.req.path === '/api/mcp') return;
 		// asks what a change would do, and changes nothing
@@ -146,7 +158,8 @@ export function createAudit(
 		if (noted && !ok && !noted.always) return;
 		const value: AuditNote = noted ?? { action: `${method} ${c.req.path}` };
 		const actor = actorOf(c);
-		const who: Actor = value.actor && actor.type === 'anonymous' ? { type: 'anonymous', name: value.actor, id: null } : actor;
+		const who: Actor =
+			value.actor && actor.type === 'anonymous' ? { type: 'anonymous', name: value.actor, id: null } : actor;
 		write(who, value, { ip: addressOf(c), userAgent: c.req.header('user-agent')?.slice(0, 300) ?? null });
 	});
 
@@ -178,7 +191,9 @@ export function createAudit(
 		const limit = Math.min(Math.max(Number(c.req.query('limit')) || 50, 1), maxLimit);
 		const page = Math.max(Number(c.req.query('page')) || 1, 1);
 		const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-		const { total } = db.prepare(`SELECT count(*) AS total FROM audit_log ${whereSql}`).get(...params) as { total: number };
+		const { total } = db.prepare(`SELECT count(*) AS total FROM audit_log ${whereSql}`).get(...params) as {
+			total: number;
+		};
 		const rows = db
 			.prepare(`SELECT * FROM audit_log ${whereSql} ORDER BY id DESC LIMIT ? OFFSET ?`)
 			.all(...params, limit, (page - 1) * limit) as unknown as AuditRow[];

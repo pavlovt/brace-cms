@@ -65,8 +65,10 @@ type DefinitionRow = { id: string; definition: string; created_at: string };
 type LogLine = { action: string; ok: boolean; error?: string; delivery?: number };
 type Stored = Trigger & { depth: number; at: string };
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
-const isEmpty = (value: unknown) => value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length);
+const isObject = (value: unknown): value is Record<string, unknown> =>
+	typeof value === 'object' && value !== null && !Array.isArray(value);
+const isEmpty = (value: unknown) =>
+	value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length);
 const lower = (text: string) => text.replace(/[A-Z]+/g, (part) => part.toLowerCase());
 
 /** One condition, with the meaning the same operator has in `where`. */
@@ -97,15 +99,19 @@ export function holds(kind: FilterKind, op: string, value: unknown, wanted: unkn
 /** The text of a placeholder replaced by what it names; a text that is only a placeholder keeps the value's type. */
 export function render(input: unknown, values: Record<string, unknown>): unknown {
 	const lookup = (path: string) =>
-		path.split('.').reduce<unknown>((at, key) => (isObject(at) && Object.hasOwn(at, key) ? at[key] : undefined), values);
-	const text = (value: unknown) => (value === undefined || value === null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value));
+		path
+			.split('.')
+			.reduce<unknown>((at, key) => (isObject(at) && Object.hasOwn(at, key) ? at[key] : undefined), values);
+	const text = (value: unknown) =>
+		value === undefined || value === null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
 	if (typeof input === 'string') {
 		const whole = input.match(/^\{\{\s*([\w.-]+)\s*\}\}$/);
 		if (whole) return lookup(whole[1]) ?? '';
 		return input.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (_, path: string) => text(lookup(path)));
 	}
 	if (Array.isArray(input)) return input.map((one) => render(one, values));
-	if (isObject(input)) return Object.fromEntries(Object.entries(input).map(([key, value]) => [key, render(value, values)]));
+	if (isObject(input))
+		return Object.fromEntries(Object.entries(input).map(([key, value]) => [key, render(value, values)]));
 	return input;
 }
 
@@ -164,7 +170,9 @@ export function createAutomations(
 	);
 	const nextRun = db.prepare("SELECT * FROM automation_runs WHERE status = 'pending' ORDER BY id LIMIT 1");
 	const saveRun = db.prepare('UPDATE automation_runs SET step = ?, log = ? WHERE id = ?');
-	const endRun = db.prepare('UPDATE automation_runs SET status = ?, step = ?, log = ?, trigger = ?, finished_at = ? WHERE id = ?');
+	const endRun = db.prepare(
+		'UPDATE automation_runs SET status = ?, step = ?, log = ?, trigger = ?, finished_at = ? WHERE id = ?',
+	);
 	const runsOf = db.prepare('SELECT * FROM automation_runs WHERE automation_id = ? ORDER BY id DESC LIMIT ?');
 
 	const fromRow = (row: DefinitionRow): Found => ({ id: row.id, source: 'db', definition: JSON.parse(row.definition) });
@@ -185,8 +193,9 @@ export function createAutomations(
 		return out;
 	};
 	const fieldsOf = (trigger: Trigger) =>
-		(trigger.form ? config.forms?.find((f) => f.slug === trigger.form)?.fields : config.collections.find((c) => c.slug === trigger.collection)?.fields) ??
-		[];
+		(trigger.form
+			? config.forms?.find((f) => f.slug === trigger.form)?.fields
+			: config.collections.find((c) => c.slug === trigger.collection)?.fields) ?? [];
 
 	/** Each condition of an automation with whether it holds for what happened. */
 	function conditions(definition: Automation, trigger: Trigger) {
@@ -201,12 +210,22 @@ export function createAutomations(
 			}
 		}
 		if (definition.changed) {
-			checks.push({ name: `changed: ${definition.changed.join(', ')}`, ok: definition.changed.some((n) => trigger.changed?.includes(n)) });
+			checks.push({
+				name: `changed: ${definition.changed.join(', ')}`,
+				ok: definition.changed.some((n) => trigger.changed?.includes(n)),
+			});
 		}
 		if (definition.roles) {
-			checks.push({ name: `by: ${definition.roles.join(', ')}`, ok: !!trigger.user && definition.roles.includes(trigger.user.role) });
+			checks.push({
+				name: `by: ${definition.roles.join(', ')}`,
+				ok: !!trigger.user && definition.roles.includes(trigger.user.role),
+			});
 		}
-		if (definition.sites) checks.push({ name: `site: ${definition.sites.join(', ')}`, ok: !!trigger.site && definition.sites.includes(trigger.site) });
+		if (definition.sites)
+			checks.push({
+				name: `site: ${definition.sites.join(', ')}`,
+				ok: !!trigger.site && definition.sites.includes(trigger.site),
+			});
 		return checks;
 	}
 
@@ -272,7 +291,8 @@ export function createAutomations(
 			const to = new Set<string>();
 			let reason: string | undefined;
 			for (const one of [action.email.to].flat()) {
-				if (one.startsWith('role:')) for (const user of usersWith.all(one.slice(5)) as { email: string }[]) to.add(user.email);
+				if (one.startsWith('role:'))
+					for (const user of usersWith.all(one.slice(5)) as { email: string }[]) to.add(user.email);
 				else if (emailAllowed(one, config.automationTargets?.emails)) to.add(one);
 				else reason = `"${one}" is not an allowed address`;
 			}
@@ -285,19 +305,29 @@ export function createAutomations(
 			const { changed, depth, ...data } = trigger as Stored;
 			// a call to another server has no reader whose rights could be checked: fields with an access.read rule stay out
 			const guarded = trigger.entry
-				? config.collections.find((c) => c.slug === trigger.collection)?.fields.filter((f) => f.access?.read).map((f) => f.name)
+				? config.collections
+						.find((c) => c.slug === trigger.collection)
+						?.fields.filter((f) => f.access?.read)
+						.map((f) => f.name)
 				: undefined;
 			if (guarded?.length) {
 				const entry = Object.fromEntries(Object.entries(trigger.entry!).filter(([name]) => !guarded.includes(name)));
 				data.entry = entry;
 				values.entry = flat(entry, fieldsOf(trigger));
 			}
-			const body = action.webhook.body === undefined ? { automation: definition.name, ...data } : render(action.webhook.body, values);
+			const body =
+				action.webhook.body === undefined
+					? { automation: definition.name, ...data }
+					: render(action.webhook.body, values);
 			return { type, reason: undefined, rendered: { url: action.webhook.url, body } };
 		}
 		if ('set' in action) return { type, reason: mayNot('update'), rendered: render(action.set, values) };
 		if ('create' in action) {
-			return { type, reason: mayNot('create'), rendered: { collection: target, data: render(action.create.data, values) } };
+			return {
+				type,
+				reason: mayNot('create'),
+				rendered: { collection: target, data: render(action.create.data, values) },
+			};
 		}
 		if ('publish' in action || 'unpublish' in action) return { type, reason: mayNot('publish'), rendered: true };
 		return { type, reason: mayNot('update'), rendered: { stage: action.stage } };
@@ -317,7 +347,9 @@ export function createAutomations(
 			return { action: ready.type, ok: true, delivery: enqueueWebhook(url, body, `automation:${found.id}`) };
 		}
 		// the rest are requests to the API, so they meet the same checks and hooks as anyone's
-		const collection = config.collections.find((c) => c.slug === ('create' in action ? action.create.collection : trigger.collection))!;
+		const collection = config.collections.find(
+			(c) => c.slug === ('create' in action ? action.create.collection : trigger.collection),
+		)!;
 		const site = config.sites && trigger.site ? `?site=${encodeURIComponent(trigger.site)}` : '';
 		const base = `/api/${collection.slug}`;
 		const one = collection.single ? base : `${base}/${trigger.id}`;
@@ -383,7 +415,10 @@ export function createAutomations(
 		if (!db.isOpen) return;
 		// what the entry or the form said isn't kept once the run is over
 		const { entry: _, submission, ...rest } = stored;
-		const kept = { ...rest, ...(submission ? { submission: { id: submission.id, createdAt: submission.createdAt } } : {}) };
+		const kept = {
+			...rest,
+			...(submission ? { submission: { id: submission.id, createdAt: submission.createdAt } } : {}),
+		};
 		const now = new Date().toISOString();
 		endRun.run(status, step, JSON.stringify(log), JSON.stringify(kept), now, row.id);
 		db.prepare(
@@ -435,7 +470,9 @@ export function createAutomations(
 	function start() {
 		const days = config.audit?.days ?? 365;
 		const before = new Date(Date.now() - days * 86_400_000).toISOString();
-		const prune = db.prepare("DELETE FROM automation_runs WHERE id IN (SELECT id FROM automation_runs WHERE status != 'pending' AND created_at < ? LIMIT ?)");
+		const prune = db.prepare(
+			"DELETE FROM automation_runs WHERE id IN (SELECT id FROM automation_runs WHERE status != 'pending' AND created_at < ? LIMIT ?)",
+		);
 		inBatches(db, () => Number(prune.run(before, batchSize).changes));
 		setInterval(() => tick(), checkEveryMs).unref();
 		setImmediate(() => tick());
@@ -473,7 +510,9 @@ export function createAutomations(
 	routes.get('/manual', async (c) => {
 		const collection = c.req.query('collection') ?? '';
 		if (!(await mayRun(c, collection, null))) return c.json({ error: 'forbidden' }, 403);
-		const manual = enabled().filter((a) => a.definition.on.event === 'manual' && a.definition.on.collection === collection);
+		const manual = enabled().filter(
+			(a) => a.definition.on.event === 'manual' && a.definition.on.collection === collection,
+		);
 		return c.json(manual.map((a) => ({ id: a.id, name: a.definition.name })));
 	});
 
@@ -484,13 +523,9 @@ export function createAutomations(
 		const id = randomUUID();
 		const now = new Date().toISOString();
 		const user = (c.get('principal' as never) as { user?: User }).user;
-		db.prepare('INSERT INTO automations (id, definition, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run(
-			id,
-			JSON.stringify(input),
-			user?.id ?? null,
-			now,
-			now,
-		);
+		db.prepare(
+			'INSERT INTO automations (id, definition, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+		).run(id, JSON.stringify(input), user?.id ?? null, now, now);
 		note(c, { action: 'automation.create', collection: 'automations', entryId: id, details: { definition: input } });
 		tick();
 		return c.json(view(find(id)!), 201);
@@ -499,18 +534,33 @@ export function createAutomations(
 	/** Tries a definition against an entry or submission data: what would happen, with nothing done. */
 	routes.post('/test', async (c) => {
 		const body: any = await c.req.json();
-		const definition = (typeof body?.automation === 'string' ? find(body.automation)?.definition : body?.automation) as Automation | undefined;
+		const definition = (typeof body?.automation === 'string' ? find(body.automation)?.definition : body?.automation) as
+			| Automation
+			| undefined;
 		if (!definition) return c.json({ error: 'not_found' }, 404);
 		const issues = checkAutomation(definition, config);
 		if (issues.length) return invalid(c, issues);
 		const { on } = definition;
 		const user = (c.get('principal' as never) as { user?: User }).user ?? null;
-		let what: Trigger = { event: on.event, site: null, user: user && { email: user.email, role: user.role }, changed: definition.changed };
+		let what: Trigger = {
+			event: on.event,
+			site: null,
+			user: user && { email: user.email, role: user.role },
+			changed: definition.changed,
+		};
 		if (on.collection) {
 			const found = entry(on.collection, typeof body.id === 'string' ? body.id : '');
 			if (!found) return c.json({ error: 'not_found' }, 404);
 			const stage = found.doc.stage as string | undefined;
-			what = { ...what, collection: on.collection, id: String(found.doc.id), entry: found.doc, site: found.site, stage, from: stage };
+			what = {
+				...what,
+				collection: on.collection,
+				id: String(found.doc.id),
+				entry: found.doc,
+				site: found.site,
+				stage,
+				from: stage,
+			};
 		}
 		if (on.form) {
 			const data = isObject(body.form) ? body.form : {};
@@ -532,10 +582,19 @@ export function createAutomations(
 		const input = await c.req.json();
 		const issues = problems(input, found.id);
 		if (issues.length) return invalid(c, issues);
-		db.prepare('UPDATE automations SET definition = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(input), new Date().toISOString(), found.id);
+		db.prepare('UPDATE automations SET definition = ?, updated_at = ? WHERE id = ?').run(
+			JSON.stringify(input),
+			new Date().toISOString(),
+			found.id,
+		);
 		// a changed schedule starts counting from now
 		db.prepare('DELETE FROM automation_schedules WHERE automation_id = ?').run(found.id);
-		note(c, { action: 'automation.update', collection: 'automations', entryId: found.id, details: { definition: input } });
+		note(c, {
+			action: 'automation.update',
+			collection: 'automations',
+			entryId: found.id,
+			details: { definition: input },
+		});
 		tick();
 		return c.json(view(find(found.id)!));
 	});
@@ -546,13 +605,20 @@ export function createAutomations(
 		if (found.source === 'config') return c.json({ error: 'read_only' }, 409);
 		const owner = `automation:${found.id}`;
 		transaction(db, () => {
-			db.prepare('DELETE FROM webhook_attempts WHERE delivery_id IN (SELECT id FROM webhook_deliveries WHERE webhook_id = ?)').run(owner);
+			db.prepare(
+				'DELETE FROM webhook_attempts WHERE delivery_id IN (SELECT id FROM webhook_deliveries WHERE webhook_id = ?)',
+			).run(owner);
 			db.prepare('DELETE FROM webhook_deliveries WHERE webhook_id = ?').run(owner);
 			db.prepare('DELETE FROM automation_runs WHERE automation_id = ?').run(found.id);
 			db.prepare('DELETE FROM automation_schedules WHERE automation_id = ?').run(found.id);
 			db.prepare('DELETE FROM automations WHERE id = ?').run(found.id);
 		});
-		note(c, { action: 'automation.delete', collection: 'automations', entryId: found.id, details: { name: found.definition.name } });
+		note(c, {
+			action: 'automation.delete',
+			collection: 'automations',
+			entryId: found.id,
+			details: { name: found.definition.name },
+		});
 		return c.body(null, 204);
 	});
 
@@ -587,7 +653,8 @@ export function createAutomations(
 
 	routes.post('/:id/run', async (c) => {
 		const found = find(c.req.param('id'));
-		if (!found || found.definition.on.event !== 'manual' || found.definition.enabled === false) return c.json({ error: 'not_found' }, 404);
+		if (!found || found.definition.on.event !== 'manual' || found.definition.enabled === false)
+			return c.json({ error: 'not_found' }, 404);
 		const collection = found.definition.on.collection!;
 		const body: any = await c.req.json().catch(() => ({}));
 		const target = entry(collection, typeof body?.id === 'string' ? body.id : '');

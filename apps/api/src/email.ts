@@ -48,7 +48,9 @@ export function formatMessage({ from, to, subject, text, replyTo }: Message) {
 		'Content-Transfer-Encoding: base64',
 	];
 	// base64 has no line starting with a dot, so nothing in the body can end the data early
-	const body = Buffer.from(text.replace(/\r?\n/g, '\r\n')).toString('base64').replace(/.{1,76}/g, '$&\r\n');
+	const body = Buffer.from(text.replace(/\r?\n/g, '\r\n'))
+		.toString('base64')
+		.replace(/.{1,76}/g, '$&\r\n');
 	return `${headers.join('\r\n')}\r\n\r\n${body}`;
 }
 
@@ -133,7 +135,8 @@ export const sendSmtp: SendEmail = async (smtp, message) => {
 				socket = await open(connectTls({ socket, servername }), 'secureConnect');
 				reader = replies(socket);
 				offered = await command('EHLO localhost', 'EHLO', 250);
-			} else if (!local) throw new Error('the mail server offers no STARTTLS, and the connection would not be encrypted');
+			} else if (!local)
+				throw new Error('the mail server offers no STARTTLS, and the connection would not be encrypted');
 		}
 		if (smtp.user) {
 			const login = Buffer.from(`\0${smtp.user}\0${smtp.pass ?? ''}`).toString('base64');
@@ -159,7 +162,10 @@ const retryDelaysMs = [60_000, 5 * 60_000];
  */
 export function createMailer(
 	config: EmailConfig | undefined,
-	{ send = sendSmtp, onFailure }: { send?: SendEmail; onFailure: (message: Message, error: Error, about: string) => void },
+	{
+		send = sendSmtp,
+		onFailure,
+	}: { send?: SendEmail; onFailure: (message: Message, error: Error, about: string) => void },
 ) {
 	return (message: Omit<Message, 'from'>, about: string) => {
 		if (!config) return;
