@@ -23,7 +23,9 @@
 	},
 	"formatter": { "enabled": true, "indentStyle": "tab", "lineWidth": 120, "lineEnding": "lf" },
 	"javascript": { "formatter": { "quoteStyle": "single" } },
-	"linter": { "enabled": true, "rules": {
+	"linter": {
+		"enabled": true,
+		"rules": {
 			"style": { "noNonNullAssertion": "off", "useTemplate": "off", "useShorthandFunctionType": "off" },
 			"suspicious": {
 				"noExplicitAny": "off",
