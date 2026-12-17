@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.21.0
+
+### Minor Changes
+
+- Environment variables can be declared with `env` and are checked at boot; `flags` in the config is validated (feature flags, first part).
+
 ## 0.20.0
 
 ### Minor Changes

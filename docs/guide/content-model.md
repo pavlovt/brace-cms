@@ -37,6 +37,13 @@ The config also takes `media: { maxSize }` (see [media](media.md)), `versions: {
 (see [publishing](publishing.md#history)), `roles`, `audit: { days }`, `backups: { keep }` (see [deployment](deployment.md#backups)), `cors` (see [deployment](deployment.md#calling-the-api-from-other-sites)) and `endpoints` and `modules` (see [hooks](hooks.md#custom-endpoints)), `trustProxy` (see
 [access](access.md)), `webhooks: { allowPrivate }` (see [webhooks](webhooks.md#private-addresses)), and a collection's `workflow` (see [publishing](publishing.md#review-workflow)).
 
+`flags` lists feature flags: `[{ key: 'newCheckout', type: 'boolean', value: false }]`, with a `type` of `boolean`,
+`string`, `number` or `json`, a default `value` of that type, and optionally `description`, `public` and `production`.
+Keys are letters, digits and `_`, starting with a letter; at most 500 flags. Listing them, even as `[]`, adds a
+`feature-flags` collection where editors set them, so a collection of your own can't be called `feature-flags` or
+`flags`. Keep secrets out of flags: they are meant to be read by your site. The guide for reading them comes with
+the API.
+
 ## Fields
 
 | Type | Stored as | Options |

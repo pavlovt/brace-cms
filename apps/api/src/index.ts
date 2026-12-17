@@ -4,6 +4,7 @@ export { resetTwoFactor } from './auth.ts';
 export { createAudit } from './audit.ts';
 export { backup, backupDir, backupName } from './backup.ts';
 export { sendSmtp } from './email.ts';
+export { assertEnv, checkEnv, configValues, declaredEnv, envProblems, envValueProblem } from './env.ts';
 export { defaultMaxSize } from './media.ts';
 export { generateTypes } from './typegen.ts';
 export { applyRenames, pendingRenames } from './renames.ts';

@@ -28,6 +28,67 @@ npx brace-cms --port 8080 --db /var/lib/cms/cms.db
 The admin and the API share one port: the API under `/api`, files under `/uploads`, the admin
 everywhere else. An environment variable that is set but empty counts as unset.
 
+## Environment variables
+
+These are the variables brace-cms reads itself. All are optional.
+
+| Variable | Type | What it does |
+|---|---|---|
+| `CMS_DB` | text | The database file. |
+| `PORT` | port | The port to listen on. |
+| `HOST` | text | The address to listen on. |
+| `CMS_API_URL` | url | The address the admin calls the API at. |
+| `ORIGIN` | url | The admin's public address, when a proxy changes the host. |
+| `BODY_SIZE_LIMIT` | text | The largest request body the admin accepts (bytes, or with a `K`, `M` or `G` suffix). Set from `media.maxSize` unless you set it. |
+| `ADDRESS_HEADER`, `PROTOCOL_HEADER`, `HOST_HEADER`, `XFF_DEPTH` | text, number | What to trust behind a proxy; set from `trustProxy` unless you set them. See [behind a proxy](#behind-a-proxy). |
+| `NODE_ENV` | text | `production` on a live server; `dev` refuses to run with it. |
+
+A config reads its own variables (a storage key, an SMTP password, a sign-in secret) with `process.env`. Declare them in
+`env`, and the server checks them when it starts, with the cache purge tokens (`CLOUDFLARE_API_TOKEN`,
+`FASTLY_API_TOKEN`, the `tokenEnv` you chose, and each `{env:NAME}` in a purge's headers), which are required once a
+purge is configured:
+
+```ts
+export default defineConfig({
+  env: {
+    S3_SECRET: { required: true, secret: true, description: 'Key of the media bucket' },
+    SHOP_URL: { type: 'url', required: true },
+    RATE_LIMIT: { type: 'number' },
+  },
+  media: { storage: { type: 's3', bucket: 'media', accessKeyId: process.env.S3_ID!, secretAccessKey: process.env.S3_SECRET! } },
+  collections: [],
+});
+```
+
+A module declares what it needs the same way, so installing it tells you what to set:
+
+```ts
+export const maps = { name: 'maps', env: { MAPS_KEY: { required: true, secret: true } } };
+```
+
+A declaration has `type` (`string`, the default, `number`, `boolean`, `url`, `port`, `email` or `json`), `required`,
+`secret` and `description`. A name is capital letters, digits and `_`. A variable declared by the config and by modules
+must have one type.
+
+| Type | Accepts |
+|---|---|
+| `number` | a finite number |
+| `boolean` | `true`, `false`, `1` or `0` |
+| `url` | an `http` or `https` address |
+| `port` | a whole number from 1 to 65535 |
+| `email` | an address such as `name@example.com` |
+| `json` | text that parses as JSON |
+
+**At boot** the server checks every variable it knows: the ones above, the purge tokens, and what `env` and the modules
+declare. It refuses to start, with one error that lists every problem and where each variable is declared, when a
+required variable is not set (an empty one counts as not set) or a variable that is set doesn't fit its type. A variable
+that is optional and not set is fine. It also stops when a value the config needs is empty, such as a storage key or a
+sign-in provider's secret read from a variable that isn't set. The error names the variables and never shows a value, so
+it is safe to keep in logs.
+
+Mark a variable `secret` when its value mustn't be shown: the checks say a secret's name and whether it is set, never
+its value or its length. A variable that isn't secret may have its value shown.
+
 ## Stopping
 
 On `SIGINT` (Ctrl+C) and `SIGTERM` (what `docker stop` and most hosts send) the server stops taking new

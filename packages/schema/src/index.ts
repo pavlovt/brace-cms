@@ -4,9 +4,13 @@ import { coded, issueDetail, type IssueDetail } from './issue-detail.ts';
 import { cleanRichText, isRichTextEmpty, type RichTextNode } from './richtext.ts';
 
 import { checkAutomation, type Automation, type AutomationTargets } from './automations.ts';
+import { checkEnvDeclarations, type EnvVar } from './env.ts';
+import { checkFlags, type Flag } from './flags.ts';
 
 export * from './automations.ts';
 export * from './embed.ts';
+export * from './env.ts';
+export * from './flags.ts';
 export * from './issue-detail.ts';
 export * from './richtext.ts';
 
@@ -536,6 +540,8 @@ export interface Module {
 	collections?: string[];
 	hooks?: CollectionHooks;
 	endpoints?: Endpoint[];
+	/** The environment variables it reads, checked at boot with the config's own `env`. See `EnvVar`. */
+	env?: Record<string, EnvVar>;
 }
 
 export interface Collection {
@@ -591,6 +597,11 @@ export interface Collection {
 	 * the API gives each entry a `path` made of its parents' slugs. Needs a slug field.
 	 */
 	tree?: boolean;
+	/**
+	 * Marks a collection that brace-cms adds for itself, such as the one for feature flags (see `Config.flags`),
+	 * rather than one you define. Set by `withSystemCollections`; don't write it in a config.
+	 */
+	system?: 'flags';
 	fields: Field[];
 }
 
@@ -776,6 +787,18 @@ export interface Config {
 	 * Outside logins. `resolveUser` says who a request is from, as a login proxy or the app
 	 * brace-cms is mounted in knows it, or null. A user with the same email as one in the admin is
 	 * that user; another needs a `role`. It must trust only what that proxy or app alone can send.
+	/**
+	 * Feature flags: switches and small settings your site reads from `GET /api/flags`, with the default of each.
+	 * Listing them, even as `[]`, adds the `feature-flags` collection, where editors set them in the admin, per site
+	 * and locale. At most 500; a collection of your own can't be called `feature-flags` or `flags`. See `Flag`.
+	 */
+	flags?: Flag[];
+	/**
+	 * The environment variables your config, modules and code read, by name (capitals, digits, `_`). The server
+	 * checks them when it starts and refuses to start, naming each, if a required one is missing or one doesn't
+	 * fit its `type`. See `EnvVar`. The variables brace-cms itself reads (`PORT`, `CMS_DB`...) are known already.
+	 */
+	env?: Record<string, EnvVar>;
 	 * `passwordLogin: false` turns off brace-cms's own login.
 	 */
 	auth?: {
@@ -1247,6 +1270,8 @@ export function defineConfig(config: Config): Config {
 		throw new Error('auth.resolveUser must be a function');
 	if (passwordLogin === false && !resolveUser)
 		throw new Error('auth.passwordLogin: false needs auth.resolveUser, or nobody could sign in');
+	checkFlags(config);
+	checkEnvDeclarations(config);
 	if (config.url !== undefined) {
 		let origin: URL | undefined;
 		try {

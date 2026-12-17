@@ -47,6 +47,7 @@ import { bearer, noteEvent, twoFactorRequiredKey, type User } from './auth.ts';
 import { collectionTag, createPurger, entryTag, listTag, purgeSender, tagHeaders } from './cache.ts';
 import { createBackups } from './backup.ts';
 import { createBuilder } from './builder.ts';
+import { assertEnv, type Env as ProcessEnv } from './env.ts';
 import { createMailer, type SendEmail } from './email.ts';
 import { createVisitorOAuth, type OAuthClient } from './oauth.ts';
 import { createAuth, createOAuth, createPasskeys } from 'brace-auth/hono';
@@ -194,6 +195,7 @@ export function createApp({
 	captchaFetch,
 	translateFetch,
 	storageFetch,
+	env = process.env,
 }: {
 	config: Config;
 	db: DatabaseSync;
@@ -217,7 +219,11 @@ export function createApp({
 	translateFetch?: typeof fetch;
 	/** How the media bucket is called, when `media.storage` is set; for tests. */
 	storageFetch?: typeof fetch;
+	/** The environment the declared variables are checked in. Default: `process.env`. */
+	env?: ProcessEnv;
 }) {
+	// before anything is opened: a missing or malformed variable stops the boot, with every problem in one error
+	assertEnv(config, env);
 	const bySlug = new Map(config.collections.map((c) => [c.slug, c]));
 	const isObject = (value: unknown): value is Record<string, unknown> =>
 		typeof value === 'object' && value !== null && !Array.isArray(value);

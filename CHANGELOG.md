@@ -22,6 +22,8 @@ versions has a git tag or a GitHub release.
 - Leaving an entry with changes that are not saved (typed in the last two seconds, refused by the autosave, or in a new entry) asks whether to save them, leave without saving or keep editing. Closing or reloading the tab shows the browser's own warning. (admin) ([48fe285])
 - The same question for the automation editor, the content model builder, the forms that add a webhook, API key, user or redirect, and a file's details in the media library, also when they are closed. (admin) ([aa22f90])
 - Cache invalidation (API): with `cache.purge` set, publishing, unpublishing or deleting a published entry, moving a published entry in an orderable collection, adding or removing a redirect, and a change of locales or sites purge the CDN by tag, once per batch and after the commit. Entries that embed the changed one are purged too. A failing CDN never fails a save. A `url` purge header can use `{tags}`.
+- Environment variables (API, schema): the config and modules can declare the variables they need with `env` (type, `required`, `secret`, description). `createApp` checks them at boot and stops with one error that lists every missing or malformed variable and where it is declared, never showing a value. A configured `cache.purge` provider now requires its token variable to be set.
+- Feature flags, first part (schema): `flags` in the config declares flags (boolean, string, number or JSON) and is validated by `defineConfig`; `withSystemCollections` and `flagsCollection` build the `feature-flags` system collection. Nothing serves flags yet.
 
 ### Changed
 
