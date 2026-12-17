@@ -1,6 +1,6 @@
 {
   "name": "@brace-cms/cms",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "A small headless CMS: a TypeScript content model, a REST API on SQLite and an admin UI, in one process",
   "keywords": [
     "cms",
@@ -41,6 +41,7 @@
     "dist",
     "!dist/**/*.map",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "publishConfig": {
@@ -63,7 +64,8 @@
     "@simplewebauthn/server": "^13.0.0",
     "esbuild": "^0.28.2",
     "oauth4webapi": "^3.0.0",
-    "postject": "^1.0.0-alpha.6"
+    "postject": "^1.0.0-alpha.6",
+    "sharp": "^0.35.0"
   },
   "peerDependenciesMeta": {
     "@simplewebauthn/server": {
@@ -76,6 +78,9 @@
       "optional": true
     },
     "postject": {
+      "optional": true
+    },
+    "sharp": {
       "optional": true
     }
   },

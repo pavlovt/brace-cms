@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.11.0
+
+### Minor Changes
+
+- Schema and API: a required many relation or upload refuses [], conditional fields are skipped when their condition is false, validate runs in localized nested fields
+
 ## 0.10.0
 
 ### Minor Changes

@@ -666,6 +666,135 @@ describe('localization', () => {
 	});
 });
 
+describe('validation of conditional fields, required lists and custom validators (audit 11)', () => {
+	const check = (c: Collection, doc: unknown, options?: Parameters<typeof validate>[2]) => {
+		const result = validate(c, doc, options);
+		return result.ok ? { ok: true as const, data: result.data } : result.issues;
+	};
+	const online = { name: 'online', type: 'boolean' } as const;
+	const whenOnline = { condition: { field: 'online', equals: true } } as const;
+	const localeOptions = { locales: { locales: ['en', 'bg'], defaultLocale: 'en' } };
+
+	it('does not default or check a group, array or blocks whose condition is false', () => {
+		const c: Collection = {
+			slug: 'c',
+			fields: [
+				online,
+				{ name: 'seo', type: 'group', ...whenOnline, fields: [{ name: 'title', type: 'text', required: true }] },
+				{ name: 'links', type: 'array', ...whenOnline, minRows: 2, fields: [{ name: 'label', type: 'text' }] },
+				{ name: 'parts', type: 'blocks', ...whenOnline, minRows: 1, blocks: [{ slug: 'a', fields: [{ name: 'x', type: 'text' }] }] },
+			],
+		};
+		expect(check(c, { online: false })).toEqual({ ok: true, data: { online: false } });
+		expect(check(c, {})).toEqual({ ok: true, data: {} });
+		// an empty one that is sent while the condition is false is left alone too
+		expect(check(c, { online: false, seo: {}, links: [], parts: [] })).toMatchObject({ ok: true });
+		// once the condition holds, a missing one counts as an empty one
+		expect(check(c, { online: true })).toEqual({
+			'seo.title': ['Required'],
+			links: ['At least 2 rows'],
+			parts: ['Required'],
+		});
+		expect(check(c, { online: true, seo: { title: 't' }, links: [{}, {}], parts: [{ blockType: 'a' }] })).toMatchObject({ ok: true });
+	});
+
+	it('does not check minRows of a localized field whose condition is false', () => {
+		const c: Collection = {
+			slug: 'c',
+			fields: [
+				online,
+				{ name: 'links', type: 'array', localized: true, ...whenOnline, minRows: 2, fields: [{ name: 'label', type: 'text' }] },
+			],
+		};
+		expect(check(c, { online: false, links: { en: [] } }, localeOptions)).toMatchObject({ ok: true });
+		expect(check(c, { online: true, links: { en: [] } }, localeOptions)).toEqual({ 'links.en': ['At least 2 rows'] });
+	});
+
+	it('says Required for a null group or row, and Unknown field only for an unknown key', () => {
+		const c: Collection = {
+			slug: 'c',
+			fields: [
+				{ name: 'seo', type: 'group', fields: [{ name: 'title', type: 'text' }] },
+				{ name: 'links', type: 'array', fields: [{ name: 'label', type: 'text' }] },
+			],
+		};
+		expect(check(c, { seo: null })).toEqual({ seo: ['Required'] });
+		expect(check(c, { links: [null] })).toEqual({ 'links.0': ['Required'] });
+		expect(check(c, null)).toEqual({ '': ['Required'] });
+		expect(check(c, { seo: 5 })).toEqual({ seo: ['Must be an object'] });
+		expect(check(c, { seo: { other: 1 } })).toEqual({ 'seo.other': ['Unknown field'] });
+	});
+
+	it('refuses an empty list for a required many relation or upload', () => {
+		const c: Collection = {
+			slug: 'c',
+			fields: [
+				{ name: 'tags', type: 'relation', to: 'tags', many: true, required: true },
+				{ name: 'files', type: 'upload', many: true, required: true },
+				{ name: 'extra', type: 'relation', to: 'tags', many: true },
+			],
+		};
+		expect(check(c, { tags: [], files: [] })).toEqual({ tags: ['Required'], files: ['Required'] });
+		expect(check(c, { tags: ['a'], files: ['m'], extra: [] })).toMatchObject({ ok: true });
+		expect(check(c, { tags: [], files: ['m'] }, { partial: true })).toEqual({ tags: ['Required'] });
+		expect(check(c, { files: ['m'] }, { partial: true })).toMatchObject({ ok: true });
+	});
+
+	it('does not run custom validators of a field whose condition is false, or of what is inside it', async () => {
+		const seen: string[] = [];
+		const no = (name: string) => (value: unknown) => {
+			seen.push(name);
+			return value === 'bad' ? `${name} is bad` : undefined;
+		};
+		const c: Collection = {
+			slug: 'c',
+			fields: [
+				online,
+				{ name: 'note', type: 'text', ...whenOnline, validate: no('note') },
+				{ name: 'seo', type: 'group', ...whenOnline, fields: [{ name: 'title', type: 'text', validate: no('title') }] },
+				{
+					name: 'rows',
+					type: 'array',
+					fields: [
+						{ name: 'kind', type: 'text' },
+						{ name: 'cite', type: 'text', condition: { field: 'kind', equals: 'quote' }, validate: no('cite') },
+					],
+				},
+			],
+		};
+		const doc = { online: false, note: 'bad', seo: { title: 'bad' }, rows: [{ kind: 'x', cite: 'bad' }, { kind: 'quote', cite: 'bad' }] };
+		expect(await validateCustom(c, doc)).toEqual({ 'rows.1.cite': ['cite is bad'] });
+		expect(seen).toEqual(['cite']);
+		expect(await validateCustom(c, { ...doc, online: true })).toEqual({
+			note: ['note is bad'],
+			'seo.title': ['title is bad'],
+			'rows.1.cite': ['cite is bad'],
+		});
+	});
+
+	it('runs custom validators inside a localized group, array or blocks, per locale', async () => {
+		const positive = { name: 'n', type: 'number', validate: (value: unknown) => (Number(value) > 0 ? true : 'Must be positive') } as const;
+		const c: Collection = {
+			slug: 'c',
+			fields: [
+				{ name: 'seo', type: 'group', localized: true, fields: [positive] },
+				{ name: 'rows', type: 'array', localized: true, fields: [positive] },
+				{ name: 'parts', type: 'blocks', localized: true, blocks: [{ slug: 'a', fields: [positive] }] },
+			],
+		};
+		const issues = await validateCustom(c, {
+			seo: { en: { n: 1 }, bg: { n: -1 } },
+			rows: { en: [{ n: 1 }, { n: -1 }], bg: null },
+			parts: { en: [{ blockType: 'a', n: -2 }] },
+		});
+		expect(issues).toEqual({
+			'seo.bg.n': ['Must be positive'],
+			'rows.en.1.n': ['Must be positive'],
+			'parts.en.0.n': ['Must be positive'],
+		});
+	});
+});
+
 describe('sites', () => {
 	const posts: Collection = { slug: 'posts', fields: [{ name: 'title', type: 'text' }] };
 	const make = (config: object) => () => defineConfig({ collections: [posts], ...config });

@@ -66,10 +66,10 @@ Every field takes these:
 |---|---|
 | `name` | The key in the stored entry. Letters, digits and `_`. `id`, `createdAt`, `updatedAt`, `publishedAt` and `status` are taken. |
 | `label` | Shown in the admin. Defaults to the name as words: `publishedOn` → "Published on". |
-| `required` | The entry can't be saved without it. For an array or blocks: at least one row. |
+| `required` | The entry can't be saved without it. For an array or blocks: at least one row. For a `many` relation or upload: at least one item. |
 | `index` | An index on the value, so filtering with `where` and sorting on this field stay fast with many entries. For `text`, `number`, `date`, `datetime`, `select`, `boolean`, `email`, `url`, `slug`, and single `relation` or `upload` fields at the top level, not localized ones. Costs a little on every write, so use it on the fields you filter or sort by. |
 | `unique` | No two entries may have the same value. Kept by a SQLite index, so it holds even for two saves at once. Not for `boolean`, `json`, nested fields, and `many` relations or uploads. |
-| `validate(value, doc)` | Your own check, run on the server after the built-in ones, with the whole entry. Return `true` (or nothing) when the value is fine, or a message. May be `async`. |
+| `validate(value, doc)` | Your own check, run on the server after the built-in ones, with the whole entry. Return `true` (or nothing) when the value is fine, or a message. May be `async`. It isn't run for a field whose `condition` doesn't apply, nor for what is inside such a group, array or blocks field; for a localized group, array or blocks field it runs on the fields inside each locale's value. |
 | `condition` | When the field applies; see [conditions](#conditions). |
 | `localized` | One value per language; see [localisation](#localisation). |
 
@@ -299,8 +299,9 @@ A field with a `condition` applies only when a field next to it has a given valu
 | `{ field: 'kind', in: ['video', 'audio'] }` | `kind` is one of these |
 | `{ field: 'external' }` | `external` has a value: not empty, not `false` |
 
-When it doesn't apply, the admin hides the field and it isn't required. A value it already has
-is kept.
+When it doesn't apply, the admin hides the field and it isn't required: a group, array or blocks
+field with a condition isn't filled in with an empty value, its required fields and `minRows` aren't
+checked, and your `validate` isn't run. A value it already has is kept.
 
 ## Rich text
 

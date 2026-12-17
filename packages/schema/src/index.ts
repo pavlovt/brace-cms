@@ -1573,6 +1573,12 @@ function isWebUrl(text: string): boolean {
 	}
 }
 
+/** A list of ids; an empty one is refused when the field is required. */
+function manyIds(id: v.GenericSchema<string>, message: string, mustHaveOne: boolean): v.GenericSchema {
+	const list = v.array(id, message);
+	return mustHaveOne ? v.pipe(list, v.minLength(1, required)) : list;
+}
+
 /**
  * The schema of one value. With `conditional`, `required` is left to the object's check, which
  * knows whether the condition holds.
@@ -1632,7 +1638,7 @@ function fieldSchema(field: Field, conditional = false): v.GenericSchema {
 		}
 		case 'relation':
 			return field.many
-				? v.array(v.string('Must be an entry id'), 'Must be a list of entry ids')
+				? manyIds(v.string('Must be an entry id'), 'Must be a list of entry ids', !!field.required && !conditional)
 				: v.string('Must be an entry id');
 		case 'richText': {
 			const doc = v.pipe(
@@ -1671,7 +1677,7 @@ function fieldSchema(field: Field, conditional = false): v.GenericSchema {
 			);
 		case 'upload':
 			return field.many
-				? v.array(v.string('Must be a media id'), 'Must be a list of media ids')
+				? manyIds(v.string('Must be a media id'), 'Must be a list of media ids', !!field.required && !conditional)
 				: v.string('Must be a media id');
 		case 'slug':
 			return v.pipe(
@@ -1702,8 +1708,20 @@ function fieldSchema(field: Field, conditional = false): v.GenericSchema {
  */
 export async function validateCustom(collection: Collection, doc: Record<string, unknown>): Promise<Issues> {
 	const issues: Issues = {};
+	// the fields inside a group, array or blocks value
+	const inside = async (field: Field, value: unknown, path: string) => {
+		if (field.type === 'group' && isPlainObject(value)) await visit(field.fields, value, `${path}.`);
+		if ((field.type === 'array' || field.type === 'blocks') && Array.isArray(value)) {
+			for (const [i, row] of value.entries()) {
+				const fields = isPlainObject(row) ? rowFields(field, row) : undefined;
+				if (fields) await visit(fields, row, `${path}.${i}.`);
+			}
+		}
+	};
 	const visit = async (fields: Field[], values: Record<string, unknown>, prefix: string) => {
 		for (const field of fields) {
+			// a field that is hidden by its condition isn't validated, nor is what is inside it
+			if (!conditionMet(field.condition, values)) continue;
 			const value = values[field.name];
 			const path = prefix + field.name;
 			if (field.validate && field.localized && isPlainObject(value)) {
@@ -1717,14 +1735,10 @@ export async function validateCustom(collection: Collection, doc: Record<string,
 				const result = await field.validate(value, doc);
 				if (typeof result === 'string') (issues[path] ??= []).push(result);
 			}
-			if (field.localized) continue;
-			if (field.type === 'group' && isPlainObject(value)) await visit(field.fields, value, `${path}.`);
-			if ((field.type === 'array' || field.type === 'blocks') && Array.isArray(value)) {
-				for (const [i, row] of value.entries()) {
-					const fields = isPlainObject(row) ? rowFields(field, row) : undefined;
-					if (fields) await visit(fields, row, `${path}.${i}.`);
-				}
-			}
+			// a localized group, array or blocks field holds a whole value per locale
+			if (field.localized && isPlainObject(value)) {
+				for (const [code, localeValue] of Object.entries(value)) await inside(field, localeValue, `${path}.${code}`);
+			} else await inside(field, value, path);
 		}
 	};
 	await visit(collection.fields, doc, '');
@@ -1779,16 +1793,65 @@ function objectSchema(
 			continue;
 		}
 		const schema = fieldSchema(field, conditional);
-		if (partial) entries[field.name] = v.optional(v.nullable(schema));
+		// a conditional group or array is settled below, once the condition can be judged
+		if (partial || conditional) entries[field.name] = v.optional(v.nullable(schema));
 		// a missing group or array is an empty one, so its own required fields still count
 		else if (field.type === 'group') entries[field.name] = v.optional(schema, {});
 		else if (field.type === 'array' || field.type === 'blocks') entries[field.name] = v.optional(schema, []);
-		else entries[field.name] = field.required && !conditional ? schema : v.optional(v.nullable(schema));
+		else entries[field.name] = field.required ? schema : v.optional(v.nullable(schema));
 	}
 	const checks = partial ? [] : fields.filter((f) => f.required && f.condition);
-	if (!checks.length) return v.strictObject(entries);
+	const lists = partial ? [] : fields.filter((f) => f.condition && (f.type === 'group' || f.type === 'array' || f.type === 'blocks'));
+	const strict = v.strictObject(entries);
+	const object: v.GenericSchema = checks.length ? withChecks(strict, checks, locales) : strict;
+	if (!lists.length) return object;
+	// the schema keeps its entries, which `variant` reads to find the block
+	const settled: v.GenericSchema = {
+		...object,
+		'~run': (dataset, config) => {
+			dataset.value = settleConditional(lists, dataset.value, !!locales);
+			return object['~run'](dataset, config);
+		},
+		'~standard': { ...object['~standard'], validate: ((value: unknown) => settled['~run']({ value }, v.getGlobalConfig())) as never },
+	};
+	return settled;
+}
+
+/**
+ * Before the object is checked, a group, array or blocks field with a condition that holds gets
+ * the empty value it would get without one, so its own required fields and `minRows` count. One
+ * whose condition fails is left out when it is empty, so they don't.
+ */
+function settleConditional(lists: Field[], values: unknown, localized: boolean): unknown {
+	if (!isPlainObject(values)) return values;
+	let out = values;
+	const set = (name: string, value: unknown) => {
+		out = { ...out };
+		if (value === undefined) delete out[name];
+		else out[name] = value;
+	};
+	const blank = (value: unknown) =>
+		(Array.isArray(value) && value.length === 0) || (isPlainObject(value) && Object.keys(value).length === 0);
+	for (const field of lists) {
+		const value = values[field.name];
+		const perLocale = localized && field.localized && isPlainObject(value);
+		if (conditionMet(field.condition, values)) {
+			if (value == null && !(localized && field.localized)) set(field.name, field.type === 'group' ? {} : []);
+		} else if (perLocale) {
+			const kept = Object.entries(value).filter(([, each]) => !blank(each));
+			set(field.name, kept.length === Object.keys(value).length ? value : Object.fromEntries(kept));
+		} else if (blank(value)) set(field.name, undefined);
+	}
+	return out;
+}
+
+function withChecks(
+	strict: v.StrictObjectSchema<v.ObjectEntries, undefined>,
+	checks: Field[],
+	locales: LocaleInfo | null,
+): v.GenericSchema {
 	return v.pipe(
-		v.strictObject(entries),
+		strict,
 		// partialCheck runs once the two fields it reads are valid, even if others aren't, so these
 		// errors come in the same round as the rest
 		...checks.map(
@@ -1829,8 +1892,11 @@ export function validate(
 	for (const issue of result.issues) {
 		const key = v.getDotPath(issue) ?? '';
 		let message = issue.message;
-		// strictObject reports both missing and unknown keys itself
-		if (issue.type === 'strict_object') message = issue.input === undefined ? required : 'Unknown field';
+		// strictObject reports a missing key, an unknown key (expected "never") and a value that
+		// isn't an object
+		if (issue.type === 'strict_object') {
+			message = issue.expected === 'never' ? 'Unknown field' : issue.input == null ? required : 'Must be an object';
+		}
 		// a type error on a missing value, like null for a required text, means it's required
 		else if (issue.kind === 'schema' && issue.input == null) message = required;
 		(issues[key] ??= []).push(message);
