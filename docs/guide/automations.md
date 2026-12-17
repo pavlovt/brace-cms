@@ -65,7 +65,7 @@ earlier don't count, so use `entry.published` to compare with what was live.
 | Action | Does |
 |---|---|
 | `{ "email": { "to", "subject", "text" } }` | Sends [email](forms.md#email). `to` takes addresses and `role:<name>`. |
-| `{ "webhook": { "url", "body" } }` | Posts `body` as JSON, by default what happened. [Retried and logged](webhooks.md) like a webhook, without a signature. |
+| `{ "webhook": { "url", "body" } }` | Posts `body` as JSON, by default what happened; fields with an `access.read` rule are left out of the entry, and `{{entry.…}}` can't name them. [Retried and logged](webhooks.md) like a webhook, without a signature. |
 | `{ "set": { "field": value } }` | Changes fields of the draft. |
 | `{ "publish": true }`, `{ "unpublish": true }` | Publishes the entry or takes it down. |
 | `{ "stage": "name" }` | Moves it to a workflow stage. |

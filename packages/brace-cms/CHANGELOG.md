@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.16.0
+
+### Minor Changes
+
+- API and schema: retention of publish versions and webhook deliveries, autosave squash anchored to the first autosave, webhook payloads omit fields with access.read
+
 ## 0.15.0
 
 ### Minor Changes

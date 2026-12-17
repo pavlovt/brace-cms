@@ -115,6 +115,15 @@ describe('defineConfig', () => {
 		}
 	});
 
+	it('checks how many publish versions and how many days of deliveries are kept', () => {
+		expect(() => defineConfig({ collections: [], versions: { keepPublished: 20 }, webhooks: { keepDays: 7 } })).not.toThrow();
+		expect(() => defineConfig({ collections: [], versions: { keepPublished: false }, webhooks: { keepDays: false } })).not.toThrow();
+		for (const keep of [0, 1.5, true, '7']) {
+			expect(() => defineConfig({ collections: [], versions: { keepPublished: keep as number } }), String(keep)).toThrow(/versions.keepPublished/);
+			expect(() => defineConfig({ collections: [], webhooks: { keepDays: keep as number } }), String(keep)).toThrow(/webhooks.keepDays/);
+		}
+	});
+
 	it('checks webhooks.allowPrivate', () => {
 		expect(() => defineConfig({ collections: [], webhooks: { allowPrivate: true } })).not.toThrow();
 		expect(() => defineConfig({ collections: [], webhooks: { allowPrivate: 'yes' as unknown as boolean } })).toThrow(/webhooks.allowPrivate/);

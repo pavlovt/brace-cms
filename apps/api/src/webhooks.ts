@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
-import { transaction } from './db.ts';
+import { batchSize, inBatches, transaction } from './db.ts';
 import { safeFetch, type SafeInit } from './safe-fetch.ts';
 
 export const webhookEvents = ['entry.publish', 'entry.unpublish', 'entry.delete', 'entry.stage', 'release.publish', 'form.submit'] as const;
@@ -13,6 +13,8 @@ export type WebhookEvent = (typeof webhookEvents)[number] | 'ping';
 export const retryDelaysMs = [60_000, 5 * 60_000, 30 * 60_000, 2 * 3600_000];
 const timeoutMs = 10_000;
 const checkEveryMs = 30_000;
+/** How long finished deliveries are kept unless `keepDays` says otherwise. */
+export const defaultKeepDays = 30;
 
 type WebhookRow = {
 	id: string;
@@ -70,11 +72,12 @@ export const sign = (secret: string, body: string) => `sha256=${createHmac('sha2
 
 /**
  * Webhooks: who to call on which events, and the calls themselves with every try, retried with
- * waits that grow. A call to a private address is refused unless `allowPrivate`. `fetchFn` is for tests.
+ * waits that grow. A call to a private address is refused unless `allowPrivate`. Deliveries that have
+ * finished are dropped with their tries after `keepDays`, `false` keeping them. `fetchFn` is for tests.
  */
 export function createWebhooks(
 	db: DatabaseSync,
-	{ fetchFn, allowPrivate = false }: { fetchFn?: typeof fetch; allowPrivate?: boolean } = {},
+	{ fetchFn, allowPrivate = false, keepDays = defaultKeepDays }: { fetchFn?: typeof fetch; allowPrivate?: boolean; keepDays?: number | false } = {},
 ) {
 	const send = fetchFn ?? ((url: string, init: SafeInit) => safeFetch(url, { ...init, allowPrivate }));
 	const listRows = db.prepare('SELECT * FROM webhooks ORDER BY created_at');
@@ -89,6 +92,28 @@ export function createWebhooks(
 		'INSERT INTO webhook_attempts (delivery_id, at, status_code, error, duration_ms) VALUES (?, ?, ?, ?, ?)',
 	);
 	const finishDelivery = db.prepare('UPDATE webhook_deliveries SET status = ?, attempts = ?, next_attempt_at = ? WHERE id = ?');
+
+	const oldFinished = db.prepare("SELECT id FROM webhook_deliveries WHERE status != 'pending' AND created_at < ? LIMIT ?");
+	const dropAttempts = db.prepare('DELETE FROM webhook_attempts WHERE delivery_id = ?');
+	const dropDelivery = db.prepare('DELETE FROM webhook_deliveries WHERE id = ?');
+	let prunedAt = 0;
+
+	/** Drops the finished deliveries that are too old, and their tries; looks at most once an hour. */
+	function purge(now = Date.now()) {
+		if (keepDays === false || now - prunedAt < 3_600_000) return;
+		prunedAt = now;
+		const before = new Date(now - keepDays * 86_400_000).toISOString();
+		inBatches(db, () => {
+			const ids = (oldFinished.all(before, batchSize) as { id: number }[]).map((r) => r.id);
+			transaction(db, () => {
+				for (const id of ids) {
+					dropAttempts.run(id);
+					dropDelivery.run(id);
+				}
+			});
+			return ids.length;
+		});
+	}
 
 	/** Deliveries being sent now, so the timer doesn't send one twice. */
 	const sending = new Set<number>();
@@ -170,9 +195,13 @@ export function createWebhooks(
 	}
 
 	// deliveries waiting for a retry, or left over from before a restart
-	const timer = setInterval(() => void sendDue(), checkEveryMs);
+	const timer = setInterval(() => {
+		void sendDue();
+		purge();
+	}, checkEveryMs);
 	timer.unref();
 	void sendDue();
+	purge();
 
 	/** Managing webhooks and reading their deliveries; mounted for logged-in users only. */
 	const routes = new Hono();
@@ -274,5 +303,5 @@ export function createWebhooks(
 	/** Stops the timer that sends what waits for a retry. */
 	const stop = () => clearInterval(timer);
 
-	return { routes, emit, enqueue, sendDue, stop };
+	return { routes, emit, enqueue, sendDue, purge, stop };
 }

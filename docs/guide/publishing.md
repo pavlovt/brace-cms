@@ -37,8 +37,10 @@ draft again, if it still fits the content model; it doesn't publish it.
 
 The newest 100 versions of each entry are kept; set `versions: { max }` in the config to keep
 more or fewer. `versions: { days: 365 }` also drops versions older than that. A version made by
-publishing is never dropped and doesn't count toward `max`: it is what the site once showed. Autosaves by the same person less than ten minutes apart share one version, so
-the history stays readable. Deleting an entry deletes its history.
+publishing is what the site once showed, so it doesn't count toward `max` and `days` leave it alone; the
+newest 50 of them per entry are kept, and `versions: { keepPublished }` changes that (`false` keeps all).
+Autosaves by the same person share one version for ten minutes from the first of them, so the history
+stays readable. Deleting an entry deletes its history.
 
 ## Scheduling
 

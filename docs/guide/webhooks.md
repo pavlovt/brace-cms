@@ -34,6 +34,9 @@ With `sites` in the config, entry events also have `site`.
 field holds every locale, `{ "en": "…", "bg": "…" }`. For `release.publish`
 the body has `release` and its `items` instead.
 
+A webhook has no reader whose rights could be checked, so a field with an `access.read` rule is left out of
+`entry`, whatever the rule says. The same goes for the `entry` of an [automation's](automations.md) webhook.
+
 | Header | Is |
 |---|---|
 | `X-Brace-Event` | The event. |
@@ -80,5 +83,8 @@ A call that doesn't get a `2xx` answer within 10 seconds is tried again after 1 
 minutes, 30 minutes and 2 hours, then marked failed. The admin can send any delivery again.
 Calls are made by the brace-cms process; ones still waiting when it stops are sent when it
 starts again.
+
+Finished deliveries (delivered, or failed after the last try) are deleted with their tries after 30 days; a
+pending one never is. Set `webhooks: { keepDays: 90 }` to change that, or `keepDays: false` to keep them all.
 
 The endpoints are in the [API reference](api.md#webhooks).

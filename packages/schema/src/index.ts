@@ -659,7 +659,14 @@ export interface Config {
 	 * link-local and cloud metadata ones, also after a redirect. `allowPrivate: true` lets them reach those,
 	 * for an intranet. Default: false.
 	 */
-	webhooks?: { allowPrivate?: boolean };
+	webhooks?: {
+		allowPrivate?: boolean;
+		/**
+		 * How many days to keep deliveries that have finished (delivered, or failed after the last try), with their
+		 * tries. Pending ones are never dropped. `false` keeps them all. Default: 30.
+		 */
+		keepDays?: number | false;
+	};
 	/**
 	 * Outside logins. `resolveUser` says who a request is from, as a login proxy or the app
 	 * brace-cms is mounted in knows it, or null. A user with the same email as one in the admin is
@@ -750,8 +757,13 @@ export interface Config {
 	versions?: {
 		/** How many versions to keep per entry, newest first. Default: 100. Versions made by publishing aren't counted. */
 		max?: number;
-		/** Also drop versions older than this many days. Versions made by publishing are always kept. */
+		/** Also drop versions older than this many days. Versions made by publishing are left to `keepPublished`. */
 		days?: number;
+		/**
+		 * How many versions made by publishing to keep per entry, newest first; each is what the site once showed.
+		 * `false` keeps them all. Default: 50.
+		 */
+		keepPublished?: number | false;
 	};
 	/** Deleted entries stay in the trash this long before they are removed for good. Default: 30 days. */
 	trash?: { days?: number };
@@ -1141,6 +1153,14 @@ export function defineConfig(config: Config): Config {
 	if (max !== undefined && (!Number.isInteger(max) || max < 1)) throw new Error('versions.max must be a whole number of 1 or more');
 	const keepDays = config.versions?.days;
 	if (keepDays !== undefined && (!Number.isInteger(keepDays) || keepDays < 1)) throw new Error('versions.days must be a whole number of 1 or more');
+	const keepPublished = config.versions?.keepPublished;
+	if (keepPublished !== undefined && keepPublished !== false && (!Number.isInteger(keepPublished) || keepPublished < 1)) {
+		throw new Error('versions.keepPublished must be a whole number of 1 or more, or false to keep them all');
+	}
+	const deliveryDays = config.webhooks?.keepDays;
+	if (deliveryDays !== undefined && deliveryDays !== false && (!Number.isInteger(deliveryDays) || deliveryDays < 1)) {
+		throw new Error('webhooks.keepDays must be a whole number of 1 or more, or false to keep them all');
+	}
 	for (const origin of config.cors?.origins ?? []) {
 		// the browser compares origins as text, so anything but the exact form would never match
 		if (!URL.canParse(origin) || new URL(origin).origin !== origin) {

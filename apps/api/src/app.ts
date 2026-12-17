@@ -341,6 +341,16 @@ export function createApp({
 		return out;
 	};
 
+	/**
+	 * A document for a webhook payload. A webhook has no reader whose rights could be checked, so every field
+	 * with an `access.read` rule is left out.
+	 */
+	const forWebhook = (collection: Collection, doc: Doc): Doc => {
+		const out = { ...doc };
+		for (const field of collection.fields) if (field.access?.read) delete out[field.name];
+		return out;
+	};
+
 	/** Drops the values sent for fields the caller can't change, so the stored ones stay. */
 	const dropLocked = async (p: Principal, collection: Collection, input: unknown, doc: AccessDoc | null) => {
 		if (!isObject(input)) return;
@@ -371,7 +381,7 @@ export function createApp({
 	});
 	const versions = createVersions(db, config.versions);
 	versions.purge();
-	const webhooks = createWebhooks(db, { fetchFn: webhookFetch, allowPrivate: config.webhooks?.allowPrivate });
+	const webhooks = createWebhooks(db, { fetchFn: webhookFetch, allowPrivate: config.webhooks?.allowPrivate, keepDays: config.webhooks?.keepDays });
 	const preview = createPreview(db);
 	const references = createReferences(db, config);
 	const redirects = createRedirects(db, config);
@@ -1185,7 +1195,7 @@ export function createApp({
 				}
 				if (publishes(ch)) {
 					versions.record(slug, ch.id, row.published!, 'publish', who.author);
-					webhooks.emit('entry.publish', { ...event, entry: toDoc(row, 'published') });
+					webhooks.emit('entry.publish', { ...event, entry: forWebhook(ch.collection, toDoc(row, 'published')) });
 				}
 				if (ch.operation === 'unpublish') webhooks.emit('entry.unpublish', { ...event, entry: null });
 				if (ch.operation === 'stage' && stageOf(was!) !== ch.stage) {

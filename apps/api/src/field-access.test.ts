@@ -195,3 +195,89 @@ describe('a file used by entries that the caller may not read', () => {
 		);
 	});
 });
+
+describe('a field with access.read in a webhook payload', () => {
+	// webhooks belong to no reader, so a field that any rule guards stays out of what they send
+	it('is left out of entry.publish, and of an automation\'s webhook', async () => {
+		const bodies: string[] = [];
+		const webhookFetch = (async (_url: string, init: RequestInit) => {
+			bodies.push(String(init.body));
+			return new Response(null, { status: 200 });
+		}) as unknown as typeof fetch;
+		const hooked = createApp({
+			config: defineConfig({
+				...config,
+				automationTargets: { hosts: ['example.com'] },
+				automations: [
+					{ name: 'tell', as: 'editor', on: { event: 'entry.published', collection: 'vault' }, do: [{ webhook: { url: 'https://example.com/auto' } }] },
+				],
+			}),
+			db: openDb(':memory:'),
+			webhookFetch,
+		});
+		const call = (method: string, path: string, body?: unknown, bearer?: string) =>
+			hooked.request(path, {
+				method,
+				headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) },
+				body: body === undefined ? undefined : JSON.stringify(body),
+			});
+		const admin = ((await (await call('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).json()) as { token: string }).token;
+		await call('POST', '/api/webhooks', { name: 'Site', url: 'https://example.com/hook', events: ['entry.publish'] }, admin);
+		const res = await call('POST', '/api/vault?publish=1', { name: 'visible-name', secret: SECRET }, admin);
+		expect(res.status).toBe(201);
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		expect(bodies.some((b) => b.includes('"automation"'))).toBe(true);
+		expect(bodies.some((b) => b.includes('visible-name'))).toBe(true);
+		for (const body of bodies) expect(body).not.toContain(SECRET);
+	});
+});
+
+describe('a cache tag', () => {
+	// the Cache-Tag header of a public cached read names the entries in its body, so it must not name a hidden one
+	it('is left out for a relation behind a field rule, and for a collection the reader may not read', async () => {
+		const cached = createApp({
+			config: defineConfig({
+				collections: [
+					{ slug: 'vault', access: { read: 'public' }, fields: [{ name: 'name', type: 'text', required: true }] },
+					{ slug: 'diary', access: { read: ({ user }) => user !== null }, fields: [{ name: 'title', type: 'text', required: true }] },
+					{
+						slug: 'letters',
+						access: { read: 'public' },
+						cache: { maxAge: 60 },
+						fields: [
+							{ name: 'title', type: 'text', required: true },
+							{ name: 'box', type: 'relation', to: 'vault', access: { read: () => false } },
+							{ name: 'open', type: 'relation', to: 'vault' },
+							{ name: 'private', type: 'relation', to: 'diary' },
+						],
+					},
+				],
+			}),
+			db: openDb(':memory:'),
+		});
+		const call = (method: string, path: string, body?: unknown, bearer?: string) =>
+			cached.request(path, {
+				method,
+				headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) },
+				body: body === undefined ? undefined : JSON.stringify(body),
+			});
+		const admin = ((await (await call('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).json()) as { token: string }).token;
+		const made = async (slug: string, body: unknown) => ((await (await call('POST', `/api/${slug}?publish=1`, body, admin)).json()) as { id: string }).id;
+		const hidden = await made('vault', { name: 'behind a field rule' });
+		const shown = await made('vault', { name: 'shown' });
+		const diary = await made('diary', { title: 'diary' });
+		const letter = await made('letters', { title: 'l', box: hidden, open: shown, private: diary });
+
+		for (const path of [`/api/letters/${letter}?depth=2`, '/api/letters?depth=2']) {
+			const res = await call('GET', path);
+			expect(res.status).toBe(200);
+			const header = `${res.headers.get('cache-tag')} ${res.headers.get('surrogate-key')}`;
+			expect(header, path).toContain(`entry:vault:${shown}`);
+			expect(header, path).not.toContain(hidden);
+			expect(header, path).not.toContain(diary);
+			expect(header, path).not.toContain('diary');
+		}
+		// a reader who passes the rules gets no tag at all, as it is not a public response
+		expect((await call('GET', `/api/letters/${letter}?depth=1`, undefined, admin)).headers.get('cache-tag')).toBeNull();
+	});
+});

@@ -22,6 +22,8 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
+- The newest 50 publish versions of each entry are kept (`versions.keepPublished`, `false` keeps all); older ones are deleted when the entry is published. Finished webhook deliveries and their tries are deleted after 30 days (`webhooks.keepDays`, `false` keeps all); pending ones never. (API, schema)
+- Payloads of `entry.publish` and of automations' webhooks leave out fields with an `access.read` rule, since a webhook has no reader to check. (API)
 - Backups made with `POST /api/backups` run in a worker thread, so the server keeps answering during a long copy, and a failed backup leaves no file behind. (API)
 - A field's `access.read` rule always receives the stored document, with relations and uploads as ids, also when the read has `depth`; a hidden relation or upload field is never loaded, and each related row's rules run once per read. (API)
 - Deleting a media file that entries still use (in drafts, published copies or the trash, at any depth) is refused with `409` and the list of those entries, which the media library shows. (API, admin)
@@ -38,6 +40,7 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- Autosaves squash for 10 minutes from the first autosave of a run, so a long editing session no longer collapses into one version. (API)
 - The search index and the table of references are rebuilt on start after `brace-cms rename` or a move to a site wrote entries without the server's triggers. (API, CLI)
 - Deleting a trash entry for good, forgetting a visitor, and deleting an automation, webhook or release happen in one transaction, so a crash can't leave half-deleted rows; the admin's unpublish, stage move and version restore send `If-Match`, so a stale page gets a conflict message instead of overwriting. (API, admin)
 - A Mastodon embed is rendered as a frame only when its server is in `embeds.mastodon`: pass `mastodon` to `renderRichText(doc, { embeds: true, mastodon })` and `embedFrame(embed, { mastodon })`, otherwise it stays a link. (schema)

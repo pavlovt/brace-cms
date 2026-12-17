@@ -283,6 +283,15 @@ export function createAutomations(
 		}
 		if ('webhook' in action) {
 			const { changed, depth, ...data } = trigger as Stored;
+			// a call to another server has no reader whose rights could be checked: fields with an access.read rule stay out
+			const guarded = trigger.entry
+				? config.collections.find((c) => c.slug === trigger.collection)?.fields.filter((f) => f.access?.read).map((f) => f.name)
+				: undefined;
+			if (guarded?.length) {
+				const entry = Object.fromEntries(Object.entries(trigger.entry!).filter(([name]) => !guarded.includes(name)));
+				data.entry = entry;
+				values.entry = flat(entry, fieldsOf(trigger));
+			}
 			const body = action.webhook.body === undefined ? { automation: definition.name, ...data } : render(action.webhook.body, values);
 			return { type, reason: undefined, rendered: { url: action.webhook.url, body } };
 		}
