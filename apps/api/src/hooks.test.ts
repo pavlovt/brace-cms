@@ -260,9 +260,8 @@ describe('hooks without a request', () => {
 		const { id } = await post('x');
 		await approve(id);
 		await send('POST', `/api/posts/${id}/schedule`, { action: 'publish', at: soon(100) });
-		await wait(350);
+		await vi.waitFor(async () => expect((await audit()).map((row) => row.action)).toContain('entry.publish_skipped'), { timeout: 5000 });
 		expect((await send('GET', `/api/posts/${id}`, undefined, '')).status).toBe(404);
-		expect((await audit()).map((row) => row.action)).toContain('entry.publish_skipped');
 		expect(await json(`/api/posts/${id}/schedule`)).toEqual([]);
 	});
 
@@ -287,9 +286,8 @@ describe('hooks without a request', () => {
 		expect((await send('GET', `/api/posts/${ids[0]}`, undefined, '')).status).toBe(404);
 
 		await send('POST', `/api/releases/${release}/schedule`, { at: soon(100) });
-		await wait(350);
+		await vi.waitFor(async () => expect((await audit()).map((row) => row.action)).toContain('release.publish_failed'), { timeout: 5000 });
 		expect(await json(`/api/releases/${release}`)).toMatchObject({ status: 'open', scheduledAt: null });
-		expect((await audit()).map((row) => row.action)).toContain('release.publish_failed');
 	});
 
 	it('reopen a release when an after hook fails', async () => {

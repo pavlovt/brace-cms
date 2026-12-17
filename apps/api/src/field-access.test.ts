@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { defineConfig } from '@brace-cms/schema';
 import { createApp } from './app.ts';
 import { openDb } from './db.ts';
@@ -225,7 +225,10 @@ describe('a field with access.read in a webhook payload', () => {
 		await call('POST', '/api/webhooks', { name: 'Site', url: 'https://example.com/hook', events: ['entry.publish'] }, admin);
 		const res = await call('POST', '/api/vault?publish=1', { name: 'visible-name', secret: SECRET }, admin);
 		expect(res.status).toBe(201);
-		await new Promise((resolve) => setTimeout(resolve, 200));
+		await vi.waitFor(() => {
+			expect(bodies.some((b) => b.includes('"automation"'))).toBe(true);
+			expect(bodies.some((b) => b.includes('visible-name'))).toBe(true);
+		});
 		expect(bodies.some((b) => b.includes('"automation"'))).toBe(true);
 		expect(bodies.some((b) => b.includes('visible-name'))).toBe(true);
 		for (const body of bodies) expect(body).not.toContain(SECRET);

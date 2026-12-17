@@ -87,13 +87,18 @@ test.describe('without a session', () => {
 		await expect(page.getByRole('heading', { name: 'This link doesn’t work' })).toBeVisible();
 	});
 
-	test('an unknown email gets the same answer and no mail', async ({ page }) => {
+	test('an unknown email gets the same answer and no mail', async ({ page, api }) => {
+		const user = await createUser(api, 'editor');
+		const before = await mailCount();
 		await page.goto('/login');
 		await page.getByLabel('Your email').fill('nobody@example.com');
 		await page.getByRole('button', { name: 'Email me a reset link' }).click();
 		await expect(page.getByRole('status')).toHaveText(/a link is on its way/);
-		// mail goes out in the background
-		await page.waitForTimeout(1000);
+		// mail goes out in the background, so a real user asks next: once their mail is in, an earlier one would be too
+		await page.reload();
+		await page.getByLabel('Your email').fill(user.email);
+		await page.getByRole('button', { name: 'Email me a reset link' }).click();
+		await mailTo(user.email, before);
 		expect(await mailsTo('nobody@example.com')).toEqual([]);
 	});
 });

@@ -79,6 +79,7 @@ versions has a git tag or a GitHub release.
 
 ### Infrastructure
 
+- Tests for the argument parsing, environment settings and exit codes of the CLI (help, version, unknown options and commands, invalid ports, `--db` and `CMS_DB`, import, seed, export, backup, `reset-two-factor`). The API tests and the admin e2e specs wait for the result (`vi.waitFor`, a mail that arrives, the network going idle) instead of sleeping for a set time, except where a call must not happen or a clock tick is needed. (CLI, API tests, admin e2e)
 - The admin's templates type-check clean with `braceml check` (BraceML's own type check, which runs `svelte-check` on the compiled templates): `ActionResult` and `SubmitFunction` come from `$app/forms` as in SvelteKit 3, `page.url.searchParams` is copied as text, the textarea binds through a function, and the embed field's stored link is `$state`. Found by trying BraceML's unreleased changes. (admin)
 - Type-check the admin app (`svelte-kit sync && tsc --noEmit`) in `pnpm check`, and fix unnarrowed `ApiResult` checks and SvelteKit 3 `Handle` import in the admin server code. (admin)
 - End-to-end tests of the admin with Playwright, in `apps/admin/e2e`: `pnpm build && pnpm e2e` runs them in Chromium against the built package, with a content model that turns on every part of the admin, a fresh database and a mail server of their own. CI runs them too. (admin)
@@ -86,8 +87,8 @@ versions has a git tag or a GitHub release.
 - A trial of [TanStack Oracles](https://tanstack.com/blog/introducing-tanstack-oracles) in `apps/api/src/content-lifecycle.oracle.test.ts`: generated sequences of creating, editing, deleting, restoring, reading and listing entries, checked against a small model of what each should answer. It runs with the other tests. (API)
 - A `.node-version` file naming Node 24, so fnm and other version managers switch to it in the repo. Older Node lacks the full-text search SQLite module and the server fails to start. (CLI)
 - Guard tests for the audit's recurring mistakes: `field-access.test.ts` checks that a field with `access.read` reaches an anonymous reader through none of the read paths (list, one, `select`, `where`, `sort` and its cursor, `?q=`, relation depth, versions); `guards.test.ts` fails when a file that is not on the reviewed list makes outbound requests, or when a workspace package has no `check` script. (API)
-
 - The benchmark (`pnpm bench`, API) runs on a file-backed WAL database in a temporary folder instead of memory, and times a filter on an unindexed field, publishing, sign-in and session lookup, and reads sent together with writes.
+
 ## 0.5.0 - 2026-12-07
 
 ### Added

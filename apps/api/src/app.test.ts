@@ -908,8 +908,19 @@ describe('webhooks', () => {
 		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
 	});
 
-	/** Waits for the sends that publishing started. */
-	const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+	/** Waits until the receiver has had this many calls. */
+	const settle = (count: number) => vi.waitFor(() => expect(calls).toHaveLength(count));
+	/** A call that must not happen cannot be waited for: this gives a wrong one the time to show up. */
+	const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
+	/** The log of a webhook is written after the call returns. */
+	const deliveries = async (id: string, status: string) => {
+		let rows: { id: string; status: string; nextAttemptAt: string }[] = [];
+		await vi.waitFor(async () => {
+			rows = await (await get(`/api/webhooks/${id}/deliveries`)).json();
+			expect(rows[0]?.status).toBe(status);
+		});
+		return rows;
+	};
 
 	const hook = async (events: string[]) => {
 		const res = await send('POST', '/api/webhooks', { name: 'Site', url: 'https://example.com/hook', events });
@@ -920,7 +931,7 @@ describe('webhooks', () => {
 	it('calls a webhook on publish, signed, and logs the try', async () => {
 		const { id, secret } = await hook(['entry.publish', 'entry.delete']);
 		const post = await create('posts', { title: 'Hello' });
-		await settle();
+		await settle(1);
 
 		expect(calls).toHaveLength(1);
 		const [call] = calls;
@@ -928,24 +939,24 @@ describe('webhooks', () => {
 		expect(call.headers['x-brace-signature']).toBe(sign(secret, call.body));
 		expect(JSON.parse(call.body)).toMatchObject({ event: 'entry.publish', collection: 'posts', id: post.id, entry: { title: 'Hello' } });
 
-		const log = await (await get(`/api/webhooks/${id}/deliveries`)).json();
+		const log = await deliveries(id, 'success');
 		expect(log[0]).toMatchObject({ event: 'entry.publish', status: 'success', attempts: [{ statusCode: 200, error: null }] });
 
 		// a draft save isn't an event; a delete is
 		await send('PATCH', `/api/posts/${post.id}`, { title: 'Draft' });
 		await send('DELETE', `/api/posts/${post.id}`);
-		await settle();
+		await settle(2);
 		expect(calls.map((c) => c.headers['x-brace-event'])).toEqual(['entry.publish', 'entry.delete']);
 	});
 
 	it('only calls enabled webhooks for their events', async () => {
 		const { id } = await hook(['entry.unpublish']);
 		await create('posts', { title: 'x' });
-		await settle();
+		await flush();
 		expect(calls).toHaveLength(0);
 		await send('PATCH', `/api/webhooks/${id}`, { events: ['entry.publish'], enabled: false });
 		await create('posts', { title: 'y' });
-		await settle();
+		await flush();
 		expect(calls).toHaveLength(0);
 	});
 
@@ -953,8 +964,8 @@ describe('webhooks', () => {
 		const { id } = await hook(['entry.publish']);
 		answer = 500;
 		await create('posts', { title: 'x' });
-		await settle();
-		const [delivery] = await (await get(`/api/webhooks/${id}/deliveries`)).json();
+		await settle(1);
+		const [delivery] = await deliveries(id, 'pending');
 		expect(delivery).toMatchObject({ status: 'pending', attempts: [{ statusCode: 500, error: 'HTTP 500' }] });
 		const wait = Date.parse(delivery.nextAttemptAt) - Date.now();
 		expect(wait).toBeGreaterThan(50_000);
@@ -962,8 +973,8 @@ describe('webhooks', () => {
 
 		answer = 204;
 		expect((await send('POST', `/api/webhooks/deliveries/${delivery.id}/resend`)).status).toBe(202);
-		await settle();
-		const log = await (await get(`/api/webhooks/${id}/deliveries`)).json();
+		await settle(2);
+		const log = await deliveries(id, 'success');
 		expect(log[0]).toMatchObject({ status: 'success' });
 		expect(calls).toHaveLength(2);
 	});
@@ -971,7 +982,7 @@ describe('webhooks', () => {
 	it('sends a ping, checks input, and is for users only', async () => {
 		const { id } = await hook(['entry.publish']);
 		expect((await send('POST', `/api/webhooks/${id}/test`)).status).toBe(202);
-		await settle();
+		await settle(1);
 		expect(calls[0].headers['x-brace-event']).toBe('ping');
 
 		const bad = await send('POST', '/api/webhooks', { name: '', url: 'ftp://x', events: ['nope'] });
@@ -983,7 +994,6 @@ describe('webhooks', () => {
 
 describe('scheduled publishing', () => {
 	const soon = (ms: number) => new Date(Date.now() + ms).toISOString();
-	const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 	it('publishes and unpublishes at the set time', async () => {
 		const res = await send('POST', '/api/posts', { title: 'Later' });
@@ -993,15 +1003,14 @@ describe('scheduled publishing', () => {
 		expect(await scheduled.json()).toMatchObject({ action: 'publish', author: admin.email });
 		expect((await get(`/api/posts/${post.id}`)).status).toBe(404);
 
-		await wait(400);
+		await vi.waitFor(async () => expect((await get(`/api/posts/${post.id}`)).status).toBe(200), { timeout: 5000 });
 		expect(await (await get(`/api/posts/${post.id}`)).json()).toMatchObject({ title: 'Later' });
 		expect(await (await get(`/api/posts/${post.id}/schedule`)).json()).toEqual([]);
 		const history = (await (await get(`/api/posts/${post.id}/versions`)).json()) as { kind: string; author: string }[];
 		expect(history[0]).toMatchObject({ kind: 'publish', author: `Scheduled by ${admin.email}` });
 
 		await send('POST', `/api/posts/${post.id}/schedule`, { action: 'unpublish', at: soon(150) });
-		await wait(400);
-		expect((await get(`/api/posts/${post.id}`)).status).toBe(404);
+		await vi.waitFor(async () => expect((await get(`/api/posts/${post.id}`)).status).toBe(404), { timeout: 5000 });
 	});
 
 	it('replaces, lists and cancels', async () => {
@@ -1061,7 +1070,7 @@ describe('releases', () => {
 		await send('POST', `/api/releases/${r.id}/items`, { collection: 'posts', id: a.id, action: 'publish' });
 		const at = new Date(Date.now() + 150).toISOString();
 		expect((await send('POST', `/api/releases/${r.id}/schedule`, { at })).status).toBe(200);
-		await new Promise((resolve) => setTimeout(resolve, 400));
+		await vi.waitFor(async () => expect(await (await get(`/api/releases/${r.id}`)).json()).toMatchObject({ status: 'published', scheduledAt: null }), { timeout: 5000 });
 		expect(await (await get(`/api/releases/${r.id}`)).json()).toMatchObject({ status: 'published', scheduledAt: null });
 		expect((await get(`/api/posts/${a.id}`)).status).toBe(200);
 	});
@@ -1617,8 +1626,7 @@ describe('access rules', () => {
 			expect(await (await get(`/api/releases/${r}`)).json()).toMatchObject({ scheduledAt: null });
 
 			expect((await send('POST', `/api/releases/${r}/schedule`, { at })).status).toBe(200);
-			await new Promise((resolve) => setTimeout(resolve, 400));
-			expect(await (await get(`/api/releases/${r}`)).json()).toMatchObject({ status: 'published' });
+			await vi.waitFor(async () => expect(await (await get(`/api/releases/${r}`)).json()).toMatchObject({ status: 'published' }), { timeout: 5000 });
 			expect((await send('GET', `/api/posts/${post}`, undefined, '')).status).toBe(200);
 		});
 
@@ -1644,7 +1652,6 @@ describe('access rules', () => {
 describe('review workflow', () => {
 	const password = 'long enough';
 	const soon = (ms: number) => new Date(Date.now() + ms).toISOString();
-	const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 	const flow = defineConfig({
 		...config,
 		collections: config.collections.map(
@@ -1714,7 +1721,9 @@ describe('review workflow', () => {
 		await move(post.id, 'approved');
 		expect((await send('POST', `/api/posts/${post.id}/schedule`, { action: 'publish', at: soon(150) })).status).toBe(201);
 		await move(post.id, 'review');
-		await wait(400);
+		// moving the entry back leaves the job in place; it is taken off the list when it has run, skipped or not
+		expect(await (await get(`/api/posts/${post.id}/schedule`)).json()).toHaveLength(1);
+		await vi.waitFor(async () => expect(await (await get(`/api/posts/${post.id}/schedule`)).json()).toEqual([]), { timeout: 5000 });
 		expect((await get(`/api/posts/${post.id}`)).status).toBe(404);
 	});
 
@@ -1739,7 +1748,7 @@ describe('review workflow', () => {
 
 		// at its time, a release publishes what is ready and marks the rest skipped
 		await send('POST', `/api/releases/${release.id}/schedule`, { at: soon(150) });
-		await wait(400);
+		await vi.waitFor(async () => expect((await (await get(`/api/releases/${release.id}`)).json()).status).toBe('published'), { timeout: 5000 });
 		const done = await (await get(`/api/releases/${release.id}`)).json();
 		expect(done.status).toBe('published');
 		expect(done.items.map((i: { skipped: boolean }) => i.skipped)).toEqual([false, true]);
@@ -1898,7 +1907,7 @@ describe('audit log', () => {
 		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
 		const post = await (await send('POST', '/api/posts', { title: 'Later' })).json();
 		await send('POST', `/api/posts/${post.id}/schedule`, { action: 'publish', at: new Date(Date.now() + 150).toISOString() });
-		await new Promise((resolve) => setTimeout(resolve, 400));
+		await vi.waitFor(async () => expect((await log())[0]).toMatchObject({ action: 'entry.publish' }), { timeout: 5000 });
 		const rows = await log();
 		expect(rows[0]).toMatchObject({ action: 'entry.publish', actor: { type: 'system', name: `Scheduled by ${admin.email}` } });
 		expect(rows.some((r) => r.action === 'old.thing')).toBe(false);
@@ -2183,7 +2192,7 @@ describe('localisation', () => {
 		});
 		await send('POST', '/api/webhooks', { name: 'Site', url: 'https://example.com/hook', events: ['entry.publish'] });
 		await post('Hello');
-		await new Promise((resolve) => setTimeout(resolve, 50));
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
 		expect(JSON.parse(sent[0]).entry.title).toEqual({ en: 'Hello' });
 	});
 });
@@ -2428,7 +2437,7 @@ describe('sites', () => {
 		await start(multi, openDb(':memory:'), { webhookFetch });
 		await send('POST', '/api/webhooks', { name: 'Hook', url: 'https://hooks.example.com/x', events: ['entry.publish'] });
 		await post('shop', 'Hooked');
-		await new Promise((r) => setTimeout(r, 100));
+		await vi.waitFor(() => expect(calls).toHaveLength(1));
 		expect(JSON.parse(calls[0].body)).toMatchObject({ event: 'entry.publish', site: 'shop', collection: 'posts' });
 	});
 

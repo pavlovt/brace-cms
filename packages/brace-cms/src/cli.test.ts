@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -126,5 +126,142 @@ describe('the address it listens on', () => {
 		const res = run(project(), ['dev', '--host', '0.0.0.0']);
 		expect(res.status).toBe(1);
 		expect(res.stderr).toContain('--host');
+	});
+});
+
+describe('arguments and exit codes', () => {
+	it('prints the help and exits 0 for --help and -h', () => {
+		for (const flag of ['--help', '-h']) {
+			const res = run(project(), [flag]);
+			expect(res.status).toBe(0);
+			expect(res.stdout).toContain('Usage: brace-cms');
+		}
+	});
+
+	it('prints the package version for --version', () => {
+		// the CLI reads ../package.json, so the bundle is copied next to one
+		mkdirSync(join(work, 'pkg', 'dist'), { recursive: true });
+		copyFileSync(cli, join(work, 'pkg', 'dist', 'cli.mjs'));
+		writeFileSync(join(work, 'pkg', 'package.json'), '{"version":"9.8.7"}');
+		const res = spawnSync(process.execPath, [join(work, 'pkg', 'dist', 'cli.mjs'), '--version'], { encoding: 'utf8', env: clean });
+		expect(res.status, res.stderr).toBe(0);
+		expect(res.stdout.trim()).toBe('9.8.7');
+	});
+
+	it('refuses an unknown option, with the help', () => {
+		const res = run(project(), ['--nope']);
+		expect(res.status).toBe(1);
+		expect(res.stderr).toMatch(/^brace-cms: /);
+		expect(res.stderr).toContain('Usage: brace-cms');
+	});
+
+	it('refuses an unknown command, too many arguments and an import with no file', () => {
+		const dir = project();
+		for (const args of [['frobnicate'], ['types', 'extra'], ['import'], ['send-test-email']]) {
+			const res = run(dir, args);
+			expect(res.status, args.join(' ')).toBe(1);
+			expect(res.stderr).toContain('unknown command');
+		}
+	});
+
+	it('says so when there is no content model', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'brace-empty-'));
+		dirs.push(dir);
+		const res = run(dir, ['types']);
+		expect(res.status).toBe(1);
+		expect(res.stderr).toContain('no content model found');
+	});
+
+	it('does not fall back to another config when --config names a missing file', () => {
+		const dir = project();
+		const res = run(dir, ['types', '--config', join(dir, 'missing.mjs')]);
+		expect(res.status).toBe(1);
+		expect(res.stderr).toContain('no content model found');
+	});
+
+	it('refuses an invalid port from --port and from PORT, and takes an empty PORT as unset', async () => {
+		const dir = project();
+		for (const res of [run(dir, ['start', '--port', 'abc']), run(dir, ['start'], { PORT: 'abc' }), run(dir, ['start', '--port', '0'])]) {
+			expect(res.status).toBe(1);
+			expect(res.stderr).toContain('invalid port');
+		}
+		const port = await freePort();
+		const { child, out } = await serve(dir, ['start', '--host', '127.0.0.1'], { PORT: String(port) });
+		try {
+			expect(out()).toContain(`http://127.0.0.1:${port}`);
+		} finally {
+			child.kill();
+		}
+	});
+
+	it('refuses dev in production', () => {
+		const res = run(project(), ['dev'], { NODE_ENV: 'production' });
+		expect(res.status).toBe(1);
+		expect(res.stderr).toContain('dev is for your own computer');
+	});
+
+	it('refuses --from and --map without import, and an unknown --from', () => {
+		const dir = project();
+		expect(run(dir, ['seed', '--map', 'm.json']).stderr).toContain('go with import');
+		const res = run(dir, ['import', 'x.json', '--from', 'drupal']);
+		expect(res.status).toBe(1);
+		expect(res.stderr).toContain('--from takes wordpress');
+		expect(run(dir, ['import', 'x.json', '--from', 'wordpress']).stderr).toContain('needs --map');
+	});
+
+	it('writes the types to --out, and exits 0', () => {
+		const dir = project();
+		const res = run(dir, ['types', '--out', 'my-types.ts']);
+		expect(res.status, res.stderr).toBe(0);
+		expect(existsSync(join(dir, 'my-types.ts'))).toBe(true);
+	});
+
+	it('needs a database for backup, export, rename and reset-two-factor', () => {
+		const dir = project();
+		for (const args of [['backup'], ['export'], ['rename'], ['reset-two-factor', 'a@b.c']]) {
+			const res = run(dir, args, { CMS_DB: join(dir, 'none.db') });
+			expect(res.status, args.join(' ')).toBe(1);
+			expect(res.stderr).toContain('no database at');
+		}
+	});
+
+	it('reads the database from --db before CMS_DB, and exports and backs it up', () => {
+		const dir = project();
+		writeFileSync(join(dir, 'cms.seed.json'), JSON.stringify({ entries: [{ collection: 'pages', data: { title: 'Home' } }] }));
+		const db = join(dir, 'other.db');
+		expect(run(dir, ['seed', '--db', db], { CMS_DB: join(dir, 'ignored.db') }).status).toBe(0);
+		expect(existsSync(join(dir, 'ignored.db'))).toBe(false);
+		const exported = run(dir, ['export', 'out.json', '--db', db]);
+		expect(exported.status, exported.stderr).toBe(0);
+		expect(exported.stdout).toContain('Exported 1 entries');
+		const copy = join(dir, 'copy.db');
+		expect(run(dir, ['backup', copy], { CMS_DB: db }).status).toBe(0);
+		expect(existsSync(copy)).toBe(true);
+		// a second seed leaves a filled database alone
+		expect(run(dir, ['seed', '--db', db]).stdout).toContain('already has content');
+	});
+
+	it('fails an import with a missing or wrong file and writes nothing on --dry-run', () => {
+		const dir = project();
+		const db = join(dir, 'd.db');
+		expect(run(dir, ['import', 'missing.json', '--db', db]).stderr).toContain('could not read');
+		writeFileSync(join(dir, 'bad.json'), JSON.stringify({ entries: [{ collection: 'nope', data: {} }] }));
+		const bad = run(dir, ['import', 'bad.json', '--db', db]);
+		expect(bad.status).toBe(1);
+		expect(bad.stderr).toContain('nothing was written');
+		writeFileSync(join(dir, 'ok.json'), JSON.stringify({ entries: [{ collection: 'pages', data: { title: 'A' } }] }));
+		const dry = run(dir, ['import', 'ok.json', '--dry-run', '--db', db]);
+		expect(dry.status, dry.stderr).toBe(0);
+		expect(dry.stdout).toContain('Would create 1');
+	});
+
+	it('reports a user that does not exist for reset-two-factor', () => {
+		const dir = project();
+		const db = join(dir, 'd.db');
+		writeFileSync(join(dir, 'cms.seed.json'), '{"entries":[]}');
+		expect(run(dir, ['seed', '--db', db]).status).toBe(0);
+		const res = run(dir, ['reset-two-factor', 'Nobody@Example.com', '--db', db]);
+		expect(res.status).toBe(1);
+		expect(res.stderr).toContain('no user with the email nobody@example.com');
 	});
 });

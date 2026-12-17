@@ -241,8 +241,7 @@ describe('the revision', () => {
 		const e1 = (await send('GET', `${path}?draft=1`)).etag!;
 		const at = new Date(Date.now() + 100).toISOString();
 		expect((await send('POST', `${path}/schedule`, { action: 'publish', at })).status).toBe(201);
-		await wait(350);
-		expect((await draftOf(id)).status).toBe('published');
+		await vi.waitFor(async () => expect((await draftOf(id)).status).toBe('published'), { timeout: 5000 });
 		expect((await send('PATCH', path, { title: 'one' }, { 'if-match': e1 })).status).toBe(200);
 	});
 });

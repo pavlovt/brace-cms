@@ -70,7 +70,7 @@ test('saying no to deleting a visitor keeps them', async ({ page }) => {
 	await expect(dialog).toContainText(email);
 	await dialog.getByRole('button', { name: 'Cancel' }).click();
 	await expect(dialog).toHaveCount(0);
-	await page.waitForTimeout(1000);
+	await page.waitForLoadState('networkidle');
 	await page.reload();
 	await expect(page.getByRole('row').filter({ hasText: email })).toHaveCount(1);
 });
