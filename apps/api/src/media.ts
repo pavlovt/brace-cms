@@ -154,7 +154,16 @@ export function createMedia(
 		siteOf,
 		storage: storageConfig,
 		storageFetch,
-	}: { uploadsDir?: string; maxSize?: number; siteOf: (c: Context) => string | null; storage?: MediaStorage; storageFetch?: typeof fetch },
+		usedBy,
+	}: {
+		uploadsDir?: string;
+		maxSize?: number;
+		siteOf: (c: Context) => string | null;
+		storage?: MediaStorage;
+		storageFetch?: typeof fetch;
+		/** The entries that hold the file, as far as the caller may see them, and how many hold it in all. A file in use isn't deleted. */
+		usedBy?: (c: Context, id: string) => Promise<{ docs: unknown[]; total: number }>;
+	},
 ) {
 	const dir = uploadsDir ?? (db.location() ? join(dirname(db.location()!), 'uploads') : undefined);
 	const storage = createStorage(storageConfig, dir, storageFetch);
@@ -353,6 +362,10 @@ export function createMedia(
 	routes.delete('/:id', async (c) => {
 		const id = c.req.param('id');
 		if (!visible(c, id)) return c.json({ error: 'not_found' }, 404);
+		const used = await usedBy?.(c, id);
+		if (used?.total) {
+			return c.json({ error: 'referenced', message: `The file is used by ${used.total} ${used.total === 1 ? 'entry' : 'entries'}. Remove it from them first.`, ...used }, 409);
+		}
 		const filename = find(id)?.filename;
 		// the files first: when the bucket refuses, the file is still listed and can be deleted again
 		try {

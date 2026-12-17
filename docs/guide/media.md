@@ -48,7 +48,13 @@ Resized images use it.
   as for `<img>` and CSS); opened on its own, it is a download.
   Everything else is sent as a download, and every file gets `X-Content-Type-Options: nosniff`.
 - **Size limit:** 20 MB by default; set `media: { maxSize }`, in bytes, in the config.
-- Deleting a file doesn't change the entries that use it; `depth=1` then gives `null` for it.
+- **A file that entries use can't be deleted.** `DELETE /api/media/:id` answers `409`
+  `{ error: 'referenced', total, docs }` and keeps the file. It looks at every `upload` field, at any depth
+  (groups, lists, blocks) and in any locale, in drafts, published copies and entries in the trash (a restored
+  entry would otherwise lose its image). `docs` lists the entries the caller may read (`collection`, `id`,
+  `title`, `status`, and the `fields` that hold the file; `status` is `trashed` for the trash), and `total`
+  counts all of them, so the admin shows the ones to change first. Remove the file from them, or empty the
+  trash, and delete it again. The media library shows the list when a delete is refused.
 
 ## Resized images
 

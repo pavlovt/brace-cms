@@ -365,6 +365,7 @@ export function createApp({
 		storage: config.media?.storage,
 		storageFetch,
 		siteOf: (c) => (c as unknown as Context<Env>).get('principal').site,
+		usedBy: (c, id) => filesUsedIn(c as unknown as Context<Env>, id),
 	});
 	const versions = createVersions(db, config.versions);
 	versions.purge();
@@ -706,10 +707,15 @@ export function createApp({
 
 	const rowsByIds = db.prepare('SELECT * FROM entries WHERE collection = ? AND id IN (SELECT value FROM json_each(?))');
 	/**
-	 * What a `depth` request will look up: `rows` by `collection\nid`, null for an id with no entry, and
-	 * `files` by id, null for an id with no file.
+	 * What a `depth` request will look up: `rows` by `collection\nid`, null for an id with no entry, `visible`
+	 * the entries of those that the caller sees, with their hidden fields left out (so the field rules run once
+	 * for each), and `files` by id, null for an id with no file.
 	 */
-	type Fetched = { rows: Map<string, Row | null>; files: Map<string, ReturnType<typeof media.find> | null> };
+	type Fetched = {
+		rows: Map<string, Row | null>;
+		visible: Map<string, Doc>;
+		files: Map<string, ReturnType<typeof media.find> | null>;
+	};
 
 	/**
 	 * Looks up the entries and files that relations and uploads point to, one query per collection for each
@@ -727,6 +733,7 @@ export function createApp({
 		select: Set<string> | null,
 	): Promise<Fetched> => {
 		const rows: Fetched['rows'] = new Map();
+		const visible: Fetched['visible'] = new Map();
 		const wantedFiles = new Set<string>();
 		const readable = new Map<string, boolean>();
 		let level = [{ fields: select ? collection.fields.filter((f) => select.has(f.name)) : collection.fields, docs: docs as Record<string, unknown>[] }];
@@ -750,12 +757,14 @@ export function createApp({
 					rows.set(`${to}\n${row.id}`, row);
 					// what `populate` goes on with: an entry of this site, in this view
 					if ((perSite(target) && row.site !== principal.site) || (view === 'published' ? row.published : row.data) === null) continue;
-					level.push({ fields: target.fields, docs: [await hideFields(principal, target, toDoc(row, view))] });
+					const shown = await hideFields(principal, target, toDoc(row, view));
+					visible.set(`${to}\n${row.id}`, shown);
+					level.push({ fields: target.fields, docs: [shown] });
 				}
 			}
 		}
 		const found = media.findMany(wantedFiles);
-		return { rows, files: new Map([...wantedFiles].map((id) => [id, found.get(id) ?? null])) };
+		return { rows, visible, files: new Map([...wantedFiles].map((id) => [id, found.get(id) ?? null])) };
 	};
 
 	/**
@@ -781,9 +790,8 @@ export function createApp({
 			// an entry of another site isn't related to this one
 			if (row && perSite(target) && row.site !== principal.site) return null;
 			if (!row || (view === 'published' && row.published === null)) return null;
-			const found = toDoc(row, view);
 			// hidden fields go first, so what they point to is never looked up
-			const visible = await hideFields(principal, target, found);
+			const visible = got.visible.get(key) ?? (await hideFields(principal, target, toDoc(row, view)));
 			return flatten(target, depth > 1 ? await populate(target, visible, principal, view, locale, depth - 1, null, got) : visible, locale);
 		};
 		const fillField = async (field: Field, value: unknown): Promise<unknown> => {
@@ -2302,6 +2310,31 @@ export function createApp({
 			docs.push({ collection: source.slug, id: reference.row.id, title, status: statusOf(reference.row), fields });
 		}
 		return c.json({ docs, total: all.length });
+	};
+
+	/**
+	 * The entries that hold a file, drafts, published copies and the trash included, as `usedIn` lists them for an
+	 * entry: the caller is given the ones it may read, and `total` counts the rest too, as they also stop a delete.
+	 */
+	const filesUsedIn = async (c: C, id: string) => {
+		const p = c.get('principal');
+		const all = references.uploads(id);
+		const docs = [];
+		for (const reference of all) {
+			if (docs.length === maxLimit) break;
+			const source = bySlug.get(reference.collection)!;
+			if (perSite(source) && reference.row.site !== p.site) continue;
+			const readable =
+				p.type === 'system' || (p.type === 'user' && userMay(p.user, source.slug, 'read', reference.row)) || keyCanWrite(p, source);
+			if (!readable || !(await readRule(p, source))) continue;
+			const doc = toDoc(reference.row, 'draft');
+			const rights = await fieldRights(p, source, doc as unknown as AccessDoc);
+			const fields = reference.fields.filter((path) => rights[path.split('.')[0]]?.read !== false);
+			if (!fields.length) continue;
+			const title = titleOf(source, await hideFields(p, source, doc));
+			docs.push({ collection: source.slug, id: reference.row.id, title, status: reference.trashed ? 'trashed' : statusOf(reference.row), fields });
+		}
+		return { docs, total: all.length };
 	};
 
 	/**

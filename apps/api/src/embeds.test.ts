@@ -132,7 +132,7 @@ describe('embeds', () => {
 		).toContain('src="https://embed.bsky.app/embed/did:plc:abc123/app.bsky.feed.post/3k"');
 		expect(render({ ...stored, url: 'https://social.test/@ana/109', provider: 'mastodon', html: '' })).toContain('src="https://social.test/@ana/109/embed"');
 		// a Mastodon server the site doesn't list is a link, never a frame
-		const unlisted = { ...stored, url: 'https://evil.test/@ana/109', provider: 'mastodon', html: '' };
+		const unlisted = { ...stored, url: 'https://evil.test/@ana/109', provider: 'mastodon' as const, html: '' };
 		expect(render(unlisted)).toBe('<p><a href="https://evil.test/@ana/109">A video</a></p>');
 		expect(renderRichText({ type: 'doc', content: [{ type: 'embed', attrs: { ...unlisted, url: 'https://social.test/@ana/109' } }] }, { embeds: true })).not.toContain('<iframe');
 		expect(embedFrame(unlisted)).toBeNull();

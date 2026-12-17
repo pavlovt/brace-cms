@@ -276,7 +276,7 @@ For roles that may publish in every collection (admin, editor).
 | `GET /api/media/:id` | One file's details. |
 | `POST /api/media` | Uploads `multipart/form-data` with a `file`, and optionally `alt`. `413` over the size limit. With `sites`, the file belongs to the current site, or to all with `shared=1`. |
 | `PATCH /api/media/:id` | Changes `alt`, `focalX` and `focalY` (0 to 1, or `null`), and with `sites` `shared: true` to share the file with all sites. |
-| `DELETE /api/media/:id` | Deletes the file. |
+| `DELETE /api/media/:id` | Deletes the file. `409` `{ error: 'referenced', total, docs }` while entries use it (drafts, published copies and the trash); `docs` lists the ones the caller may read. See [media](media.md). |
 | `GET /uploads/:id/:filename` | The file. Takes `w`, `h`, `fit` and `format` for images; see [media](media.md#resized-images). |
 
 Reading needs no token; the rest needs a role with `media` (admin, editor, author) or a read-write key for

@@ -11,8 +11,8 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 export function pathsTo(fields: Field[], doc: Record<string, unknown>, to: string, id: string): string[] {
 	const found: string[] = [];
 	const walk = (field: Field, value: unknown, path: string) => {
-		if (field.type === 'relation') {
-			if (field.to === to && (value === id || (Array.isArray(value) && value.includes(id)))) found.push(path);
+		if (field.type === 'relation' || field.type === 'upload') {
+			if ((field.type === 'upload' ? to === uploadTarget : field.to === to) && (value === id || (Array.isArray(value) && value.includes(id)))) found.push(path);
 		} else if (field.type === 'group') {
 			if (isObject(value)) visit(field.fields, value, `${path}.`);
 		} else if ((field.type === 'array' || field.type === 'blocks') && Array.isArray(value)) {
@@ -71,7 +71,10 @@ function pointersIn(fields: Field[], doc: Record<string, unknown>, type: 'relati
 	return found;
 }
 
-export type Reference = { collection: string; row: Row; fields: string[] };
+/** What `entry_refs.to_collection` holds for a file: not a collection slug, which always starts with a letter. */
+export const uploadTarget = '@upload';
+
+export type Reference ={ collection: string; row: Row; fields: string[] };
 
 /**
  * Keeps `entry_refs` up to date: one row for each entry that points to another, in its draft or its published
@@ -96,13 +99,15 @@ export function syncReferences(db: DatabaseSync, config: Config) {
 		const seen = new Set<string>();
 		for (const copy of [data, published]) {
 			if (typeof copy !== 'string') continue;
-			for (const [to, id] of relationsIn(collection.fields, JSON.parse(copy))) seen.add(JSON.stringify([to, id]));
+			const doc = JSON.parse(copy);
+			for (const [to, id] of relationsIn(collection.fields, doc)) seen.add(JSON.stringify([to, id]));
+			for (const id of uploadsIn(collection.fields, doc)) seen.add(JSON.stringify([uploadTarget, id]));
 		}
 		return `[${[...seen].join(',')}]`;
 	});
 
 	const wanted = JSON.stringify(
-		{ version: 1, collections: config.collections.map((c) => [c.slug, c.fields]) },
+		{ version: 2, collections: config.collections.map((c) => [c.slug, c.fields]) },
 		(_, value) => (typeof value === 'function' ? 'function' : value),
 	);
 	const insertFor = (row: 'new' | 'e') =>
@@ -149,12 +154,36 @@ export function createReferences(db: DatabaseSync, config: Config) {
 		});
 		for (const target of targets) sources.set(target, [...(sources.get(target) ?? []), collection]);
 	}
+	const bySlug = new Map(config.collections.map((c) => [c.slug, c]));
+	const holdingFile = db.prepare(
+		`SELECT e.* FROM entry_refs r JOIN entries e ON e.id = r.from_id
+		 WHERE r.to_collection = '${uploadTarget}' AND r.to_id = ? ORDER BY e.updated_at DESC, e.id`,
+	);
+	// the trash isn't in entry_refs, as nothing reads it often; instr() leaves few rows to look into
+	const trashedHoldingFile = db.prepare(
+		`SELECT * FROM trash WHERE instr(data, ?) > 0 OR instr(COALESCE(published, ''), ?) > 0 ORDER BY deleted_at DESC, id`,
+	);
+	const fieldsOf = (row: Row, id: string) => {
+		const source = bySlug.get(row.collection);
+		if (!source) return [];
+		const copies = [row.data, row.published].filter((copy): copy is string => copy !== null);
+		return [...new Set(copies.flatMap((copy) => pathsTo(source.fields, JSON.parse(copy), uploadTarget, id)))];
+	};
 	// entry_refs says which entries may point here; pathsTo says where, and in which copy
 	const holding = db.prepare(
 		`SELECT e.* FROM entry_refs r JOIN entries e ON e.id = r.from_id
 		 WHERE r.to_collection = ? AND r.to_id = ? AND e.collection = ? ORDER BY e.updated_at DESC, e.id`,
 	);
 	return {
+		/**
+		 * The entries that hold a file in an upload field, in their draft or published copy, and the ones in the
+		 * trash, which come back when restored. `fields` are the paths to it.
+		 */
+		uploads(id: string): (Reference & { trashed: boolean })[] {
+			const found = (rows: unknown, trashed: boolean) =>
+				(rows as Row[]).map((row) => ({ collection: row.collection, row, fields: fieldsOf(row, id), trashed }));
+			return [...found(holdingFile.all(id), false), ...found(trashedHoldingFile.all(id, id), true)].filter((one) => one.fields.length);
+		},
 		to(collection: string, id: string): Reference[] {
 			return (sources.get(collection) ?? []).flatMap((source) =>
 				(holding.all(collection, id, source.slug) as unknown as Row[]).flatMap((row) => {

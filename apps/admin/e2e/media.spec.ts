@@ -90,6 +90,29 @@ test('a file is deleted after asking', async ({ page, api }) => {
 	await expect(api('GET', `/api/media/${file.id}`)).rejects.toThrow(/404/);
 });
 
+test('a file that an entry uses is not deleted, and the entry is shown', async ({ page, api }) => {
+	const file = await upload(fileName('used'), 'image/png', png(), 'A used image');
+	const title = unique('Uses a file');
+	const post = await api('POST', '/api/posts', { title, cover: file.id });
+	await page.goto('/media');
+	await page.getByRole('button', { name: new RegExp(file.filename) }).click();
+	const details = page.getByRole('dialog');
+	await details.getByRole('button', { name: 'Delete file' }).click();
+	await details.getByRole('button', { name: 'Delete', exact: true }).click();
+	const used = details.getByTestId('media-in-use');
+	await expect(used).toContainText("can't be deleted while entries use it");
+	await expect(used.getByRole('link', { name: title })).toHaveAttribute('href', new RegExp(`/posts/${post.id}$`));
+	await expect(used).toContainText('cover');
+	// the file is still there
+	await expect(api('GET', `/api/media/${file.id}`)).resolves.toMatchObject({ id: file.id });
+
+	// once the entry lets go of it, it can be deleted
+	await api('PATCH', `/api/posts/${post.id}`, { cover: null });
+	await details.getByRole('button', { name: 'Delete file' }).click();
+	await details.getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(toast(page, 'Deleted')).toBeVisible();
+});
+
 test('an entry picks a file from the library, but not an image without alt text', async ({ page, api }) => {
 	const word = unique('pick').split(' ')[1];
 	const good = await upload(`${word}-good.png`, 'image/png', png(), 'A good image');

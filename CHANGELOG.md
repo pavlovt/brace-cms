@@ -20,6 +20,8 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
+- A field's `access.read` rule always receives the stored document, with relations and uploads as ids, also when the read has `depth`; a hidden relation or upload field is never loaded, and each related row's rules run once per read. (API)
+- Deleting a media file that entries still use (in drafts, published copies or the trash, at any depth) is refused with `409` and the list of those entries, which the media library shows. (API, admin)
 - The focal point can be set with the arrow keys and Enter no longer pins it to the corner; the rich text toolbar is one tab stop; the builder's field buttons sit outside the `<summary>`; confirmations and the link and embed questions are dialogs, not the browser's; failed requests show a message and buttons wait while a request is sent. (admin)
 - Reading a list with `depth` or a tree path looks up files, related entries and parent pages in a few batched queries instead of one per entry, and a field hidden by `access.read` no longer has its relations or files loaded. (API)
 - `sharp` is an optional peer dependency of `@brace-cms/cms`; new projects use `NodeNext`, guard the S3 storage block with `S3_BUCKET`, and their `cms.config.ts` type-checks. (CLI, scaffold)

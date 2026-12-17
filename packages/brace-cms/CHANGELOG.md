@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.13.0
+
+### Minor Changes
+
+- API and admin: a media file that entries use can't be deleted (409 with the entries), field access rules see the stored document
+
 ## 0.12.4
 
 ### Patch Changes

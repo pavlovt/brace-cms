@@ -119,7 +119,7 @@
 	"reset_focal": "Reset focal point",
 	"file_url": "Address",
 	"delete_file": "Delete file",
-	"delete_file_description": "\"{name}\" will be deleted. Entries that use it will show nothing in its place.",
+	"delete_file_description": "\"{name}\" will be deleted for good. A file that entries still use can't be deleted.",
 	"choose": "Choose",
 	"replace_file": "Replace",
 	"choose_file": "Choose a file",
@@ -579,5 +579,7 @@
 	"provider_link_failed": "The provider could not be linked.",
 	"passkey_second": "Use a passkey instead",
 	"visitors_two_factor_off": "Turn off two-factor",
-	"visitors_two_factor_sure": "Turn off two-factor login for {email}? They will sign in with the password alone until they set it up again."
+	"visitors_two_factor_sure": "Turn off two-factor login for {email}? They will sign in with the password alone until they set it up again.",
+	"media_in_use": "\"{name}\" can't be deleted while entries use it. Remove it from them first, then delete it.",
+	"media_in_use_trashed": "In the trash"
 }

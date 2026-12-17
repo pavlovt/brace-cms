@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { collectionLabel } from '@brace-cms/schema';
 	import { toast } from 'svelte-sonner';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import FileIcon from '@lucide/svelte/icons/file';
@@ -14,10 +16,12 @@
 	import { formatSize, isImage, type MediaItem } from '#lib/media.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { getLocale, localizeHref } from '#lib/paraglide/runtime.js';
+	import StatusBadge from '#lib/components/StatusBadge.svelte';
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import type { PageProps } from './$types';
 
-	let { data }: PageProps = $props();
+	let { data, form }: PageProps = $props();
 
 	const id = $props.id();
 	let selectedId = $state<string | null>(null);
@@ -252,6 +256,7 @@
 							method=POST
 							action="?/delete"
 							use:enhance={() => async ({ result, update }) => {
+								if (result.type === 'failure') confirmDelete = false;
 								if (result.type === 'success') {
 									toast.success(m.deleted());
 									selectedId = null;
@@ -260,6 +265,29 @@
 							}}
 						) {
 							input type=hidden name=id value={selected.id}
+							if form?.used && form.id === selected.id {
+								div class="mb-3 grid gap-2 rounded-md border border-destructive/40 p-3 text-sm" role=alert data-testid=media-in-use {
+									p '{m.media_in_use({ name: selected.filename })}'
+									ul class="grid gap-1" {
+										each form.used.docs as item (`${item.collection}/${item.id}`) {
+											@const source = data.collections.find((c) => c.slug === item.collection)
+											li class="flex flex-wrap items-center gap-2" {
+												span class="text-muted-foreground" '{source ? collectionLabel(source, false) : item.collection}'
+												a href={localizeHref(resolve('/[collection]/[id]', { collection: item.collection, id: source?.single ? 'edit' : item.id }))} class="font-medium hover:underline" '{item.title === item.id ? m.untitled() : item.title}'
+												if item.status === 'trashed' {
+													Badge variant=outline '{m.media_in_use_trashed()}'
+												} else {
+													StatusBadge status={item.status}
+												}
+												span class="text-xs text-muted-foreground" dir=ltr '{item.fields.join(", ")}'
+											}
+										}
+									}
+									if form.used.total > form.used.docs.length {
+										p class="text-muted-foreground" '{m.used_in_more({ count: form.used.total - form.used.docs.length })}'
+									}
+								}
+							}
 							if confirmDelete {
 								p class="mb-2 text-sm" '{m.delete_file_description({ name: selected.filename })}'
 								div class="flex gap-2" {

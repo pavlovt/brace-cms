@@ -1,4 +1,7 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { defineConfig } from '@brace-cms/schema';
 import { createApp } from './app.ts';
 import { openDb } from './db.ts';
@@ -37,6 +40,24 @@ const config = defineConfig({
 				{ name: 'box', type: 'relation', to: 'vault', access: { read: ({ user }) => user !== null } },
 			],
 		},
+		{
+			slug: 'shots',
+			useAsTitle: 'title',
+			access: { read: 'public' },
+			fields: [
+				{ name: 'title', type: 'text', required: true },
+				{ name: 'photo', type: 'upload', access: { read: ({ user }) => user !== null } },
+			],
+		},
+		{
+			slug: 'diary',
+			useAsTitle: 'title',
+			access: { read: ({ user }) => user !== null },
+			fields: [
+				{ name: 'title', type: 'text', required: true },
+				{ name: 'photo', type: 'upload' },
+			],
+		},
 	],
 });
 
@@ -56,7 +77,9 @@ db.prepare = (sql: string) => {
 	}
 	return statement;
 };
-const app = createApp({ config, db });
+const uploadsDir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
+afterAll(() => rmSync(uploadsDir, { recursive: true, force: true }));
+const app = createApp({ config, db, uploadsDir });
 const send = (method: string, path: string, body?: unknown, token?: string) =>
 	app.request(path, {
 		method,
@@ -138,5 +161,37 @@ describe('a relation field with access.read', () => {
 	it('is filled in for a reader who passes the rule', async () => {
 		const res = await send('GET', `/api/letters/${letterId}?depth=1`, undefined, token);
 		expect(await res.json()).toMatchObject({ box: { id: vaultId, name: 'v' } });
+	});
+});
+
+describe('a file used by entries that the caller may not read', () => {
+	// Refusing to delete a file says which entries use it: only the ones the caller may read, with the fields it may read
+	const HIDDEN = 'zq-hidden-title';
+
+	it('is refused without naming them, and with them for a reader who may see them', async () => {
+		const form = new FormData();
+		form.set('file', new File([new Uint8Array(Buffer.from('%PDF-1.7'))], 'doc.pdf', { type: 'application/pdf' }));
+		const file = (await (await app.request('/api/media', { method: 'POST', body: form, headers: { authorization: `Bearer ${token}` } })).json()) as { id: string };
+		const made = async (slug: string, title: string) =>
+			((await (await send('POST', `/api/${slug}`, { title, photo: file.id }, token)).json()) as { id: string }).id;
+		const shot = await made('shots', `${HIDDEN}-shot`);
+		const entry = await made('diary', `${HIDDEN}-diary`);
+		const key = ((await (await send('POST', '/api/keys', { name: 'writer', access: 'write' }, token)).json()) as { key: string }).key;
+
+		// a key fails both rules: the diary's read rule, and the rule of the field that holds the file in the shots
+		const refused = await send('DELETE', `/api/media/${file.id}`, undefined, key);
+		const body = await refused.text();
+		expect(refused.status).toBe(409);
+		expect(body).not.toContain(HIDDEN);
+		expect(body).not.toContain(shot);
+		expect(body).not.toContain(entry);
+		expect(JSON.parse(body)).toMatchObject({ total: 2, docs: [] });
+
+		const seen = await send('DELETE', `/api/media/${file.id}`, undefined, token);
+		expect(seen.status).toBe(409);
+		const { docs } = (await seen.json()) as { docs: { collection: string; id: string; title: string }[] };
+		expect(docs.map((d) => [d.collection, d.id, d.title]).sort()).toEqual(
+			[['diary', entry, `${HIDDEN}-diary`], ['shots', shot, `${HIDDEN}-shot`]].sort(),
+		);
 	});
 });

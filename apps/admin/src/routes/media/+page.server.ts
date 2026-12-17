@@ -5,6 +5,9 @@ import type { Actions, PageServerLoad } from './$types';
 
 const limit = 40;
 
+/** An entry that holds a file, as the API lists it when it refuses to delete the file. */
+type UsedBy = { collection: string; id: string; title: string; status: string; fields: string[] };
+
 export const load: PageServerLoad = async ({ url }) => {
 	const q = url.searchParams.get('q') ?? '';
 	const page = Number(url.searchParams.get('page')) || 1;
@@ -51,6 +54,10 @@ export const actions: Actions = {
 	delete: async ({ request }) => {
 		const id = String((await request.formData()).get('id') ?? '');
 		const result = await api(`/api/media/${encodeURIComponent(id)}`, { method: 'DELETE' });
+		// a file that entries use is kept, and the ones the caller may see are shown
+		if (!result.ok && result.body.error === 'referenced') {
+			return fail(409, { id, used: { docs: result.body.docs as UsedBy[], total: Number(result.body.total) } });
+		}
 		if (!result.ok) return fail(result.status);
 		return { deleted: id };
 	},
