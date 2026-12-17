@@ -14,6 +14,7 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Public cached reads and anonymous `GET /api/redirects` carry `Cache-Tag` and `Surrogate-Key` headers (`collection:`, `list:`, `entry:`, `brace`) for purging a CDN by tag; an entry hidden by a rule leaves no tag. (API)
 - `DELETE /api/backups/:name` for admins (logged as `backup.delete`) and a `backups.keep` option (default 14, `false` keeps all) that deletes the oldest backups after each new one. (API, schema)
 - Validation issues carry a code and parameters: the API's `invalid` answers add `details` next to `issues` (which is unchanged), `CmsError.details` carries them for clients, and the admin shows them in English, Bulgarian and Arabic; custom `validate` messages stay as written. (schema, API, admin)
 - `--host` / `HOST` for `start` and the single-file build; `start` and the single-file build stop gracefully on SIGINT/SIGTERM (open requests get 10 seconds, then the database is closed, and the `dev` parent forwards the signal). (CLI)

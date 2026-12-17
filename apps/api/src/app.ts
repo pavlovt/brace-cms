@@ -43,6 +43,7 @@ import {
 import { createAudit, note, type Actor } from './audit.ts';
 import { createAutomations, type Chain, type Trigger } from './automations.ts';
 import { bearer, noteEvent, twoFactorRequiredKey, type User } from './auth.ts';
+import { tagHeaders } from './cache.ts';
 import { createBackups } from './backup.ts';
 import { createBuilder } from './builder.ts';
 import { createMailer, type SendEmail } from './email.ts';
@@ -158,6 +159,8 @@ type Env = {
 		depth: number;
 		/** The fields a GET asks for; null for all of them. */
 		select: Set<string> | null;
+		/** The cache tags of what a GET puts in its body, sent when the response is public and cached. */
+		cacheTags: Set<string>;
 	};
 };
 
@@ -793,6 +796,7 @@ export function createApp({
 		depth: number,
 		select: Set<string> | null = null,
 		fetched?: Fetched,
+		seen?: Set<string>,
 	): Promise<Doc> => {
 		const got = fetched ?? (await prefetch(collection, [doc], principal, view, depth, select));
 		const related = async (to: string, id: string) => {
@@ -804,7 +808,9 @@ export function createApp({
 			if (!row || (view === 'published' && row.published === null)) return null;
 			// hidden fields go first, so what they point to is never looked up
 			const visible = got.visible.get(key) ?? (await hideFields(principal, target, toDoc(row, view)));
-			return flatten(target, depth > 1 ? await populate(target, visible, principal, view, locale, depth - 1, null, got) : visible, locale);
+			// the tag of an entry that is in the body, so a relation left out leaves none
+			seen?.add(`entry:${to}:${row.id}`);
+			return flatten(target, depth > 1 ? await populate(target, visible, principal, view, locale, depth - 1, null, got, seen) : visible, locale);
 		};
 		const fillField = async (field: Field, value: unknown): Promise<unknown> => {
 			if (field.type === 'group') return fill(field.fields, value as Record<string, unknown>);
@@ -852,7 +858,10 @@ export function createApp({
 		const select = c.get('select');
 		// a preview token may only see published data (never drafts) for related entries
 		const filled =
-			depth > 0 ? await populate(collection, visible, p, p.type === 'preview' ? 'published' : c.get('view'), locale, depth, select, fetched) : visible;
+			depth > 0
+				? await populate(collection, visible, p, p.type === 'preview' ? 'published' : c.get('view'), locale, depth, select, fetched, c.get('cacheTags'))
+				: visible;
+		c.get('cacheTags').add(`entry:${collection.slug}:${visible.id}`);
 		const out = flatten(collection, filled, locale);
 		await addPath(c, visible, out, tree);
 		return select ? (Object.fromEntries(Object.entries(out).filter(([key]) => key === 'id' || select.has(key))) as Doc) : out;
@@ -1742,6 +1751,7 @@ export function createApp({
 		const p = c.get('principal');
 		const locale = c.req.query('locale') ?? null;
 		const readable = new Set((await readableCollections(p)).map((collection) => collection.slug));
+		if (p.type === 'anonymous') for (const [name, value] of Object.entries(tagHeaders(new Set(['redirects'])))) c.header(name, value);
 		return c.json(redirects.list(p.site, locale, readable));
 	});
 	app.post('/api/redirects', publishers, async (c) => {
@@ -1943,6 +1953,7 @@ export function createApp({
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
 		c.set('depth', depth);
 		c.set('select', select);
+		c.set('cacheTags', new Set([`collection:${collection.slug}`]));
 		c.set('collection', collection);
 		c.set('view', view);
 		await next();
@@ -2110,9 +2121,10 @@ export function createApp({
 	/**
 	 * A read as JSON. A published one has a weak ETag made from the body, since what a reader sees depends on
 	 * `depth`, `locale`, `select`, the site and field rules, and a matching `If-None-Match` gets a 304. It
-	 * is `public` for a CDN only when the collection asks and the request has no token.
+	 * is `public` for a CDN only when the collection asks and the request has no token, and then it carries
+	 * the cache tags of everything in its body (`cache.ts`), so a CDN can purge what a change touched.
 	 */
-	const reading = (c: C, payload: unknown) => {
+	const reading = (c: C, payload: unknown, isList = false) => {
 		if (c.get('view') !== 'published') return c.json(payload as never);
 		const collection = c.get('collection');
 		const body = JSON.stringify(payload);
@@ -2121,6 +2133,11 @@ export function createApp({
 		c.header('etag', etag);
 		c.header('vary', 'Authorization', { append: true });
 		c.header('cache-control', open ? `public, max-age=${collection.cache!.maxAge}` : 'private, no-cache');
+		if (open) {
+			// a list is also made by any entry that joins or leaves the collection
+			if (isList) c.get('cacheTags').add(`list:${collection.slug}`);
+			for (const [name, value] of Object.entries(tagHeaders(c.get('cacheTags')))) c.header(name, value);
+		}
 		const asked = (c.req.header('if-none-match') ?? '').split(',').map((tag) => tag.trim().replace(/^W\//, ''));
 		if (asked.includes('*') || asked.includes(etag.slice(2))) return c.body(null, 304);
 		return c.body(body, 200, { 'content-type': 'application/json' });

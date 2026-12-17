@@ -126,6 +126,31 @@ To let a CDN or browser keep a public collection without asking each time, set `
 Requests without a token then get `Cache-Control: public, max-age=60`. Requests with a token, and drafts, never do.
 A change shows on the site within that time at the latest, unless the CDN is purged, so choose a short one.
 
+#### Cache tags
+
+A response that is public in this way also carries the tags of what is in its body, in `Cache-Tag` (comma
+separated, read by Cloudflare) and `Surrogate-Key` (space separated, read by Fastly), so a CDN can purge by tag
+instead of by address:
+
+| Tag                     | On                                                                           |
+| ----------------------- | ---------------------------------------------------------------------------- |
+| `collection:<slug>`     | every read of the collection                                                 |
+| `list:<slug>`           | a list of the collection                                                     |
+| `entry:<slug>:<id>`     | each entry in the body, and each related entry that `depth` filled in        |
+| `brace`                 | every tagged response, to purge everything this CMS served                   |
+
+`GET /api/redirects` without a token is tagged `redirects` and `brace`. A related entry is tagged only when the
+reader sees it in the body: one behind a field the reader may not read, in a collection they may not read, in
+another site or not published leaves no tag. A response with a token, a draft and a collection without `cache`
+carry none. When the tags of a long list would pass 8000 bytes, the `entry:` tags are left out and the
+`collection:` and `list:` ones stay.
+
+For example, a CDN in front of the API stores `GET /api/posts/<id>?depth=1` with the tags `collection:posts`,
+`entry:posts:<id>` and `entry:authors:<author id>`. Purging the tag `entry:authors:<author id>` (Cloudflare:
+`POST /zones/<zone>/purge_cache` with `{"tags": ["entry:authors:<author id>"]}`; Fastly:
+`POST /service/<service>/purge` with the header `Surrogate-Key: entry:authors:<author id>`) removes that response,
+and every other one that showed the author, and nothing else. Purging `brace` removes everything.
+
 ### Search
 
 `search=words` lists the entries that have every word, anywhere in their text:

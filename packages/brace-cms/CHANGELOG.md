@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.17.0
+
+### Minor Changes
+
+- API: Cache-Tag and Surrogate-Key headers on public cached reads
+
 ## 0.16.0
 
 ### Minor Changes
