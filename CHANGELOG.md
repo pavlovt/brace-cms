@@ -21,6 +21,7 @@ versions has a git tag or a GitHub release.
 - `--host` / `HOST` for `start` and the single-file build; `start` and the single-file build stop gracefully on SIGINT/SIGTERM (open requests get 10 seconds, then the database is closed, and the `dev` parent forwards the signal). (CLI)
 - Leaving an entry with changes that are not saved (typed in the last two seconds, refused by the autosave, or in a new entry) asks whether to save them, leave without saving or keep editing. Closing or reloading the tab shows the browser's own warning. (admin) ([48fe285])
 - The same question for the automation editor, the content model builder, the forms that add a webhook, API key, user or redirect, and a file's details in the media library, also when they are closed. (admin) ([aa22f90])
+- Cache invalidation (API): with `cache.purge` set, publishing, unpublishing or deleting a published entry, moving a published entry in an orderable collection, adding or removing a redirect, and a change of locales or sites purge the CDN by tag, once per batch and after the commit. Entries that embed the changed one are purged too. A failing CDN never fails a save. A `url` purge header can use `{tags}`.
 
 ### Changed
 

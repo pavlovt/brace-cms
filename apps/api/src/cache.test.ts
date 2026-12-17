@@ -242,6 +242,23 @@ describe('purgeRequests', () => {
 		});
 	});
 
+	it('puts the tags in a header too, space separated, as Varnish xkey reads them', () => {
+		const purge: CachePurge = {
+			provider: 'url',
+			url: 'http://localhost:6081/',
+			method: 'PURGE',
+			headers: { 'xkey-purge': '{tags}', 'x-token': '{env:PURGE_TOKEN}' },
+			body: '',
+		};
+		const [request] = purgeRequests(purge, ['entry:posts:1', 'list:posts'], { PURGE_TOKEN: '{tags}' });
+		// a value put in is not filled in again
+		expect(request.headers).toEqual({
+			'xkey-purge': 'entry:posts:1 list:posts',
+			'x-token': '{tags}',
+			'content-type': 'application/json',
+		});
+	});
+
 	it('names a missing or unusable variable, never a value', () => {
 		expect(() => purgeRequests({ provider: 'cloudflare', zoneId: 'z' }, ['a'], {})).toThrow(
 			/^The environment variable CLOUDFLARE_API_TOKEN is not set$/,

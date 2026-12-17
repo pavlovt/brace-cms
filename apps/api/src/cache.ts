@@ -4,6 +4,13 @@ import type { CustomRequest } from './webhooks.ts';
 /** What a CDN may be told to purge by: a tag is a header token, so only these characters. */
 export const tagPattern = /^[A-Za-z0-9:_.\-]{1,200}$/;
 
+/** The tag on every read of a collection. */
+export const collectionTag = (slug: string) => `collection:${slug}`;
+/** The tag on a list of a collection, which any entry joining or leaving it changes. */
+export const listTag = (slug: string) => `list:${slug}`;
+/** The tag of an entry, on every read that has it in its body. */
+export const entryTag = (slug: string, id: string) => `entry:${slug}:${id}`;
+
 /** The most a `Cache-Tag` header may weigh before the per-entry tags are left out (CDNs refuse long ones). */
 const maxHeaderBytes = 8000;
 
@@ -64,7 +71,10 @@ function purgeRequest(purge: CachePurge, tags: string[], env: Env): PurgeRequest
 	}
 	const headers: Record<string, string> = {};
 	for (const [name, value] of Object.entries(purge.headers ?? {})) {
-		headers[name] = value.replace(/\{env:([A-Z_][A-Z0-9_]*)\}/g, (_, variable: string) => fromEnv(env, variable));
+		// `{tags}` in a header is space separated, as Varnish's xkey and Fastly's Surrogate-Key read it
+		headers[name] = value.replace(/\{env:([A-Z_][A-Z0-9_]*)\}|\{tags\}/g, (_, variable?: string) =>
+			variable ? fromEnv(env, variable) : tags.join(' '),
+		);
 	}
 	if (!Object.keys(headers).some((name) => name.toLowerCase() === 'content-type')) Object.assign(headers, json);
 	// one pass, so nothing put in is replaced again

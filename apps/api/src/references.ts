@@ -185,7 +185,48 @@ export function createReferences(db: DatabaseSync, config: Config) {
 		`SELECT e.* FROM entry_refs r JOIN entries e ON e.id = r.from_id
 		 WHERE r.to_collection = ? AND r.to_id = ? AND e.collection = ? ORDER BY e.updated_at DESC, e.id`,
 	);
+	const publishedHolding = db.prepare(
+		`SELECT e.collection, e.id FROM entry_refs r JOIN entries e ON e.id = r.from_id
+		 WHERE r.to_collection = ? AND r.to_id = ? AND e.published IS NOT NULL`,
+	);
 	return {
+		/**
+		 * The published entries that point to these, and those that point to them, `levels` deep, for the cache
+		 * tags a change of these makes stale. Past `cap` of them, the collections that can point to these that
+		 * deep instead, as finding them all would take too long.
+		 */
+		embedders(
+			entries: { collection: string; id: string }[],
+			{ levels = 3, cap = 500 } = {},
+		): { entries: { collection: string; id: string }[] } | { collections: string[] } {
+			const key = (e: { collection: string; id: string }) => `${e.collection}\n${e.id}`;
+			const seen = new Set(entries.map(key));
+			const found: { collection: string; id: string }[] = [];
+			let level = entries;
+			for (let depth = 0; depth < levels && level.length; depth++) {
+				const next: { collection: string; id: string }[] = [];
+				for (const to of level) {
+					for (const from of publishedHolding.all(to.collection, to.id) as { collection: string; id: string }[]) {
+						if (seen.has(key(from))) continue;
+						seen.add(key(from));
+						next.push(from);
+					}
+				}
+				found.push(...next);
+				if (found.length > cap) {
+					const collections = new Set<string>();
+					let targets = [...new Set(entries.map((e) => e.collection))];
+					for (let i = 0; i < levels; i++) {
+						targets = targets.flatMap((to) => (sources.get(to) ?? []).map((source) => source.slug));
+						for (const slug of targets) collections.add(slug);
+						targets = [...new Set(targets)];
+					}
+					return { collections: [...collections] };
+				}
+				level = next;
+			}
+			return { entries: found };
+		},
 		/**
 		 * The entries that hold a file in an upload field, in their draft or published copy, and the ones in the
 		 * trash, which come back when restored. `fields` are the paths to it.

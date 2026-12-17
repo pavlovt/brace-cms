@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { Hono, type Context } from 'hono';
@@ -43,7 +44,7 @@ import {
 import { createAudit, note, type Actor } from './audit.ts';
 import { createAutomations, type Chain, type Trigger } from './automations.ts';
 import { bearer, noteEvent, twoFactorRequiredKey, type User } from './auth.ts';
-import { createPurger, purgeSender, tagHeaders } from './cache.ts';
+import { collectionTag, createPurger, entryTag, listTag, purgeSender, tagHeaders } from './cache.ts';
 import { createBackups } from './backup.ts';
 import { createBuilder } from './builder.ts';
 import { createMailer, type SendEmail } from './email.ts';
@@ -79,7 +80,7 @@ import { forwardedHop, trustedHops } from './proxy.ts';
 import { createRealtime, type ChangeEvent } from './realtime.ts';
 import { createReferences, relationsIn, syncReferences, uploadsIn } from './references.ts';
 import { handleMcp } from './mcp.ts';
-import { createRedirects } from './redirects.ts';
+import { createRedirects, hasPaths } from './redirects.ts';
 import { textsOf, translate, TranslationFailed, type Text } from './translate.ts';
 import { createTrash, type TrashRow } from './trash.ts';
 import { createLocks } from './locks.ts';
@@ -90,6 +91,7 @@ import { inCycle, loadTree, move, pathIn, placeLast, syncOrder, treePath, type T
 import { createReleases } from './releases.ts';
 import { allows, createRoles } from './roles.ts';
 import { createScheduler } from './schedules.ts';
+import { createSettings } from './settings.ts';
 import { createUsers } from './users.ts';
 import { createVersions, type VersionKind } from './versions.ts';
 import { createWebhooks } from './webhooks.ts';
@@ -416,8 +418,54 @@ export function createApp({
 		keepDays: config.webhooks?.keepDays,
 		custom: purgeSender(config.cache?.purge),
 	});
-	/** Queues purges of cached reads at the CDN of `cache.purge`; nothing calls it yet. */
+	/** Queues purges of cached reads at the CDN of `cache.purge`. */
 	const purgeCache = createPurger({ webhooks, config });
+	/** While a bulk change runs, the tags its changes make stale, purged once at its end. */
+	const purgeBatch = new AsyncLocalStorage<{ tags: Set<string>; open: boolean }>();
+	/**
+	 * Purges the tags, or adds them to those of the bulk change this is part of. Called once a change is in, never
+	 * inside its transaction; a purge that can't be queued is logged, as the change stays all the same. Without
+	 * `cache.purge` the tags aren't even worked out.
+	 */
+	const purgeLater = (tags: () => Iterable<string>) => {
+		if (!config.cache?.purge) return;
+		try {
+			const batch = purgeBatch.getStore();
+			if (batch?.open) for (const tag of tags()) batch.tags.add(tag);
+			else purgeCache([...tags()]);
+		} catch (e) {
+			console.error('brace-cms: a cache purge could not be queued:', e);
+		}
+	};
+	/**
+	 * The tags of what a reader without a token sees that change when these entries go live, change live or stop
+	 * being live: each entry, the lists of its collection, the published entries that point to it, 3 levels deep
+	 * (past 500 of them, all of their collections), and the redirects when its collection has paths.
+	 */
+	const staleTags = (entries: { collection: Collection; id: string }[]) => {
+		const tags = new Set<string>();
+		for (const { collection, id } of entries) {
+			tags.add(entryTag(collection.slug, id)).add(listTag(collection.slug));
+			if (hasPaths(collection)) tags.add('redirects');
+		}
+		const found = references.embedders(entries.map(({ collection, id }) => ({ collection: collection.slug, id })));
+		if ('entries' in found) for (const one of found.entries) tags.add(entryTag(one.collection, one.id));
+		else for (const slug of found.collections) tags.add(collectionTag(slug)).add(listTag(slug));
+		return tags;
+	};
+	// other locales or sites change every path and list, so everything goes, at the first start with them
+	if (config.cache?.purge) {
+		const settings = createSettings(db);
+		const layout = createHash('sha256')
+			.update(JSON.stringify({ localization: config.localization ?? null, sites: config.sites ?? null }))
+			.digest('base64url');
+		const was = settings.get('cache_purge_layout');
+		if (was !== layout) {
+			// the first start with a purge has nothing to compare with
+			if (was !== undefined) purgeLater(() => ['brace']);
+			settings.set('cache_purge_layout', layout);
+		}
+	}
 	const preview = createPreview(db);
 	const references = createReferences(db, config);
 	const redirects = createRedirects(db, config);
@@ -904,7 +952,7 @@ export function createApp({
 			// hidden fields go first, so what they point to is never looked up
 			const visible = got.visible.get(key) ?? (await hideFields(principal, target, toDoc(row, view)));
 			// the tag of an entry that is in the body, so a relation left out leaves none
-			seen?.add(`entry:${to}:${row.id}`);
+			seen?.add(entryTag(to, row.id));
 			return flatten(
 				target,
 				depth > 1 ? await populate(target, visible, principal, view, locale, depth - 1, null, got, seen) : visible,
@@ -973,7 +1021,7 @@ export function createApp({
 						c.get('cacheTags'),
 					)
 				: visible;
-		c.get('cacheTags').add(`entry:${collection.slug}:${visible.id}`);
+		c.get('cacheTags').add(entryTag(collection.slug, visible.id));
 		const out = flatten(collection, filled, locale);
 		await addPath(c, visible, out, tree);
 		return select
@@ -1463,8 +1511,19 @@ export function createApp({
 			}
 		};
 
-		/** What the automations and the realtime streams are told of a change that stays, once it is in. */
+		/**
+		 * What the automations, the realtime streams and the CDN are told of a change that stays, once it is in. The
+		 * CDN only of what a reader without a token sees: a draft save, a stage or an unpublished entry purges nothing.
+		 */
 		const announce = () => {
+			purgeLater(() =>
+				staleTags(
+					changes.filter(
+						(ch, i) =>
+							publishes(ch) || ((ch.operation === 'unpublish' || ch.operation === 'delete') && !!befores[i]?.published),
+					),
+				),
+			);
 			for (const [i, ch] of changes.entries()) {
 				const was = befores[i];
 				const row = afters[i];
@@ -2106,13 +2165,14 @@ export function createApp({
 	app.post('/api/redirects', publishers, async (c) => {
 		const p = c.get('principal');
 		const result = redirects.add(await c.req.json().catch(() => null), p.site, p.type === 'user' ? p.user.email : null);
+		if (!('issues' in result)) purgeLater(() => ['redirects']);
 		return 'issues' in result ? c.json({ error: 'invalid', issues: result.issues }, 400) : c.json(result.redirect, 201);
 	});
-	app.delete('/api/redirects/:id', publishers, (c) =>
-		redirects.remove(c.req.param('id'), c.get('principal').site)
-			? c.json({ ok: true })
-			: c.json({ error: 'not_found' }, 404),
-	);
+	app.delete('/api/redirects/:id', publishers, (c) => {
+		if (!redirects.remove(c.req.param('id'), c.get('principal').site)) return c.json({ error: 'not_found' }, 404);
+		purgeLater(() => ['redirects']);
+		return c.json({ ok: true });
+	});
 
 	/** The trashed entry when the caller may delete it, which is what it takes to see and restore it. */
 	const trashed = async (c: Context<Env>, row: TrashRow | undefined) => {
@@ -2344,7 +2404,7 @@ export function createApp({
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
 		c.set('depth', depth);
 		c.set('select', select);
-		c.set('cacheTags', new Set([`collection:${collection.slug}`]));
+		c.set('cacheTags', new Set([collectionTag(collection.slug)]));
 		c.set('collection', collection);
 		c.set('view', view);
 		await next();
@@ -2556,7 +2616,7 @@ export function createApp({
 		c.header('cache-control', open ? `public, max-age=${collection.cache!.maxAge}` : 'private, no-cache');
 		if (open) {
 			// a list is also made by any entry that joins or leaves the collection
-			if (isList) c.get('cacheTags').add(`list:${collection.slug}`);
+			if (isList) c.get('cacheTags').add(listTag(collection.slug));
 			for (const [name, value] of Object.entries(tagHeaders(c.get('cacheTags')))) c.header(name, value);
 		}
 		const asked = (c.req.header('if-none-match') ?? '').split(',').map((tag) => tag.trim().replace(/^W\//, ''));
@@ -3280,6 +3340,8 @@ export function createApp({
 		atomically(() =>
 			move(db, row, key === 'before' ? { before: target as string } : { after: target as string | null }),
 		);
+		// the order of the published lists, when the entry is in them
+		if (row.published !== null) purgeLater(() => [listTag(collection.slug)]);
 		note(c, {
 			action: 'entry.move',
 			collection: collection.slug,
@@ -3402,30 +3464,39 @@ export function createApp({
 		const headers = new Headers(c.req.raw.headers);
 		headers.set('content-type', 'application/json');
 		headers.delete('content-length');
-		const results = [];
-		for (const id of new Set(ids as string[])) {
-			const [method, suffix, send] =
-				action === 'trash'
-					? ['DELETE', '', undefined]
-					: action === 'set'
-						? ['PATCH', '', data]
-						: action === 'stage'
-							? ['POST', '/stage', { stage }]
-							: ['POST', `/${action}`, undefined];
-			const path = new URL(`${url.pathname.replace(/\/bulk$/, '')}/${id}${suffix}${url.search}`, url);
-			// other requests get their turn between entries
-			await new Promise((resolve) => setImmediate(resolve));
-			const res = await app.fetch(
-				new Request(path, { method: method as string, headers, body: send ? JSON.stringify(send) : undefined }),
-				c.env,
-			);
-			const failed = res.ok ? null : ((await res.json().catch(() => ({}))) as { error?: string; issues?: Issues });
-			results.push({
-				id,
-				ok: res.ok,
-				status: res.status,
-				...(failed ? { error: failed.error, issues: failed.issues } : {}),
+		const results: { id: string; ok: boolean; status: number; error?: string; issues?: Issues }[] = [];
+		// the entries' changes are purged at the CDN once, at the end
+		const batch = { tags: new Set<string>(), open: true };
+		try {
+			await purgeBatch.run(batch, async () => {
+				for (const id of new Set(ids as string[])) {
+					const [method, suffix, send] =
+						action === 'trash'
+							? ['DELETE', '', undefined]
+							: action === 'set'
+								? ['PATCH', '', data]
+								: action === 'stage'
+									? ['POST', '/stage', { stage }]
+									: ['POST', `/${action}`, undefined];
+					const path = new URL(`${url.pathname.replace(/\/bulk$/, '')}/${id}${suffix}${url.search}`, url);
+					// other requests get their turn between entries
+					await new Promise((resolve) => setImmediate(resolve));
+					const res = await app.fetch(
+						new Request(path, { method: method as string, headers, body: send ? JSON.stringify(send) : undefined }),
+						c.env,
+					);
+					const failed = res.ok ? null : ((await res.json().catch(() => ({}))) as { error?: string; issues?: Issues });
+					results.push({
+						id,
+						ok: res.ok,
+						status: res.status,
+						...(failed ? { error: failed.error, issues: failed.issues } : {}),
+					});
+				}
 			});
+		} finally {
+			batch.open = false;
+			if (batch.tags.size) purgeLater(() => batch.tags);
 		}
 		return c.json({ results });
 	});

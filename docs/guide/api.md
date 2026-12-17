@@ -182,14 +182,40 @@ Tokens never go in the config, the database or the log: the config names an envi
 (default `CLOUDFLARE_API_TOKEN` or `FASTLY_API_TOKEN`), or `{env:NAME}` in a header of the `url` provider, and
 it is read each time a purge is sent. The `url` provider's `method` is one of `POST` (the default), `PUT`,
 `PATCH`, `DELETE`, `PURGE` and `BAN`; `body` may hold `{tags}` (the tags with commas between them) and
-`{tagsJson}` (a JSON array of them), and is `{"tags":[…]}` without it; `tagsPerRequest` (default 100, at most
-1000) is how many tags one call carries. Its `url` must be `https`, or `http` on `localhost` or with
+`{tagsJson}` (a JSON array of them), and is `{"tags":[…]}` without it; a header may hold `{tags}` too, with
+spaces between them, as Varnish's xkey reads them (`headers: { 'xkey-purge': '{tags}' }`, `body: ''`);
+`tagsPerRequest` (default 100, at most 1000) is how many tags one call carries, so lower it when your server
+limits the length of a header. Its `url` must be `https`, or `http` on `localhost` or with
 `webhooks.allowPrivate`; unlike a webhook it may be a private address, since you set it.
 
 A purge is a delivery in the [webhooks](webhooks.md#cache-purges)' queue, with the event `cache.purge`: one per
 call the CDN needs (Cloudflare takes 30 tags a call, Fastly 256), holding only its tags. It is sent at once,
 retried when it fails, and kept in the delivery log like any other. A missing environment variable is a failed
 try that names the variable, tried again later.
+
+#### When brace-cms purges
+
+With `cache.purge` set, brace-cms purges on its own whenever what a reader without a token sees changes:
+
+| Change                                                                                  | Tags purged                                        |
+| --------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| a publish (also on create or save with `?publish=1`, scheduled, in a release, in bulk)  | `entry:<slug>:<id>`, `list:<slug>`                 |
+| an unpublish or a delete of a published entry (scheduled, in a release, in bulk too)    | `entry:<slug>:<id>`, `list:<slug>`                 |
+| either of these, in a collection with a `path` or a `tree`                              | also `redirects`, as its addresses may have moved  |
+| either of these, for each published entry that points to it by a relation, 3 levels up  | also `entry:<their slug>:<their id>`               |
+| a published entry moved in an `orderable` collection                                    | `list:<slug>`                                      |
+| a redirect added or removed                                                             | `redirects`                                        |
+| the first start after `localization` or `sites` changed                                 | `brace`, everything                                |
+
+A singleton's tag is `entry:<slug>:<slug>` (`entry:<slug>:<slug>:<site>` per site). Saving a draft, an
+autosave, moving an entry to a workflow stage, restoring a version into the draft, changing or deleting an entry
+that isn't published, and bringing one back from the trash (which brings it back as a draft) purge nothing.
+When more than 500 published entries point to the changed one, their collections are purged instead
+(`collection:<slug>` and `list:<slug>`). A bulk change and a release purge once, for all their entries.
+
+A purge is queued once the change is saved, never as part of it: a CDN that is down or refuses never fails or
+undoes a save; the purge is retried like any delivery, and one that can't even be queued is written to the
+server's log. Without `cache.purge` nothing of this runs, and a change shows when the cached copy expires.
 
 ### Search
 

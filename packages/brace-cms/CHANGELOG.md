@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.20.0
+
+### Minor Changes
+
+- Cache invalidation: with `cache.purge` set, publishing, unpublishing or deleting a published entry, redirect changes and a change of locales or sites purge the CDN by tag.
+
 ## 0.19.2
 
 ### Patch Changes
