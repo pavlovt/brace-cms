@@ -24,17 +24,17 @@ const config = defineConfig({
 });
 const items = config.collections[1];
 const parse = (query: Record<string, string>) => parseWhere(items, query);
-const valueOf = (key: string, raw: string) => parse({ [key]: raw }).filters[0]?.value;
+const filterValue = (key: string, raw: string) => parse({ [key]: raw }).filters[0]?.value;
 
 describe('where', () => {
 	it('converts values to the way they are stored', () => {
-		expect(valueOf('where[count][gt]', '5')).toBe(5);
-		expect(valueOf('where[day][lt]', '2026-01-31')).toBe('2026-01-31');
-		expect(valueOf('where[at][gte]', '2026-01-01')).toBe('2026-01-01T00:00:00.000Z');
-		expect(valueOf('where[createdAt][lt]', '2026-01-01T12:00:00+02:00')).toBe('2026-01-01T10:00:00.000Z');
-		expect(valueOf('where[flag][eq]', 'false')).toBe(false);
-		expect(valueOf('where[kind][in]', 'a,b')).toEqual(['a', 'b']);
-		expect(valueOf('where[body][exists]', 'true')).toBe(true);
+		expect(filterValue('where[count][gt]', '5')).toBe(5);
+		expect(filterValue('where[day][lt]', '2026-01-31')).toBe('2026-01-31');
+		expect(filterValue('where[at][gte]', '2026-01-01')).toBe('2026-01-01T00:00:00.000Z');
+		expect(filterValue('where[createdAt][lt]', '2026-01-01T12:00:00+02:00')).toBe('2026-01-01T10:00:00.000Z');
+		expect(filterValue('where[flag][eq]', 'false')).toBe(false);
+		expect(filterValue('where[kind][in]', 'a,b')).toEqual(['a', 'b']);
+		expect(filterValue('where[body][exists]', 'true')).toBe(true);
 	});
 
 	it('names every key it can’t use', () => {

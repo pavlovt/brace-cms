@@ -22,6 +22,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      - run: pnpm lint
+      - run: pnpm format:check
       - run: pnpm test
       # builds the admin, then the brace-cms package that ships it
       - run: pnpm build

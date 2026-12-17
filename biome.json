@@ -1,0 +1,40 @@
+{
+	"$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+	"vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+	"files": {
+		"ignoreUnknown": true,
+		"includes": [
+			"apps/*/src/**/*.{ts,js,mjs,json}",
+			"apps/*/e2e/**/*.{ts,js,mjs}",
+			"apps/api/bench/**/*.{ts,js,mjs}",
+			"packages/*/src/**/*.{ts,js,mjs}",
+			"scripts/**/*.{ts,js,mjs}",
+			"*.{ts,js,mjs,json}",
+			"!**/fixtures",
+			"!**/paraglide",
+			"!**/.svelte-kit",
+			"!**/build",
+			"!**/dist",
+			"!**/node_modules",
+			"!**/messages",
+			"!**/*.svelte",
+			"!pnpm-lock.yaml"
+		]
+	},
+	"formatter": { "enabled": true, "indentStyle": "tab", "lineWidth": 120, "lineEnding": "lf" },
+	"javascript": { "formatter": { "quoteStyle": "single" } },
+	"linter": { "enabled": true, "rules": {
+			"style": { "noNonNullAssertion": "off", "useTemplate": "off", "useShorthandFunctionType": "off" },
+			"suspicious": {
+				"noExplicitAny": "off",
+				"noAssignInExpressions": "off",
+				"useIterableCallbackReturn": "off",
+				"noImplicitAnyLet": "off",
+				"noExportsInTest": "off",
+				"noConfusingVoidType": "off"
+			},
+			"complexity": { "noBannedTypes": "off", "noCommaOperator": "off", "noUselessEscapeInRegex": "off" },
+			"correctness": { "noEmptyPattern": "off" }
+		}
+	}
+}

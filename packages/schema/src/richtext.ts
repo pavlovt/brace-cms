@@ -128,7 +128,7 @@ export function isRichTextEmpty(doc: RichTextNode): boolean {
 	return (doc.content ?? []).every(isRichTextEmpty);
 }
 
-const escape = (text: string) =>
+const escapeHtml = (text: string) =>
 	text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 const markTags: Record<string, string> = { bold: 'strong', italic: 'em', underline: 'u', strike: 's', code: 'code' };
@@ -163,7 +163,7 @@ export function renderRichText(doc: unknown, { embeds = false, mastodon = [] }: 
 			case 'blockquote':
 				return `<blockquote>${inner()}</blockquote>`;
 			case 'codeBlock': {
-				const language = node.attrs?.language ? ` class="language-${escape(String(node.attrs.language))}"` : '';
+				const language = node.attrs?.language ? ` class="language-${escapeHtml(String(node.attrs.language))}"` : '';
 				return `<pre><code${language}>${inner()}</code></pre>`;
 			}
 			case 'horizontalRule':
@@ -175,15 +175,15 @@ export function renderRichText(doc: unknown, { embeds = false, mastodon = [] }: 
 				const frame = embeds ? embedFrame(embed, { mastodon }) : null;
 				return frame
 					? `<div class="embed embed-${embed.provider}">${frame}</div>`
-					: `<p><a href="${escape(embed.url)}">${escape(embed.title || embed.url)}</a></p>`;
+					: `<p><a href="${escapeHtml(embed.url)}">${escapeHtml(embed.title || embed.url)}</a></p>`;
 			}
 			case 'text': {
-				let html = escape(node.text ?? '');
+				let html = escapeHtml(node.text ?? '');
 				// the link outermost, then the styles in a fixed order
 				for (const mark of [...(node.marks ?? [])].sort((a, b) => markTypes.indexOf(b.type as never) - markTypes.indexOf(a.type as never))) {
 					html =
 						mark.type === 'link'
-							? `<a href="${escape(String(mark.attrs!.href))}">${html}</a>`
+							? `<a href="${escapeHtml(String(mark.attrs!.href))}">${html}</a>`
 							: `<${markTags[mark.type]}>${html}</${markTags[mark.type]}>`;
 				}
 				return html;
