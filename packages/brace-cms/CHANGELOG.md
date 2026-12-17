@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.11.1
+
+### Patch Changes
+
+- API: indexes for published unique and slug lookups, tree parents, descending lists and the purge queries; the index reconciler replaces changed definitions
+
 ## 0.11.0
 
 ### Minor Changes

@@ -383,10 +383,22 @@ export function openDb(path: string, { synchronous = 'normal' }: { synchronous?:
 	db.exec(`
 		DROP INDEX IF EXISTS entries_collection;
 		DROP INDEX IF EXISTS entries_published;
-		CREATE INDEX IF NOT EXISTS entries_collection_site ON entries (collection, site, updated_at);
-		CREATE INDEX IF NOT EXISTS entries_order ON entries (collection, site, sort_order);
-		CREATE INDEX IF NOT EXISTS entries_published_by_site ON entries (collection, site, published_at, id) WHERE published IS NOT NULL;
 	`);
+	// The sort ends in the id, so each index does too, and the lists read them in either direction (a
+	// descending sort breaks ties by descending id), without a temporary sort.
+	ensureIndex(db, 'entries_collection_site', 'ON entries (collection, site, updated_at, id)');
+	ensureIndex(db, 'entries_order', 'ON entries (collection, site, sort_order, id)');
+	ensureIndex(db, 'entries_published_by_site', 'ON entries (collection, site, published_at, id) WHERE published IS NOT NULL');
+	// what is looked up or purged by a column that the table's own key doesn't start with
+	ensureIndex(db, 'release_items_entry', 'ON release_items (collection, entry_id)');
+	ensureIndex(db, 'redirects_entry', 'ON redirects (collection, entry_id)');
+	// the redirects of a path are found with `IS`, which the unique index on `ifnull` can't serve
+	ensureIndex(db, 'redirects_path', 'ON redirects (from_path, site, locale)');
+	ensureIndex(db, 'webhook_attempts_delivery', 'ON webhook_attempts (delivery_id, id)');
+	ensureIndex(db, 'webhook_deliveries_webhook', 'ON webhook_deliveries (webhook_id, id)');
+	ensureIndex(db, 'visitor_sessions_visitor', 'ON visitor_sessions (visitor_id)');
+	ensureIndex(db, 'visitor_sessions_expires', 'ON visitor_sessions (expires_at)');
+	ensureIndex(db, 'automation_runs_created', 'ON automation_runs (created_at)');
 	warnWhenSlow(db);
 	return db;
 }
@@ -634,6 +646,21 @@ export function syncLocalizedFields(db: DatabaseSync, config: Config) {
 	}
 }
 
+// SQLite keeps the text of the statement that made an index, with the name as it was written
+const sameSql = (a: string, b: string) => a.replace(/["\s]+/g, ' ').trim() === b.replace(/["\s]+/g, ' ').trim();
+
+/**
+ * Makes an index exist with this definition. One of that name with another definition (an older version
+ * made it, or the config changed) is dropped and made again, so a database upgrades by being opened.
+ */
+function ensureIndex(db: DatabaseSync, name: string, definition: string, unique = false) {
+	const statement = `CREATE${unique ? ' UNIQUE' : ''} INDEX "${name}" ${definition}`;
+	const found = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?`).get(name) as { sql: string } | undefined;
+	if (found && sameSql(found.sql, statement)) return;
+	if (found) db.exec(`DROP INDEX "${name}"`);
+	db.exec(statement);
+}
+
 /**
  * Makes the database's unique indexes match the config: one partial index on the JSON value
  * for each unique field, and none left over from fields that are no longer unique.
@@ -663,11 +690,13 @@ export function syncUniqueIndexes(db: DatabaseSync, config: Config) {
 	);
 	for (const name of existing) if (!wanted.has(name)) db.exec(`DROP INDEX "${name}"`);
 	for (const [name, { collection, field, locale, perSite }] of wanted) {
-		if (existing.has(name)) continue;
 		// slugs and field names are checked by defineConfig, so they are safe inside the SQL text
 		try {
-			db.exec(
-				`CREATE UNIQUE INDEX "${name}" ON entries (${perSite ? 'site, ' : ''}json_extract(data, '${jsonPath(field, locale)}')) WHERE collection = '${collection}'`,
+			ensureIndex(
+				db,
+				name,
+				`ON entries (${perSite ? 'site, ' : ''}json_extract(data, '${jsonPath(field, locale)}')) WHERE collection = '${collection}'`,
+				true,
 			);
 		} catch (e) {
 			if (!String((e as Error).message).includes('UNIQUE')) throw e;
@@ -682,25 +711,34 @@ export const fieldIndexName = (collection: string, field: string, published: boo
 
 /**
  * Makes the database's indexes for `index: true` fields match the config: for each, one partial index
- * on the draft's value and one on the published copy's, which is what published reads filter.
+ * on the draft's value and one on the published copy's, which is what published reads filter. A tree's
+ * `parent` is indexed the same way, but not by site, as the descendants of an entry are read without one.
+ * A unique field has its draft's value indexed by its unique index, so it gets the published copy's only.
  */
 export function syncFieldIndexes(db: DatabaseSync, config: Config) {
 	const wanted = new Map<string, string>();
 	for (const collection of config.collections) {
 		const perSite = isPerSite(config, collection);
 		for (const field of collection.fields) {
-			if (!field.index) continue;
-			const site = perSite ? 'site, ' : '';
-			const path = jsonPath(field.name);
-			// slugs and field names are checked by defineConfig, so they are safe inside the SQL text
-			wanted.set(
-				fieldIndexName(collection.slug, field.name, false),
-				`ON entries (collection, ${site}json_extract(data, '${path}'), id)`,
-			);
-			wanted.set(
-				fieldIndexName(collection.slug, field.name, true),
-				`ON entries (collection, ${site}json_extract(published, '${path}'), id) WHERE published IS NOT NULL`,
-			);
+			const treeParent = field.type === 'relation' && !!field.treeParent;
+			const site = perSite && !treeParent ? 'site, ' : '';
+			// slugs, field names and locale codes are checked by defineConfig, so they are safe inside the SQL text
+			const index = (name: string, path: string, published: boolean) =>
+				wanted.set(
+					fieldIndexName(collection.slug, name, published),
+					published
+						? `ON entries (collection, ${site}json_extract(published, '${path}'), id) WHERE published IS NOT NULL`
+						: `ON entries (collection, ${site}json_extract(data, '${path}'), id)`,
+				);
+			if (field.index || treeParent) {
+				index(field.name, jsonPath(field.name), false);
+				index(field.name, jsonPath(field.name), true);
+			}
+			if (isUnique(field)) {
+				for (const locale of field.localized ? localeInfo(config)!.locales : [undefined]) {
+					index(locale ? `${field.name}.${locale}` : field.name, jsonPath(field.name, locale), true);
+				}
+			}
 		}
 	}
 	const existing = new Set(
@@ -709,7 +747,7 @@ export function syncFieldIndexes(db: DatabaseSync, config: Config) {
 		),
 	);
 	for (const name of existing) if (!wanted.has(name)) db.exec(`DROP INDEX "${name}"`);
-	for (const [name, on] of wanted) if (!existing.has(name)) db.exec(`CREATE INDEX "${name}" ${on}`);
+	for (const [name, on] of wanted) ensureIndex(db, name, on);
 }
 
 /**

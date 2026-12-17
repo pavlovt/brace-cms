@@ -68,7 +68,7 @@ export function createRedirects(db: DatabaseSync, config: Config) {
 				`WITH RECURSIVE down (id) AS (
 					SELECT ? UNION
 					SELECT entries.id FROM entries JOIN down ON json_extract(entries.published, '$.parent') = down.id
-					WHERE entries.collection = ?
+					WHERE entries.collection = ? AND entries.published IS NOT NULL
 				) SELECT id FROM down`,
 			)
 			.all(id, collection.slug) as { id: string }[];

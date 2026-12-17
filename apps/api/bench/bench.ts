@@ -116,7 +116,7 @@ async function bench(size: number) {
 			}
 			for (const { detail } of plan) {
 				// a full scan of a real table, or a sort that no index gives in order
-				const table = /^SCAN (\w+)$/.exec(detail)?.[1] ?? (detail.includes('TEMP B-TREE FOR ORDER BY') ? 'sort' : undefined);
+				const table = /^SCAN (\w+)$/.exec(detail)?.[1] ?? (/TEMP B-TREE FOR .*ORDER BY/.test(detail) ? 'sort' : undefined);
 				if (table && (table === 'sort' || tables.has(table)) && !Object.keys(allowed).some((part) => sql.includes(part))) {
 					scans.push(`${size} posts, ${name}: ${detail}
     ${sql.replace(/\s+/g, ' ').trim().slice(0, 200)}`);

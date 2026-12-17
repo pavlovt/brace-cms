@@ -2015,17 +2015,17 @@ ${row.id}`, row);
 			const [value, id] = key;
 			// SQLite puts NULL first when ascending and last when descending, and `=` never matches it
 			if (value === null) {
-				rowsWhere += desc ? ` AND ${orderBy} IS NULL AND id > ?` : ` AND (${orderBy} IS NOT NULL OR (${orderBy} IS NULL AND id > ?))`;
+				rowsWhere += desc ? ` AND ${orderBy} IS NULL AND id < ?` : ` AND (${orderBy} IS NOT NULL OR (${orderBy} IS NULL AND id > ?))`;
 				rowsParams.push(id);
 			} else {
-				rowsWhere += ` AND (${orderBy} ${desc ? '<' : '>'} ? OR (${orderBy} = ? AND id > ?)${desc ? ` OR ${orderBy} IS NULL` : ''})`;
+				rowsWhere += ` AND (${orderBy} ${desc ? '<' : '>'} ? OR (${orderBy} = ? AND id ${desc ? '<' : '>'} ?)${desc ? ` OR ${orderBy} IS NULL` : ''})`;
 				rowsParams.push(value, value, id);
 			}
 		}
 		// one more than asked for tells whether there is a next page, and the sort value goes into its cursor
 		const rows = db
 			.prepare(
-				`SELECT entries.*, ${ranked ? 'NULL' : orderBy} AS cursor_key FROM ${from} WHERE ${rowsWhere} ORDER BY ${orderBy} ${desc ? 'DESC' : 'ASC'}, id LIMIT ? OFFSET ?`,
+				`SELECT entries.*, ${ranked ? 'NULL' : orderBy} AS cursor_key FROM ${from} WHERE ${rowsWhere} ORDER BY ${orderBy} ${desc ? 'DESC, id DESC' : 'ASC, id'} LIMIT ? OFFSET ?`,
 			)
 			.all(...rowsParams, limit + 1, after === undefined ? (page - 1) * limit : 0) as unknown as (Row & { cursor_key: string | number | null })[];
 		const more = rows.length > limit ? rows.slice(0, limit) : undefined;

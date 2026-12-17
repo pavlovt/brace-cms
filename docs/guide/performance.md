@@ -45,7 +45,8 @@ for up to five seconds: import a very large file when the server is quiet.
 
 ## When something is slow
 
-- Put `index: true` on the fields you filter or sort by. See [content model](content-model.md).
+- Put `index: true` on the fields you filter or sort by. See [content model](content-model.md). Unique fields
+  (slugs included) and the `parent` of a tree are indexed without it.
 - Let a CDN keep public reads with [`cache`](api.md#caching); revalidating costs a `304` and no body.
 - The server warns about slow requests and statements; see [deployment](deployment.md#slow-requests).
 - `database.synchronous` trades the last commits in a power cut for faster writes; see

@@ -19,6 +19,7 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
+- Lookups of published entries by a unique field or slug, a tree's parent, and descending lists, and the purges of release items, redirects, webhook attempts, visitor sessions and automation runs, now use an index instead of scanning or sorting; the indexes are upgraded when the database is opened. Entries with an equal sort value now come out by descending id in a descending sort. (API)
 - A required `many` relation or upload now refuses `[]` (`422`), and a validation error for a `null` or non-object group, row or body reads `Required` or `Must be an object` instead of `Unknown field`. (schema, API)
 - SVG uploads are a download unless asked for as an image (`Sec-Fetch-Dest: image`); the API and the admin send `nosniff` and `Referrer-Policy: same-origin`, and the admin `X-Frame-Options: SAMEORIGIN`; backup downloads are written to the audit log. (API, admin)
 - Turning two-factor on or off, removing a passkey and unlinking a provider now ask for the password again (a sign-in under 10 minutes old for an account without one) and end the account's other sessions and pending code steps, from brace-auth 0.2.0. This holds for admin users and for site visitors (`POST /api/visitors/two-factor/enable|disable`, `DELETE /api/visitors/passkeys/:id`); calls without `password` now get `401`. The account page has the password fields. (API, admin)
