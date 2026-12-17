@@ -43,7 +43,7 @@ import {
 import { createAudit, note, type Actor } from './audit.ts';
 import { createAutomations, type Chain, type Trigger } from './automations.ts';
 import { bearer, noteEvent, twoFactorRequiredKey, type User } from './auth.ts';
-import { tagHeaders } from './cache.ts';
+import { createPurger, purgeSender, tagHeaders } from './cache.ts';
 import { createBackups } from './backup.ts';
 import { createBuilder } from './builder.ts';
 import { createMailer, type SendEmail } from './email.ts';
@@ -384,7 +384,14 @@ export function createApp({
 	});
 	const versions = createVersions(db, config.versions);
 	versions.purge();
-	const webhooks = createWebhooks(db, { fetchFn: webhookFetch, allowPrivate: config.webhooks?.allowPrivate, keepDays: config.webhooks?.keepDays });
+	const webhooks = createWebhooks(db, {
+		fetchFn: webhookFetch,
+		allowPrivate: config.webhooks?.allowPrivate,
+		keepDays: config.webhooks?.keepDays,
+		custom: purgeSender(config.cache?.purge),
+	});
+	/** Queues purges of cached reads at the CDN of `cache.purge`; nothing calls it yet. */
+	const purgeCache = createPurger({ webhooks, config });
 	const preview = createPreview(db);
 	const references = createReferences(db, config);
 	const redirects = createRedirects(db, config);

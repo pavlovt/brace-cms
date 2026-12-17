@@ -39,6 +39,9 @@ type DeliveryRow = {
 };
 type AttemptRow = { at: string; status_code: number | null; error: string | null; duration_ms: number };
 
+/** The request of a delivery made by someone other than a webhook, built when it is sent so no secret is stored. */
+export type CustomRequest = (delivery: { event: string; payload: string }) => { url: string; init: SafeInit; allowPrivate: boolean } | undefined;
+
 const toWebhook = (row: WebhookRow) => ({
 	id: row.id,
 	name: row.name,
@@ -74,12 +77,19 @@ export const sign = (secret: string, body: string) => `sha256=${createHmac('sha2
  * Webhooks: who to call on which events, and the calls themselves with every try, retried with
  * waits that grow. A call to a private address is refused unless `allowPrivate`. Deliveries that have
  * finished are dropped with their tries after `keepDays`, `false` keeping them. `fetchFn` is for tests.
+ * `custom` makes the request of a delivery that isn't a webhook's or an automation's, such as a cache purge,
+ * when it is sent; it returns undefined for the others. What it throws is recorded as a failed try.
  */
 export function createWebhooks(
 	db: DatabaseSync,
-	{ fetchFn, allowPrivate = false, keepDays = defaultKeepDays }: { fetchFn?: typeof fetch; allowPrivate?: boolean; keepDays?: number | false } = {},
+	{
+		fetchFn,
+		allowPrivate = false,
+		keepDays = defaultKeepDays,
+		custom,
+	}: { fetchFn?: typeof fetch; allowPrivate?: boolean; keepDays?: number | false; custom?: CustomRequest } = {},
 ) {
-	const send = fetchFn ?? ((url: string, init: SafeInit) => safeFetch(url, { ...init, allowPrivate }));
+	const send = (url: string, init: SafeInit, allow = allowPrivate) => (fetchFn ? fetchFn(url, init as RequestInit) : safeFetch(url, { ...init, allowPrivate: allow }));
 	const listRows = db.prepare('SELECT * FROM webhooks ORDER BY created_at');
 	const getRow = db.prepare('SELECT * FROM webhooks WHERE id = ?');
 	const insertDelivery = db.prepare(
@@ -119,32 +129,38 @@ export function createWebhooks(
 	const sending = new Set<number>();
 
 	async function attempt(delivery: DeliveryRow) {
-		// an automation's delivery has its own address and no secret to sign with
-		const hook = delivery.url ? undefined : (getRow.get(delivery.webhook_id) as WebhookRow | undefined);
-		const url = delivery.url ?? hook?.url;
-		if (!url) return;
 		const started = Date.now();
 		let statusCode: number | null = null;
 		let error: string | null = null;
+		let request: ReturnType<CustomRequest> = undefined;
 		try {
-			const res = await send(url, {
-				method: 'POST',
-				headers: {
-					'content-type': 'application/json',
-					'user-agent': 'brace-cms',
-					'x-brace-event': delivery.event,
-					'x-brace-delivery': String(delivery.id),
-					...(hook ? { 'x-brace-signature': sign(hook.secret, delivery.payload) } : {}),
-				},
-				body: delivery.payload,
-				signal: AbortSignal.timeout(timeoutMs),
-				redirect: 'manual',
-			});
-			statusCode = res.status;
-			if (!res.ok) error = `HTTP ${res.status}`;
-			await res.body?.cancel(); // the answer isn't read
+			request = custom?.({ event: delivery.event, payload: delivery.payload });
 		} catch (e) {
-			error = (e as Error).name === 'TimeoutError' ? `No answer within ${timeoutMs / 1000} s` : (e as Error).message;
+			error = (e as Error).message;
+		}
+		if (!request && !error) {
+			// an automation's delivery has its own address and no secret to sign with
+			const hook = delivery.url ? undefined : (getRow.get(delivery.webhook_id) as WebhookRow | undefined);
+			const url = delivery.url ?? hook?.url;
+			if (!url) return;
+			const headers = {
+				'content-type': 'application/json',
+				'user-agent': 'brace-cms',
+				'x-brace-event': delivery.event,
+				'x-brace-delivery': String(delivery.id),
+				...(hook ? { 'x-brace-signature': sign(hook.secret, delivery.payload) } : {}),
+			};
+			request = { url, init: { method: 'POST', headers, body: delivery.payload }, allowPrivate };
+		}
+		if (request) {
+			try {
+				const res = await send(request.url, { ...request.init, signal: AbortSignal.timeout(timeoutMs), redirect: 'manual' }, request.allowPrivate);
+				statusCode = res.status;
+				if (!res.ok) error = `HTTP ${res.status}`;
+				await res.body?.cancel(); // the answer isn't read
+			} catch (e) {
+				error = (e as Error).name === 'TimeoutError' ? `No answer within ${timeoutMs / 1000} s` : (e as Error).message;
+			}
 		}
 		// the database may have been closed while the call was under way
 		if (!db.isOpen) return;
@@ -188,6 +204,19 @@ export function createWebhooks(
 	function enqueue(url: string, body: unknown, owner: string) {
 		const now = new Date().toISOString();
 		const { lastInsertRowid } = insertDelivery.run(owner, 'automation', JSON.stringify(body), now, now, url);
+		setImmediate(() => {
+			if (db.isOpen) void sendDue();
+		});
+		return Number(lastInsertRowid);
+	}
+
+	/**
+	 * Queues a delivery that `custom` makes the request of when it is sent, such as a cache purge, and returns
+	 * its number. The payload is stored and shown in the log, so it must hold no secret.
+	 */
+	function enqueueCustom(owner: string, event: string, payload: unknown) {
+		const now = new Date().toISOString();
+		const { lastInsertRowid } = insertDelivery.run(owner, event, JSON.stringify(payload), now, now, null);
 		setImmediate(() => {
 			if (db.isOpen) void sendDue();
 		});
@@ -303,5 +332,5 @@ export function createWebhooks(
 	/** Stops the timer that sends what waits for a retry. */
 	const stop = () => clearInterval(timer);
 
-	return { routes, emit, enqueue, sendDue, purge, stop };
+	return { routes, emit, enqueue, enqueueCustom, sendDue, purge, stop };
 }

@@ -87,4 +87,11 @@ starts again.
 Finished deliveries (delivered, or failed after the last try) are deleted with their tries after 30 days; a
 pending one never is. Set `webhooks: { keepDays: 90 }` to change that, or `keepDays: false` to keep them all.
 
+## Cache purges
+
+When `cache.purge` is set ([Purging a CDN](api.md#purging-a-cdn)), the requests that tell the CDN to purge are
+deliveries in the same queue, with the event `cache.purge` and the tags as their payload. They are retried,
+logged and dropped like the others. The CDN's token isn't in them: it is read from the environment each time one
+is sent. Unlike webhooks they may reach a private address, which you set in the config yourself.
+
 The endpoints are in the [API reference](api.md#webhooks).

@@ -650,6 +650,67 @@ export type AuthProvider =
 	| { type: 'apple'; clientId: string; teamId: string; keyId: string; privateKey: string }
 	| { type: 'oidc'; issuer: string; clientId: string; clientSecret: string; label?: string };
 
+/**
+ * Whom to ask to purge cached reads by their cache tags (`Cache-Tag` / `Surrogate-Key`). Tokens are never in
+ * the config: it names the environment variable that holds one, read each time a purge is sent.
+ * - `cloudflare`: the zone's id; the token (permission Cache Purge) in `tokenEnv`, default `CLOUDFLARE_API_TOKEN`.
+ * - `fastly`: the service's id; the API token (scope purge_select) in `tokenEnv`, default `FASTLY_API_TOKEN`.
+ * - `url`: an address of your own, such as Varnish. `method` defaults to POST; `headers` values may hold
+ *   `{env:NAME}`, filled from the environment; `body` may hold `{tags}` (comma separated) and `{tagsJson}`
+ *   (a JSON array), default `{"tags":[...]}`; `tagsPerRequest` defaults to 100. It is called even on a private
+ *   address, being set by you; plain `http` only for localhost or with `webhooks.allowPrivate`.
+ */
+export type CachePurge =
+	| { provider: 'cloudflare'; zoneId: string; tokenEnv?: string }
+	| { provider: 'fastly'; serviceId: string; tokenEnv?: string }
+	| { provider: 'url'; url: string; method?: string; headers?: Record<string, string>; body?: string; tagsPerRequest?: number };
+
+/** The methods a `url` cache purge may use; PURGE and BAN are Varnish's. */
+export const purgeMethods = ['POST', 'PUT', 'PATCH', 'DELETE', 'PURGE', 'BAN'] as const;
+
+const envName = /^[A-Z_][A-Z0-9_]*$/;
+
+function checkCachePurge(purge: CachePurge, allowPrivate: boolean) {
+	const p = purge as Record<string, unknown>;
+	const where = 'cache.purge';
+	if (purge.provider === 'cloudflare' || purge.provider === 'fastly') {
+		const key = purge.provider === 'cloudflare' ? 'zoneId' : 'serviceId';
+		const id = p[key];
+		// it goes into the address of the provider's API
+		if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(id)) throw new Error(`${where}.${key} must be the ${purge.provider} id: letters and digits`);
+		const env = p.tokenEnv;
+		if (env !== undefined && (typeof env !== 'string' || !envName.test(env))) throw new Error(`${where}.tokenEnv must be the name of an environment variable, such as CDN_TOKEN`);
+		return;
+	}
+	if (purge.provider !== 'url') throw new Error(`${where}.provider must be cloudflare, fastly or url`);
+	let u: URL | undefined;
+	try {
+		u = new URL(purge.url);
+	} catch {
+		// reported below
+	}
+	const local = u && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+	if (!u || !(u.protocol === 'https:' || (u.protocol === 'http:' && (local || allowPrivate)))) {
+		throw new Error(`${where}.url must be an https address (http only for localhost, or with webhooks.allowPrivate)`);
+	}
+	if (purge.method !== undefined && !(purgeMethods as readonly string[]).includes(String(purge.method).toUpperCase())) {
+		throw new Error(`${where}.method must be one of ${purgeMethods.join(', ')}`);
+	}
+	if (purge.headers !== undefined && (typeof purge.headers !== 'object' || purge.headers === null)) throw new Error(`${where}.headers must be an object`);
+	for (const [name, value] of Object.entries(purge.headers ?? {})) {
+		if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name) || ['host', 'content-length', 'transfer-encoding', 'connection'].includes(name.toLowerCase())) {
+			throw new Error(`${where}.headers: "${name}" can't be set`);
+		}
+		if (typeof value !== 'string' || /[^\t\x20-\x7e]/.test(value)) throw new Error(`${where}.headers.${name} must be text a header can hold`);
+		for (const [, env] of value.matchAll(/\{env:([^}]*)\}/g)) {
+			if (!envName.test(env)) throw new Error(`${where}.headers.${name}: {env:${env}} must name an environment variable, such as {env:CDN_TOKEN}`);
+		}
+	}
+	if (purge.body !== undefined && typeof purge.body !== 'string') throw new Error(`${where}.body must be text`);
+	const size = purge.tagsPerRequest;
+	if (size !== undefined && (!Number.isInteger(size) || size < 1 || size > 1000)) throw new Error(`${where}.tagsPerRequest must be a whole number from 1 to 1000`);
+}
+
 export interface Config {
 	/** The Mastodon servers whose posts can be embedded. */
 	embeds?: { mastodon?: string[] };
@@ -667,6 +728,11 @@ export interface Config {
 		 */
 		keepDays?: number | false;
 	};
+	/**
+	 * Telling a CDN to drop what it keeps. Not the same as `Collection.cache`, which says how long a CDN may keep
+	 * a collection's public reads; this says whom to ask to drop them early. See `CachePurge`.
+	 */
+	cache?: { purge?: CachePurge };
 	/**
 	 * Outside logins. `resolveUser` says who a request is from, as a login proxy or the app
 	 * brace-cms is mounted in knows it, or null. A user with the same email as one in the admin is
@@ -1068,6 +1134,7 @@ export function defineConfig(config: Config): Config {
 	}
 	const allowPrivate = config.webhooks?.allowPrivate;
 	if (allowPrivate !== undefined && typeof allowPrivate !== 'boolean') throw new Error('webhooks.allowPrivate must be true or false');
+	if (config.cache?.purge) checkCachePurge(config.cache.purge, allowPrivate === true);
 	const { resolveUser, passwordLogin } = config.auth ?? {};
 	if (resolveUser !== undefined && typeof resolveUser !== 'function') throw new Error('auth.resolveUser must be a function');
 	if (passwordLogin === false && !resolveUser) throw new Error('auth.passwordLogin: false needs auth.resolveUser, or nobody could sign in');

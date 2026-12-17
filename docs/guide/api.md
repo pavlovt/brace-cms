@@ -151,6 +151,45 @@ For example, a CDN in front of the API stores `GET /api/posts/<id>?depth=1` with
 `POST /service/<service>/purge` with the header `Surrogate-Key: entry:authors:<author id>`) removes that response,
 and every other one that showed the author, and nothing else. Purging `brace` removes everything.
 
+#### Purging a CDN
+
+`cache.purge` in the config says whom brace-cms asks to purge tags. It is not the same as a collection's
+`cache`, which says how long a CDN may keep that collection's reads; `cache.purge` says whom to tell to drop them
+early. One of:
+
+```ts
+export default defineConfig({
+  // Cloudflare: the zone's id; a token with the Cache Purge permission in CLOUDFLARE_API_TOKEN
+  cache: { purge: { provider: 'cloudflare', zoneId: '023e105f4ecef8ad9ca31a8372d0c353' } },
+  // Fastly: the service's id; an API token with the purge_select scope in FASTLY_API_TOKEN
+  // cache: { purge: { provider: 'fastly', serviceId: 'SU1Z0isxPaozGVKXdv0eY' } },
+  // an address of your own, such as Varnish
+  // cache: {
+  //   purge: {
+  //     provider: 'url',
+  //     url: 'http://localhost:6081/purge',
+  //     method: 'PURGE',
+  //     headers: { authorization: 'Bearer {env:VARNISH_PURGE_TOKEN}' },
+  //     body: '{"tags":{tagsJson}}',
+  //   },
+  // },
+  // …
+});
+```
+
+Tokens never go in the config, the database or the log: the config names an environment variable, `tokenEnv`
+(default `CLOUDFLARE_API_TOKEN` or `FASTLY_API_TOKEN`), or `{env:NAME}` in a header of the `url` provider, and
+it is read each time a purge is sent. The `url` provider's `method` is one of `POST` (the default), `PUT`,
+`PATCH`, `DELETE`, `PURGE` and `BAN`; `body` may hold `{tags}` (the tags with commas between them) and
+`{tagsJson}` (a JSON array of them), and is `{"tags":[…]}` without it; `tagsPerRequest` (default 100, at most
+1000) is how many tags one call carries. Its `url` must be `https`, or `http` on `localhost` or with
+`webhooks.allowPrivate`; unlike a webhook it may be a private address, since you set it.
+
+A purge is a delivery in the [webhooks](webhooks.md#cache-purges)' queue, with the event `cache.purge`: one per
+call the CDN needs (Cloudflare takes 30 tags a call, Fastly 256), holding only its tags. It is sent at once,
+retried when it fails, and kept in the delivery log like any other. A missing environment variable is a failed
+try that names the variable, tried again later.
+
 ### Search
 
 `search=words` lists the entries that have every word, anywhere in their text:

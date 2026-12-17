@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { conditionMet, defineConfig, fieldLabel, fillRowIds, isEmpty, isPerSite, localeInfo, localize, publishStage, renderRichText, richTextToText, siteInfo, slugify, textDirection, validate, validateCustom, detailsOf, issueDetail, type Collection, type Field, type Workflow, listHooks, seoFields, fromSchema, checkAutomation, themeCss, textOn, type Config } from './index.ts';
+import { conditionMet, defineConfig, fieldLabel, fillRowIds, isEmpty, isPerSite, localeInfo, localize, publishStage, renderRichText, richTextToText, siteInfo, slugify, textDirection, validate, validateCustom, detailsOf, issueDetail, type Collection, type Field, type Workflow, listHooks, seoFields, fromSchema, checkAutomation, themeCss, textOn, type Config, type CachePurge } from './index.ts';
 
 const posts: Collection = {
 	slug: 'posts',
@@ -127,6 +127,44 @@ describe('defineConfig', () => {
 	it('checks webhooks.allowPrivate', () => {
 		expect(() => defineConfig({ collections: [], webhooks: { allowPrivate: true } })).not.toThrow();
 		expect(() => defineConfig({ collections: [], webhooks: { allowPrivate: 'yes' as unknown as boolean } })).toThrow(/webhooks.allowPrivate/);
+	});
+
+	it('checks cache.purge', () => {
+		const withPurge = (purge: unknown, extra: Partial<Config> = {}) => () =>
+			defineConfig({ collections: [], cache: { purge: purge as CachePurge }, ...extra });
+		expect(withPurge({ provider: 'cloudflare', zoneId: '023e105f4ecef8ad9ca31a8372d0c353' })).not.toThrow();
+		expect(withPurge({ provider: 'cloudflare', zoneId: 'abc', tokenEnv: 'CF_PURGE_TOKEN' })).not.toThrow();
+		expect(withPurge({ provider: 'fastly', serviceId: 'SU1Z0isxPaozGVKXdv0eY' })).not.toThrow();
+		expect(withPurge({ provider: 'url', url: 'https://cdn.example.com/purge' })).not.toThrow();
+		expect(
+			withPurge({
+				provider: 'url',
+				url: 'http://localhost:6081/',
+				method: 'purge',
+				headers: { 'x-token': '{env:VARNISH_TOKEN}', 'xkey-purge': 'all' },
+				body: '{"keys":{tagsJson}}',
+				tagsPerRequest: 50,
+			}),
+		).not.toThrow();
+		expect(withPurge({ provider: 'url', url: 'http://varnish:6081/' }, { webhooks: { allowPrivate: true } })).not.toThrow();
+
+		expect(withPurge({ provider: 'akamai' })).toThrow(/cache.purge.provider/);
+		expect(withPurge({ provider: 'cloudflare', zoneId: '' })).toThrow(/cache.purge.zoneId/);
+		expect(withPurge({ provider: 'cloudflare', zoneId: '../accounts' })).toThrow(/cache.purge.zoneId/);
+		expect(withPurge({ provider: 'fastly' })).toThrow(/cache.purge.serviceId/);
+		expect(withPurge({ provider: 'fastly', serviceId: 'a', tokenEnv: 'fastly-token' })).toThrow(/cache.purge.tokenEnv/);
+		expect(withPurge({ provider: 'url', url: '' })).toThrow(/cache.purge.url/);
+		expect(withPurge({ provider: 'url', url: 'ftp://cdn.example.com/' })).toThrow(/cache.purge.url/);
+		expect(withPurge({ provider: 'url', url: 'http://cdn.example.com/purge' })).toThrow(/cache.purge.url/);
+		expect(withPurge({ provider: 'url', url: 'https://a.example.com/', method: 'CONNECT' })).toThrow(/cache.purge.method/);
+		expect(withPurge({ provider: 'url', url: 'https://a.example.com/', headers: { 'bad header': 'x' } })).toThrow(/cache.purge.headers/);
+		expect(withPurge({ provider: 'url', url: 'https://a.example.com/', headers: { host: 'x' } })).toThrow(/cache.purge.headers/);
+		expect(withPurge({ provider: 'url', url: 'https://a.example.com/', headers: { a: 'x\r\nb: y' } })).toThrow(/cache.purge.headers/);
+		expect(withPurge({ provider: 'url', url: 'https://a.example.com/', headers: { a: '{env:lower}' } })).toThrow(/cache.purge.headers/);
+		expect(withPurge({ provider: 'url', url: 'https://a.example.com/', body: 5 })).toThrow(/cache.purge.body/);
+		for (const size of [0, 1.5, '10', 1001]) {
+			expect(withPurge({ provider: 'url', url: 'https://a.example.com/', tagsPerRequest: size }), String(size)).toThrow(/cache.purge.tagsPerRequest/);
+		}
 	});
 
 	it('checks workflows', () => {

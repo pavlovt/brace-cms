@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.18.0
+
+### Minor Changes
+
+- Schema and API: cache.purge config (Cloudflare, Fastly, URL) and a purge delivery queue
+
 ## 0.17.0
 
 ### Minor Changes
