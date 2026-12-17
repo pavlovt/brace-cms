@@ -2119,7 +2119,7 @@ export function createApp({
 			? loadTree(db, collection, listed.filter((doc) => slugName in doc).map((doc) => doc.id), view)
 			: undefined;
 		const docs = await Promise.all(listed.map((doc) => presentVisible(c, doc, fetched, tree)));
-		return reading(c, { docs, total, page, limit, next });
+		return reading(c, { docs, total, page, limit, next }, true);
 	});
 
 	// The handlers below take the entry's id, so a singleton can use them with its slug.
