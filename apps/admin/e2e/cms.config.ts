@@ -6,6 +6,7 @@ import schema from './cms.schema.json' with { type: 'json' };
 
 const port = Number(process.env.E2E_PORT ?? 4500);
 const smtpPort = Number(process.env.E2E_SMTP_PORT ?? 4525);
+const mailPort = Number(process.env.E2E_MAIL_PORT ?? 4526);
 
 export default defineConfig({
 	url: `http://localhost:${port}`,
@@ -17,9 +18,12 @@ export default defineConfig({
 	},
 	// the webhook tests listen on this machine, which safeFetch refuses unless told
 	webhooks: { allowPrivate: true },
+	// purges go to the e2e inbox, which keeps them for the tests to read at /hooks
+	cache: { purge: { provider: 'url', url: `http://127.0.0.1:${mailPort}/hook/purge` } },
 	localization: { locales: ['en', 'bg'] },
 	roles: {
 		reviewer: { label: 'Reviewer', collections: { posts: ['read'], authors: ['read'] } },
+		purger: { label: 'Purger', collections: { posts: ['read'] }, cache: true },
 	},
 	visitors: {
 		links: { verify: 'http://localhost:5173/verify/{token}', reset: 'http://localhost:5173/reset/{token}' },
@@ -74,6 +78,7 @@ export default defineConfig({
 			labels: { singular: 'Post', plural: 'Posts' },
 			useAsTitle: 'title',
 			access: { read: 'public' },
+			cache: { maxAge: 60 },
 			preview: (doc) => `http://localhost:5173/blog/${doc.slug}`,
 			path: (doc) => (doc.slug ? `/blog/${doc.slug}` : null),
 			fields: [

@@ -1,12 +1,14 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { localizeHref } from '#lib/paraglide/runtime.js';
 import { api, apiOrError, findCollection, type ListResult, serverMessage } from '#lib/server/api.js';
+import { purgeCache } from '#lib/server/purge.js';
 import type { Actions, PageServerLoad } from './$types';
 
 const limit = 20;
 
 export const load: PageServerLoad = async ({ params, parent, url }) => {
-	const collection = findCollection((await parent()).collections, params.collection);
+	const { collections, permissions } = await parent();
+	const collection = findCollection(collections, params.collection);
 	// a singleton has no list, only its one entry
 	if (collection.single) redirect(307, localizeHref(`/${collection.slug}/edit`));
 	const q = url.searchParams.get('q') ?? '';
@@ -33,6 +35,11 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 	const { create } = await apiOrError<{ create: boolean }>(`/api/${collection.slug}/access`);
 	const columns = url.searchParams.get('columns')?.split(',').filter(Boolean) ?? [];
 	const saved = await api<SavedView[]>(`/api/views?collection=${collection.slug}`);
+	// the button purges this collection's tags at the CDN: for roles that may, on a collection a CDN keeps, once purging is set up
+	const canPurge =
+		!!permissions?.cache &&
+		!!collection.cache &&
+		(await api<{ configured: boolean }>('/api/configuration/cache').then((r) => r.ok && r.data.configured));
 	return {
 		collection,
 		list,
@@ -43,6 +50,7 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 		columns,
 		views: saved.ok ? saved.data : [],
 		canCreate: create,
+		canPurge,
 	};
 };
 
@@ -122,6 +130,7 @@ export const actions: Actions = {
 		if (!result.ok) return fail(result.status, { message: serverMessage(result.body) });
 		return { moved: true };
 	},
+	purge: ({ params }) => purgeCache(params.collection),
 	delete: async ({ params, request }) => {
 		const form = await request.formData();
 		const id = form.get('id');

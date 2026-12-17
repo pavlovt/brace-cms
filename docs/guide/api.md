@@ -506,6 +506,22 @@ It takes `collection`, `entry`, `actor` (a user's email, or `API key: <name>`), 
 or `entry` for every action on entries), `from` and `to` (ISO times), `limit` (up to 200; 50 by default) and
 `page`.
 
+## Purging the cache
+
+For admins and roles with `cache: true`; users only, never API keys. `/api/configuration/*` is reserved for the
+settings pages, so no collection may be called `configuration`. Needs `cache.purge` in the config for the
+purge to do anything.
+
+| Request | Does |
+|---|---|
+| `GET /api/configuration/cache` | `{ configured, provider, recent }`: whether `cache.purge` is set, its provider (`cloudflare`, `fastly`, `url` or `null`) and the last 50 purges with their tries, in the shape of `GET /api/webhooks/cache-purge/deliveries`. Tokens and header values are never in it. |
+| `POST /api/configuration/cache/purge` | Body `{ collection? }`. Queues a purge of the tag `brace` (everything), or of `collection:<slug>` and `list:<slug>`. `202` with `{ queued }`, the number of tags; `404` for a collection that doesn't exist, `409` `cache_not_configured` without `cache.purge`. Written to the audit log as `cache.purge`. |
+
+In the admin, the same two are **Configuration → Cache** (shown to admins and to roles with `cache: true`): whether
+purging is set up and through whom, a **Purge everything** button that asks first, and the last purges with their
+tags, status, tries and last error. The list of a collection that has `cache` has a **Purge cache** button for
+that collection's tags, also asking first. Neither shows a purge button until `cache.purge` is set.
+
 ## Backups
 
 Admins only. See [deployment](deployment.md#backups).

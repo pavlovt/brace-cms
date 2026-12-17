@@ -34,7 +34,13 @@ export type AutomationAction =
 	| { publish: true }
 	| { unpublish: true }
 	| { stage: string }
-	| { create: { collection: string; data: Record<string, unknown> } };
+	| { create: { collection: string; data: Record<string, unknown> } }
+	/**
+	 * Purges the CDN's cached reads (needs `cache.purge` in the config, and a role with `cache`). `tags` may have
+	 * `{{placeholders}}`, and are checked again once filled in. `collections` stands for each one's
+	 * `collection:<slug>` and `list:<slug>` tags.
+	 */
+	| { purge: { tags?: string[]; collections?: string[] } };
 
 export interface Automation {
 	/** Unique among the automations of the config. */
@@ -106,6 +112,10 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
 const isText = (value: unknown): value is string => typeof value === 'string' && value !== '';
 const isList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
+
+/** What a CDN may be told to purge by, as in the API's `cache.ts`: a tag is a header token. */
+const purgeTag = /^[A-Za-z0-9:_.\-]{1,200}$/;
+const maxPurgeTags = 100;
 
 /** What the conditions can be about, besides the fields. */
 function systemFields(collection: Collection): Record<string, FilterKind> {
@@ -191,7 +201,7 @@ export function checkAutomation(input: unknown, config: Config): string[] {
 		const at = `do[${i}]`;
 		const keys = isObject(action) ? Object.keys(action) : [];
 		if (keys.length !== 1) {
-			fail(`${at} must be one action: email, webhook, set, publish, unpublish, stage or create`);
+			fail(`${at} must be one action: email, webhook, set, publish, unpublish, stage, create or purge`);
 			continue;
 		}
 		const [kind] = keys;
@@ -235,6 +245,32 @@ export function checkAutomation(input: unknown, config: Config): string[] {
 				Object.keys(create.data).some((name) => !target.fields.some((f) => f.name === name))
 			) {
 				fail(`${at}: create.data takes fields of "${target.slug}"`);
+			}
+		} else if (kind === 'purge') {
+			const purge = isObject(value) ? value : {};
+			const { tags, collections } = purge;
+			const count = (list: unknown) => (Array.isArray(list) ? list.length : list === undefined ? 0 : 1);
+			for (const key of Object.keys(purge)) {
+				if (key !== 'tags' && key !== 'collections') fail(`${at}: purge has no key "${key}"`);
+			}
+			if (!config.cache?.purge) fail(`${at}: purge needs cache.purge in the config`);
+			if (!count(tags) && !count(collections)) fail(`${at}: purge needs tags or collections`);
+			if (tags !== undefined && !isList(tags)) fail(`${at}: purge.tags must be a list of tags`);
+			else if (isList(tags)) {
+				if (tags.length > maxPurgeTags) fail(`${at}: purge.tags takes at most ${maxPurgeTags} tags`);
+				for (const tag of tags) {
+					// a placeholder is checked again once it is filled in, when the action runs
+					if (!purgeTag.test(tag.replace(/\{\{\s*[\w.-]+\s*\}\}/g, 'x')))
+						fail(`${at}: "${tag.slice(0, 40)}" is not a cache tag (letters, digits and : _ . -, up to 200)`);
+				}
+			}
+			if (collections !== undefined && !isList(collections))
+				fail(`${at}: purge.collections must be a list of collections`);
+			else if (isList(collections)) {
+				const slugs = new Set(config.collections.map((c) => c.slug));
+				for (const slug of collections) {
+					if (!slugs.has(slug)) fail(`${at}: purge.collections: there is no collection "${slug}"`);
+				}
 			}
 		} else fail(`${at}: unknown action "${kind}"`);
 	}

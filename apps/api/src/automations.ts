@@ -17,6 +17,7 @@ import {
 	type FilterKind,
 } from '@brace-cms/schema';
 import { note } from './audit.ts';
+import { collectionTag, listTag, tagPattern } from './cache.ts';
 import { batchSize, inBatches, transaction } from './db.ts';
 import type { User } from './auth.ts';
 
@@ -140,6 +141,8 @@ export function createAutomations(
 		entry,
 		mayRun,
 		roleMay,
+		mayPurge,
+		purge,
 		audit,
 	}: {
 		config: Config;
@@ -154,6 +157,10 @@ export function createAutomations(
 		mayRun: (c: Context, collection: string, id: string | null) => Promise<boolean>;
 		/** Whether a role may do this to the entries of a collection. */
 		roleMay: (role: string, collection: string, action: 'create' | 'update' | 'publish') => boolean;
+		/** Whether a role may purge the CDN's cache: the `cache` permission. */
+		mayPurge: (role: string) => boolean;
+		/** Queues the purge of these cache tags and returns the numbers of its deliveries. */
+		purge: (tags: string[]) => number[];
 		audit: (name: string, status: RunStatus, trigger: Trigger, automationId: string) => void;
 	},
 ) {
@@ -321,6 +328,23 @@ export function createAutomations(
 					: render(action.webhook.body, values);
 			return { type, reason: undefined, rendered: { url: action.webhook.url, body } };
 		}
+		if ('purge' in action) {
+			const { tags = [], collections = [] } = action.purge;
+			// the tags are checked once the placeholders are filled in, as an entry's field may say anything
+			const named = [
+				...collections.flatMap((slug) => [collectionTag(slug), listTag(slug)]),
+				...tags.map((tag) => String(render(tag, values))),
+			];
+			const bad = named.find((tag) => !tagPattern.test(tag));
+			const reason = !config.cache?.purge
+				? 'purge needs cache.purge in the config'
+				: !mayPurge(as)
+					? `the role "${as}" may not purge the cache`
+					: bad !== undefined
+						? `"${bad.slice(0, 60)}" is not a cache tag`
+						: undefined;
+			return { type, reason, rendered: { tags: [...new Set(named)] } };
+		}
 		if ('set' in action) return { type, reason: mayNot('update'), rendered: render(action.set, values) };
 		if ('create' in action) {
 			return {
@@ -345,6 +369,12 @@ export function createAutomations(
 		if ('webhook' in action) {
 			const { url, body } = ready.rendered as { url: string; body: unknown };
 			return { action: ready.type, ok: true, delivery: enqueueWebhook(url, body, `automation:${found.id}`) };
+		}
+		if ('purge' in action) {
+			if (ready.reason) throw new Error(ready.reason);
+			// one delivery per request the CDN needs; the log names the first
+			const [delivery] = purge((ready.rendered as { tags: string[] }).tags);
+			return { action: ready.type, ok: true, delivery };
 		}
 		// the rest are requests to the API, so they meet the same checks and hooks as anyone's
 		const collection = config.collections.find(
@@ -490,9 +520,12 @@ export function createAutomations(
 		lastRun: lastRun(id),
 	});
 
-	/** What is wrong with a definition sent to be saved; its name must be its own. */
-	function problems(input: unknown, own: string | null) {
+	/** What is wrong with a definition sent to be saved by someone with this role; its name must be its own. */
+	function problems(input: unknown, own: string | null, role: string | undefined) {
 		const issues = checkAutomation(input, config);
+		const purging = isObject(input) && Array.isArray(input.do) && input.do.some((a) => isObject(a) && 'purge' in a);
+		if (purging && !(role !== undefined && mayPurge(role)))
+			issues.push('purge needs the cache permission, which your role does not have');
 		const name = isObject(input) && typeof input.name === 'string' ? slugify(input.name) : null;
 		if (name !== null && all().some((a) => a.id !== own && slugify(a.definition.name) === name)) {
 			issues.push('there is already an automation with this name');
@@ -518,11 +551,11 @@ export function createAutomations(
 
 	routes.post('/', async (c) => {
 		const input = await c.req.json();
-		const issues = problems(input, null);
+		const user = (c.get('principal' as never) as { user?: User }).user;
+		const issues = problems(input, null, user?.role);
 		if (issues.length) return invalid(c, issues);
 		const id = randomUUID();
 		const now = new Date().toISOString();
-		const user = (c.get('principal' as never) as { user?: User }).user;
 		db.prepare(
 			'INSERT INTO automations (id, definition, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
 		).run(id, JSON.stringify(input), user?.id ?? null, now, now);
@@ -580,7 +613,7 @@ export function createAutomations(
 		if (!found) return c.json({ error: 'not_found' }, 404);
 		if (found.source === 'config') return c.json({ error: 'read_only' }, 409);
 		const input = await c.req.json();
-		const issues = problems(input, found.id);
+		const issues = problems(input, found.id, (c.get('principal' as never) as { user?: User }).user?.role);
 		if (issues.length) return invalid(c, issues);
 		db.prepare('UPDATE automations SET definition = ?, updated_at = ? WHERE id = ?').run(
 			JSON.stringify(input),

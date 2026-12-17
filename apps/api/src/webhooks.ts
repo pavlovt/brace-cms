@@ -261,6 +261,30 @@ export function createWebhooks(
 	void sendDue();
 	purge();
 
+	/** The newest `limit` deliveries of a webhook or owner (such as `cache-purge`), each with its tries. */
+	const deliveriesOf = (owner: string, limit = 50) => {
+		const rows = db
+			.prepare('SELECT * FROM webhook_deliveries WHERE webhook_id = ? ORDER BY id DESC LIMIT ?')
+			.all(owner, limit) as unknown as DeliveryRow[];
+		const attemptsOf = db.prepare(
+			'SELECT at, status_code, error, duration_ms FROM webhook_attempts WHERE delivery_id = ? ORDER BY id',
+		);
+		return rows.map((d) => ({
+			id: d.id,
+			event: d.event,
+			status: d.status,
+			attempts: (attemptsOf.all(d.id) as unknown as AttemptRow[]).map((a) => ({
+				at: a.at,
+				statusCode: a.status_code,
+				error: a.error,
+				durationMs: a.duration_ms,
+			})),
+			nextAttemptAt: d.next_attempt_at,
+			createdAt: d.created_at,
+			payload: JSON.parse(d.payload),
+		}));
+	};
+
 	/** Managing webhooks and reading their deliveries; mounted for logged-in users only. */
 	const routes = new Hono();
 
@@ -336,30 +360,7 @@ export function createWebhooks(
 	});
 
 	/** The newest 50 deliveries of a webhook, each with its tries. */
-	routes.get('/:id/deliveries', (c) => {
-		const rows = db
-			.prepare('SELECT * FROM webhook_deliveries WHERE webhook_id = ? ORDER BY id DESC LIMIT 50')
-			.all(c.req.param('id')) as unknown as DeliveryRow[];
-		const attemptsOf = db.prepare(
-			'SELECT at, status_code, error, duration_ms FROM webhook_attempts WHERE delivery_id = ? ORDER BY id',
-		);
-		return c.json(
-			rows.map((d) => ({
-				id: d.id,
-				event: d.event,
-				status: d.status,
-				attempts: (attemptsOf.all(d.id) as unknown as AttemptRow[]).map((a) => ({
-					at: a.at,
-					statusCode: a.status_code,
-					error: a.error,
-					durationMs: a.duration_ms,
-				})),
-				nextAttemptAt: d.next_attempt_at,
-				createdAt: d.created_at,
-				payload: JSON.parse(d.payload),
-			})),
-		);
-	});
+	routes.get('/:id/deliveries', (c) => c.json(deliveriesOf(c.req.param('id'))));
 
 	/** Sends a delivery's payload again, as a new delivery. */
 	routes.post('/deliveries/:delivery/resend', (c) => {
@@ -382,5 +383,5 @@ export function createWebhooks(
 	/** Stops the timer that sends what waits for a retry. */
 	const stop = () => clearInterval(timer);
 
-	return { routes, emit, enqueue, enqueueCustom, sendDue, purge, stop };
+	return { routes, emit, enqueue, enqueueCustom, deliveriesOf, sendDue, purge, stop };
 }

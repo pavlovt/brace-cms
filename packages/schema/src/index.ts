@@ -630,6 +630,8 @@ export interface Role {
 	sites?: string[];
 	/** May read, export and delete form submissions. Default: false. */
 	forms?: boolean;
+	/** May purge the CDN's cache from the API and the admin (needs `cache.purge`). Default: false. */
+	cache?: boolean;
 }
 
 /**
@@ -647,6 +649,8 @@ export type Permissions = {
 	releases: boolean;
 	/** Read, export and delete form submissions. */
 	forms: boolean;
+	/** Purge the CDN's cache. */
+	cache: boolean;
 	/** Manage users, API keys, webhooks and backups. */
 	admin: boolean;
 	/** The sites the role works in, or null for all of them. */
@@ -784,10 +788,6 @@ export interface Config {
 	 */
 	cache?: { purge?: CachePurge };
 	/**
-	 * Outside logins. `resolveUser` says who a request is from, as a login proxy or the app
-	 * brace-cms is mounted in knows it, or null. A user with the same email as one in the admin is
-	 * that user; another needs a `role`. It must trust only what that proxy or app alone can send.
-	/**
 	 * Feature flags: switches and small settings your site reads from `GET /api/flags`, with the default of each.
 	 * Listing them, even as `[]`, adds the `feature-flags` collection, where editors set them in the admin, per site
 	 * and locale. At most 500; a collection of your own can't be called `feature-flags` or `flags`. See `Flag`.
@@ -799,6 +799,10 @@ export interface Config {
 	 * fit its `type`. See `EnvVar`. The variables brace-cms itself reads (`PORT`, `CMS_DB`...) are known already.
 	 */
 	env?: Record<string, EnvVar>;
+	/**
+	 * Outside logins. `resolveUser` says who a request is from, as a login proxy or the app
+	 * brace-cms is mounted in knows it, or null. A user with the same email as one in the admin is
+	 * that user; another needs a `role`. It must trust only what that proxy or app alone can send.
 	 * `passwordLogin: false` turns off brace-cms's own login.
 	 */
 	auth?: {
@@ -1079,6 +1083,7 @@ const reservedSlugs = new Set([
 	'automations',
 	'dashboard',
 	'visitors',
+	'configuration',
 ]);
 /** Keys the API adds to every document. */
 const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'publishedAt', 'status', 'createdBy', 'stage']);
@@ -1265,13 +1270,13 @@ export function defineConfig(config: Config): Config {
 	if (allowPrivate !== undefined && typeof allowPrivate !== 'boolean')
 		throw new Error('webhooks.allowPrivate must be true or false');
 	if (config.cache?.purge) checkCachePurge(config.cache.purge, allowPrivate === true);
+	checkFlags(config);
+	checkEnvDeclarations(config);
 	const { resolveUser, passwordLogin } = config.auth ?? {};
 	if (resolveUser !== undefined && typeof resolveUser !== 'function')
 		throw new Error('auth.resolveUser must be a function');
 	if (passwordLogin === false && !resolveUser)
 		throw new Error('auth.passwordLogin: false needs auth.resolveUser, or nobody could sign in');
-	checkFlags(config);
-	checkEnvDeclarations(config);
 	if (config.url !== undefined) {
 		let origin: URL | undefined;
 		try {

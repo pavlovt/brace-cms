@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.22.0
+
+### Minor Changes
+
+- Cache purge from the admin and the API (`cache` permission, `/api/configuration/cache`), a Configuration section in the admin and a `purge` automation action.
+
 ## 0.21.0
 
 ### Minor Changes

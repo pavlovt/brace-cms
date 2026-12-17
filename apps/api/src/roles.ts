@@ -17,6 +17,7 @@ export function createRoles(config: Config) {
 				media: true,
 				releases: true,
 				forms: true,
+				cache: role === 'admin',
 				admin: role === 'admin',
 				sites: null,
 			};
@@ -27,6 +28,7 @@ export function createRoles(config: Config) {
 				media: true,
 				releases: false,
 				forms: false,
+				cache: false,
 				admin: false,
 				sites: null,
 			};
@@ -47,6 +49,7 @@ export function createRoles(config: Config) {
 			// a release can hold entries of any site, so a role limited to some sites can't use them
 			releases: sites === null && slugs.every((s) => collections[s].publish === true),
 			forms: custom?.forms ?? false,
+			cache: custom?.cache ?? false,
 			admin: false,
 			sites,
 		};

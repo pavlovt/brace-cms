@@ -8,6 +8,7 @@
 	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
 	import GripVerticalIcon from '@lucide/svelte/icons/grip-vertical';
 	import PlusIcon from '@lucide/svelte/icons/plus';
+	import CloudIcon from '@lucide/svelte/icons/cloud';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import { collectionLabel, fieldLabel, type Field } from '@brace-cms/schema';
 	import {
@@ -52,6 +53,8 @@
 	let pendingDelete = $state<Doc | null>(null);
 	// an entry other entries point to, waiting to be deleted anyway
 	let forcing = $state<{ doc: Doc; count: number } | null>(null);
+	let confirmingPurge = $state(false);
+	let purging = $state(false);
 
 	/** The current URL with some query values replaced; null removes one. */
 	function withQuery(changes: Record<string, string | null>) {
@@ -175,10 +178,18 @@
 <template lang="braceml">
 	div class="flex flex-wrap items-center gap-3" {
 		h1 class="text-2xl font-semibold tracking-tight" '{collectionLabel(collection)}'
-		if data.canCreate {
-			a href={editHref('new')} class={buttonVariants({ class: 'ms-auto' })} {
-				PlusIcon
-				'{m.new_entry({ name: collectionLabel(collection, false) })}'
+		div class="ms-auto flex flex-wrap items-center gap-2" {
+			if data.canPurge {
+				Button variant=outline disabled={purging} onclick={() => (confirmingPurge = true)} {
+					CloudIcon
+					'{purging ? m.cache_purging() : m.cache_purge_collection()}'
+				}
+			}
+			if data.canCreate {
+				a href={editHref('new')} class={buttonVariants()} {
+					PlusIcon
+					'{m.new_entry({ name: collectionLabel(collection, false) })}'
+				}
 			}
 		}
 	}
@@ -447,6 +458,35 @@
 			AlertDialogFooter {
 				AlertDialogCancel type=button '{m.cancel()}'
 				Button type=button variant=destructive onclick={() => { trashConfirmed = true; confirmingTrash = false; bulkForm?.requestSubmit(); }} '{m.move_to_trash()}'
+			}
+		}
+	}
+
+	AlertDialog open={confirmingPurge} onOpenChange={(open) => (confirmingPurge = open)} {
+		AlertDialogContent {
+			AlertDialogHeader {
+				AlertDialogTitle '{m.cache_purge_collection_title({ name: collectionLabel(collection) })}'
+				AlertDialogDescription '{m.cache_purge_collection_confirm()}'
+			}
+			form(
+				method=POST
+				action={actionUrl('purge')}
+				use:enhance={() => {
+					purging = true;
+					return async ({ result, update }) => {
+						purging = false;
+						confirmingPurge = false;
+						if (result.type === 'success') toast.success(m.cache_purge_queued());
+						else if (result.type === 'failure' && result.data?.message) toast.error(String(result.data.message));
+						else toast.error(m.cache_purge_failed());
+						await update();
+					};
+				}}
+			) {
+				AlertDialogFooter {
+					AlertDialogCancel type=button '{m.cancel()}'
+					Button type=submit variant=destructive '{m.cache_purge_collection()}'
+				}
 			}
 		}
 	}

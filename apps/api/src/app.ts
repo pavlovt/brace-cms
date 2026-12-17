@@ -1691,6 +1691,8 @@ export function createApp({
 			return !(await rule(c, 'update', { doc: toDoc(row, 'draft') as unknown as AccessDoc }));
 		},
 		roleMay: (role, slug, action) => allows(roles.of(role), `automation:`, slug, action),
+		mayPurge: (role) => roles.of(role).cache,
+		purge: (tags) => purgeCache(tags),
 		audit: (name, status, what, id) =>
 			audit.write(
 				{ type: 'system', name: `Automation: ${name}`, id: null },
@@ -1945,6 +1947,30 @@ export function createApp({
 	app.route('/api/webhooks', webhooks.routes);
 	app.use('/api/audit/*', adminsOnly);
 	app.route('/api/audit', audit.routes);
+	// `/api/configuration/*` holds the settings pages; this one is for roles with `cache`, users only
+	const cachers = usersWith((perms) => perms.cache);
+	app.get('/api/configuration/cache', cachers, (c) =>
+		c.json({
+			configured: Boolean(config.cache?.purge),
+			provider: config.cache?.purge?.provider ?? null,
+			recent: webhooks.deliveriesOf('cache-purge', 50),
+		}),
+	);
+	app.post('/api/configuration/cache/purge', cachers, async (c) => {
+		if (!config.cache?.purge) return c.json({ error: 'cache_not_configured' }, 409);
+		const body = (await c.req.json().catch(() => ({}))) as { collection?: unknown } | null;
+		const wanted = body?.collection;
+		if (wanted !== undefined && typeof wanted !== 'string') return c.json({ error: 'invalid' }, 400);
+		let tags = ['brace'];
+		if (wanted !== undefined) {
+			const known = new Map(config.collections.map((one) => [one.slug, one]));
+			if (!known.has(wanted)) return c.json({ error: 'not_found' }, 404);
+			tags = [collectionTag(wanted), listTag(wanted)];
+		}
+		purgeCache(tags);
+		note(c, { action: 'cache.purge', collection: wanted ?? null, details: { tags } });
+		return c.json({ queued: tags.length }, 202);
+	});
 	app.post('/api/preview/rotate', adminsOnly, (c) => {
 		preview.rotate();
 		note(c, { action: 'preview.rotate', collection: 'preview' });

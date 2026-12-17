@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineConfig, type Automation, type Config } from '@brace-cms/schema';
 import { createApp } from './app.ts';
-import { holds, render, slotOf } from './automations.ts';
+import { Hono } from 'hono';
+import { createAutomations, holds, render, slotOf } from './automations.ts';
 import { openDb } from './db.ts';
 import type { Message } from './email.ts';
 
@@ -46,9 +47,9 @@ const send = async (method: string, path: string, body?: unknown, token = admin)
 	return { status: res.status, body: res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text };
 };
 
-const start = (automations: Automation[] = []) => {
+const start = (automations: Automation[] = [], more: Partial<Config> = {}) => {
 	app = createApp({
-		config: defineConfig({ ...base, automations }),
+		config: defineConfig({ ...base, ...more, automations }),
 		db,
 		sendEmail: async (_, message) => void mails.push(message),
 		webhookFetch: (async (url: string, init: RequestInit) => {
@@ -58,12 +59,12 @@ const start = (automations: Automation[] = []) => {
 	});
 };
 
-const setup = async (automations: Automation[] = []) => {
+const setup = async (automations: Automation[] = [], more: Partial<Config> = {}) => {
 	db = openDb(':memory:');
 	mails = [];
 	calls = [];
 	admin = '';
-	start(automations);
+	start(automations, more);
 	admin = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body.token;
 };
 
@@ -367,5 +368,225 @@ describe('/api/automations', () => {
 		await settle();
 		expect(runs()[0].status).toBe('success');
 		expect((await send('GET', `/api/posts/${entry}?draft=1`)).body.note).toBe('by hand');
+	});
+});
+
+describe('the purge action', () => {
+	const purge = { provider: 'url' as const, url: 'http://localhost:9/purge' };
+	const cached: Partial<Config> = {
+		cache: { purge },
+		roles: { ...base.roles, cdn: { collections: {}, cache: true } },
+	};
+	const purging = (action: object, more: Partial<Automation> = {}): Automation => ({
+		name: 'purging',
+		as: 'admin',
+		on: { event: 'entry.created', collection: 'posts' },
+		do: [{ purge: action as never }],
+		...more,
+	});
+	/** The tags of each purge delivery that touches `marker`, as the automation's are the only ones that do. */
+	const deliveries = (marker: string) =>
+		(db.prepare("SELECT payload FROM webhook_deliveries WHERE event = 'cache.purge' ORDER BY id").all() as any[])
+			.map((row) => (JSON.parse(row.payload).tags as string[]).sort())
+			.filter((tags) => tags.includes(marker));
+
+	it('queues one delivery with the tags, the collections as theirs and the placeholders filled in', async () => {
+		await setup([purging({ tags: ['entry:posts:{{entry.id}}', 'brace'], collections: ['tasks'] })], cached);
+		const id = await post();
+		await settle();
+		expect(runs().map((r) => r.status)).toEqual(['success']);
+		expect(deliveries('brace')).toEqual([['brace', 'collection:tasks', `entry:posts:${id}`, 'list:tasks'].sort()]);
+		const [run] = (await send('GET', '/api/automations/config:purging/runs')).body;
+		expect(run.log).toEqual([{ action: 'purge', ok: true, delivery: expect.any(Number) }]);
+		expect(calls[0]).toMatchObject({
+			url: 'http://localhost:9/purge',
+			body: { tags: expect.arrayContaining(['brace']) },
+		});
+	});
+
+	it('fails the run, and stops its other actions, when a filled in tag is not a safe one', async () => {
+		await setup(
+			[
+				purging(
+					{ tags: ['title:{{entry.title}}'] },
+					{
+						do: [
+							{ purge: { tags: ['title:{{entry.title}}'] } },
+							{ email: { to: 'boss@example.com', subject: 'x', text: 'x' } },
+						],
+					},
+				),
+				mailOn('other', { event: 'entry.created', collection: 'posts' }),
+			],
+			cached,
+		);
+		await post({ title: 'Two words, and a comma' });
+		await settle();
+		expect(runs().map((r) => [r.id, r.status])).toEqual([
+			['config:purging', 'failed'],
+			['config:other', 'success'],
+		]);
+		expect(JSON.parse(runs()[0].log)).toEqual([
+			{ action: 'purge', ok: false, error: '"title:Two words, and a comma" is not a cache tag' },
+		]);
+		expect(deliveries('brace')).toEqual([]);
+		expect(db.prepare("SELECT 1 FROM webhook_deliveries WHERE event = 'cache.purge'").all()).toEqual([]);
+		expect(mails.length).toBe(1);
+	});
+
+	it('is refused when it is saved, unless the config has a purge and the tags are safe', async () => {
+		const made = purging({ tags: ['brace'] });
+		await setup([], {});
+		const refused = await send('POST', '/api/automations', made);
+		expect(refused.status).toBe(400);
+		expect(refused.body.issues[''][0]).toBe('do[0]: purge needs cache.purge in the config');
+		await setup([], cached);
+		expect((await send('POST', '/api/automations', purging({ tags: ['a b'] }))).body.issues[''][0]).toMatch(
+			/is not a cache tag/,
+		);
+		expect((await send('POST', '/api/automations', purging({ collections: ['constructor'] }))).status).toBe(400);
+		expect((await send('POST', '/api/automations', purging({}))).body.issues[''][0]).toMatch(/tags or collections/);
+		const saved = await send('POST', '/api/automations', made);
+		expect(saved.status).toBe(201);
+		expect((await send('PATCH', `/api/automations/${saved.body.id}`, purging({ collections: ['nope'] }))).status).toBe(
+			400,
+		);
+	});
+
+	it('runs as a role that may purge, and shows in a test that others may not', async () => {
+		await setup([], cached);
+		const entry = await post();
+		const tried = async (as: string) =>
+			(
+				await send('POST', '/api/automations/test', {
+					automation: purging({ collections: ['posts'] }, { as }),
+					id: entry,
+				})
+			).body.actions[0];
+		expect(await tried('admin')).toMatchObject({
+			type: 'purge',
+			allowed: true,
+			rendered: { tags: ['collection:posts', 'list:posts'] },
+		});
+		expect(await tried('cdn')).toMatchObject({ allowed: true });
+		expect(await tried('editor')).toMatchObject({
+			allowed: false,
+			reason: 'the role "editor" may not purge the cache',
+		});
+		expect(await tried('writer')).toMatchObject({ allowed: false });
+		// a stored one is checked when it runs, and nothing is queued for a role that may not
+		const id = (
+			await send(
+				'POST',
+				'/api/automations',
+				purging({ tags: ['brace'] }, { as: 'cdn', on: { event: 'manual', collection: 'posts' } }),
+			)
+		).body.id;
+		db.prepare("UPDATE automations SET definition = json_set(definition, '$.as', ?) WHERE id = ?").run('editor', id);
+		await send('POST', `/api/automations/${id}/run`, { id: entry });
+		await settle();
+		expect(runs()[0].status).toBe('failed');
+		expect(JSON.parse(runs()[0].log)[0].error).toMatch(/may not purge/);
+		expect(deliveries('brace')).toEqual([]);
+	});
+
+	it('fails when the config has no purge any more, and says so', async () => {
+		await setup([], {});
+		const entry = await post();
+		const id = 'stored';
+		const definition = purging({ tags: ['brace'] }, { on: { event: 'manual', collection: 'posts' } });
+		db.prepare(
+			'INSERT INTO automations (id, definition, created_by, created_at, updated_at) VALUES (?, ?, NULL, ?, ?)',
+		).run(id, JSON.stringify(definition), '2026-01-01', '2026-01-01');
+		await send('POST', `/api/automations/${id}/run`, { id: entry });
+		await settle();
+		expect(runs()[0].status).toBe('failed');
+		expect(JSON.parse(runs()[0].log)).toEqual([
+			{ action: 'start', ok: false, error: 'do[0]: purge needs cache.purge in the config' },
+		]);
+	});
+
+	describe("with the app's parts stubbed", () => {
+		const make = (over: Partial<Parameters<typeof createAutomations>[1]> = {}, list: Automation[] = []) => {
+			db = openDb(':memory:');
+			const sent: string[] = [];
+			const automations = createAutomations(db, {
+				config: defineConfig({ ...base, ...cached, automations: list }),
+				mail: (message) => void sent.push(message.subject),
+				enqueueWebhook: () => 1,
+				call: async () => new Response('{}'),
+				entry: () => undefined,
+				mayRun: async () => true,
+				roleMay: () => true,
+				audit: () => {},
+				mayPurge: (role) => role === 'admin',
+				purge: () => [7],
+				...over,
+			});
+			return { automations, sent };
+		};
+		const created = {
+			event: 'entry.created',
+			collection: 'posts',
+			id: 'p1',
+			entry: { title: 'T' },
+			site: null,
+			user: null,
+		} as const;
+
+		it('refuses a definition saved by a user whose role may not purge', async () => {
+			const { automations } = make();
+			for (const [role, status] of [
+				['admin', 201],
+				['editor', 400],
+				['nobody', 400],
+			] as const) {
+				const api = new Hono();
+				api.use('*', async (c, next) => {
+					c.set('principal' as never, { type: 'user', user: { id: 'u1', email: 'u@example.com', role } } as never);
+					await next();
+				});
+				api.route('/', automations.routes);
+				const name = `by ${role}`;
+				const res = await api.request('/', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ ...purging({ tags: ['brace'] }), name }),
+				});
+				expect(res.status).toBe(status);
+				if (status === 400) expect(((await res.json()) as any).issues[''][0]).toMatch(/cache permission/);
+				// other actions are not affected
+				const mail = await api.request('/', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ ...mailOn(`mail ${role}`, { event: 'entry.created', collection: 'posts' }) }),
+				});
+				expect(mail.status).toBe(201);
+			}
+			// the refused one was not saved
+			expect(db.prepare('SELECT COUNT(*) AS n FROM automations').get()).toEqual({ n: 4 });
+		});
+
+		it('records a purge that could not be queued as a failed run and carries on with the others', async () => {
+			const { automations, sent } = make(
+				{
+					purge: () => {
+						throw new Error('the queue is down');
+					},
+				},
+				[
+					purging({ tags: ['brace'] }, { do: [{ purge: { tags: ['brace'] } }, mailOn('x', created).do[0]] }),
+					mailOn('other', created),
+				],
+			);
+			automations.trigger(created);
+			await settle();
+			expect(runs().map((r) => [r.id, r.status])).toEqual([
+				['config:purging', 'failed'],
+				['config:other', 'success'],
+			]);
+			expect(JSON.parse(runs()[0].log)).toEqual([{ action: 'purge', ok: false, error: 'the queue is down' }]);
+			expect(sent).toEqual(['other']);
+		});
 	});
 });

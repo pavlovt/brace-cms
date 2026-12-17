@@ -20,10 +20,12 @@
 	import PuzzleIcon from '@lucide/svelte/icons/puzzle';
 	import BlocksIcon from '@lucide/svelte/icons/blocks';
 	import InboxIcon from '@lucide/svelte/icons/inbox';
+	import SlidersHorizontalIcon from '@lucide/svelte/icons/sliders-horizontal';
 	import LogOutIcon from '@lucide/svelte/icons/log-out';
 	import UserRoundIcon from '@lucide/svelte/icons/user-round';
 	import { collectionLabel } from '@brace-cms/schema';
 	import { collectionPath } from '#lib/fields.js';
+	import { tabsFor } from '#lib/configuration.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import {
 		SidebarProvider,
@@ -56,6 +58,8 @@
 		const parts = path.split('/').filter(Boolean);
 		return localizeHref(parts.length > 1 && parts[0] !== 'media' ? '/' + parts[0] : path);
 	});
+	// the Configuration section is for roles that may use at least one of its tabs
+	let configurable = $derived(tabsFor(data.permissions).length > 0);
 	const isActive = (href: string) => path === href || path.startsWith(href + '/');
 </script>
 
@@ -79,6 +83,17 @@
 					class="rounded px-2 py-1 text-muted-foreground hover:text-foreground aria-[current=true]:bg-muted aria-[current=true]:text-foreground"
 					aria-current={locale === getLocale()}
 				) '{languageNames[locale]}'
+			}
+		}
+	}
+
+	snippet configurationItem() {
+		SidebarMenuItem > SidebarMenuButton isActive={isActive(resolve('/configuration'))} {
+			snippet child({ props }) {
+				a href={localizeHref(resolve('/configuration'))} {...props} {
+					SlidersHorizontalIcon
+					span '{m.nav_configuration()}'
+				}
 			}
 		}
 	}
@@ -264,6 +279,16 @@
 										}
 									}
 								}
+								if configurable {
+									@render configurationItem()
+								}
+							}
+						}
+					} else if configurable {
+						SidebarGroup {
+							SidebarGroupLabel '{m.nav_settings()}'
+							SidebarGroupContent > SidebarMenu {
+								@render configurationItem()
 							}
 						}
 					}

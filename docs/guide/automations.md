@@ -70,13 +70,37 @@ earlier don't count, so use `entry.published` to compare with what was live.
 | `{ "publish": true }`, `{ "unpublish": true }` | Publishes the entry or takes it down. |
 | `{ "stage": "name" }` | Moves it to a workflow stage. |
 | `{ "create": { "collection", "data" } }` | Creates an entry. |
+| `{ "purge": { "tags", "collections" } }` | Purges the CDN's [cached reads](api.md#cache-tags) by tag. See below. |
 
 `set`, `publish`, `unpublish` and `stage` need an entry, so they don't work after a deletion, a
 form, a release or a schedule.
 
+### Purging the CDN
+
+`purge` asks the CDN to drop cached reads, the same way [`cache.purge`](api.md#caching) does on its own
+when an entry changes. Use it for what brace-cms can't know about, such as a scheduled purge of a
+whole collection, or of the page that a form submission changes. It takes `tags`, `collections` or both:
+
+```ts
+{ purge: { tags: ['entry:pages:{{entry.id}}', 'footer'], collections: ['news'] } }
+```
+
+- `collections` stands for the tags `collection:<slug>` and `list:<slug>` of each one, which cover every
+  read of it.
+- `tags` are cache tags: 1 to 200 letters, digits and `: _ . -`, at most 100. They can hold
+  placeholders, and are checked again once these are filled in: a tag that isn't valid after that (a
+  title with a space in it, say) fails the run, and the actions after it don't run.
+- The config needs `cache.purge`, or the automation is refused when it is saved, and a stored one
+  that finds it gone fails its run. A purge is queued like any other, so it is retried and appears in
+  **Configuration > Cache** and in the [webhooks' log](webhooks.md#cache-purges); the run's log names its
+  delivery. A purge that can't be queued fails that run only.
+- Purging needs the `cache` permission: the role in `as` must have it (`admin`, or a [custom
+  role](access.md) with `cache: true`), and so must whoever saves an automation that purges. An
+  automation of the `editor` role can't purge.
+
 Text values can hold placeholders: `{{entry.title}}`, `{{entry.id}}`, `{{collection}}`,
 `{{user.email}}`, `{{site}}`, `{{stage}}`, `{{from}}`, `{{form.email}}`, `{{release.name}}` and
-`{{now}}`. A localized field gives its default locale, and a missing value gives nothing. A value
+`{{now}}`. In `purge`, only `tags` take them. A localized field gives its default locale, and a missing value gives nothing. A value
 that is only a placeholder keeps its type, so a number stays a number. Recipients and webhook
 addresses can't hold placeholders.
 
