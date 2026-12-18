@@ -1,7 +1,14 @@
 // The environment variables the server knows about: its own, the ones a config or a module declares, and the ones
 // the cache purge config names. `checkEnv` says which are set and fit their type; the boot refuses to go on when a
 // required one is missing or one is malformed. The value of a secret is never read into a result, nor is its length.
-import { aiKeyEnv, shopSecretKeyEnv, shopWebhookSecretEnv, type Config, type EnvType } from '@brace-cms/schema';
+import {
+	aiKeyEnv,
+	looksSecret,
+	shopSecretKeyEnv,
+	shopWebhookSecretEnv,
+	type Config,
+	type EnvType,
+} from '@brace-cms/schema';
 
 export type Env = Record<string, string | undefined>;
 
@@ -123,9 +130,12 @@ export function declaredEnv(config: Config): DeclaredEnv[] {
 		});
 	}
 
-	for (const [name, v] of Object.entries(config.env ?? {})) add(name, 'config.env', v);
+	// a variable whose name says it holds a secret is one unless its declaration says otherwise (`secret: false`), so
+	// forgetting the flag doesn't show an API key to every admin
+	const declared = (name: string, v: { secret?: boolean }) => ({ ...v, secret: v.secret ?? looksSecret(name) });
+	for (const [name, v] of Object.entries(config.env ?? {})) add(name, 'config.env', declared(name, v));
 	for (const module of config.modules ?? [])
-		for (const [name, v] of Object.entries(module.env ?? {})) add(name, `module "${module.name}"`, v);
+		for (const [name, v] of Object.entries(module.env ?? {})) add(name, `module "${module.name}"`, declared(name, v));
 	return [...known.values()];
 }
 

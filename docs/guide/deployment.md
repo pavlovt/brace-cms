@@ -87,7 +87,7 @@ sign-in provider's secret read from a variable that isn't set. The error names t
 it is safe to keep in logs.
 
 Mark a variable `secret` when its value mustn't be shown: the checks say a secret's name and whether it is set, never
-its value or its length. A variable that isn't secret may have its value shown.
+its value or its length. A variable that isn't secret may have its value shown. A name that looks like a secret (it has `key`, `secret`, `token`, `password` or the like in it) is treated as secret unless you declare `secret: false`.
 
 ## Checking a deploy with `brace-cms doctor`
 

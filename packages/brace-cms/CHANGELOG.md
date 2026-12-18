@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.43.2
+
+### Patch Changes
+
+- A declared environment variable whose name looks like a secret is secret unless declared `secret: false`.
+
 ## 0.43.1
 
 ### Patch Changes

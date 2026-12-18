@@ -13,6 +13,23 @@ const status = (cfg: Config, env: Record<string, string | undefined>, name: stri
 	checkEnv(cfg, env).find((v) => v.name === name);
 
 describe('declaredEnv', () => {
+	it('treats a declared variable named like a secret as secret, unless it says otherwise', () => {
+		const list = declaredEnv(
+			config({
+				env: { SHOP_API_KEY: {}, PUBLIC_URL: {}, SHOP_TOKEN: { secret: false }, DB_PASSWORD: { secret: true } },
+				modules: [{ name: 'maps', env: { MAPS_SECRET: {} } }],
+			}),
+		);
+		const secret = (name: string) => list.find((v) => v.name === name)?.secret;
+		expect([secret('SHOP_API_KEY'), secret('PUBLIC_URL'), secret('SHOP_TOKEN'), secret('DB_PASSWORD')]).toEqual([
+			true,
+			false,
+			false,
+			true,
+		]);
+		expect(secret('MAPS_SECRET')).toBe(true);
+	});
+
 	it('lists the variables the server reads, all optional, when nothing is declared', () => {
 		const list = declaredEnv(config());
 		const names = list.map((v) => v.name);
