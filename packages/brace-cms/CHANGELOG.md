@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.26.1
+
+### Patch Changes
+
+- Export and import carry flag entries; a purge covers the lists of embedding collections.
+
 ## 0.26.0
 
 ### Minor Changes

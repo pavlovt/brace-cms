@@ -70,6 +70,10 @@ roles: {
 A read-write API key for every collection reads the flags but doesn't change them. Releases never hold flag
 entries, and a role needs no `publish` on `feature-flags` to use releases.
 
+With `sites`, the `feature-flags` collection is shared by all sites. A custom role limited to some `sites` that
+is granted `feature-flags` can therefore change the flags and the overrides of every site, not only its own.
+Grant the collection only to roles that may do that.
+
 ## Reading them
 
 `GET /api/flags` returns one small document:

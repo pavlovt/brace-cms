@@ -473,7 +473,12 @@ export function createApp({
 			if (collection.system === 'flags') tags.add('flags');
 		}
 		const found = references.embedders(entries.map(({ collection, id }) => ({ collection: collection.slug, id })));
-		if ('entries' in found) for (const one of found.entries) tags.add(entryTag(one.collection, one.id));
+		if ('entries' in found)
+			for (const one of found.entries) {
+				tags.add(entryTag(one.collection, one.id));
+				// a response with a shortened tag header (tagHeaders) has lost its entry tags, and keeps these
+				tags.add(collectionTag(one.collection)).add(listTag(one.collection));
+			}
 		else for (const slug of found.collections) tags.add(collectionTag(slug)).add(listTag(slug));
 		return tags;
 	};

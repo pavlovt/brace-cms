@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defineConfig } from '@brace-cms/schema';
+import { defineConfig, withSystemCollections } from '@brace-cms/schema';
 import { createApp } from './app.ts';
 import { openDb } from './db.ts';
 import { exportData, importData } from './transfer.ts';
@@ -101,5 +101,34 @@ describe('import and export', () => {
 		const twice = { entries: [1, 2].map(() => ({ collection: 'posts', data: { title: 'Same' } })) };
 		expect(importData(db, config, twice).problems).toEqual([expect.stringMatching(/unique/)]);
 		expect(rows(db)).toEqual([]);
+	});
+
+	it('carries the feature-flags entries, though the config is the one as written', () => {
+		// the config of the CLI has `flags` but not the system collection that createApp adds
+		const flagged = defineConfig({
+			flags: [{ key: 'launch', type: 'boolean', value: false }],
+			collections: [{ slug: 'pages', fields: [{ name: 'title', type: 'text' }] }],
+		});
+		expect(flagged.collections.map((c) => c.slug)).toEqual(['pages']);
+		const from = openDb(':memory:');
+		const entries = [
+			{ collection: 'pages', id: 'p', data: { title: 'Home' } },
+			{
+				collection: 'feature-flags',
+				id: 'f',
+				data: { key: 'launch', type: 'boolean', enabled: true },
+				published: true,
+			},
+		];
+		expect(importData(from, withSystemCollections(flagged), { entries })).toEqual({
+			created: 2,
+			updated: 0,
+			problems: [],
+		});
+		const file = JSON.parse(JSON.stringify(exportData(from, flagged)));
+		expect(file.entries.map((e: { collection: string }) => e.collection).sort()).toEqual(['feature-flags', 'pages']);
+		const to = openDb(':memory:');
+		expect(importData(to, flagged, file)).toEqual({ created: 2, updated: 0, problems: [] });
+		expect(rows(to)).toEqual(rows(from));
 	});
 });

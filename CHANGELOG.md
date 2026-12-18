@@ -50,6 +50,7 @@ versions has a git tag or a GitHub release.
 - Preview tokens are now scoped to a single `{ collection, id, site, exp }` entry instead of granting global draft reads, `populate` and `treePath` return only published data for related/ancestor entries on preview tokens, `POST /api/:collection/:id/preview` checks entry-level read and update permissions, and `POST /api/preview/rotate` lets admins revoke all active preview tokens by rotating `preview_secret`. Existing 1-hour preview links from earlier versions stop working. (API)
 - Sign-in, two-factor login, invites, passkeys and sign-in through providers now come from the [brace-auth](https://github.com/pavlovt/brace-auth) library, which other projects can use too. Nothing changes for users, except that an invite keeps its role in a JSON `data` column instead of a `role` column: databases are migrated when the server starts, and an older version can't add invites to a migrated database. (API)
 - API: `If-Match` no longer accepts the `updatedAt` tags of 0.18 and before (promised until 0.21.0); a request that sends one gets `412`. Use the `ETag` the API returns, which names the revision.
+- The boot check of 0.21.0 refuses more than the `cache.purge` token: a core variable that does not fit its type (`PORT` must be a port number, `CMS_API_URL` and `ORIGIN` URLs, `XFF_DEPTH` a number), and an empty S3 key, `email.smtp.host`, DeepL key, form captcha secret or purge zone, service or URL. A host that sets `PORT` to a named pipe (such as iisnode) needs another way to start. (API)
 
 ### Fixed
 
@@ -79,6 +80,8 @@ versions has a git tag or a GitHub release.
 - Deleting a form submission returns to the list with its filter and page, and creating an automation says "Saved". (admin)
 - Buttons in the lists of webhooks, API keys and redirects (test, turn off, delete, revoke) no longer reset the ticked boxes of the form above, or empty it after a failed save. A new key stays on screen after another one is revoked. (admin)
 - Editing without losing work, second round: JSON that is not valid in a language that is not on show (or in a row that was removed) no longer slips past the save, the autosave and the leave question, and a language tab with such JSON is marked; a save after the session ended keeps the form and says to sign in again instead of treating the login redirect as stored; a failed autosave is not sent again after a manual save, a reload or for another entry, nor while a save is on its way; the rows of a locked or read-only entry can't be dragged; moving the stage and restoring a version wait for an autosave on its way instead of getting a conflict; taking over an entry keeps what was typed before the lock was seen; the delete buttons of visitors and automations wait for the answer, and the forms of the entry page wait one by one. (admin)
+- `brace-cms export`, `import` and `seed` carry the entries of the `feature-flags` system collection; before, export left them out and import refused them. (API, CLI)
+- A cache purge also covers the lists of the collections that embed the changed entry, so a response whose tag header was shortened (over 8000 bytes) no longer keeps stale data. (API)
 
 ### Docs
 

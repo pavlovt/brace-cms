@@ -11,6 +11,7 @@ import {
 	slugify,
 	slugSource,
 	validate,
+	withSystemCollections,
 	type Collection,
 	type Config,
 	type Field,
@@ -99,6 +100,8 @@ const known = (collection: Collection, doc: Record<string, unknown>) =>
 	Object.fromEntries(Object.entries(doc).filter(([name]) => collection.fields.some((f) => f.name === name)));
 
 export function exportData(db: DatabaseSync, config: Config): ExportFile {
+	// the flag entries are part of the content, though the config of the CLI doesn't list their collection
+	config = withSystemCollections(config);
 	// an export of renamed fields would leave their values out
 	checkRenames(db, config);
 	const select = db.prepare('SELECT * FROM entries WHERE collection = ? ORDER BY created_at, id');
@@ -140,6 +143,7 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 	if (input.version !== undefined && input.version !== 1)
 		return { ...result, problems: [`unknown format version ${input.version}`] };
 
+	config = withSystemCollections(config);
 	checkRenames(db, config);
 	syncSites(db, config);
 	syncLocalizedFields(db, config);

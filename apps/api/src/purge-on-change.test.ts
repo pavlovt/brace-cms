@@ -147,9 +147,36 @@ describe('purging on change', () => {
 		const draftPost = await make('posts', { title: 'Draft', author }, false);
 		const feature = await make('features', { title: 'F', post });
 		expect(await purgedBy(() => send('POST', `/api/authors/${author}/publish`))).toEqual([
-			[`entry:authors:${author}`, `entry:features:${feature}`, `entry:posts:${post}`, 'list:authors'].sort(),
+			[
+				`entry:authors:${author}`,
+				`entry:features:${feature}`,
+				`entry:posts:${post}`,
+				'list:authors',
+				// the collections of the embedders too, for responses whose tag header was shortened
+				'collection:posts',
+				'list:posts',
+				'collection:features',
+				'list:features',
+			].sort(),
 		]);
 		expect(draftPost).toBeTruthy();
+	});
+
+	it('purges the lists of the embedding collections, for a response whose tag header was shortened', async () => {
+		await start();
+		const first = await make('authors', { title: 'Ann' });
+		await make('posts', { title: 'P0', author: first });
+		for (let i = 1; i < 100; i++)
+			await make('posts', { title: `P${i}`, author: await make('authors', { title: `A${i}` }) });
+		const list = await app.request('/api/posts?limit=100&depth=1');
+		expect(list.status).toBe(200);
+		const tags = (list.headers.get('cache-tag') ?? '').split(',');
+		// over 8000 bytes: the entry tags are left out, and the collection of the list is all that is left to purge by
+		expect(tags).not.toContain(`entry:authors:${first}`);
+		expect(tags).toEqual(expect.arrayContaining(['collection:posts', 'list:posts', 'brace']));
+		const purged = await purgedBy(() => send('PATCH', `/api/authors/${first}?publish=1`, { title: 'Anna' }));
+		expect(purged[0]).toEqual(expect.arrayContaining(['list:posts', 'collection:posts']));
+		for (const tag of purged[0]) if (tag.startsWith('entry:')) expect(tags).not.toContain(tag);
 	});
 
 	it('purges the collections of the entries that point to it instead, past the cap', async () => {
