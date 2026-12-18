@@ -12,10 +12,13 @@
 	onMount(() => cart.clear());
 </script>
 
-<Seo title={t.thanks.title} siteName={data.settings.siteName} {locale} />
-
-<div class="page container narrow">
-	<h1>{t.thanks.title}</h1>
-	<p class="lead">{t.thanks.text}</p>
-	<p><a class="btn" href={href(locale, 'shop')}>{t.thanks.back}</a></p>
-</div>
+<template lang="braceml">
+  Seo title={t.thanks.title} siteName={data.settings.siteName} locale={locale}
+  div class="page container narrow" {
+    h1 '{t.thanks.title}'
+    p class="lead" '{t.thanks.text}'
+    p {
+      a class="btn" href={href(locale, 'shop')} '{t.thanks.back}'
+    }
+  }
+</template>

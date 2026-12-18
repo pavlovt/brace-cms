@@ -22,12 +22,16 @@
 	const absolute = (l: Locale) => PUBLIC_SITE_URL + path(l);
 </script>
 
-<svelte:head>
-	<title>{pageTitle(title, siteName)}</title>
-	{#if description}<meta name="description" content={description} />{/if}
-	<link rel="canonical" href={absolute(locale)} />
-	{#each locales as l (l)}
-		<link rel="alternate" hreflang={l} href={absolute(l)} />
-	{/each}
-	<link rel="alternate" hreflang="x-default" href={absolute('en')} />
-</svelte:head>
+<template lang="braceml">
+  svelte:head {
+    title '{pageTitle(title, siteName)}'
+    if description {
+      meta name="description" content={description}
+    }
+    link rel="canonical" href={absolute(locale)}
+    each locales as l (l) {
+      link rel="alternate" hreflang={l} href={absolute(l)}
+    }
+    link rel="alternate" hreflang="x-default" href={absolute('en')}
+  }
+</template>

@@ -5,8 +5,12 @@
 	const t = messages.en;
 </script>
 
-<main class="page container">
-	<h1>{page.status === 404 ? t.notFound.title : t.error.title}</h1>
-	<p>{page.status === 404 ? t.notFound.text : t.error.text}</p>
-	<p><a class="btn" href="/">{t.notFound.home}</a></p>
-</main>
+<template lang="braceml">
+  main class="page container" {
+    h1 '{page.status === 404 ? t.notFound.title : t.error.title}'
+    p '{page.status === 404 ? t.notFound.text : t.error.text}'
+    p {
+      a class="btn" href="/" '{t.notFound.home}'
+    }
+  }
+</template>

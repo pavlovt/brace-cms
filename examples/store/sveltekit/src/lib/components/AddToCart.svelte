@@ -31,24 +31,35 @@
 	}
 </script>
 
-<form onsubmit={add}>
-	{#if variants.length}
-		<div class="field">
-			<label for="variant">{t.shop.option}</label>
-			<select id="variant" name="variant" bind:value={variant} onchange={() => (added = false)}>
-				{#each variants as v (v.name)}
-					<option value={v.name} disabled={v.stock === 0}>{v.name}{v.stock === 0 ? ` – ${t.shop.soldOut}` : ''}</option>
-				{/each}
-			</select>
-		</div>
-	{/if}
-	<div class="row">
-		<div class="field">
-			<label for="quantity">{t.shop.quantity}</label>
-			<input id="quantity" type="number" min="1" max={left ?? 99} bind:value={quantity} />
-		</div>
-		<button class="btn" type="submit" disabled={unavailable}>{unavailable ? t.shop.soldOut : t.shop.add}</button>
-	</div>
-	{#if left !== null && left > 0 && left <= 5}<p class="card__meta">{fill(t.shop.lowStock, { n: left })}</p>{/if}
-	<p class="notice notice--ok" role="status" hidden={!added}>{added ? t.shop.added : ''}</p>
-</form>
+<template lang="braceml">
+  form onsubmit={add} {
+    if variants.length {
+      div class="field" {
+        label for="variant" '{t.shop.option}'
+        select id="variant" name="variant" bind:value={variant} onchange={() => (added = false)} {
+          each variants as v (v.name) {
+            option(
+              value={v.name}
+              disabled={v.stock === 0}
+            ) "{v.name}{v.stock === 0 ? ` – ${t.shop.soldOut}` : ''}"
+          }
+        }
+      }
+    }
+    div class="row" {
+      div class="field" {
+        label for="quantity" '{t.shop.quantity}'
+        input id="quantity" type="number" min="1" max={left ?? 99} bind:value={quantity}
+      }
+      button(
+        class="btn"
+        type="submit"
+        disabled={unavailable}
+      ) '{unavailable ? t.shop.soldOut : t.shop.add}'
+    }
+    if left !== null && left > 0 && left <= 5 {
+      p class="card__meta" '{fill(t.shop.lowStock, { n: left })}'
+    }
+    p class="notice notice--ok" role="status" hidden={!added} "{added ? t.shop.added : ''}"
+  }
+</template>

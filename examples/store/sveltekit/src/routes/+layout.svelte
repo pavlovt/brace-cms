@@ -16,4 +16,6 @@
 	});
 </script>
 
-{@render children()}
+<template lang="braceml">
+  @render children()
+</template>
