@@ -1,6 +1,6 @@
 // The entry page: every kind of field, saving, publishing, checks, the unsaved-changes question,
 // history, schedules, comments, references, the review workflow and localized fields.
-import { createUser, expect, field, pageWithToken, test, toast, unique, type Api } from './fixtures.ts';
+import { createUser, expect, field, pageWithToken, test, toast, unique, upload, type Api } from './fixtures.ts';
 import type { Page } from '@playwright/test';
 
 /** Picks an option of a select field, or of a relation to one entry. */
@@ -352,4 +352,72 @@ test('a role without update rights sees the entry read only', async ({ browser, 
 	await expect(field(reader, 'Title')).toBeDisabled();
 	await expect(reader.getByRole('button', { name: 'Save draft' })).toHaveCount(0);
 	await reader.context().close();
+});
+
+test.describe('the other kinds of field of a page', () => {
+	// the offset of Sofia is two hours in winter, so a local time and its UTC differ
+	test.use({ timezoneId: 'Europe/Sofia' });
+
+	test('email, colour, date and time, files and related entries are saved and shown again', async ({ page, api }) => {
+		const one = await newPost(api, { title: unique('Related one') });
+		const two = await newPost(api, { title: unique('Related two') });
+		const titles = await Promise.all(
+			[one, two].map(async (p) => (await api('GET', `/api/posts/${p.id}?draft=1`)).title),
+		);
+		const stamp = Date.now().toString(36);
+		const first = await upload(`first-${stamp}.png`, 'image/png', undefined, 'First');
+		const second = await upload(`second-${stamp}.png`, 'image/png', undefined, 'Second');
+
+		await page.goto('/pages/new');
+		await field(page, 'Title').fill(unique('Page'));
+		await field(page, 'Contact').fill('hello@example.com');
+		await field(page, 'Accent').fill('#336699');
+		await field(page, 'Opens at').fill('2026-12-20T10:30');
+
+		await field(page, 'Gallery').click();
+		const picker = page.getByRole('dialog');
+		await picker.getByRole('button', { name: first.filename }).click();
+		await picker.getByRole('button', { name: second.filename }).click();
+		// a file uploaded in the panel is picked at once
+		const third = `third-${stamp}.txt`;
+		await picker
+			.locator('input[type=file]')
+			.setInputFiles({ name: third, mimeType: 'text/plain', buffer: Buffer.from('hello') });
+		await expect(picker.getByRole('button', { name: third })).toHaveAttribute('aria-pressed', 'true');
+		await picker.getByRole('button', { name: 'Done' }).click();
+		await expect(page.getByText(first.filename, { exact: true })).toBeVisible();
+		await expect(page.getByText(second.filename, { exact: true })).toBeVisible();
+		await expect(page.getByText(third, { exact: true })).toBeVisible();
+
+		await field(page, 'Related').click();
+		for (const title of titles) await page.getByRole('option', { name: title, exact: true }).click();
+		await page.keyboard.press('Escape');
+
+		await page.getByRole('button', { name: 'Save draft' }).click();
+		await expect(page).toHaveURL(/\/pages\/(?!new)[^/]+$/);
+		const id = page.url().split('/').pop()!;
+		const saved = await api('GET', `/api/pages/${id}?draft=1`);
+		expect(saved).toMatchObject({ contact: 'hello@example.com', accent: '#336699' });
+		expect(saved.opensAt).toBe('2026-12-20T08:30:00.000Z');
+		expect(saved.gallery).toHaveLength(3);
+		expect(saved.related.sort()).toEqual([one.id, two.id].sort());
+
+		await page.reload();
+		await expect(field(page, 'Contact')).toHaveValue('hello@example.com');
+		await expect(field(page, 'Accent')).toHaveValue('#336699');
+		await expect(field(page, 'Opens at')).toHaveValue('2026-12-20T10:30');
+		await expect(page.getByText(first.filename, { exact: true })).toBeVisible();
+		await expect(page.getByText(third, { exact: true })).toBeVisible();
+		await expect(field(page, 'Related')).toContainText(titles[0]);
+		await expect(field(page, 'Related')).toContainText(titles[1]);
+	});
+});
+
+test('an embed field refuses a link that is not of a known provider', async ({ page, api }) => {
+	await page.goto('/pages/new');
+	await field(page, 'Title').fill(unique('Page'));
+	await field(page, 'Video').fill('https://example.com/not-a-video');
+	await page.getByRole('button', { name: 'Save draft' }).click();
+	await expect(page.getByText('Must be a YouTube, Vimeo, Bluesky or Mastodon link')).toBeVisible();
+	await expect(page).toHaveURL(/\/pages\/new$/);
 });
