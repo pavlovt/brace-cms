@@ -11,6 +11,9 @@
 		{ title: m.feature_api_title, text: m.feature_api_text, guide: 'api' },
 		{ title: m.feature_access_title, text: m.feature_access_text, guide: 'access' },
 		{ title: m.feature_sqlite_title, text: m.feature_sqlite_text, guide: 'deployment' },
+		{ title: m.feature_ai_title, text: m.feature_ai_text, guide: 'ai' },
+		{ title: m.feature_shop_title, text: m.feature_shop_text, guide: 'shop' },
+		{ title: m.feature_deploy_title, text: m.feature_deploy_text, guide: 'flags' },
 	];
 
 	/**

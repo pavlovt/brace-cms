@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.40.0
+
+### Minor Changes
+
+- Finish the shop after its security review; webhooks no longer carry entries of collections with a read rule.
+
 ## 0.39.0
 
 ### Minor Changes

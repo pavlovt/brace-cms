@@ -76,7 +76,7 @@ import {
 	aiLimitsKey,
 } from './ai.ts';
 import { createAudit, note, type Actor } from './audit.ts';
-import { createAutomations, type Chain, type Trigger } from './automations.ts';
+import { createAutomations, sealedForWebhooks, type Chain, type Trigger } from './automations.ts';
 import { bearer, noteEvent, twoFactorRequiredKey, type User } from './auth.ts';
 import { collectionTag, createPurger, entryTag, listTag, purgeSender, tagHeaders } from './cache.ts';
 import { createBackups } from './backup.ts';
@@ -447,9 +447,11 @@ export function createApp({
 
 	/**
 	 * A document for a webhook payload. A webhook has no reader whose rights could be checked, so every field
-	 * with an `access.read` rule is left out.
+	 * with an `access.read` rule is left out, and so is the whole entry (null) of a collection with an `access.read`
+	 * rule, and of the shop's orders, which hold customers' details whatever rules they were given.
 	 */
-	const forWebhook = (collection: Collection, doc: Doc): Doc => {
+	const forWebhook = (collection: Collection, doc: Doc): Doc | null => {
+		if (sealedForWebhooks(config, collection)) return null;
 		const out = { ...doc };
 		for (const field of collection.fields) if (field.access?.read) delete out[field.name];
 		return out;
@@ -1205,6 +1207,8 @@ export function createApp({
 	 * await, so no other request runs inside it.
 	 */
 	const atomically = (fn: () => void) => transaction(db, fn);
+	/** Whether the shop's order `id` had its stock put back by a cancel (shop-orders.ts). */
+	const restockedOrder = db.prepare('SELECT 1 FROM checkouts WHERE order_id = ? AND restocked_at IS NOT NULL');
 
 	const hooks = listHooks(config);
 	const hooksOf = (collection: Collection, kind: HookKind) =>
@@ -1517,6 +1521,14 @@ export function createApp({
 						};
 					}
 					afters[i] = getRow.get(slug, ch.id) as Row | undefined;
+					// an order of the shop whose stock was put back when it was cancelled stays cancelled, in both copies:
+					// paid again, it would hold no stock while that stock is sold once more. Here, so every way of writing
+					// (a save, a publish, a version restored, a release) is covered
+					const after = afters[i];
+					if (slug === config.shop?.orders && after && restockedOrder.get(ch.id)) {
+						for (const text of [after.data, after.published])
+							if (text !== null && (JSON.parse(text) as Doc).state !== 'cancelled') stop(409, 'restocked');
+					}
 				}
 				if (!later) record();
 				transaction.inCommit?.();
@@ -2346,6 +2358,16 @@ export function createApp({
 				const doc = toDoc(row, 'draft');
 				if (typeof rule === 'function' && !(await rule({ ...argsOf(p), doc, data: fieldsOf(doc) }))) return deny(p);
 				return undefined;
+			},
+			// cancelling puts stock back into a product as the caller's own save of it would: by the role and the
+			// products collection's update rule
+			mayRestock: async (c, id) => {
+				const p = c.get('principal') as Principal;
+				const row = getRow.get(products.slug, id) as Row | undefined;
+				if (p.type !== 'user' || !row || !userMay(p.user, products.slug, 'update', row)) return false;
+				const rule = products.access?.update;
+				const doc = toDoc(row, 'draft');
+				return typeof rule !== 'function' || (await rule({ ...argsOf(p), doc, data: fieldsOf(doc) }));
 			},
 			siteOf: (c) => (perSite(orders) ? (c.get('principal') as Principal).site : null),
 			visible: (c, doc) => hideFields(c.get('principal') as Principal, orders, doc),

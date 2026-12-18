@@ -46,6 +46,14 @@ export function createShopPrivacy(
 	},
 ) {
 	const orderFields = new Set(orders.fields.map((f) => f.name));
+	// the export reads the order's record (the published copy, else the draft), so that copy must name the visitor: a
+	// draft an admin saved with another visitor's id gives that visitor nothing
+	const exportedOf = db.prepare(
+		`SELECT id, data, published, created_at FROM entries
+		 WHERE collection = ? AND json_extract(coalesce(published, data), '$.visitor') = ?
+		 ORDER BY created_at, id`,
+	);
+	// deleting the account takes the visitor's id out of every copy that has it
 	const ordersOf = db.prepare(
 		`SELECT id, data, published, created_at FROM entries
 		 WHERE collection = ? AND (json_extract(data, '$.visitor') = ? OR json_extract(published, '$.visitor') = ?)
@@ -85,13 +93,13 @@ export function createShopPrivacy(
 
 	const exportFor: ShopData['export'] = async (c, visitor) => {
 		const out: Doc[] = [];
-		for (const row of ordersOf.all(orders.slug, visitor, visitor) as {
+		for (const row of exportedOf.all(orders.slug, visitor) as {
 			id: string;
 			data: string;
 			published: string | null;
 			created_at: string;
 		}[]) {
-			// the copy that is the order's record: the published one the webhook made, else the draft
+			// the copy that is the order's record and names the visitor: the published one the webhook made, else the draft
 			const doc: Doc = { ...(JSON.parse(row.published ?? row.data) as Doc), id: row.id, createdAt: row.created_at };
 			// a field an owner ruled out for the reader stays out, as in the visitor's order list
 			const shown = await visible(c, doc);

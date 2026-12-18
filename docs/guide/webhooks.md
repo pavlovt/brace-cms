@@ -35,7 +35,11 @@ field holds every locale, `{ "en": "…", "bg": "…" }`. For `release.publish`
 the body has `release` and its `items` instead.
 
 A webhook has no reader whose rights could be checked, so a field with an `access.read` rule is left out of
-`entry`, whatever the rule says. The same goes for the `entry` of an [automation's](automations.md) webhook.
+`entry`, whatever the rule says. For the same reason a collection whose `access.read` is a rule (a function) sends
+`entry: null`: the webhook hears that an entry changed, with its `collection` and `id`, and fetches it with an API key
+the rule lets in if it needs more. So do the [shop's](shop.md) orders, whatever rules their collection has, as they
+hold customers' details. A collection with `access.read: 'public'`, or with no `access.read` (staff and API keys read
+it), sends the whole entry. The same goes for the `entry` of an [automation's](automations.md) webhook.
 
 | Header | Is |
 |---|---|

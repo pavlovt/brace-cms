@@ -212,6 +212,8 @@ function orderMessage(status: number, body: Record<string, unknown>): string {
 			return m.entry_stale();
 		case 'state':
 			return m.order_wrong_state();
+		case 'already_restocked':
+			return m.order_restocked();
 		case 'busy':
 			return m.order_busy();
 		case 'nothing_to_refund':
@@ -432,12 +434,19 @@ export const actions: Actions = {
 	refund: async ({ params, request }) => {
 		const form = await request.formData();
 		const amount = Number(form.get('amount'));
-		const result = await api(`/api/shop/orders/${encodeURIComponent(params.id)}/refund`, {
-			method: 'POST',
-			body: Number.isSafeInteger(amount) && amount > 0 ? { amount } : { amount: String(form.get('amount') ?? '') },
-			headers: ifMatch(form),
-		});
-		if (result.ok) return { orderDone: 'refund' as const };
+		const result = await api<{ recorded?: boolean; refund?: { status?: string } }>(
+			`/api/shop/orders/${encodeURIComponent(params.id)}/refund`,
+			{
+				method: 'POST',
+				body: Number.isSafeInteger(amount) && amount > 0 ? { amount } : { amount: String(form.get('amount') ?? '') },
+				headers: ifMatch(form),
+			},
+		);
+		// a refund Stripe has yet to make is counted once its webhook says it has
+		if (result.ok)
+			return {
+				orderDone: result.data.refund?.status === 'pending' ? ('refund_pending' as const) : ('refund' as const),
+			};
 		return fail(result.status, {
 			values: null,
 			issues: {} as Issues,
@@ -446,12 +455,14 @@ export const actions: Actions = {
 	},
 	cancelOrder: async ({ params, request }) => {
 		const form = await request.formData();
-		const result = await api(`/api/shop/orders/${encodeURIComponent(params.id)}/cancel`, {
+		const result = await api<{ restocked?: unknown[] }>(`/api/shop/orders/${encodeURIComponent(params.id)}/cancel`, {
 			method: 'POST',
 			body: {},
 			headers: ifMatch(form),
 		});
-		if (result.ok) return { orderDone: 'cancel' as const };
+		// the order's note says why no stock went back, when none did
+		if (result.ok)
+			return { orderDone: result.data.restocked?.length ? ('cancel' as const) : ('cancel_no_stock' as const) };
 		return fail(result.status, {
 			values: null,
 			issues: {} as Issues,

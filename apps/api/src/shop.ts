@@ -38,8 +38,18 @@ export const checkoutLimits = {
 	 * unless `shop.maxPerCustomer` says otherwise. Not taken from the stock, so the answer tells nothing of it.
 	 */
 	perCustomer: 10,
+	/**
+	 * Open checkouts per IPv6 /48, for callers counted by their address: one network is usually given a /48, which holds
+	 * 65536 /64s, each its own address to `perClient`. IPv4 has no such cap.
+	 */
+	perNetwork: 20,
 	/** Open checkouts in all, so strangers together can't hold every product's stock for long. */
 	pending: 500,
+	/**
+	 * Of `pending`, what only signed-in visitors, API keys and users may open: guests stop at `pending - forMembers`, so
+	 * strangers can't keep a shop's customers out entirely.
+	 */
+	forMembers: 100,
 	/** Tries per address, for callers without an API key or a user's session. */
 	rate: { max: 10, windowMs: 10 * 60_000 },
 	stripeTimeoutMs: 15_000,
@@ -159,6 +169,10 @@ export function clientOf(address: string | null): string | null {
 		.join(':')}::/64`;
 }
 
+/** The /48 an IPv6 client (`clientOf`) is in, as a LIKE pattern of the addresses kept; null for anything else. */
+export const networkOf = (client: string | null) =>
+	client && /^(?:[0-9a-f]{1,4}:){4}:\/64$/.test(client) ? `${client.split(':').slice(0, 3).join(':')}:%` : null;
+
 export function createShop(
 	db: DatabaseSync,
 	{
@@ -211,6 +225,9 @@ export function createShop(
 	);
 	const countPendingFrom = db.prepare(
 		`SELECT count(*) AS n, min(expires_at) AS first FROM checkouts WHERE status = 'pending' AND expires_at > ? AND ip = ?`,
+	);
+	const countPendingIn = db.prepare(
+		`SELECT count(*) AS n, min(expires_at) AS first FROM checkouts WHERE status = 'pending' AND expires_at > ? AND ip LIKE ?`,
 	);
 	const countPendingOf = db.prepare(
 		`SELECT count(*) AS n, min(expires_at) AS first FROM checkouts WHERE status = 'pending' AND expires_at > ? AND visitor_id = ?`,
@@ -478,12 +495,23 @@ export function createShop(
 									retryAfter: Math.max(1, Math.ceil((Date.parse(row.first ?? '') - at) / 1000) || 1),
 								}
 							: null;
+					const network = counted ? networkOf(address) : null;
 					const capped =
-						full(countPending.get(live) as { n: number; first: string | null }, checkoutLimits.pending) ??
+						full(
+							countPending.get(live) as { n: number; first: string | null },
+							// a guest leaves a share for signed-in visitors, keys and users
+							counted && !visitor ? checkoutLimits.pending - checkoutLimits.forMembers : checkoutLimits.pending,
+						) ??
 						(counted && address
 							? full(
 									countPendingFrom.get(live, address) as { n: number; first: string | null },
 									checkoutLimits.perClient,
+								)
+							: null) ??
+						(network
+							? full(
+									countPendingIn.get(live, network) as { n: number; first: string | null },
+									checkoutLimits.perNetwork,
 								)
 							: null) ??
 						(visitor

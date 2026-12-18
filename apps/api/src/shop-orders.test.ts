@@ -567,6 +567,74 @@ describe('POST /api/shop/orders/:id/refund', () => {
 		expect(keys).toEqual([refundKey(made.id, 0, 500), refundKey(made.id, 500, 500), refundKey(made.id, 500, 500)]);
 		expect(copies('orders', made.id).live.refunded).toEqual(eur(1000));
 	});
+
+	it("refunds only the payment of the order's own checkout, and never more than it charged", async () => {
+		const { product, order, refund, send, admin, calls } = await start();
+		const mug = await product({ title: 'Mug', price: eur(1000), stock: 9 });
+		const first = await order([{ product: mug, quantity: 1 }]);
+		const second = await order([{ product: mug, quantity: 2 }]);
+		// whoever may change orders points one at another payment on the same Stripe account
+		const pointed = await send(
+			'PATCH',
+			`/api/orders/${second.id}?publish=1`,
+			{ paymentIntent: first.paymentIntent },
+			admin,
+		);
+		expect(pointed.status, pointed.text).toBe(200);
+		expect(await refund(second.id)).toMatchObject({ status: 409, body: { error: 'no_payment' } });
+		expect(calls).toHaveLength(0);
+		// or raises the total: what can be refunded is what the checkout charged
+		expect((await send('PATCH', `/api/orders/${first.id}?publish=1`, { total: eur(900_000) }, admin)).status).toBe(200);
+		expect((await refund(first.id, { amount: 1001 })).body).toEqual({ error: 'amount_too_large', remaining: 1000 });
+		const res = await refund(first.id);
+		expect(res.status, res.text).toBe(200);
+		expect(calls.map((c) => Object.fromEntries(c.form))).toEqual([
+			{ payment_intent: first.paymentIntent, amount: '1000', 'metadata[order]': first.id },
+		]);
+		// an order made by hand has no checkout, so no payment to refund, whatever it names
+		const manual = await send(
+			'POST',
+			'/api/orders?publish=1',
+			{
+				state: 'paid',
+				checkout: 'cs_by_hand',
+				paymentIntent: second.paymentIntent,
+				email: 'buyer@example.test',
+				lines: [],
+				total: eur(2000),
+				refunded: eur(0),
+			},
+			admin,
+		);
+		expect(manual.status, manual.text).toBe(201);
+		expect((await refund(manual.body.id)).body).toEqual({ error: 'no_payment' });
+		expect(calls).toHaveLength(1);
+	});
+
+	it('records a pending refund only once Stripe has made it', async () => {
+		const { product, order, refund, refunded, stripe, copies, audit } = await start();
+		const mug = await product({ title: 'Mug', price: eur(1000), stock: 5 });
+		const made = await order([{ product: mug, quantity: 1 }]);
+		stripe.answer = (call, n) => refundAnswer(call.form, n, { status: 'pending' });
+		const res = await refund(made.id, { amount: 400 });
+		expect(res.status, res.text).toBe(202);
+		expect(res.body).toMatchObject({
+			id: made.id,
+			refund: { id: 're_test_1', status: 'pending', amount: 400, currency: 'EUR' },
+			state: 'paid',
+			refunded: eur(0),
+			recorded: false,
+		});
+		const { draft, live } = copies('orders', made.id);
+		for (const doc of [draft, live]) {
+			expect(doc.refunded).toEqual(eur(0));
+			expect(doc.note).toMatch(/refund of €4\.00 asked by admin@example\.com \(Stripe re_test_1, pending\)/);
+		}
+		expect(audit('shop.refund').at(-1)?.details).toMatchObject({ status: 'pending', recorded: false });
+		// Stripe's webhook records it once it is made
+		await refunded(made.paymentIntent, 400);
+		expect(copies('orders', made.id).live.refunded).toEqual(eur(400));
+	});
 });
 
 describe('a refund and the webhook at the same time', () => {
@@ -785,23 +853,27 @@ describe('POST /api/shop/orders/:id/cancel', () => {
 	});
 
 	it('puts nothing back when the webhook could not take the stock at all', async () => {
-		const { product, cancel, send, admin, copies } = await start();
-		const mug = await product({ title: 'Mug', price: eur(1000), stock: 5 });
-		const made = await send(
-			'POST',
-			'/api/orders?publish=1',
-			{
-				state: 'paid',
-				checkout: 'cs_refused',
-				email: 'buyer@example.test',
-				lines: [{ product: mug, title: 'Mug', quantity: 2, unit: eur(1000), total: eur(2000) }],
-				total: eur(2000),
-				refunded: eur(0),
-				note: 'Stock not taken: the products could not be saved (cancelled)',
+		let refuse = false;
+		const guarded = {
+			...products,
+			hooks: {
+				beforeChange: [
+					({ cancel }: { cancel: (reason: string) => never }) => {
+						if (refuse) cancel('Stock is managed elsewhere');
+					},
+				],
 			},
-			admin,
+		} as Collection;
+		const { product, order, cancel, copies } = await start(
+			configWith({ collections: [guarded, ordersCollection({ currency: 'EUR' })] }),
 		);
-		const res = await cancel(made.body.id);
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const mug = await product({ title: 'Mug', price: eur(1000), stock: 5 });
+		refuse = true;
+		const made = await order([{ product: mug, quantity: 2 }]);
+		refuse = false;
+		expect(copies('orders', made.id).live.note).toContain('Stock not taken: the products could not be saved');
+		const res = await cancel(made.id);
 		expect(res.body).toMatchObject({
 			state: 'cancelled',
 			restocked: [],
@@ -810,7 +882,7 @@ describe('POST /api/shop/orders/:id/cancel', () => {
 		expect(copies('products', mug).live.stock).toBe(5);
 	});
 
-	it('puts back the stock of an order made by hand, by a variant name only one row has', async () => {
+	it('puts back no stock for an order made by hand, which has no record of the stock it took', async () => {
 		const { product, cancel, send, admin, copies } = await start();
 		const shirt = await product({
 			title: 'Shirt',
@@ -820,14 +892,6 @@ describe('POST /api/shop/orders/:id/cancel', () => {
 				{ name: 'M', stock: 2 },
 			],
 		});
-		const line = (variant: string, quantity: number) => ({
-			product: shirt,
-			title: 'Shirt',
-			variant,
-			quantity,
-			unit: eur(2000),
-			total: eur(2000 * quantity),
-		});
 		const manual = await send(
 			'POST',
 			'/api/orders?publish=1',
@@ -835,16 +899,131 @@ describe('POST /api/shop/orders/:id/cancel', () => {
 				state: 'paid',
 				checkout: 'cs_by_hand',
 				email: 'buyer@example.test',
-				lines: [line('S', 2), line('XL', 1)],
-				total: eur(6000),
+				lines: [{ product: shirt, title: 'Shirt', variant: 'S', quantity: 2, unit: eur(2000), total: eur(4000) }],
+				total: eur(4000),
 				refunded: eur(0),
 			},
 			admin,
 		);
 		const res = await cancel(manual.body.id);
-		expect(res.body.restocked).toEqual([{ product: shirt, title: 'Shirt', variant: 'S', quantity: 2 }]);
-		expect(res.body.notes).toEqual(['Stock not put back: Shirt (XL): the variant is gone, or its name is not unique']);
-		expect(copies('products', shirt).live.variants.find((v: Doc) => v.name === 'S').stock).toBe(5);
+		expect(res.status, res.text).toBe(200);
+		expect(res.body).toMatchObject({
+			state: 'cancelled',
+			restocked: [],
+			notes: [
+				'Stock not put back: there is no record of the stock this order took (it was made by hand, imported, or paid before 0.40)',
+			],
+		});
+		expect(copies('products', shirt).live.variants.find((v: Doc) => v.name === 'S').stock).toBe(3);
+		expect(copies('orders', manual.body.id).live.note).toContain('there is no record of the stock this order took');
+	});
+
+	it('puts back only what the webhook took, by its own record, with no note field to read', async () => {
+		const plain = ordersCollection({ currency: 'EUR' });
+		const noNote = { ...plain, fields: plain.fields.filter((f) => f.name !== 'note') };
+		const { product, order, cancel, send, admin, copies } = await start(configWith({}, noNote));
+		const print = await product({ title: 'Print', price: eur(900), stock: 3 });
+		const ebook = await product({ title: 'Ebook', price: eur(500) });
+		const made = await order(
+			[
+				{ product: print, quantity: 3 },
+				{ product: ebook, quantity: 2 },
+			],
+			'',
+			// sold elsewhere by hand while the customer paid: the webhook found 1 of the 3
+			async () => {
+				expect((await send('PATCH', `/api/products/${print}?publish=1`, { stock: 1 }, admin)).status).toBe(200);
+			},
+		);
+		expect(copies('products', print)).toMatchObject({ live: { stock: 0 }, draft: { stock: 0 } });
+		// counted from now on, after the sale, which took none of it
+		expect((await send('PATCH', `/api/products/${ebook}?publish=1`, { stock: 10 }, admin)).status).toBe(200);
+		const res = await cancel(made.id);
+		expect(res.status, res.text).toBe(200);
+		expect(res.body.restocked).toEqual([{ product: print, title: 'Print', quantity: 1 }]);
+		expect(copies('products', print)).toMatchObject({ live: { stock: 1 }, draft: { stock: 1 } });
+		expect(copies('products', ebook)).toMatchObject({ live: { stock: 10 }, draft: { stock: 10 } });
+	});
+
+	it('is not misled by an edited note, or by two products of one title', async () => {
+		const { product, order, cancel, send, admin, copies } = await start();
+		const gone = await product({ title: 'Mug', price: eur(1000), stock: 5 });
+		const other = await product({ title: 'Mug', price: eur(1200), stock: 5 });
+		const print = await product({ title: 'Print', price: eur(900), stock: 3 });
+		const made = await order(
+			[
+				{ product: gone, quantity: 1 },
+				{ product: other, quantity: 2 },
+				{ product: print, quantity: 3 },
+			],
+			'',
+			async () => {
+				expect((await send('DELETE', `/api/products/${gone}`, undefined, admin)).status).toBe(204);
+				expect((await send('PATCH', `/api/products/${print}?publish=1`, { stock: 1 }, admin)).status).toBe(200);
+			},
+		);
+		expect(copies('orders', made.id).live.note).toContain('Stock not taken: Mug has been deleted');
+		expect(copies('products', other).live.stock).toBe(3);
+		// the note is the owner's to write: what it says puts nothing back, and leaves nothing out
+		const edited = await send('PATCH', `/api/orders/${made.id}?publish=1`, { note: 'Checked by hand' }, admin);
+		expect(edited.status, edited.text).toBe(200);
+		const res = await cancel(made.id);
+		expect(res.body.restocked).toEqual([
+			{ product: other, title: 'Mug', quantity: 2 },
+			{ product: print, title: 'Print', quantity: 1 },
+		]);
+		expect(res.body.notes).toEqual(['Stock not put back: Mug: it was not taken when the order was paid']);
+		expect(copies('products', other).live.stock).toBe(5);
+		expect(copies('products', print).live.stock).toBe(1);
+	});
+
+	it('puts the stock back once: the order then stays cancelled, and is not cancelled again', async () => {
+		const { product, order, cancel, send, admin, copies, db } = await start();
+		const mug = await product({ title: 'Mug', price: eur(1000), stock: 5 });
+		const made = await order([{ product: mug, quantity: 2 }]);
+		expect(copies('products', mug).live.stock).toBe(3);
+		expect((await cancel(made.id)).status).toBe(200);
+		expect(copies('products', mug).live.stock).toBe(5);
+		// set back to paid, published or in the draft: refused, as the stock it took is back on sale
+		for (const path of [`/api/orders/${made.id}?publish=1`, `/api/orders/${made.id}`]) {
+			const res = await send('PATCH', path, { state: 'paid' }, admin);
+			expect(res.status, path).toBe(409);
+			expect(res.body).toMatchObject({ error: 'restocked', collection: 'orders', id: made.id });
+		}
+		expect((await send('PATCH', `/api/orders/${made.id}?publish=1`, { state: 'fulfilled' }, admin)).status).toBe(409);
+		expect(copies('orders', made.id)).toMatchObject({ draft: { state: 'cancelled' }, live: { state: 'cancelled' } });
+		// anything else about it can still be changed
+		expect((await send('PATCH', `/api/orders/${made.id}?publish=1`, { name: 'Ada' }, admin)).status).toBe(200);
+		// and should its state come back some other way, a second cancel puts nothing back
+		db.prepare(
+			`UPDATE entries SET data = json_set(data, '$.state', 'paid'), published = json_set(published, '$.state', 'paid')
+			 WHERE id = ?`,
+		).run(made.id);
+		expect(await cancel(made.id)).toMatchObject({ status: 409, body: { error: 'already_restocked' } });
+		expect(copies('products', mug).live.stock).toBe(5);
+	});
+
+	it('puts no stock back into a product whose update rule refuses the admin', async () => {
+		const ruled = {
+			...products,
+			access: { read: 'public', update: ({ doc }: { doc: Doc | null }) => doc?.title !== 'Locked' },
+		} as Collection;
+		const { product, order, cancel, copies } = await start(
+			configWith({ collections: [ruled, ordersCollection({ currency: 'EUR' })] }),
+		);
+		const locked = await product({ title: 'Locked', price: eur(1000), stock: 5 });
+		const mug = await product({ title: 'Mug', price: eur(1000), stock: 5 });
+		const made = await order([
+			{ product: locked, quantity: 1 },
+			{ product: mug, quantity: 1 },
+		]);
+		expect(copies('products', locked).live.stock).toBe(4);
+		const res = await cancel(made.id);
+		expect(res.status, res.text).toBe(200);
+		expect(res.body.restocked).toEqual([{ product: mug, title: 'Mug', quantity: 1 }]);
+		expect(res.body.notes).toEqual(['Stock not put back: Locked: you may not change this product']);
+		expect(copies('products', locked).live.stock).toBe(4);
+		expect(copies('products', mug).live.stock).toBe(5);
 	});
 
 	it('changes nothing when a product hook refuses the stock', async () => {

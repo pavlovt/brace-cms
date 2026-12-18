@@ -320,29 +320,33 @@ published as a library of its own unless it settles and someone asks for it.
 | Admin UX, RTL & a11y (done; WP-24, splitting the big components, was optional and is not needed) | WP-20–WP-24 | Fix editing data-loss bugs (`RichTextEditor` read-only, `use:enhance` errors, autosave issues/retry, initial lock state); switch `ui/` components to logical CSS for Arabic RTL; localize schema validation messages (`en`/`bg`/`ar`); fix keyboard focal-point picker, `<summary>` buttons, roving `tabindex`, `AlertDialog` confirmations and Svelte warnings. |
 | Tests, benchmarks & CI (done) | WP-25–WP-27 | Add Vitest coverage for `cli.ts`, replace wall-clock sleeps, run `bench.ts` against a file-backed WAL database with concurrent/auth/publish workloads, and add linting/formatting. |
 
-## After 1.0: Shop plugin
+## After 1.0: Shop (done, 0.40)
 
 **Goal:** a small shop, such as a few dozen products, digital goods or a studio's prints, sold
 from a brace-cms site without a separate commerce service. Not a full commerce engine: sites that
 need one use Medusa, Saleor, Vendure or Shopify.
 
-A separate package, built on the hooks and custom endpoints of 0.6, the webhooks of 0.4, the email
-of 0.8 and, for customer accounts, the site visitor accounts above. Card data never reaches
-brace-cms.
+Built into core, behind `config.shop`, rather than as a separate package on the hooks and custom
+endpoints of 0.6: it needs synchronous SQLite transactions that take stock and make an order at once, tables of
+its own (checkouts and reservations), the audit log, the email of 0.8 and the site visitor accounts above, which
+the module API cannot give a package. Card data never reaches brace-cms. Built in steps from 0.34 (the money field) to 0.39,
+and reviewed for security, with its findings fixed, in 0.40; see [the guide](docs/guide/shop.md) and
+[its security section](docs/guide/security.md#the-shop).
 
 | Feature | Taken from | Notes |
 |---|---|---|
-| Money field | Payload ecommerce plugin, Saleor | `type: 'money'` in core, useful without the shop: an integer amount in the smallest unit (cents) and a currency code, never a decimal. Formatted per locale in the admin and by helpers. |
-| Products | Payload ecommerce plugin, Shopify | `productFields()` gives a ready-made group: price, SKU, stock, and variants (such as size and colour), each with its own price, SKU and stock. Products are an ordinary collection, with drafts, versions, media and access rules. |
-| Hosted checkout | Stripe Checkout | `POST /api/shop/checkout` with a list of products and quantities. Prices are read from the database, never from the request. Opens a Stripe Checkout session; Stripe handles cards, 3-D Secure, Apple Pay and Google Pay, so the site stays at the lowest PCI level. Guest checkout, or as a signed-in visitor. |
-| Stock that can't be oversold | | Stock is reserved in one SQLite transaction when checkout starts, and released when the session expires or is cancelled. |
-| Orders | Payload ecommerce plugin, Medusa | A collection, created only from Stripe's signed webhook, never from the browser's redirect back. States: paid, fulfilled, refunded, cancelled. Refunds are started in the admin and made through Stripe, and every change is in the audit log. A confirmation email to the customer and a notice to chosen addresses; webhooks fire for fulfilment services. |
-| Tax and shipping | Stripe Tax | Left to the payment provider: Stripe Tax and Stripe's shipping options, set per product or per checkout. No tax tables of our own. |
-| Security review | | Before it ships, as with sign-in: a bug here can cost real money. |
-| Core enablers (design first) | | Row-level `where` filters from `access.read/update/delete` (`S1`) and `ctx.transaction` / caller-scoped endpoints (`S2`), designed alongside the shop plugin. |
+| Money field (done) | Payload ecommerce plugin, Saleor | `type: 'money'` in core, useful without the shop: an integer amount in the smallest unit (cents) and a currency code, never a decimal. Formatted per locale in the admin and by helpers. |
+| Products (done) | Payload ecommerce plugin, Shopify | `productFields()` gives a ready-made group: price, SKU, stock, and variants (such as size and colour), each with its own price, SKU and stock. Products are an ordinary collection, with drafts, versions, media and access rules. |
+| Hosted checkout (done) | Stripe Checkout | `POST /api/shop/checkout` with a list of products and quantities. Prices are read from the database, never from the request. Opens a Stripe Checkout session; Stripe handles cards, 3-D Secure, Apple Pay and Google Pay, so the site stays at the lowest PCI level. Guest checkout, or as a signed-in visitor. |
+| Stock that can't be oversold (done) | | Stock is reserved in one SQLite transaction when checkout starts, and released when the session expires or is cancelled. The webhook takes it when the order is paid and records what it took, which cancelling puts back once. |
+| Orders (done) | Payload ecommerce plugin, Medusa | A collection, created only from Stripe's signed webhook, never from the browser's redirect back. States: paid, fulfilled, refunded, cancelled. Refunds are started in the admin and made through Stripe, and every change is in the audit log. A confirmation email to the customer and a notice to chosen addresses; webhooks fire for fulfilment services. |
+| Tax and shipping (done: left to Stripe) | Stripe Tax | Left to the payment provider: Stripe Tax and Stripe's shipping options, set per product or per checkout. No tax tables of our own. |
+| Security review (done) | | Before it ships, as with sign-in: a bug here can cost real money. Its findings were fixed before 0.40 (refunds go to the checkout's own payment, a cancel restocks once from a record of what was taken, webhooks get no order data, tighter caps for IPv6 networks), and the rules are in the security guide. |
+| Core enablers (not needed for the shop) | | Row-level `where` filters from `access.read/update/delete` (`S1`) and `ctx.transaction` / caller-scoped endpoints (`S2`). The shop, being in core, uses its own transactions and matches a visitor's orders by their id itself; both stay open for modules. |
 
-Not in the first version: carts kept on the server, discount codes, subscriptions, several
-currencies at once, marketplaces, our own invoice numbering, and providers other than Stripe.
+Not in the first version: carts kept on the server, discount codes, subscriptions (not covered:
+a checkout is one payment), several currencies at once, marketplaces, our own invoice numbering, and providers
+other than Stripe.
 Mollie, PayPal and others can come later behind a small adapter. Each site stays responsible for
 its legal duties, such as consumer withdrawal rights, invoices and keeping order records.
 

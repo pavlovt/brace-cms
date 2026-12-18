@@ -130,6 +130,8 @@ export function serverMessage(body: Record<string, unknown>): string | undefined
 	if (body.error === 'conflict') return m.save_conflict();
 	// If-Match named a version of the entry that is no longer the current one
 	if (body.error === 'stale') return m.entry_stale();
+	// a shop order whose stock was put back when it was cancelled stays cancelled
+	if (body.error === 'restocked') return m.order_restocked();
 	if (body.error !== 'hook_failed') return undefined;
 	const hook = String(body.hook);
 	return body.saved ? m.hook_failed_kept({ hook }) : m.hook_failed({ hook });

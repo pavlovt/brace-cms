@@ -554,6 +554,37 @@ describe('POST /api/shop/checkout', () => {
 		expect(rows(`SELECT ip FROM checkouts WHERE ip LIKE '203.%'`)).toEqual([{ ip: '203.0.113.5' }]);
 	});
 
+	it('caps open checkouts per IPv6 /48 too, and keeps a share of all of them for signed-in callers', async () => {
+		const { checkout, product, db, clock, send, admin } = await start();
+		const mug = await product({ title: 'Mug', price: eur(100) });
+		// one network of 65536 /64s, each its own customer by the cap per address
+		for (let i = 1; i <= checkoutLimits.perNetwork; i++)
+			expect((await checkout(one(mug), { ip: `2001:db8:7:${i.toString(16)}::1` })).status, String(i)).toBe(201);
+		const refused = await checkout(one(mug), { ip: '2001:db8:7:ffff::1' });
+		expect(refused.status).toBe(429);
+		expect(refused.body).toEqual({ error: 'too_many_pending' });
+		// the next /48, and IPv4 addresses, are not held to it
+		expect((await checkout(one(mug), { ip: '2001:db8:8:1::1' })).status).toBe(201);
+		expect((await checkout(one(mug), { ip: '203.0.113.9' })).status).toBe(201);
+
+		// strangers together fill all but the share kept for signed-in visitors, keys and users
+		const open = (db.prepare(`SELECT count(*) AS n FROM checkouts WHERE status = 'pending'`).get() as { n: number }).n;
+		const insert = db.prepare(
+			`INSERT INTO checkouts (id, status, lines, total, currency, created_at, expires_at) VALUES (?, 'pending', '[]', 1, 'EUR', ?, ?)`,
+		);
+		const later = new Date(clock.now + 10 * MINUTE).toISOString();
+		const guests = checkoutLimits.pending - checkoutLimits.forMembers;
+		for (let i = open; i < guests; i++) insert.run(`x${i}`, new Date(clock.now).toISOString(), later);
+		expect((await checkout(one(mug), { ip: '203.0.113.10' })).body).toEqual({ error: 'too_many_pending' });
+		const key = (await send('POST', '/api/keys', { name: 'site', access: 'read' }, admin)).body.key as string;
+		expect((await checkout(one(mug), { token: key })).status).toBe(201);
+		expect((await checkout(one(mug), { token: admin })).status).toBe(201);
+		// and not past the cap of all
+		for (let i = guests + 2; i < checkoutLimits.pending; i++)
+			insert.run(`y${i}`, new Date(clock.now).toISOString(), later);
+		expect((await checkout(one(mug), { token: key })).body).toEqual({ error: 'too_many_pending' });
+	});
+
 	it('ignores X-Forwarded-For without trustProxy: the connection’s address is the customer’s', async () => {
 		const { app, product, rows } = await start(configWith({ trustProxy: false }));
 		const mug = await product({ title: 'Mug', price: eur(100) });

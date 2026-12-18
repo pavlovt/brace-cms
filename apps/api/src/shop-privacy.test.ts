@@ -258,6 +258,25 @@ describe("a visitor's data export, with a shop", () => {
 		expect(ottos.body.checkouts).toHaveLength(1);
 	});
 
+	it('never has an order whose published copy names another visitor, whatever its draft says', async () => {
+		const { send, admin, visitor, product, order } = await start();
+		const mug = await product({ title: 'Mug', price: eur(1000), stock: 9 });
+		const vera = await visitor('vera@example.test');
+		const otto = await visitor('otto@example.test');
+		const hers = await order([{ product: mug, quantity: 1 }], 'vera.buyer@example.test', vera.token);
+		// an admin saves a draft that names Otto, and doesn't publish it
+		const saved = await send('PATCH', `/api/orders/${hers.id}`, { visitor: otto.id }, admin);
+		expect(saved.status, saved.text).toBe(200);
+		const ottos = await send('GET', '/api/visitors/me/export', undefined, otto.token);
+		expect(ottos.status).toBe(200);
+		expect(ottos.body.orders).toEqual([]);
+		expect(ottos.text).not.toContain('vera.buyer@example.test');
+		expect(ottos.text).not.toContain('1 Secret Lane');
+		// still hers, as the published copy says
+		const veras = await send('GET', '/api/visitors/me/export', undefined, vera.token);
+		expect(veras.body.orders.map((o: Doc) => o.id)).toEqual([hers.id]);
+	});
+
 	it.each(['email', 'lines', 'total'])(
 		'keeps %s out of their checkouts when a field rule hides it from them',
 		async (ruled) => {

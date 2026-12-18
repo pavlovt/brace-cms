@@ -1,5 +1,6 @@
-// The panel of an order of the shop: its state and refunds, a refund that asks first, and cancelling, which puts the
-// stock back and refunds nothing. No test reaches Stripe: a refund is only asked about here, and made in the API's tests.
+// The panel of an order of the shop: its state and refunds, a refund that asks first, and cancelling, which refunds
+// nothing. No test reaches Stripe: a refund is only asked about here, and made in the API's tests, as is an order made by
+// Stripe's webhook, whose stock cancelling puts back. An order made by hand, as here, has no record of stock taken.
 import { expect, field, test, toast, unique, type Api } from './fixtures.ts';
 
 const eur = (amount: number) => ({ amount, currency: 'EUR' });
@@ -21,7 +22,7 @@ async function paidOrder(api: Api, over: Record<string, unknown> = {}) {
 	return { good: good.id, order: order.id };
 }
 
-test('shows the order, asks before a refund, and cancels with the stock put back and no refund', async ({
+test('shows the order, asks before a refund, and cancels with no refund, and no stock back for an order made by hand', async ({
 	page,
 	api,
 }) => {
@@ -53,16 +54,19 @@ test('shows the order, asks before a refund, and cancels with the stock put back
 	const cancelling = page.getByRole('alertdialog', { name: 'Cancel this order?' });
 	await expect(cancelling).toContainText('No money is refunded');
 	await cancelling.getByRole('button', { name: 'Cancel order', exact: true }).click();
-	await expect(toast(page, 'Order cancelled and the stock put back. No money was refunded.')).toBeVisible();
+	const done = 'Order cancelled. No stock was put back: the order’s note says why. No money was refunded.';
+	await expect(toast(page, done)).toBeVisible();
 	await expect(panel.getByTestId('order-state')).toHaveText('Cancelled');
-	await expect(panel.getByRole('status')).toHaveText('Order cancelled and the stock put back. No money was refunded.');
+	await expect(panel.getByRole('status')).toHaveText(done);
 	await expect(panel.getByRole('button', { name: 'Cancel order…' })).toBeDisabled();
 	// the money can still be refunded, separately
 	await expect(refund).toBeEnabled();
-	expect((await api('GET', `/api/goods/${good}`)).stock).toBe(5);
+	// the order was not made by the shop's checkout, so there is no record of stock it took
+	expect((await api('GET', `/api/goods/${good}`)).stock).toBe(3);
 	const stored = await api('GET', `/api/orders/${order}?draft=1`);
 	expect(stored).toMatchObject({ state: 'cancelled', refunded: eur(500) });
 	expect(stored.note).toContain('no money refunded');
+	expect(stored.note).toContain('there is no record of the stock this order took');
 	// the form shows the order as it is now
 	await expect(field(page, 'Note')).toHaveValue(/no money refunded/);
 });

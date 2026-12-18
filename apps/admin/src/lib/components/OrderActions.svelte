@@ -131,7 +131,15 @@
 				busy = false;
 				asking = null;
 				if (result.type === 'success') {
-					status = what === 'refund' ? m.order_refund_done({ amount: given }) : m.order_cancel_done();
+					const done = result.data?.orderDone;
+					status =
+						done === 'refund_pending'
+							? m.order_refund_pending({ amount: given })
+							: done === 'cancel_no_stock'
+								? m.order_cancel_done_no_stock()
+								: what === 'refund'
+									? m.order_refund_done({ amount: given })
+									: m.order_cancel_done();
 					toast.success(status);
 					ondone();
 				} else if (result.type === 'failure') {

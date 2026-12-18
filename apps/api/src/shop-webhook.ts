@@ -55,6 +55,21 @@ export type ShopEntries = {
 	) => Promise<WriteOutcome>;
 };
 
+/**
+ * What the webhook took of a line's stock, as the checkout's `taken` keeps it: how many from the product's draft and
+ * from its live copy (null when it had none), where the line's stock is counted. Cancelling the order puts back this,
+ * never more. A line whose product or variant was gone is in it with none taken, so cancelling can say so; a line
+ * whose stock isn't counted is not in it.
+ */
+export type Taken = {
+	product: string;
+	title: string;
+	variant?: string;
+	variantId?: string;
+	draft: number;
+	live: number | null;
+};
+
 type CheckoutRow = {
 	id: string;
 	session: string | null;
@@ -100,8 +115,8 @@ const mailbox = (value: unknown) =>
 export const lineName = (line: Pick<CheckoutLine, 'title' | 'variant'>) =>
 	`${clean(line.title, 500) ?? ''}${line.variant ? ` (${clean(line.variant)})` : ''}`;
 /**
- * What the order's note says when the stock was not all taken. Cancelling an order reads them back, so the stock it
- * puts back is only what was taken.
+ * What the order's note says when the stock was not all taken, for the owner. Cancelling never reads them: it puts
+ * back what the checkout's `taken` says.
  */
 export const stockNote = {
 	deleted: (line: Pick<CheckoutLine, 'title' | 'variant'>) => `Stock not taken: ${lineName(line)} has been deleted`,
@@ -186,7 +201,8 @@ export function createShopWebhook(
 	const byIntent = db.prepare('SELECT * FROM checkouts WHERE payment_intent = ?');
 	// a checkout that ended (expired, failed) is still claimed: the money was taken
 	const claim = db.prepare(
-		`UPDATE checkouts SET status = 'completed', ip = NULL, payment_intent = ?, order_id = ?, completed_at = ?
+		`UPDATE checkouts SET status = 'completed', ip = NULL, payment_intent = ?, order_id = ?, completed_at = ?,
+		   charged = ?, taken = ?
 		 WHERE id = ? AND status IN ('pending', 'processing', 'expired', 'failed')`,
 	);
 	// the server stopped between Stripe's answer and saving the session: the checkout is found by its own id
@@ -197,7 +213,8 @@ export function createShopWebhook(
 	);
 	const holdUntil = db.prepare('UPDATE reservations SET expires_at = ? WHERE checkout_id = ?');
 	const unclaim = db.prepare(
-		`UPDATE checkouts SET status = ?, payment_intent = NULL, order_id = NULL, completed_at = NULL
+		`UPDATE checkouts SET status = ?, payment_intent = NULL, order_id = NULL, completed_at = NULL, charged = NULL,
+		   taken = NULL
 		 WHERE id = ? AND status = 'completed' AND order_id = ?`,
 	);
 	const heldBy = db.prepare('SELECT product, variant, quantity, expires_at FROM reservations WHERE checkout_id = ?');
@@ -239,7 +256,7 @@ export function createShopWebhook(
 
 	/**
 	 * Takes `line.quantity` from the stock it is counted in, in one copy of a product: the variant's row when the line
-	 * has one, else the product's. Never below 0; `short` says by how many it would have gone.
+	 * has one, else the product's. Never below 0; `short` says by how many it would have gone, `amount` how many it took.
 	 */
 	const take = (doc: Doc, line: CheckoutLine) => {
 		let target: Doc = doc;
@@ -250,23 +267,35 @@ export function createShopWebhook(
 				? rows.filter((row) => row.name === line.variantId!.slice('name:'.length))
 				: rows.filter((row) => row.id === line.variantId);
 			// gone, or two rows of the name: which one was sold can't be told
-			if (found.length !== 1) return { changed: false, short: 0, gone: true };
+			if (found.length !== 1) return { changed: false, short: 0, gone: true, amount: 0 };
 			target = found[0];
 		}
 		const stock = own(target, 'stock');
-		if (!Number.isSafeInteger(stock) || (stock as number) < 0) return { changed: false, short: 0, gone: false };
+		if (!Number.isSafeInteger(stock) || (stock as number) < 0)
+			return { changed: false, short: 0, gone: false, amount: 0 };
 		const left = (stock as number) - line.quantity;
-		target.stock = Math.max(0, left);
-		return { changed: left !== stock, short: Math.max(0, -left), gone: false };
+		const after = Math.max(0, left);
+		target.stock = after;
+		return { changed: left !== stock, short: Math.max(0, -left), gone: false, amount: (stock as number) - after };
 	};
 
 	/**
 	 * The writes that take a checkout's stock: per product, its draft and, when published, its live copy, each by what
-	 * it holds. The live copy is what was sold, so it alone says whether the stock ran short.
+	 * it holds. The live copy is what was sold, so it alone says whether the stock ran short. `taken`: what they take.
 	 */
 	const takeStock = (lines: CheckoutLine[]) => {
 		const writes: EntryWrite[] = [];
 		const notes: string[] = [];
+		const taken: Taken[] = [];
+		const record = (product: string, line: CheckoutLine, draft: number, live: number | null) =>
+			taken.push({
+				product,
+				title: typeof line.title === 'string' ? line.title : product,
+				...(typeof line.variant === 'string' && line.variant ? { variant: line.variant } : {}),
+				...(typeof line.variantId === 'string' ? { variantId: line.variantId } : {}),
+				draft,
+				live,
+			});
 		const byProduct = new Map<string, CheckoutLine[]>();
 		for (const line of lines) {
 			if (typeof line.product !== 'string' || !Number.isSafeInteger(line.quantity) || line.quantity < 1) continue;
@@ -276,6 +305,7 @@ export function createShopWebhook(
 			const entry = entries.get(products.slug, id);
 			if (!entry) {
 				notes.push(stockNote.deleted(sold[0]));
+				for (const line of sold) record(id, line, 0, null);
 				continue;
 			}
 			const draft = structuredClone(entry.draft);
@@ -284,18 +314,25 @@ export function createShopWebhook(
 			let liveChanged = false;
 			for (const line of sold) {
 				// the copy that was sold (the live one, else the draft) says whether the variant is still there; when
-				// it isn't, neither copy is touched, and cancelling reads the note and puts none back
-				const taken = take(live ?? draft, line);
-				if (taken.gone) {
+				// it isn't, neither copy is touched, and cancelling puts none back
+				const sale = take(live ?? draft, line);
+				if (sale.gone) {
 					notes.push(stockNote.variantGone(line));
+					record(id, line, 0, null);
 					continue;
 				}
-				if (taken.short) notes.push(`${stockNote.oversold(line)}${taken.short}`);
-				if (!live) draftChanged ||= taken.changed;
+				if (sale.short) notes.push(`${stockNote.oversold(line)}${sale.short}`);
+				let fromDraft = sale.amount;
+				if (!live) draftChanged ||= sale.changed;
 				else {
-					liveChanged ||= taken.changed;
-					draftChanged = take(draft, line).changed || draftChanged;
+					liveChanged ||= sale.changed;
+					const other = take(draft, line);
+					draftChanged = other.changed || draftChanged;
+					fromDraft = other.amount;
 				}
+				const fromLive = live ? sale.amount : null;
+				// a line whose stock isn't counted isn't in it
+				if (fromDraft || fromLive) record(id, line, fromDraft, fromLive);
 			}
 			if (draftChanged || liveChanged)
 				writes.push({
@@ -307,7 +344,7 @@ export function createShopWebhook(
 					...(liveChanged && live ? { live } : {}),
 				});
 		}
-		return { writes, notes };
+		return { writes, notes, taken };
 	};
 
 	/** The address the goods go to: what Stripe collected for shipping, in the shapes its API versions use. */
@@ -391,8 +428,11 @@ export function createShopWebhook(
 		const built = orderOf(row, session, paymentIntent);
 		const id = randomUUID();
 		let stockRefused: string | null = null;
+		// what was charged, which a refund through the admin can't go past whatever the order says later
+		const charged = whole(own(built.data.total, 'amount')) ?? null;
 		for (let attempt = 1; ; attempt++) {
-			const stock = stockRefused === null ? takeStock(built.lines) : { writes: [], notes: [stockRefused] };
+			const stock =
+				stockRefused === null ? takeStock(built.lines) : { writes: [], notes: [stockRefused], taken: [] as Taken[] };
 			const notes = [...built.notes, ...stock.notes];
 			let prepared = await entries.prepare(orders, fitted(built.data, notes));
 			if (prepared.issues.length) {
@@ -407,7 +447,17 @@ export function createShopWebhook(
 					{
 						inCommit: () => {
 							held = heldBy.all(row.id) as typeof held;
-							if (claim.run(paymentIntent ?? null, id, iso(now()), row.id).changes !== 1) throw new Claimed();
+							// the stock taken is kept with the checkout, in the transaction that takes it: cancelling the order
+							// puts back exactly this, whatever the order's note says later
+							const claimed = claim.run(
+								paymentIntent ?? null,
+								id,
+								iso(now()),
+								charged,
+								JSON.stringify(stock.taken),
+								row.id,
+							);
+							if (claimed.changes !== 1) throw new Claimed();
 							release.run(row.id);
 						},
 						onUndo: () => {

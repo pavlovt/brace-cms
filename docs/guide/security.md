@@ -1,11 +1,16 @@
-# Security of sign-in
+# Security
+
+What two reviews of brace-cms checked: [sign-in](#sign-in), and [the shop](#the-shop), which takes money. For
+the rules every way of reading and writing entries follows, see [access](access.md).
+
+## Sign-in
 
 What the login code of brace-cms does, and what was checked in a review of all of it: the password login, two-factor
 login, invites and API keys, and the sign-in links, providers, passkeys and visitor accounts. It was done by reading
 the code and writing tests for what could go wrong; it was not an outside audit, and none of the providers, authenticators
 or mail servers were tried for real. Report a problem you find with a way to repeat it.
 
-## What is checked
+### What is checked
 
 **Secrets**
 - Sessions, invites, reset and sign-in links, email confirmations, one-time codes, OAuth state and bindings are random
@@ -57,7 +62,7 @@ or mail servers were tried for real. Report a problem you find with a way to rep
 - The audit log keeps who and what, never a password, token or code. Failed logins are logged, and so is every
   backup download (`backup.download`), as a backup holds every secret in the database.
 
-## Found and fixed in the review
+### Found and fixed in the review
 
 - A visitor's login counted every attempt toward the limit, so five good sign-ins in a quarter of an hour locked them out.
   Now only failures count.
@@ -66,7 +71,72 @@ or mail servers were tried for real. Report a problem you find with a way to rep
   sessions with it. (If the owner confirms the address with the link of the sign-up email itself, the account is theirs
   but the password is still the one chosen at sign-up; sites that care can send people to choose a password on that page.)
 
-## Not covered
+### Not covered
 
 SAML. Alerts for an unusual sign-in. Limits kept across restarts or
 several servers: the counters are in memory, so each process has its own.
+
+## The shop
+
+The [shop](shop.md) takes money through Stripe, so it is built for strangers who try to pay less, take stock they
+won't pay for, read others' orders, or make the server spend; and for staff whose rights are narrower than an
+admin's. It was reviewed by reading the code and by tests that drive the real server with a fake Stripe; Stripe itself
+was not called. These are the rules it keeps.
+
+**Prices come from the database.** A checkout names products, variants and quantities, nothing else: a price, total,
+currency or title in it is refused. Each line is priced from the published copy of the product the caller may read,
+in one SQLite transaction with the stock check, and that is what Stripe is asked to charge.
+
+**Orders come from Stripe's signed webhook only.** Nothing is read before the signature: an HMAC-SHA256 of the raw
+bytes with the endpoint's secret, compared in constant time, within 5 minutes of the server's clock. A test key takes
+test events only, a live key live events only. The page the customer returns to makes nothing. A paid event makes the
+order, takes the stock and claims the checkout in one transaction, so an event sent twice, or twice at once, makes one
+order. Staff can still make an order by hand, as for any collection: it has no checkout behind it, so it can't be
+refunded through the shop and cancelling it puts no stock back.
+
+**Stock is reserved, then taken once.** A checkout holds its stock for 35 minutes, longer than the 31-minute Stripe
+session, so a payment can't come for stock that was freed. A payment that takes days (`processing`) holds it for 14.
+The webhook takes the stock in the transaction that makes the order and records, with the checkout, what it took from
+each copy of each product. Cancelling puts back exactly that, never what the order or its note says, into products the
+admin may change, and records that it did: a second cancel puts nothing back, and the order can't be set back to paid.
+
+**Refunds go to the checkout's own payment.** The payment refunded is the one the checkout kept, never the order's
+`paymentIntent`, which staff can edit; the amount is capped by what the checkout charged, whatever `total` says. A
+refund has an Idempotency-Key from the order, the amount and what was refunded before, so a double click is one refund
+at Stripe. One that Stripe answers `pending` is counted only once Stripe says it is made. Only an admin refunds or
+cancels, whatever rules the orders collection is given.
+
+**Calls to Stripe** go to addresses fixed in the code, with redirects refused and a timeout. The secret key is read from
+the environment, is never in the config, an answer or a log line (Stripe's messages are logged without it, and only
+Stripe's `code` reaches the admin).
+
+**Caps on strangers.** 10 checkout tries per address in 10 minutes; 5 open checkouts per address (an IPv6 /64) and per
+visitor, 20 per IPv6 /48, 500 in all of which guests fill at most 400; at most `shop.maxPerCustomer` (10) of one
+product per address or visitor in its open checkouts; 20 lines of at most 99; bodies of 16 KB (checkout), 512 KB
+(webhook) and 1 KB (refund, cancel). The answer to a checkout never holds the stock.
+
+**Privacy.** Orders are read by admins alone by default, and `access.read: 'public'` on them is refused. Webhooks and
+automations' webhooks get an order's id, never its fields. A visitor reads their own orders, matched by their account's
+id, never by an email, in a short form without the address or the payment. Their data export reads the order's
+published copy, which must name them. Deleting their account cuts the link from their orders and checkouts. A
+completed checkout loses its email, address and visitor link after 90 days; a guest's IP address is kept only while
+its checkout is open, and is never in the audit log.
+
+**What you must do**
+
+- Add the webhook endpoint in Stripe with the five events the [shop guide](shop.md#the-stripe-webhook) lists, and put
+  its signing secret in `STRIPE_WEBHOOK_SECRET`. Give test and live mode their own endpoint and secret, and use a test
+  key (`sk_test_`) until you go live.
+- Keep the secret key on the server, in the environment. Never put a key that writes (an API key with write access, or
+  Stripe's) in a page's code; a site's server that checks out for customers uses a read API key, kept on that server.
+- Set `trustProxy` behind a proxy or a CDN, or every customer shares one address's limits.
+- Keep orders from roles that don't need them: when you pass `access` to `ordersCollection()`, its rules replace the
+  admin-only ones, and every role that may read orders reads customers' addresses. Don't give a role `create` or
+  `update` on orders lightly: it can mark an order paid or change its details (though never what a refund pays back).
+- Keep order records as long as the law asks, and erase the customer's details after that: brace-cms doesn't.
+- Refund in Stripe's dashboard what the admin can't (an order made by hand), and check Stripe for a pending refund
+  that failed.
+
+**Not covered.** Fraud checks beyond Stripe's own (Radar). Several servers: the caps per address are counted in each
+process, though open checkouts and stock are counted in the database. A refund that fails after Stripe said it was
+pending is not taken off the order.

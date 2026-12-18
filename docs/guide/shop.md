@@ -6,13 +6,32 @@ rules and webhooks. Customers pay on a page Stripe hosts (Stripe Checkout), so c
 and your site stays at the lowest PCI level.
 
 It is deliberately small. There are no server-side carts, discount codes, subscriptions, several currencies at once
-or marketplaces, and Stripe is the only provider. If you need those, use Medusa, Saleor, Vendure or Shopify. Your
-site stays responsible for its legal duties, such as withdrawal rights, invoices and keeping order records.
+or marketplaces, and Stripe is the only provider (see [what is not included](#what-is-not-included)). If you need
+those, use Medusa, Saleor, Vendure or Shopify. Your site stays responsible for its legal duties, such as withdrawal
+rights, invoices and keeping order records.
 
-> **What exists now.** The configuration, the `productFields()` and `ordersCollection()` helpers, the checks
-> described below, checkout with stock reservation (`POST /api/shop/checkout`), the Stripe webhook that makes
-> orders, takes the stock, records refunds made in Stripe and sends the emails (`POST /api/shop/stripe`), refunds and
-> cancelling from the admin and the API, and a visitor's list of their own orders.
+It is built into brace-cms (since 0.40 complete), behind `shop` in the config: the `productFields()` and
+`ordersCollection()` helpers, checkout with stock reservation (`POST /api/shop/checkout`), the Stripe webhook that
+makes orders, takes the stock, records refunds made in Stripe and sends the emails (`POST /api/shop/stripe`), refunds
+and cancelling from the admin and the API, a visitor's list of their own orders, and their part in a visitor's data
+export and account deletion. What it guards against, and what is left to you, is in
+[Security](security.md#the-shop).
+
+### Setting up, step by step
+
+1. Put a products and an orders collection and `shop` in the config, as below, and publish a product or two with a
+   price (and `stock`, if you count it).
+2. In Stripe's dashboard, take the secret key (`sk_test_...` while you try it) and put it in `STRIPE_SECRET_KEY` on
+   the server, never in the config or in a page's code.
+3. Add the webhook endpoint `https://<your cms>/api/shop/stripe` with the [five events](#the-stripe-webhook), and put
+   its signing secret in `STRIPE_WEBHOOK_SECRET`. Restart the server; it won't start with a key missing.
+4. Add `cors.origins` for your site, and `trustProxy` when the server is behind a proxy or a CDN (see
+   [Limits on strangers](#answers)).
+5. On your site, send the cart to [`POST /api/shop/checkout`](#checkout) and the customer to the `url` it answers;
+   make the `successUrl` page thank them, and nothing more.
+6. Pay with a test card (`4242 4242 4242 4242`): the order appears under Orders in the admin, the stock goes down,
+   and the emails go out when `email` is set.
+7. To go live, swap in the live key and the live endpoint's secret: a live key takes live events only.
 
 ## Turn it on
 
@@ -103,7 +122,7 @@ sold.
 |---|---|---|
 | `state` | `select` | `paid`, `fulfilled`, `refunded` or `cancelled`. (`status` is taken by drafts and published entries.) |
 | `checkout` | `text`, unique | The id of the Stripe Checkout session. Being unique, it makes an order twice from one payment impossible. |
-| `paymentIntent` | `text` | Stripe's payment, used for refunds. |
+| `paymentIntent` | `text` | Stripe's payment, for you to look up. A refund uses the checkout's own record of it, never this field, which can be edited. |
 | `email`, `name` | `email`, `text` | The customer. |
 | `visitor` | `text` | The id of the signed-in [visitor](visitors.md), when there was one. |
 | `shippingAddress` | `json` | When the shop asks for one. |
@@ -128,6 +147,9 @@ rules you give (see [Refunds](#refunds)).
 There is one exception, on purpose: a signed-in [visitor](visitors.md) reads their own orders, in a short form
 without the email, address, payment or note, through [`GET /api/shop/orders`](#a-visitors-orders).
 
+[Webhooks](webhooks.md) and the webhooks of [automations](automations.md) hear of each new or changed order, with its
+collection and id, and `entry: null`: never the customer's details, whatever rules the orders collection has.
+
 ### States
 
 | State | Means |
@@ -135,27 +157,36 @@ without the email, address, payment or note, through [`GET /api/shop/orders`](#a
 | `paid` | Stripe has taken the payment. Every order starts here. |
 | `fulfilled` | You have shipped it, or delivered the goods. Set by hand in the admin. |
 | `refunded` | Given back in full. A part refund keeps the state and raises `refunded`. |
-| `cancelled` | Stopped before it was fulfilled; the stock went back. Money is refunded separately. |
+| `cancelled` | Stopped before it was fulfilled; the stock it took went back. Money is refunded separately. Once its stock is back, it stays `cancelled`. |
 
-An order is made only from Stripe's signed webhook, never from the page the browser returns to, so it can't be
-forged or lost by a closed tab (see [the Stripe webhook](#the-stripe-webhook)). A refund made in Stripe's dashboard
-raises `refunded` and, when it is all of it, sets `refunded`.
+The shop makes an order only from Stripe's signed webhook, never from the page the browser returns to, so a customer
+can't forge one, and a closed tab doesn't lose one (see [the Stripe webhook](#the-stripe-webhook)). An admin, or a
+role you give `create` on the orders collection, can still make an order by hand, as for any collection, to record a
+sale made elsewhere; marked `paid`, it is paid only by their word. Such an order has no checkout behind it: it can't
+be refunded from the admin or the API (refund it in Stripe), and cancelling it puts no stock back. A refund made in
+Stripe's dashboard raises `refunded` and, when it is all of it, sets `refunded`.
 
 ### Refunds
 
 `POST /api/shop/orders/:id/refund` gives money back through Stripe. Send `{ "amount": 1500 }`, in the smallest unit,
-or nothing (or `{}`) to refund all that is left: `total` less `refunded`.
+or nothing (or `{}`) to refund all that is left: what was charged less `refunded`.
 
 **Who.** A signed-in user whose role is `admin`, and only when the role, the site and the orders collection's own
 `access.update` rule allow them to change this order. Not API keys, visitors, editors, automations or a role of your
 own, even when `ordersCollection({ access })` lets that role change orders: money is an admin's. Anyone else gets
 `401` or `403`, for an order that exists or not.
 
-**When.** The order needs a Stripe payment (`paymentIntent`), a state of `paid`, `fulfilled` or `cancelled` (a
-cancelled order is refunded after cancelling, as cancelling gives no money back), and something left to refund. The
-amount may not be more than is left. Everything is read from the published copy of the order, which is its record
-(the draft when it is not published). Send `If-Match` with the revision you showed (the admin does), and a change made
-since is `412` before Stripe is asked.
+**When.** The order needs a state of `paid`, `fulfilled` or `cancelled` (a cancelled order is refunded after
+cancelling, as cancelling gives no money back), and something left to refund. The state, `total` and `refunded` are
+read from the published copy of the order, which is its record (the draft when it is not published). Send `If-Match`
+with the revision you showed (the admin does), and a change made since is `412` before Stripe is asked.
+
+**Which payment, and how much.** The payment refunded is the one the checkout that made the order took, as the
+checkout keeps it, never what the order's fields say: anyone who may change orders can edit those. So an order that
+no checkout made (one made by hand or imported) has no payment to refund here, and one whose `paymentIntent` names
+another payment than its checkout's, or whose currency is not the checkout's, is refused (`409 { error: 'no_payment'
+}`); refund those in Stripe's dashboard. The amount may not be more than is left: what the checkout charged (or the
+order's `total`, when that is lower) less `refunded`. A raised `total` lets nothing more be refunded.
 
 **Stripe.** One `POST https://api.stripe.com/v1/refunds`, form-encoded, with the `payment_intent`, the `amount` and
 `metadata[order]`, the secret key as a bearer token, redirects refused and 15 seconds to answer. Its `Idempotency-Key`
@@ -164,11 +195,18 @@ was lost, is the same refund at Stripe and not a second one; a later refund of t
 it is a new one. A second request for an order while one is on its way is `409 { error: 'busy' }`. The address is
 fixed in the code, never read from the config or the environment.
 
-**The record.** Once Stripe made the refund (`succeeded` or `pending`), the order's `refunded` becomes what was
-refunded before plus this amount, never lower than it is and never above the total, on the draft and the published
-copy; at the total, `state` becomes `refunded` (a `cancelled` order stays `cancelled`). A line is added to the
-`note`: the time, the amount, who, and Stripe's refund id. It is written through the same path as a save, with the
-admin as its author, and tried again from the order as it is now when it changed meanwhile.
+**The record.** Once Stripe made the refund (`succeeded`), the order's `refunded` becomes what was refunded before
+plus this amount, never lower than it is and never above the total, on the draft and the published copy; at the
+total, `state` becomes `refunded` (a `cancelled` order stays `cancelled`). A line is added to the `note`: the time,
+the amount, who, and Stripe's refund id. It is written through the same path as a save, with the admin as its author,
+and tried again from the order as it is now when it changed meanwhile.
+
+**A pending refund.** Some payment methods give money back over days, and Stripe answers such a refund `pending`.
+It may still fail, so it is not counted: the answer is `202` with `recorded: false`, the note says the refund was
+asked for and is counted once Stripe has made it, and the `charge.refunded` webhook raises `refunded` then. The admin
+says so. Stripe counts a pending refund in the charge's `amount_refunded`, and may send `charge.refunded` for it at
+once; a refund that fails after that is not taken off the order's `refunded`: Stripe's dashboard shows it, and
+`refunded` is yours to correct.
 
 **The webhook at the same moment.** Stripe also sends `charge.refunded` for the refund, with the total refunded so
 far. Both only ever raise `refunded`, to an absolute amount: when the webhook comes first, the refund finds
@@ -180,6 +218,7 @@ records it.
 | Answer | |
 |---|---|
 | `200 { id, refund: { id, status, amount, currency }, state, refunded, revision, recorded }` | Refunded. |
+| `202 { …the same, refund: { status: 'pending', … }, recorded: false }` | Stripe is making it; counted once its webhook says it is made. |
 | `400 { error: 'invalid', issues }` | The body is not `{ amount? }`, or the amount is not a whole number above 0. `415` for a body that isn't JSON, `413` above 1 KB. |
 | `401`, `403`, `404` | Not an admin; the order isn't there, or is another site's. |
 | `409 { error: 'state' \| 'no_payment' \| 'nothing_to_refund' \| 'busy' \| 'refund_canceled' }` | Not now. |
@@ -200,24 +239,33 @@ error: 'state' }`). A part refund doesn't stop it; the rest can be refunded afte
 **No money goes back.** Cancelling sets `state` to `cancelled` and puts the stock back, and that is all. Refund the
 money separately, with a refund here or in Stripe; the answer's `refundable` says how much is left.
 
-**The stock.** Each line's quantity goes back where it was taken: the variant's row it was bought as (by the row's
-id, kept with the checkout, so a renamed variant is found), else the product, in the published copy and the draft
-alike, each by what it holds. Nothing is put back:
+**The stock.** What goes back is exactly what the webhook took when the order was paid, which the checkout keeps,
+written in the same transaction as the stock it took: per line, how many from the product's published copy and how
+many from its draft, where the stock is counted. Never what the order or its `note` says, which can be edited. Each
+goes back where it was taken: the variant's row the line was bought as (by the row's id, so a renamed variant is
+found), else the product, in the published copy and the draft, each by what was taken from it. Nothing is put back:
 
-- where the stock isn't counted (empty);
-- to a product that has been deleted, or a variant row that is gone or (for an order made by hand, which knows only
-  the variant's name) whose name more than one row has;
-- beyond what the webhook took: when the order's note says it was oversold, only what was there is given back, and
-  when it says the stock was not taken at all, or not for a variant that was gone when the order was paid, none is
-  (even when the variant is back since).
+- what wasn't taken: of a product whose stock isn't counted (or wasn't when the order was paid), what was short when
+  it was oversold, or a line whose product or variant was gone when the order was paid (even when it is back since);
+- to a product that has been deleted since, or a variant row that is gone, or where the stock isn't counted any more;
+- to a product the admin may not change: as their own save of it would be, the role and the products collection's
+  `access.update` rule decide;
+- for an order with no record of the stock it took: one made by hand or imported, or one paid before 0.40, which kept
+  no record. Cancelling it changes its state only.
 
 Each of these is listed in the answer's `notes` and added to the order's note. The order and the products are written
 together, through the same path as a save, with the admin as author; when a hook refuses, nothing is changed and its
 answer is passed on.
 
+**Once only.** In the same transaction the checkout records that its stock is back. A second cancel then answers `409
+{ error: 'already_restocked' }` and puts nothing back, and the order stays `cancelled`: a save, publish, restored
+version or release that would make either copy of it anything else is refused with `409 { error: 'restocked' }`, as
+the stock it took is on sale again. (An order whose cancel put nothing back is not held to this.)
+
 | Answer | |
 |---|---|
 | `200 { id, state: 'cancelled', revision, restocked: [{ product, title, variant?, quantity }], notes, refunded: false, refundable: { amount, currency } }` | Cancelled. |
+| `409 { error: 'already_restocked' }` | Its stock was put back by an earlier cancel. |
 | `400`, `401`, `403`, `404`, `409`, `412`, `413`, `415` | As for a refund; `409 { error: 'state' }` for a state other than `paid`. |
 
 It is in the audit log as `shop.cancel`, by the admin, with how many lines and items went back.
@@ -227,8 +275,11 @@ It is in the audit log as `shop.cancel`, by the admin, with how many lines and i
 The page of an order has an **Order** panel: the state, what was paid, and what has been refunded of it. An admin
 refunds from there (the amount starts as all that is left; a dialog asks first, with the amount) or cancels (a
 dialog says that the stock goes back and that no money does). Both wait for the page's own saves, and refuse while
-the form has changes that are not saved: save or discard them first. Afterwards the order is loaded again. Stripe's
-refusals are shown as they come. Users who may not refund or cancel see the panel without the buttons working.
+the form has changes that are not saved: save or discard them first. Afterwards the order is loaded again. Of a
+refusal by Stripe only Stripe's `code` is shown (such as `charge_already_refunded`); its message stays in the server's
+log. A pending refund is said to be on its way, and a cancel that put no stock back says to read the note. A refund
+of an order with no checkout behind it is answered that the order has no Stripe payment to refund. Users who may not
+refund or cancel see the panel without the buttons working.
 
 ### A visitor's orders
 
@@ -334,11 +385,13 @@ answer or a log line.
 | `422` | `{ error: 'not_for_sale', item }` | That line has no price above 0 in the shop's currency, or two variants of the name. |
 | `422` | `{ error: 'total_too_large' }` | More than Stripe takes in one payment (99,999,999 in the smallest unit). |
 | `429` | `{ error: 'too_many' }` | 10 tries in 10 minutes from one address. `Retry-After` says when to try again. |
-| `429` | `{ error: 'too_many_pending' }` | 5 open checkouts from this address or visitor, or 500 open in all. `Retry-After` says when the first ends. |
+| `429` | `{ error: 'too_many_pending' }` | 5 open checkouts from this address or visitor, 20 from its IPv6 /48, or too many open in all (400 for a guest, 500 for a signed-in visitor, an API key or a user). `Retry-After` says when the first ends. |
 | `502` | `{ error: 'payment_provider_error' }` | Stripe could not be reached or refused; the server's log says why. Nothing is held. |
 
 **Limits on strangers.** A checkout holds stock, so how many a stranger can open is capped: 10 tries per address in
-10 minutes, 5 open checkouts per address and per signed-in visitor, and 500 open in all. Of one product or variant
+10 minutes, 5 open checkouts per address and per signed-in visitor, 20 per IPv6 /48 (a network is usually given a
+whole /48, 65,536 /64s), and 500 open in all, of which guests may fill 400: the last 100 are for signed-in visitors,
+API keys and users, so strangers together can't keep a shop's customers out entirely. Of one product or variant
 whose stock is counted, one address or visitor holds at most `shop.maxPerCustomer` (default 10) in its open
 checkouts together, so a few addresses can't hold all of a product for long; set it lower for limited editions, higher
 for a shop whose customers buy by the box. It is a fixed number, not a share of the stock, so the answer tells nothing
@@ -411,7 +464,7 @@ field missing) is answered `200` so that Stripe stops sending it. A failure of t
 **Payments that take days.** A bank debit (SEPA, ACH and the like) is submitted on Stripe's page but paid days
 later. Its `checkout.session.completed` comes with `payment_status: 'unpaid'`: the checkout becomes `processing`, its
 reservation is held for 14 days from then instead of 35 minutes, and it is counted with the open checkouts when stock
-is compared, but not toward the 5 open per address or visitor nor the 500 in all. `async_payment_succeeded` makes the
+is compared, but not toward the open checkouts per address, visitor or network nor those in all. `async_payment_succeeded` makes the
 order from it (no oversold), `async_payment_failed` frees the stock at once, and after the 14 days the checkout is
 `expired` and its stock free; a payment that still comes after that makes its order, noted as oversold when the stock
 is gone.
@@ -421,14 +474,16 @@ the checkout is found by its own id, which the session carries (`client_referenc
 the session then; only a checkout that has no session yet is found this way.
 
 **The order.** In one SQLite transaction the order is written and published, the stock taken and the checkout
-marked completed, with the payment and the order's id; then its reservation is gone. Stripe sends an event more than
+marked completed, with the payment, what was charged, the stock taken from each copy of each product and the order's
+id, which refunds and cancelling go by; then its reservation is gone. Stripe sends an event more than
 once, and sometimes twice at the same time: the second finds the checkout completed and makes nothing, and the
 order's unique `checkout` is a second guard. The order holds `state: 'paid'`, the session as `checkout`,
 `paymentIntent`, the customer's `email` (Stripe's, else the one given at checkout) and `name`, `visitor` when a
 visitor checked out, `shippingAddress` (what Stripe collected for shipping), the `lines` as the checkout priced
 them, `total` (what Stripe charged, tax and shipping in), `tax` and `shippingCost` when Stripe added them, and
 `refunded` 0. It is written as an editor's save is: with its versions, `beforeChange` and `afterChange` hooks, the
-`entry.publish` webhook, automations (`entry.created`, `entry.published`) and realtime events. It is in the audit
+`entry.publish` webhook (with `entry: null`, see [who can see orders](#who-can-see-orders)), automations
+(`entry.created`, `entry.published`) and realtime events (for readers the orders' rules let in). It is in the audit
 log as `shop.order`, by "Stripe", with the checkout, the session and the total. The order is made from the checkout
 the customer was priced at, never from the request of the page Stripe sends them back to.
 
@@ -482,7 +537,9 @@ A customer who signs in as a [visitor](visitors.md) can ask for their data and f
 `shop` set:
 
 - **The export** has two more lists, `orders` and `checkouts`, for the orders whose `visitor` is the id of that
-  account (never matched by email, and never another visitor's).
+  account in the order's record, its published copy (the draft for an order never published), which is the copy
+  exported. Never matched by email, and never another visitor's: a draft an admin saves with another visitor's id
+  gives that visitor nothing until it is published.
   - Each order has what the list above has (`id`, `createdAt`, `state`, `total`, `tax`, `shippingCost`, `refunded`,
     `lines`) and, as they are the visitor's own data, `email`, `name` and `shippingAddress`. Never the `note`, which is
     the owner's, and never the Stripe checkout session or payment ids.
@@ -494,12 +551,16 @@ A customer who signs in as a [visitor](visitors.md) can ask for their data and f
   order's `visitor` is emptied (a normal save, so it has a version and fires your hooks and webhooks, as the author
   `Shop`) and so is `visitor_id` in their checkouts. A checkout still open when the account goes makes its order without
   the link. If an order can't be saved (a `beforeChange` hook refuses it), the account is deleted all the same and the
-  log says which order still names it; the id belongs to no account any more.
+  log says which order still names it; the id belongs to no account any more. One more case keeps the id: a payment
+  whose order Stripe's webhook is writing at the very moment the account is deleted read the checkout before its link
+  was cut, so its order can be saved with it. That id, too, belongs to no account, so nobody can sign in to read the
+  order through it; empty its `visitor` by hand if you find one.
 - **The order keeps the customer's email, name and shipping address**, and so do its earlier versions. They are yours
   to keep for as long as the law asks of you for tax and accounting records, and **yours to erase when that time is up**:
   delete the order, or empty `email`, `name` and `shippingAddress` in the admin. brace-cms doesn't do it for you.
 - **Completed checkouts** lose their `email`, `ip` and visitor link 90 days after they were paid (checked hourly). The
-  row's session, payment, order and totals stay, so refunds, cancels and Stripe's repeated events keep working.
+  row's session, payment, order, totals and record of the stock taken stay, so refunds, cancels and Stripe's
+  repeated events keep working.
   Checkouts that expired or failed are deleted after 30 days.
 
 ## What is left to Stripe
@@ -508,3 +569,19 @@ A customer who signs in as a [visitor](visitors.md) can ask for their data and f
 - **Tax.** `tax: true` asks Stripe Tax to work it out. There are no tax tables here.
 - **Shipping.** `shipping.countries` asks Stripe to collect an address in those countries. Rates are set in Stripe.
 - **Receipts and invoices.** Stripe can send receipts. Invoice numbering is yours to do.
+
+## What is not included
+
+- **Carts.** There is no cart on the server: your site keeps it (in the browser, say) and sends it to the checkout
+  once. A checkout is one payment.
+- **Discount codes and coupons.** None here. A discount set up in Stripe is taken off by Stripe and noted on the order.
+- **Subscriptions.** Not covered: a checkout is one payment (Stripe Checkout in `payment` mode). Recurring billing,
+  trials and plans are Stripe Billing's, outside the shop; use Stripe's own customer portal and webhooks for them.
+- **Several currencies.** One `shop.currency`; no conversion, no prices per country.
+- **Invoice numbering**, credit notes and accounting exports: yours, or your accountant's software's.
+- **Other payment providers.** Stripe only. PayPal, Klarna and the like work where Stripe Checkout offers them.
+- **Marketplaces**, several sellers or payouts to others.
+- **Shipping rates and labels**, beyond the countries Stripe collects an address for.
+- **Your legal duties**: withdrawal and return rights, terms of sale, the information a shop must give, keeping and
+  later erasing order records (see [Privacy](#privacy)). The shop gives you the records; what the law asks of a seller
+  stays with the site.

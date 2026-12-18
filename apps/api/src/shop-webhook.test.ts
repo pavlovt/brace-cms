@@ -555,6 +555,15 @@ describe('checkout.session.completed', () => {
 		);
 		expect(payloads.some((p) => p.collection === 'orders' && p.id === order.id)).toBe(true);
 		expect(payloads.some((p) => p.collection === 'products' && p.id === mug)).toBe(true);
+		// a webhook has no reader the orders' read rule could let in: it hears of the order, without the customer
+		expect(payloads.find((p) => p.collection === 'orders')).toMatchObject({ id: order.id, entry: null });
+		expect(payloads.filter((p) => p.collection === 'products').at(-1)).toMatchObject({
+			entry: { title: 'Mug', stock: 1 },
+		});
+		const sent = rows(`SELECT payload FROM webhook_deliveries`)
+			.map((r) => r.payload)
+			.join('\n');
+		for (const secret of ['buyer@example.test', 'pi_', 'Ada Buyer']) expect(sent).not.toContain(secret);
 
 		for (const path of [
 			'/api/orders',
@@ -841,6 +850,41 @@ describe('payments that take time, and sessions that end', () => {
 				db.prepare(`DELETE FROM checkouts WHERE id = 'c1'`).run();
 				expect(db.prepare('SELECT * FROM reservations').all()).toEqual([]);
 				expect(db.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 });
+			} finally {
+				db.close();
+			}
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it('gives a database of 0.39 the record of what was charged, taken and put back, empty for its old checkouts', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'brace-shop-'));
+		const path = join(dir, 'old.db');
+		try {
+			const made = openDb(path);
+			made.exec('DROP INDEX checkouts_order');
+			// as 0.39 made the table: rebuilt without the three columns
+			made.exec(`
+				CREATE TABLE checkouts_old AS SELECT id, session, status, site, email, visitor_id, ip, lines, total, currency,
+				  payment_intent, order_id, created_at, expires_at, completed_at FROM checkouts;
+				DROP TABLE reservations;
+				DROP TABLE checkouts;
+				ALTER TABLE checkouts_old RENAME TO checkouts;
+				INSERT INTO checkouts (id, status, lines, total, currency, payment_intent, order_id, created_at, expires_at)
+					VALUES ('c1', 'completed', '[]', 100, 'EUR', 'pi_old', 'o1', '2026-12-18T10:00:00.000Z', '2026-12-18T10:35:00.000Z');
+			`);
+			made.close();
+			const db = openDb(path);
+			try {
+				expect(db.prepare(`SELECT id, charged, taken, restocked_at FROM checkouts`).all()).toEqual([
+					{ id: 'c1', charged: null, taken: null, restocked_at: null },
+				]);
+				expect(() => db.prepare(`UPDATE checkouts SET taken = 'not json' WHERE id = 'c1'`).run()).toThrow();
+				const indexes = db
+					.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'checkouts'`)
+					.all();
+				expect(indexes.map((i) => i.name)).toContain('checkouts_order');
 			} finally {
 				db.close();
 			}

@@ -312,7 +312,9 @@ export function openDb(
 		-- the shop's checkouts: one per Stripe Checkout session opened, with its lines priced from the database. Its id
 		-- is Stripe's client_reference_id, metadata.checkout and Idempotency-Key; session is Stripe's cs_ id, once it
 		-- answered. ip is kept only while it is pending, for the cap of open checkouts per address. processing: Stripe
-		-- took a payment that takes days (a bank debit), whose stock stays held until it is paid or fails
+		-- took a payment that takes days (a bank debit), whose stock stays held until it is paid or fails. Once its order
+		-- is made: charged, what Stripe charged (the cap of a refund); taken, the stock the webhook took from each copy of
+		-- each product, which cancelling puts back; restocked_at, when it was put back, so it never is twice
 		CREATE TABLE IF NOT EXISTS checkouts (
 			id TEXT PRIMARY KEY,
 			session TEXT UNIQUE,
@@ -328,12 +330,17 @@ export function openDb(
 			order_id TEXT,
 			created_at TEXT NOT NULL,
 			expires_at TEXT NOT NULL,
-			completed_at TEXT
+			completed_at TEXT,
+			charged INTEGER,
+			taken TEXT CHECK (taken IS NULL OR json_valid(taken)),
+			restocked_at TEXT
 		);
 		CREATE INDEX IF NOT EXISTS checkouts_status ON checkouts (status, expires_at);
 		CREATE INDEX IF NOT EXISTS checkouts_ip ON checkouts (ip) WHERE ip IS NOT NULL;
 		-- a refund names the payment; completed checkouts are kept, so this is looked up by an index
 		CREATE INDEX IF NOT EXISTS checkouts_payment_intent ON checkouts (payment_intent) WHERE payment_intent IS NOT NULL;
+		-- a refund, a cancel and each write of an order find the order's checkout
+		CREATE INDEX IF NOT EXISTS checkouts_order ON checkouts (order_id) WHERE order_id IS NOT NULL;
 		-- stock held by a pending checkout until expires_at; variant is the id of the variant's row, '' for the product
 		CREATE TABLE IF NOT EXISTS reservations (
 			checkout_id TEXT NOT NULL REFERENCES checkouts (id) ON DELETE CASCADE,
@@ -619,6 +626,14 @@ function migrate(db: DatabaseSync) {
 			db.exec('PRAGMA foreign_keys = ON');
 		}
 	}
+	// 0.39 and before kept no record of what an order's stock and payment were. An order made before has no `taken`, so
+	// cancelling it puts no stock back, and no `charged`, so its refunds are capped by its total and by Stripe
+	const checkoutColumns = db.prepare(`SELECT name FROM pragma_table_info('checkouts')`).all() as { name: string }[];
+	if (!checkoutColumns.some((c) => c.name === 'charged')) db.exec('ALTER TABLE checkouts ADD COLUMN charged INTEGER');
+	if (!checkoutColumns.some((c) => c.name === 'taken'))
+		db.exec('ALTER TABLE checkouts ADD COLUMN taken TEXT CHECK (taken IS NULL OR json_valid(taken))');
+	if (!checkoutColumns.some((c) => c.name === 'restocked_at'))
+		db.exec('ALTER TABLE checkouts ADD COLUMN restocked_at TEXT');
 }
 
 export interface Row {

@@ -318,6 +318,101 @@ describe('a field with access.read in a webhook payload', () => {
 	});
 });
 
+describe('a collection with access.read in a webhook payload', () => {
+	// a webhook belongs to no reader, so an entry of a collection that a read rule guards is sent without its fields,
+	// as is an order of the shop, whatever rules its collection has; a public collection's entry is sent whole
+	it("sends no entry for it, in entry.publish or an automation's webhook, and the whole entry of a public one", async () => {
+		const bodies: string[] = [];
+		const webhookFetch = (async (_url: string, init: RequestInit) => {
+			bodies.push(String(init.body));
+			return new Response(null, { status: 200 });
+		}) as unknown as typeof fetch;
+		const openOrders = ordersCollection({ currency: 'EUR', access: { read: undefined } });
+		const hooked = createApp({
+			config: defineConfig({
+				...config,
+				collections: [
+					...config.collections,
+					{
+						slug: 'products',
+						useAsTitle: 'title',
+						access: { read: 'public' },
+						fields: [{ name: 'title', type: 'text', required: true }, ...productFields({ currency: 'EUR' })],
+					},
+					openOrders,
+				],
+				shop: {
+					products: 'products',
+					orders: 'orders',
+					currency: 'EUR',
+					successUrl: 'https://shop.example/thanks',
+					cancelUrl: 'https://shop.example/cart',
+				},
+				automationTargets: { hosts: ['example.com'] },
+				automations: [
+					{
+						name: 'tell',
+						as: 'editor',
+						on: { event: 'entry.published', collection: 'diary' },
+						do: [{ webhook: { url: 'https://example.com/auto' } }],
+					},
+				],
+			}),
+			db: openDb(':memory:'),
+			env: { STRIPE_SECRET_KEY: 'sk_test_zq-field-access', STRIPE_WEBHOOK_SECRET: 'whsec_zq-field-access' },
+			webhookFetch,
+		});
+		const call = (method: string, path: string, body?: unknown, bearer?: string) =>
+			hooked.request(path, {
+				method,
+				headers: {
+					...(body === undefined ? {} : { 'content-type': 'application/json' }),
+					...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
+				},
+				body: body === undefined ? undefined : JSON.stringify(body),
+			});
+		const admin = (
+			(await (
+				await call('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })
+			).json()) as { token: string }
+		).token;
+		await call(
+			'POST',
+			'/api/webhooks',
+			{ name: 'Site', url: 'https://example.com/hook', events: ['entry.publish'] },
+			admin,
+		);
+		const made = async (slug: string, body: unknown) => {
+			const res = await call('POST', `/api/${slug}?publish=1`, body, admin);
+			expect(res.status, slug).toBe(201);
+			return ((await res.json()) as { id: string }).id;
+		};
+		const diary = await made('diary', { title: SECRET });
+		const order = await made('orders', {
+			state: 'paid',
+			checkout: 'cs_by_hand',
+			email: `${SECRET}@example.test`,
+			lines: [],
+			total: { amount: BUDGET, currency: 'EUR' },
+			refunded: { amount: 0, currency: 'EUR' },
+		});
+		const note = await made('notes', { title: 'public-title' });
+		await vi.waitFor(() => expect(bodies.length).toBeGreaterThanOrEqual(4));
+		const sent = bodies.map((b) => JSON.parse(b) as Record<string, unknown>);
+		expect(sent.find((b) => b.collection === 'diary' && b.event === 'entry.publish')).toMatchObject({
+			id: diary,
+			entry: null,
+		});
+		expect(sent.find((b) => b.automation === 'tell')).toMatchObject({ id: diary, entry: null });
+		expect(sent.find((b) => b.collection === 'orders')).toMatchObject({ id: order, entry: null });
+		expect(sent.find((b) => b.collection === 'notes')).toMatchObject({ id: note, entry: { title: 'public-title' } });
+		for (const body of bodies) {
+			expect(body).not.toContain(SECRET);
+			expect(body).not.toContain(String(BUDGET));
+		}
+	});
+});
+
 describe('a cache tag', () => {
 	// the Cache-Tag header of a public cached read names the entries in its body, so it must not name a hidden one
 	it('is left out for a relation behind a field rule, and for a collection the reader may not read', async () => {

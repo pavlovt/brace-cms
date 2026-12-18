@@ -43,6 +43,7 @@ versions has a git tag or a GitHub release.
 - **API:** `POST /api/shop/stripe`, the shop's Stripe webhook. It checks Stripe's signature on the raw body (300 s tolerance, test or live key matching the event) and makes the order only from a paid `checkout.session.completed` or `async_payment_succeeded`, once however often Stripe retries. In the same transaction it lowers the stock of the product or variant (never below zero; a shortfall is written on the order) and closes the checkout's reservations. Expired and failed sessions free their stock, `charge.refunded` raises the order's `refunded` and marks it `refunded` when it is full, and the customer and the `shop.notify` addresses get an email. An amount that differs from the checkout is still recorded, with a note.
 - **API, admin:** shop refunds and orders. `POST /api/shop/orders/:id/refund` (admin only) refunds all or part of an order through Stripe, with an idempotency key so a double click is one refund, and records it without double counting the webhook. `POST /api/shop/orders/:id/cancel` cancels a paid order and puts its stock back. `GET /api/shop/orders` lets a signed-in visitor list their own orders, with a safe set of fields. The order page in the admin gets an Order panel with the state, the refunded amount, and Refund and Cancel buttons with confirmations; `/api/auth/me` carries the shop's collection names and currency.
 - **API:** a visitor's data export now carries their shop orders and checkouts, and deleting a visitor account keeps the orders but clears the link to the visitor. Completed checkouts older than 90 days lose their email, address and visitor link. `shop.maxPerCustomer` (default 10) limits how many units of one product an address or visitor can hold in open checkouts, and addresses are counted by their IPv6 /64.
+- **API, admin:** the shop is finished (built into core behind `shop`, see the Shop guide). After a security review: cancelling an order puts back exactly the stock the webhook took, once; refunds use the checkout's own payment and cap at what was charged; a pending Stripe refund is recorded only once it succeeds; open checkouts are also capped per IPv6 /48, with a share kept for signed-in callers. Subscriptions are not covered. The home page lists the AI, shop and production features.
 
 ### Changed
 
@@ -65,6 +66,7 @@ versions has a git tag or a GitHub release.
 - API: `If-Match` no longer accepts the `updatedAt` tags of 0.18 and before (promised until 0.21.0); a request that sends one gets `412`. Use the `ETag` the API returns, which names the revision.
 - The boot check of 0.21.0 refuses more than the `cache.purge` token: a core variable that does not fit its type (`PORT` must be a port number, `CMS_API_URL` and `ORIGIN` URLs, `XFF_DEPTH` a number), and an empty S3 key, `email.smtp.host`, DeepL key, form captcha secret or purge zone, service or URL. A host that sets `PORT` to a named pipe (such as iisnode) needs another way to start. (API)
 - The AI key variable is declared but not required at boot: a deployment with `ai` configured and no key starts, and the AI buttons answer `ai_key` until it is set. (API)
+- **API:** a webhook, or an automation's webhook action, no longer carries the entry of a collection whose `access.read` is a function, nor of the shop's orders: the payload has the collection and id only, since a webhook has no reader to ask. Collections that are public or have no read rule are unchanged.
 
 ### Fixed
 
@@ -99,6 +101,7 @@ versions has a git tag or a GitHub release.
 - AI suggestions on a localized site read localized rich text and group fields (they were left out of the prompt unless the request used `?locale=all`); what is sent is capped at 32,000 characters of JSON, `email` fields are not sent, zero-width and bidirectional-control characters are removed from answers, and an `http:` provider address to a public host is refused when an API key is sent. (API, schema)
 - **Schema, API:** a request body with a key that every object has (`constructor`, `toString`) crashed the validation with a 500. It is now refused as an unknown field with a 400.
 - **API:** shop fixes from the review. A stock write that kept conflicting no longer makes the order without taking the stock; Stripe tries again. Delayed payments (SEPA and similar) keep their stock for up to 14 days instead of 35 minutes. A paid session whose id was not saved is found by its own checkout id, and a refund that arrives before its order is retried. A stock change no longer moves a product's `publishedAt` or adds a publish version, a guest's address and browser are not kept in the audit log, and a variant that was deleted before payment is noted on the order.
+- **API:** a visitor's data export no longer includes an order whose published copy names another visitor.
 
 ### Docs
 
@@ -106,6 +109,7 @@ versions has a git tag or a GitHub release.
 - The roadmap plans three more features after 1.0: cache invalidation (tags and purging for a CDN in front of public collections), feature flags and non-secret settings, and environment checks (declared variables, a boot check, `brace-cms doctor`). Secrets stay out of the database. (roadmap)
 - The docs site has a `sitemap.xml`, a canonical link on every page and, for each guide, a description taken from its intro, so search engines index it. The packages' `homepage` is the docs site. (site)
 - The guide says the entry lock is enforced only in the admin's browser, so `If-Match` is the only protection against overwriting. (API, admin)
+- **Docs:** a Security guide section on the shop, a step-by-step shop setup, and the roadmap's shop section marked done.
 
 ### Infrastructure
 

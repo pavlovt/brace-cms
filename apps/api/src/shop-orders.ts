@@ -8,8 +8,7 @@ import { bodyLimit } from 'hono/body-limit';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { formatMoney, type Collection, type Issues } from '@brace-cms/schema';
 import { note } from './audit.ts';
-import type { CheckoutLine } from './shop.ts';
-import { lineName, stockNote, type EntryCopies, type EntryWrite, type ShopEntries } from './shop-webhook.ts';
+import { lineName, type EntryCopies, type EntryWrite, type ShopEntries, type Taken } from './shop-webhook.ts';
 
 /** Where refunds are made: fixed here, never taken from the config, stored data or a request. */
 const stripeRefunds = 'https://api.stripe.com/v1/refunds';
@@ -117,8 +116,40 @@ export const forVisitor = (doc: Doc, shown: Doc, id: string, createdAt: string) 
 	return out;
 };
 
-/** Text to find as it is, in a regular expression. */
-const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** What cancelling says of an order that has no record of its stock: made by hand, imported, or paid before 0.40. */
+export const noStockRecord =
+	'Stock not put back: there is no record of the stock this order took (it was made by hand, imported, or paid before 0.40)';
+
+/** A checkout's `taken`, read as carefully as anything stored: null when there is none, or it can't be read. */
+export function takenOf(text: string | null): Taken[] | null {
+	if (text === null) return null;
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(text);
+	} catch {
+		return null;
+	}
+	if (!Array.isArray(parsed)) return null;
+	const out: Taken[] = [];
+	for (const item of parsed) {
+		const product = own(item, 'product');
+		const title = own(item, 'title');
+		const variant = own(item, 'variant');
+		const variantId = own(item, 'variantId');
+		const draft = whole(own(item, 'draft'));
+		const live = own(item, 'live') === null ? null : whole(own(item, 'live'));
+		if (typeof product !== 'string' || draft === undefined || live === undefined) return null;
+		out.push({
+			product,
+			title: typeof title === 'string' ? title : product,
+			...(typeof variant === 'string' && variant ? { variant } : {}),
+			...(typeof variantId === 'string' ? { variantId } : {}),
+			draft,
+			live,
+		});
+	}
+	return out;
+}
 
 /** Whether an If-Match header names the revision: as an entry's own writes judge it. */
 const matches = (header: string, revision: number) =>
@@ -129,8 +160,7 @@ const recordOf = (entry: EntryCopies) => entry.live ?? entry.draft;
 /** Both copies, the draft and (when published) the live one. */
 const copiesOf = (entry: EntryCopies) => (entry.live ? [entry.draft, entry.live] : [entry.draft]);
 
-/** A line as cancelling reads it: from the checkout, with the variant's row id, or else from the order. */
-type SoldLine = Pick<CheckoutLine, 'product' | 'title' | 'variant' | 'variantId' | 'quantity'>;
+class Restocked extends Error {}
 
 export function createShopOrders(
 	db: DatabaseSync,
@@ -141,6 +171,7 @@ export function createShopOrders(
 		now,
 		entries,
 		mayManage,
+		mayRestock,
 		siteOf,
 		visible,
 		stripeFetch = fetch,
@@ -156,6 +187,8 @@ export function createShopOrders(
 		 * 404 for an order that isn't there or is another site's).
 		 */
 		mayManage: (c: Context, id: string) => Promise<Response | undefined>;
+		/** Whether the caller may change the product `id`, by the role and the products collection's update rule. */
+		mayRestock: (c: Context, id: string) => Promise<boolean>;
 		/** The site whose orders a visitor's list holds; null when orders aren't kept per site. */
 		siteOf: (c: Context) => string | null;
 		/** The order without the fields the caller may not read, by the orders collection's field rules. */
@@ -169,7 +202,22 @@ export function createShopOrders(
 	/** Orders being refunded or cancelled now: one action at a time on an order, so a second click waits for none. */
 	const busy = new Set<string>();
 
-	const checkoutOf = db.prepare(`SELECT lines FROM checkouts WHERE order_id = ? AND status = 'completed'`);
+	// the checkout that made the order: its own record of the payment and of the stock, which no edit of the order
+	// changes. An order made by hand or imported has none
+	const checkoutOf = db.prepare(
+		`SELECT id, payment_intent, charged, currency, taken, restocked_at FROM checkouts
+		 WHERE order_id = ? AND status = 'completed'`,
+	);
+	const markRestocked = db.prepare('UPDATE checkouts SET restocked_at = ? WHERE id = ? AND restocked_at IS NULL');
+	const unmarkRestocked = db.prepare('UPDATE checkouts SET restocked_at = NULL WHERE id = ? AND restocked_at = ?');
+	type Sale = {
+		id: string;
+		payment_intent: string | null;
+		charged: number | null;
+		currency: string;
+		taken: string | null;
+		restocked_at: string | null;
+	};
 	const listOf = db.prepare(
 		`SELECT id, published, created_at FROM entries
 		 WHERE collection = ? AND site IS ? AND published IS NOT NULL
@@ -310,10 +358,16 @@ export function createShopOrders(
 	};
 
 	/**
-	 * Records a refund Stripe made in the order, through the write path, as the admin: tried again from what the order
-	 * is now when it changed meanwhile (the webhook may be recording the same refund). Whether it was written.
+	 * Records a refund Stripe made in the order, and the line of its note, through the write path, as the admin: tried
+	 * again from what the order is now when it changed meanwhile (the webhook may be recording the same refund). Without
+	 * `money` (a refund still pending) only the note. Whether it was written.
 	 */
-	const recordIn = async (c: Context, id: string, before: number, amount: number, currency: string, line: string) => {
+	const recordIn = async (
+		c: Context,
+		id: string,
+		line: string,
+		money: { before: number; amount: number; currency: string } | null,
+	) => {
 		for (let attempt = 1; ; attempt++) {
 			const entry = entries.get(orders.slug, id);
 			if (!entry) return false;
@@ -321,7 +375,8 @@ export function createShopOrders(
 			const live = entry.live === null ? null : structuredClone(entry.live);
 			const docs = live ? [draft, live] : [draft];
 			let changed = false;
-			for (const doc of docs) changed = recordRefund(doc, before, amount, currency) || changed;
+			if (money)
+				for (const doc of docs) changed = recordRefund(doc, money.before, money.amount, money.currency) || changed;
 			addNote(docs, line);
 			if (!changed && !hasNote) return true;
 			const outcome = await entries.write(
@@ -353,10 +408,17 @@ export function createShopOrders(
 		const before = was === undefined || was === null ? 0 : amountIn(was, String(currency));
 		if (typeof currency !== 'string' || total === undefined || before === undefined)
 			return c.json({ error: 'unreadable', fields: ['total', 'refunded'] }, 409);
-		const paymentIntent = own(order, 'paymentIntent');
-		if (typeof paymentIntent !== 'string' || !/^pi_\w{1,250}$/.test(paymentIntent))
+		// the payment is the one the checkout that made the order took, never what the order's fields say, which anyone
+		// who may change orders can edit; an order made by hand or imported has none to refund here
+		const sale = checkoutOf.get(id) as Sale | undefined;
+		const paymentIntent = sale?.payment_intent;
+		if (!sale || typeof paymentIntent !== 'string' || !/^pi_\w{1,250}$/.test(paymentIntent))
 			return c.json({ error: 'no_payment' }, 409);
-		const remaining = total - before;
+		const named = own(order, 'paymentIntent');
+		if ((named !== undefined && named !== null && named !== paymentIntent) || sale.currency !== currency)
+			return c.json({ error: 'no_payment' }, 409);
+		// never more than was charged, whatever the order's total says
+		const remaining = Math.min(total, sale.charged ?? total) - before;
 		if (remaining <= 0) return c.json({ error: 'nothing_to_refund' }, 409);
 		const amount = asked ?? remaining;
 		if (amount > remaining) return c.json({ error: 'amount_too_large', remaining }, 422);
@@ -374,14 +436,19 @@ export function createShopOrders(
 		}
 		const p = c.get('principal' as never) as { user?: { email?: string } };
 		const by = p.user?.email ? ` by ${p.user.email}` : '';
-		const recorded = await recordIn(
+		const given = formatMoney({ amount: made.amount, currency });
+		// a pending refund (some payment methods take days) may still fail: it is counted once Stripe's webhook says
+		// the money is back, never before
+		const pending = made.status !== 'succeeded';
+		const written = await recordIn(
 			c,
 			id,
-			before,
-			made.amount,
-			currency,
-			`${iso(now())}: refunded ${formatMoney({ amount: made.amount, currency })}${by} (Stripe ${made.id}, ${made.status})`,
+			pending
+				? `${iso(now())}: refund of ${given} asked${by} (Stripe ${made.id}, ${made.status}); counted once Stripe has made it`
+				: `${iso(now())}: refunded ${given}${by} (Stripe ${made.id}, ${made.status})`,
+			pending ? null : { before, amount: made.amount, currency },
 		);
+		const recorded = written && !pending;
 		note(c, {
 			action: 'shop.refund',
 			collection: orders.slug,
@@ -390,126 +457,94 @@ export function createShopOrders(
 		});
 		const after = entries.get(orders.slug, id);
 		const record = after ? recordOf(after) : order;
-		return c.json({
-			id,
-			refund: { id: made.id, status: made.status, amount: made.amount, currency },
-			state: record.state,
-			refunded: { amount: amountIn(own(record, 'refunded'), currency) ?? before, currency },
-			revision: after?.revision ?? null,
-			// the money went back; when the order could not be written, the webhook records it, and the log says why
-			recorded,
-		});
+		return c.json(
+			{
+				id,
+				refund: { id: made.id, status: made.status, amount: made.amount, currency },
+				state: record.state,
+				refunded: { amount: amountIn(own(record, 'refunded'), currency) ?? before, currency },
+				revision: after?.revision ?? null,
+				// the money went back, or is on its way (202); when it is not recorded here, the webhook records it once
+				// Stripe has made it, and the log says why it wasn't
+				recorded,
+			},
+			pending ? 202 : 200,
+		);
 	};
 
 	/**
 	 * Where a line's stock is counted in one copy of a product: the variant's row when the line has a variant, else
 	 * the product. Undefined when the row is gone, or two rows have the name, so which one can't be told.
 	 */
-	const targetOf = (doc: Doc, line: SoldLine): Doc | undefined => {
+	const targetOf = (doc: Doc, line: Pick<Taken, 'variantId'>): Doc | undefined => {
 		if (line.variantId === undefined) return doc;
 		const rows = Array.isArray(doc.variants) ? doc.variants.filter(isObject) : [];
-		const byName = typeof line.variantId === 'string' && line.variantId.startsWith('name:');
+		const byName = line.variantId.startsWith('name:');
 		const found = byName
 			? rows.filter((row) => row.name === line.variantId!.slice('name:'.length))
 			: rows.filter((row) => row.id === line.variantId);
 		return found.length === 1 ? found[0] : undefined;
 	};
 
-	/** The lines whose stock the order took: the checkout's, which name the variant's row, else the order's own. */
-	const soldLines = (id: string, order: Doc): SoldLine[] => {
-		const row = checkoutOf.get(id) as { lines: string } | undefined;
-		let parsed: unknown;
-		try {
-			parsed = row ? JSON.parse(row.lines) : undefined;
-		} catch {
-			parsed = undefined;
-		}
-		const fromCheckout = Array.isArray(parsed) ? parsed.filter(isObject) : undefined;
-		const lines = fromCheckout ?? (Array.isArray(order.lines) ? order.lines.filter(isObject) : []);
-		return lines.flatMap((line): SoldLine[] => {
-			const product = own(line, 'product');
-			const quantity = own(line, 'quantity');
-			const variant = own(line, 'variant');
-			const variantId = own(line, 'variantId');
-			if (typeof product !== 'string' || !Number.isSafeInteger(quantity) || (quantity as number) < 1) return [];
-			const title = own(line, 'title');
-			return [
-				{
-					product,
-					title: typeof title === 'string' ? title : product,
-					quantity: quantity as number,
-					...(typeof variant === 'string' && variant ? { variant } : {}),
-					// an order's own line names its variant only: matched by name, and only when one row has it
-					...(typeof variantId === 'string'
-						? { variantId }
-						: typeof variant === 'string' && variant
-							? { variantId: `name:${variant}` }
-							: {}),
-				},
-			];
-		});
-	};
-
 	/**
-	 * The writes that put a cancelled order's stock back: per product, its draft and live copy, each by what it holds,
-	 * only where the stock is counted, and never more than the order took (its note says what was short or not taken).
+	 * The writes that put a cancelled order's stock back: exactly what the webhook took, as the checkout's `taken` keeps
+	 * it (`record`), never what the order or its note say. Per product, its draft and live copy, each by what was taken
+	 * from it, only where the stock is still counted and the variant's row is still there, and only into a product the
+	 * caller may change. No record (an order made by hand, or imported): nothing.
 	 */
-	const restock = (id: string, order: Doc) => {
+	const restock = async (c: Context, record: Taken[] | null) => {
 		const writes: EntryWrite[] = [];
 		const notes: string[] = [];
 		const restocked: { product: string; title: string; variant?: string; quantity: number }[] = [];
-		const said = typeof order.note === 'string' ? order.note : '';
-		if (said.includes(stockNote.refused)) {
+		if (record === null) {
+			notes.push(noStockRecord);
+			return { writes, notes, restocked };
+		}
+		if (!record.some((t) => t.draft > 0 || (t.live ?? 0) > 0)) {
 			notes.push('Stock not put back: it was not taken when the order was paid');
 			return { writes, notes, restocked };
 		}
-		const byProduct = new Map<string, SoldLine[]>();
-		for (const line of soldLines(id, order))
-			byProduct.set(line.product, [...(byProduct.get(line.product) ?? []), line]);
+		const byProduct = new Map<string, Taken[]>();
+		for (const t of record) {
+			if (t.draft > 0 || (t.live ?? 0) > 0) byProduct.set(t.product, [...(byProduct.get(t.product) ?? []), t]);
+			// its product or variant was gone when the order was paid
+			else notes.push(`Stock not put back: ${lineName(t)}: it was not taken when the order was paid`);
+		}
 		for (const [product, sold] of byProduct) {
-			if (said.includes(stockNote.deleted(sold[0]))) {
-				notes.push(`Stock not put back: ${lineName(sold[0])} had been deleted when the order was paid`);
-				continue;
-			}
 			const entry = entries.get(products.slug, product);
 			if (!entry) {
 				notes.push(`Stock not put back: ${lineName(sold[0])} has been deleted`);
 				continue;
 			}
+			// as an editor's save of the product would be: its role and the products collection's update rule
+			if (!(await mayRestock(c, product))) {
+				notes.push(`Stock not put back: ${lineName(sold[0])}: you may not change this product`);
+				continue;
+			}
 			const draft = structuredClone(entry.draft);
 			const live = entry.live === null ? null : structuredClone(entry.live);
+			const sellable = live ?? draft;
 			let changed = false;
-			for (const line of sold) {
-				// a variant that was gone when the order was paid had nothing taken
-				if (said.includes(stockNote.variantGone(line))) {
-					notes.push(`Stock not put back: ${lineName(line)}: it was not taken when the order was paid`);
-					continue;
-				}
-				// what the webhook could not take, because there was not enough, is not given back
-				const short = said.match(new RegExp(`${literal(stockNote.oversold(line))}(\\d{1,9})`));
-				const quantity = line.quantity - Math.min(line.quantity, short ? Number(short[1]) : 0);
-				if (!quantity) continue;
-				let given = false;
+			for (const t of sold) {
+				let given = 0;
 				let found = false;
 				for (const doc of live ? [draft, live] : [draft]) {
-					const target = targetOf(doc, line);
-					// the live copy is what was sold, so it alone says whether the variant is still there
-					if (doc === (live ?? draft)) found = target !== undefined;
+					// the live copy gets back what was taken from it; when the product had none then, it was published
+					// from the draft since, with the draft's stock
+					const amount = doc === live ? (t.live ?? t.draft) : t.draft;
+					const target = targetOf(doc, t);
+					// the copy on sale says whether the variant is still there
+					if (doc === sellable) found = target !== undefined;
 					const stock = target === undefined ? undefined : own(target, 'stock');
-					if (target === undefined || !Number.isSafeInteger(stock) || (stock as number) < 0) continue;
-					if (!Number.isSafeInteger((stock as number) + quantity)) continue;
-					target.stock = (stock as number) + quantity;
+					if (!amount || target === undefined || !Number.isSafeInteger(stock) || (stock as number) < 0) continue;
+					if (!Number.isSafeInteger((stock as number) + amount)) continue;
+					target.stock = (stock as number) + amount;
 					changed = true;
-					if (doc === (live ?? draft)) given = true;
+					if (doc === sellable) given = amount;
 				}
-				if (!found) notes.push(`Stock not put back: ${lineName(line)}: the variant is gone, or its name is not unique`);
+				if (!found) notes.push(`Stock not put back: ${lineName(t)}: the variant is gone, or its name is not unique`);
 				else if (given)
-					restocked.push({
-						product,
-						title: line.title,
-						...(line.variant ? { variant: line.variant } : {}),
-						quantity,
-					});
+					restocked.push({ product, title: t.title, ...(t.variant ? { variant: t.variant } : {}), quantity: given });
 			}
 			if (changed)
 				writes.push({
@@ -538,7 +573,10 @@ export function createShopOrders(
 			// only an order that has not been fulfilled, refunded in full or cancelled already
 			if (copiesOf(entry).some((doc) => doc.state !== 'paid'))
 				return c.json({ error: 'state', state: order.state }, 409);
-			const plan = restock(id, order);
+			const sale = checkoutOf.get(id) as Sale | undefined;
+			// its stock is back already: never twice, whatever its state says now
+			if (sale?.restocked_at) return c.json({ error: 'already_restocked' }, 409);
+			const plan = await restock(c, sale ? takenOf(sale.taken) : null);
 			const draft = structuredClone(entry.draft);
 			const live = entry.live === null ? null : structuredClone(entry.live);
 			const docs = live ? [draft, live] : [draft];
@@ -546,14 +584,31 @@ export function createShopOrders(
 			const put = plan.restocked.reduce((sum, line) => sum + line.quantity, 0);
 			addNote(docs, `${iso(now())}: cancelled${by}; ${put} put back in stock; no money refunded`);
 			for (const line of plan.notes) addNote(docs, line);
-			const outcome = await entries.write(
-				[
-					{ kind: 'update', collection: orders, id, base: entry.revision, data: draft, ...(live ? { live } : {}) },
-					...plan.writes,
-				],
-				{ inCommit: () => {}, onUndo: () => {} },
-				c,
-			);
+			// the checkout records that its stock is back, in the transaction that puts it back: a second cancel, or the
+			// order set back to paid (which the write path then refuses), can't put it back again
+			const at = iso(now());
+			const marks = sale !== undefined && plan.writes.length > 0;
+			let outcome: Awaited<ReturnType<ShopEntries['write']>>;
+			try {
+				outcome = await entries.write(
+					[
+						{ kind: 'update', collection: orders, id, base: entry.revision, data: draft, ...(live ? { live } : {}) },
+						...plan.writes,
+					],
+					{
+						inCommit: () => {
+							if (marks && markRestocked.run(at, sale.id).changes !== 1) throw new Restocked();
+						},
+						onUndo: () => {
+							if (marks) unmarkRestocked.run(sale.id, at);
+						},
+					},
+					c,
+				);
+			} catch (e) {
+				if (e instanceof Restocked) return c.json({ error: 'already_restocked' }, 409);
+				throw e;
+			}
 			if (!outcome.ok && !outcome.saved) {
 				if (outcome.status === 409 && outcome.body.error === 'conflict' && attempt < orderLimits.tries) continue;
 				// a hook refused, or the entries kept changing: nothing was written

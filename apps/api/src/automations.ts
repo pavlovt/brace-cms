@@ -13,6 +13,7 @@ import {
 	type Automation,
 	type AutomationAction,
 	type AutomationEvent,
+	type Collection,
 	type Config,
 	type FilterKind,
 } from '@brace-cms/schema';
@@ -20,6 +21,15 @@ import { note } from './audit.ts';
 import { collectionTag, listTag, tagPattern } from './cache.ts';
 import { batchSize, inBatches, transaction } from './db.ts';
 import type { User } from './auth.ts';
+
+/**
+ * Whether a call to another server (a webhook, or an automation's) leaves an entry of the collection out whole. It
+ * has no reader whose rights could be checked, so a collection with an `access.read` rule is left out whatever the
+ * rule says, as a field with one is; and so are the shop's orders, which hold customers' details whatever rules they
+ * were given. Only the collection and the id are sent.
+ */
+export const sealedForWebhooks = (config: Pick<Config, 'shop'>, collection: Pick<Collection, 'slug' | 'access'>) =>
+	typeof collection.access?.read === 'function' || collection.slug === config.shop?.orders;
 
 /** An automation never starts one more than this many in a row. */
 const maxChain = 3;
@@ -310,21 +320,20 @@ export function createAutomations(
 		}
 		if ('webhook' in action) {
 			const { changed, depth, ...data } = trigger as Stored;
-			// a call to another server has no reader whose rights could be checked: fields with an access.read rule stay out
-			const guarded = trigger.entry
-				? config.collections
-						.find((c) => c.slug === trigger.collection)
-						?.fields.filter((f) => f.access?.read)
-						.map((f) => f.name)
-				: undefined;
-			if (guarded?.length) {
+			// a call to another server has no reader whose rights could be checked: fields with an access.read rule stay
+			// out, and the whole entry of a collection with one (sealedForWebhooks)
+			const collection = trigger.entry ? config.collections.find((c) => c.slug === trigger.collection) : undefined;
+			const guarded = collection?.fields.filter((f) => f.access?.read).map((f) => f.name);
+			const sealed = collection !== undefined && sealedForWebhooks(config, collection);
+			if (sealed) values.entry = {};
+			else if (guarded?.length) {
 				const entry = Object.fromEntries(Object.entries(trigger.entry!).filter(([name]) => !guarded.includes(name)));
 				data.entry = entry;
 				values.entry = flat(entry, fieldsOf(trigger));
 			}
 			const body =
 				action.webhook.body === undefined
-					? { automation: definition.name, ...data }
+					? { automation: definition.name, ...data, ...(sealed ? { entry: null } : {}) }
 					: render(action.webhook.body, values);
 			return { type, reason: undefined, rendered: { url: action.webhook.url, body } };
 		}
