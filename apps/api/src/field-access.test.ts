@@ -389,7 +389,14 @@ describe('a field with access.read and the AI model', () => {
 			expect(await res.text(), path).not.toContain(SECRET);
 		}
 		expect(sent).toHaveLength(2);
+		// POST /api/:collection/ai/draft sends the posted values as context, and asks only for fields the caller may read
+		const draft = await call('/api/vault/ai/draft', editor, { prompt: 'A vault', values: { ...posted, name: '' } });
+		expect(draft.status).toBe(200);
+		expect(await draft.text()).not.toContain(SECRET);
+		expect(sent).toHaveLength(3);
+		expect(Object.keys(JSON.parse(sent[2]).response_format.json_schema.schema.properties)).toEqual(['name']);
 		for (const body of sent) expect(body).not.toContain(SECRET);
+		// POST /api/media/:id/ai/alt sends an image only, never entry data; its site scoping is in ai-alt.test.ts
 		aiApp.close();
 	});
 });

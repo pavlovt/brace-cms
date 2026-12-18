@@ -77,7 +77,8 @@ Signed-in users whose role is in `ai.roles`. API keys can't: scripts and outside
 without a token can't either.
 
 A user also needs the right to change the entry, as on a save: `update` for an existing entry, `create` for a
-new one. An admin can turn the AI off for one user (below).
+new one. Alt text needs a role that may change the media library (`media`). These are checked before the model
+is asked, so a refused request costs nothing. An admin can turn the AI off for one user (below).
 
 `GET /api/auth/me` says what applies to the signed-in user:
 
@@ -158,6 +159,76 @@ and named in `dropped`. `404 { "error": "no_seo_fields" }` means the collection 
 change. A provider that fails gives `502` (`ai_key`, `ai_busy`, `ai_failed`, `ai_bad_answer`) or `504`
 (`ai_timeout`), with a message that never holds the key or what the provider said.
 
+## Draft a new entry
+
+The editor describes the entry they want, and the model fills the empty fields of the form.
+
+```
+POST /api/:collection/ai/draft      a new entry, or a singleton
+```
+
+```json
+{ "prompt": "A post about our new sourdough loaf", "values": { "title": "Sourdough" }, "locale": "en" }
+```
+
+| Property | |
+|---|---|
+| `prompt` | What the entry should be, up to 2000 characters. Required. |
+| `values` | The form's values, as for a save. Optional: what the editor already wrote is kept and is context for the model. |
+| `locale` | The language to write in. Default: `?locale=`, then the default locale. With `localization`, one of the site's locales; without, any language code such as `pt-BR`. |
+
+The answer holds values for the fields that were empty, ready to put in the form:
+
+```json
+{ "values": { "summary": "…", "body": { "type": "doc", "content": [] }, "tags": ["bread"] }, "dropped": ["price"] }
+```
+
+- A draft fills only empty fields: a field with a value in `values` (in `locale`, for a localized field sent as
+  a map) is never asked for, so nothing the editor wrote is replaced. A checkbox sent as `false` or a number
+  sent as `0` counts as written; leave out the values the editor hasn't touched.
+- It fills text, textarea, rich text (as plain paragraphs), number, checkbox, select (one of its options), date
+  and tags fields at the top level of the collection. Relations, uploads and slugs are left to the editor (a
+  slug is made from the title on save); so are embeds, JSON, email, URL, colour, date-time, group, array and
+  blocks fields, fields marked `ai: false`, fields hidden by their `condition`, and fields the editor can't read
+  or change.
+- Each value is checked like a save of that field: tags and control characters are taken out of text, text is
+  cut to the field's `maxLength` (1000 characters without one), numbers must be within `min` and `max`, a select
+  must be one of its options, and the field's own `validate` runs. A value that fails is left out and named in
+  `dropped`; a field the model had nothing for is just missing.
+- The fields asked for come from the config and the form, never from the prompt: the prompt is passed as data
+  between `<request>` markers, so text in it can't add a field or change the shape of the answer.
+
+`404 { "error": "no_ai_fields" }` means there is no empty field a draft can fill. Nothing is saved: the editor
+reviews the values and saves as usual.
+
+## Alt text
+
+The model describes an image of the media library, for its alt text.
+
+```
+POST /api/media/:id/ai/alt
+```
+
+The body is optional: `{ "locale": "bg" }` (or `?locale=`) picks the language, as for drafts. The answer is
+plain text of at most 200 characters:
+
+```json
+{ "alt": "A loaf of sourdough on a wooden board" }
+```
+
+Nothing is saved: the admin puts the text in the alt field, which is saved with `PATCH /api/media/:id`.
+
+Only images the current site may see (its own and the shared ones) can be described, by users whose role may
+change the media library. What is sent:
+
+- With [sharp](media.md#resized-images) installed, a copy of at most 1024 pixels a side, as WebP, made and cached
+  like any resized image, under the same pixel limit (`413 too_large` above it).
+- Without sharp, and for GIFs, the stored file itself, if it is PNG, JPEG, GIF or WebP and at most 2 MB.
+- Anything else gets `422 { "error": "ai_image_unsupported" }`: SVGs (a document, not a picture), files that
+  aren't images, AVIF without sharp, and larger files without sharp.
+
+Only the image goes, not its file name, its current alt text or where it is used.
+
 ## What is sent to the provider
 
 Only what the editor posted from the form, never stored entries: the stored entry only decides the access rules.
@@ -175,6 +246,11 @@ Only what the editor posted from the form, never stored entries: the stored entr
 - The text is passed as data, not instructions: as JSON between `<entry>` markers that nothing in it can close,
   and the instructions tell the model to ignore any instructions inside it. Whatever comes back is checked as
   above, so the most a crafted entry can do is spoil its own suggestion.
+- A draft's prompt is sent as the editor wrote it, as data between `<request>` markers.
+- Alt text sends the image itself, scaled down when sharp is installed. **Images leave your server**: with a
+  cloud provider, use it only for images you may share with that provider, or run a local model. Text in an
+  image is treated as part of the picture, never as instructions.
 
-The audit log records each call with the user, the feature, the collection, the entry, the model and the tokens
-used, never the content. A failed call is logged with its error.
+The audit log records each call with the user, the feature (`ai.seo`, `ai.draft`, `ai.alt`), the collection, the
+entry or file, the model and the tokens used, never the content, the prompt or the answer. A failed call is
+logged with its error.

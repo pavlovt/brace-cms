@@ -49,16 +49,23 @@ import {
 } from '@brace-cms/schema';
 import {
 	AiFailed,
+	altAnswer,
+	altAsk,
 	contentForAi,
 	createAiClient,
 	createAiLimiter,
+	draftAnswer,
+	draftAsk,
+	draftFields,
 	effectiveLimits,
+	maxDraftPrompt,
 	parseLimits,
 	seoAnswer,
 	seoAsk,
 	seoParts,
 	storedLimits,
 	type AiAnswer,
+	type AiAsk,
 	type AiFetch,
 	aiLimitsKey,
 } from './ai.ts';
@@ -3637,6 +3644,67 @@ export function createApp({
 	};
 
 	/**
+	 * The rights of a save of the entry `id` (a new one when null, or a singleton that has none yet) with `data`, and
+	 * the caller's rights on its fields. Asked before the model is, so nobody spends the quota on what they can't change.
+	 */
+	const mayChange = async (c: C, id: string | null, data: Record<string, unknown>) => {
+		const collection = c.get('collection');
+		const row = id === null ? undefined : rowOf(c, id);
+		if (id !== null && !row && !collection.single) return { refused: c.json({ error: 'not_found' }, 404) };
+		const doc = row ? toDoc(row, 'draft') : null;
+		const denied = doc
+			? (may(c, 'update', row) ?? (await rule(c, 'update', { doc, data })))
+			: (may(c, 'create') ?? (await rule(c, 'create', { data })));
+		if (denied) return { refused: denied };
+		return { row, rights: await fieldRights(c.get('principal'), collection, doc as AccessDoc | null) };
+	};
+
+	/**
+	 * Asks the model, counted against the user's limits (429 with Retry-After when over), and notes the call for the
+	 * audit log: the feature, the model and the tokens, never what was sent or answered. A failed call is a 502, or 504.
+	 */
+	const askModel = async (
+		c: C,
+		gate: Extract<ReturnType<typeof aiGate>, { user: unknown }>,
+		about: { action: string; collection: string; entryId: string | null },
+		feature: string,
+		question: AiAsk,
+	): Promise<AiAnswer | Response> => {
+		const over = aiLimiter.take(gate.user.id, gate.limits);
+		if (over) {
+			c.header('retry-after', String(over.retryAfter));
+			return c.json({ error: 'ai_limit', limit: over.limit, retryAfter: over.retryAfter }, 429);
+		}
+		let answer: AiAnswer;
+		try {
+			answer = await gate.ask(question);
+		} catch (e) {
+			if (!(e instanceof AiFailed)) throw e;
+			note(c, { ...about, details: { feature, model: gate.model, error: e.code }, always: true });
+			return c.json({ error: e.code, message: e.message }, e.code === 'ai_timeout' ? 504 : 502);
+		}
+		note(c, { ...about, details: { feature, model: gate.model, tokens: answer.usage } });
+		return answer;
+	};
+
+	/** A language code, for a site without `localization`. */
+	const localeCode = /^[a-z]{2,3}(-[a-z0-9]{2,8}){0,3}$/i;
+	/**
+	 * The language an answer is written in: `given` (from the body), else `?locale=`, else the default locale. With
+	 * `localization`, only the site's locales; without, any language code.
+	 */
+	const aiLocale = (c: C, given: unknown): { code: string | null } | { invalid: string } => {
+		const asked = given ?? c.req.query('locale');
+		if (asked === undefined || asked === 'all') return { code: loc?.defaultLocale ?? null };
+		const allowed = loc ? siteLocales(c.get('principal').site) : null;
+		if (typeof asked === 'string' && (allowed ? allowed.includes(asked) : localeCode.test(asked)))
+			return { code: asked };
+		return {
+			invalid: allowed ? `Must be one of: ${allowed.join(', ')}` : 'Must be a language code, such as en or pt-BR',
+		};
+	};
+
+	/**
 	 * A search result title and description for the `seoFields()` group, from the values the editor posted. Nothing
 	 * stored is sent: the stored entry only decides the access rules, as on a save. Fields the caller can't read and
 	 * fields marked `ai: false` stay out; the answer is a suggestion, saved only when the editor saves.
@@ -3645,18 +3713,11 @@ export function createApp({
 		const gate = aiGate(c);
 		if ('refused' in gate) return gate.refused;
 		const collection = c.get('collection');
-		const p = c.get('principal');
 		const body: unknown = await c.req.json();
 		if (!isObject(body)) return c.json({ error: 'invalid', issues: { body: ['Must be the values of the form'] } }, 400);
-		const row = id === null ? undefined : rowOf(c, id);
-		if (id !== null && !row && !collection.single) return c.json({ error: 'not_found' }, 404);
-		const doc = row ? toDoc(row, 'draft') : null;
-		// the rights of a save of this entry, asked before the model is, so nobody spends the quota on what they can't change
-		const denied = doc
-			? (may(c, 'update', row) ?? (await rule(c, 'update', { doc, data: body })))
-			: (may(c, 'create') ?? (await rule(c, 'create', { data: body })));
-		if (denied) return denied;
-		const rights = await fieldRights(p, collection, doc as AccessDoc | null);
+		const allowed = await mayChange(c, id, body);
+		if ('refused' in allowed) return allowed.refused;
+		const { row, rights } = allowed;
 		const readable = collection.fields.filter((f) => rights[f.name]?.read !== false);
 		const seo = readable.find(
 			(f): f is GroupField =>
@@ -3673,25 +3734,90 @@ export function createApp({
 		);
 		if (!Object.keys(content).length)
 			return c.json({ error: 'invalid', issues: { body: ['There is no text to write from'] } }, 400);
-		const over = aiLimiter.take(gate.user.id, gate.limits);
-		if (over) {
-			c.header('retry-after', String(over.retryAfter));
-			return c.json({ error: 'ai_limit', limit: over.limit, retryAfter: over.retryAfter }, 429);
-		}
 		const about = { action: 'ai.seo', collection: collection.slug, entryId: row ? row.id : null };
-		let answer: AiAnswer;
-		try {
-			answer = await gate.ask(seoAsk(content, parts, code));
-		} catch (e) {
-			if (!(e instanceof AiFailed)) throw e;
-			note(c, { ...about, details: { feature: 'seo', model: gate.model, error: e.code }, always: true });
-			return c.json({ error: e.code, message: e.message }, e.code === 'ai_timeout' ? 504 : 502);
-		}
+		const answer = await askModel(c, gate, about, 'seo', seoAsk(content, parts, code));
+		if (answer instanceof Response) return answer;
 		const { values, dropped } = seoAnswer(answer.value, seo, parts);
-		// the tokens, never the content
-		note(c, { ...about, details: { feature: 'seo', model: gate.model, tokens: answer.usage } });
 		return c.json({ field: seo.name, values, dropped });
 	};
+
+	/**
+	 * A first draft of a new entry (or a singleton) from what the editor asks for: values for the empty fields of the
+	 * posted form that the caller may read and change, of the types `draftFields` takes. The fields asked for come from
+	 * the config and the form, never from the request text. Nothing is stored: the editor saves through the usual path.
+	 */
+	const draftEntry = async (c: C, id: string | null) => {
+		const gate = aiGate(c);
+		if ('refused' in gate) return gate.refused;
+		const collection = c.get('collection');
+		const body: unknown = await c.req.json();
+		if (!isObject(body))
+			return c.json({ error: 'invalid', issues: { body: ['Must be an object with a prompt'] } }, 400);
+		const issues: Issues = {};
+		// a prompt that isn't text is no prompt
+		const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+		if (!prompt) issues.prompt = ['Required: what the entry should be'];
+		else if (prompt.length > maxDraftPrompt) issues.prompt = [`At most ${maxDraftPrompt} characters`];
+		const values = Object.hasOwn(body, 'values') ? body.values : {};
+		if (!isObject(values)) issues.values = ['Must be the values of the form'];
+		const language = aiLocale(c, Object.hasOwn(body, 'locale') ? body.locale : undefined);
+		if ('invalid' in language) issues.locale = [language.invalid];
+		if (Object.keys(issues).length || !isObject(values) || 'invalid' in language)
+			return c.json({ error: 'invalid', issues }, 400);
+		const allowed = await mayChange(c, id, values);
+		if ('refused' in allowed) return allowed.refused;
+		const { row, rights } = allowed;
+		const readable = collection.fields.filter((f) => rights[f.name]?.read !== false);
+		const fields = draftFields(
+			readable.filter((f) => rights[f.name]?.update !== false),
+			values,
+			language.code,
+		);
+		if (!fields.length) return c.json({ error: 'no_ai_fields' }, 404);
+		const content = contentForAi(readable, values, language.code);
+		const about = { action: 'ai.draft', collection: collection.slug, entryId: row ? row.id : null };
+		const question = draftAsk(collection, fields, prompt, content, language.code);
+		const answer = await askModel(c, gate, about, 'draft', question);
+		if (answer instanceof Response) return answer;
+		return c.json(await draftAnswer(collection, fields, answer.value));
+	};
+
+	/**
+	 * Alt text for an image of the media library, from a small copy of it. Takes a role with `media` (checked for every
+	 * request that writes media) and a file the site may see. Nothing is stored: the admin saves the alt text with
+	 * `PATCH /api/media/:id`. The image leaves the server, to the provider; nothing else about the file does.
+	 */
+	const describeImage = async (c: C, id: string) => {
+		const gate = aiGate(c);
+		if ('refused' in gate) return gate.refused;
+		const text = await c.req.text();
+		let body: unknown = {};
+		try {
+			if (text.trim()) body = JSON.parse(text);
+		} catch {
+			body = undefined;
+		}
+		if (!isObject(body)) return c.json({ error: 'invalid', issues: { body: ['Must be an object'] } }, 400);
+		const language = aiLocale(c, Object.hasOwn(body, 'locale') ? body.locale : undefined);
+		if ('invalid' in language) return c.json({ error: 'invalid', issues: { locale: [language.invalid] } }, 400);
+		const image = await media.imageForAi(c, id);
+		if ('error' in image) {
+			const status = { not_found: 404, ai_image_unsupported: 422, too_large: 413, storage_failed: 502 } as const;
+			return c.json({ error: image.error, message: image.message }, status[image.error]);
+		}
+		const about = { action: 'ai.alt', collection: 'media', entryId: image.media.id };
+		const question = altAsk({ mimeType: image.mimeType, bytes: image.bytes }, language.code);
+		const answer = await askModel(c, gate, about, 'alt', question);
+		if (answer instanceof Response) return answer;
+		const alt = altAnswer(answer.value);
+		if (!alt) {
+			const details = { feature: 'alt', model: gate.model, tokens: answer.usage, error: 'ai_bad_answer' };
+			note(c, { ...about, details, always: true });
+			return c.json({ error: 'ai_bad_answer', message: "The model's answer has no alt text" }, 502);
+		}
+		return c.json({ alt });
+	};
+	app.post('/api/media/:id/ai/alt', (c) => describeImage(c, c.req.param('id')));
 
 	const single = (handler: (c: C, id: string) => Response | Promise<Response>) => (c: C) =>
 		c.get('collection').single
@@ -3704,6 +3830,10 @@ export function createApp({
 		suggestSeo(c, c.get('collection').single ? singleIdOf(c.get('collection'), c.get('principal').site) : null),
 	);
 	api.post('/:collection/:id/ai/seo', notSingle, (c) => suggestSeo(c, c.req.param('id')));
+	// a new entry, or a singleton's empty fields
+	api.post('/:collection/ai/draft', (c) =>
+		draftEntry(c, c.get('collection').single ? singleIdOf(c.get('collection'), c.get('principal').site) : null),
+	);
 	api.post('/:collection/preview', single(previewLink));
 	api.post('/:collection/:id/preview', notSingle, (c) => previewLink(c, c.req.param('id')));
 	api.get('/:collection/schedule', single(listSchedules));

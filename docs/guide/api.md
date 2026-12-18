@@ -387,6 +387,23 @@ For roles that may publish in every collection (admin, editor).
 Reading needs no token; the rest needs a role with `media` (admin, editor, author) or a read-write key for
 every collection.
 
+## AI assistance
+
+With `ai` in the config, for signed-in users whose role is in `ai.roles` (not API keys). Each answer is a
+suggestion; nothing is saved. See [AI assistance](ai.md).
+
+| Request | Does |
+|---|---|
+| `POST /api/:collection/ai/seo` | `{ field, values, dropped }`: a title and description for the `seoFields()` group of a new entry or a singleton, from the posted form values. Needs `create` (or `update` on the singleton). |
+| `POST /api/:collection/:id/ai/seo` | The same for an existing entry. Needs `update` on it. |
+| `POST /api/:collection/ai/draft` | `{ prompt, values?, locale? }` gives `{ values, dropped }`: values for the empty fields of a new entry (or a singleton). Needs `create`. `404 no_ai_fields` when no field can be filled. |
+| `POST /api/media/:id/ai/alt` | `{ locale? }` gives `{ alt }`: alt text for an image the site may see. Needs a role with `media`. `422 ai_image_unsupported` for SVGs and files that can't be sent. |
+| `GET /api/configuration`, `PUT /api/configuration/ai` | Admins: the AI config and the default limits for everyone. |
+| `PUT /api/users/:id/ai` | Admins: a user's own limits, or `{ off: true }`. |
+
+Errors: `403 ai_off`, `429 ai_limit` with `Retry-After`, `502` (`ai_key`, `ai_busy`, `ai_failed`,
+`ai_bad_answer`) and `504 ai_timeout`.
+
 ## Webhooks
 
 Admins only. See [webhooks](webhooks.md).

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
@@ -31,6 +31,13 @@ type MediaRow = {
 };
 
 export const defaultMaxSize = 20 * 1024 * 1024;
+
+/** The longest side of the copy of an image the AI model is sent. */
+export const aiImageSide = 1024;
+/** The largest stored image sent as it is, when it can't be scaled down first. */
+export const maxAiImageBytes = 2 * 1024 * 1024;
+/** The image types the AI providers take. */
+const aiImageTypes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 
 const toMedia = (row: MediaRow): Media => ({
 	id: row.id,
@@ -437,6 +444,60 @@ export function createMedia(
 		return file;
 	};
 
+	/**
+	 * A small copy of an image the request's site may see, for the AI model: at most `aiImageSide` pixels a side, as
+	 * WebP, made like any variant (with its pixel limit and cache). Without sharp, or for a GIF, the stored file itself
+	 * when the providers take its type and it is at most `maxAiImageBytes`. Never an SVG, which is a document.
+	 */
+	const imageForAi = async (
+		c: Context,
+		id: string,
+	): Promise<
+		| { media: Media; mimeType: string; bytes: Uint8Array }
+		| { error: 'not_found' | 'ai_image_unsupported' | 'too_large' | 'storage_failed'; message?: string }
+	> => {
+		const media = (dir || storage.remote) && visible(c, id);
+		if (!media) return { error: 'not_found' };
+		const unsupported = (message: string) => ({ error: 'ai_image_unsupported' as const, message });
+		if (!aiImageTypes.has(media.mimeType) && !resizable.has(media.mimeType))
+			return unsupported('Only PNG, JPEG, GIF, WebP and AVIF images can be described');
+		try {
+			const sharp = resizable.has(media.mimeType) ? await loadSharp() : undefined;
+			if (sharp) {
+				const file = await localFile(media);
+				if (!file) return { error: 'not_found' };
+				const spec = { width: aiImageSide, height: aiImageSide, fit: 'inside', format: 'webp' } as const;
+				let variant: Awaited<ReturnType<typeof makeVariant>>;
+				try {
+					variant = await makeVariant(sharp, { path: file, ...media }, spec, join(cacheDir!, media.id, 'variants'));
+				} catch (e) {
+					if (e instanceof ImageTooLarge || (e instanceof Error && /pixel limit/i.test(e.message)))
+						return { error: 'too_large', message: `The image has more than ${maxInputPixels} pixels` };
+					return unsupported('The image could not be read');
+				}
+				return {
+					media,
+					mimeType: 'image/webp',
+					bytes: 'bytes' in variant ? variant.bytes : readFileSync(variant.path),
+				};
+			}
+			if (!aiImageTypes.has(media.mimeType) || media.size > maxAiImageBytes)
+				return unsupported(
+					`Without sharp installed, only PNG, JPEG, GIF and WebP images of at most ${maxAiImageBytes / 1024 / 1024} MB can be described`,
+				);
+			const body = await storage.get(keyOf(media));
+			if (!body) return { error: 'not_found' };
+			const bytes = new Uint8Array(await new Response(body).arrayBuffer());
+			// the bytes decide, as on upload, not the stored type or size
+			if (bytes.length > maxAiImageBytes || imageInfo(Buffer.from(bytes))?.mimeType !== media.mimeType)
+				return unsupported('The stored file is not the image it should be');
+			return { media, mimeType: media.mimeType, bytes };
+		} catch (e) {
+			if (e instanceof StorageFailed) return { error: 'storage_failed', message: e.message };
+			throw e;
+		}
+	};
+
 	/** Serves a file at `/uploads/:id/:filename`, to anyone. */
 	const serve = new Hono();
 	serve.get('/:id/:filename', async (c) => {
@@ -493,5 +554,5 @@ export function createMedia(
 		}
 	});
 
-	return { routes, serve, find, findMany };
+	return { routes, serve, find, findMany, imageForAi };
 }

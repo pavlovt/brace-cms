@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.32.0
+
+### Minor Changes
+
+- AI drafts and alt text endpoints.
+
 ## 0.31.0
 
 ### Minor Changes
