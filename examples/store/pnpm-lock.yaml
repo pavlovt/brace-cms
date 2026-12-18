@@ -173,6 +173,12 @@ importers:
         specifier: workspace:*
         version: link:../shared
     devDependencies:
+      '@braceml/cli':
+        specifier: ^0.8.1
+        version: 0.8.1(@angular/compiler-cli@22.3.4(@angular/compiler@22.3.4)(typescript@5.9.3))(@angular/compiler@22.3.4)(react@19.3.1)(svelte-check@4.8.1(picomatch@4.0.7)(svelte@5.61.1)(typescript@5.9.3))(svelte@5.61.1)(typescript@5.9.3)(vue-tsc@3.4.3(typescript@5.9.3))(vue@3.5.48(typescript@5.9.3))
+      '@braceml/svelte':
+        specifier: ^0.8.1
+        version: 0.8.1(svelte@5.61.1)
       '@sveltejs/adapter-node':
         specifier: ^6.0.7
         version: 6.0.7(@sveltejs/kit@3.5.3(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.61.1)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4)))(svelte@5.61.1)(typescript@5.9.3)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4)))(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4))
@@ -5625,6 +5631,21 @@ snapshots:
       rxjs: 7.8.2
       tslib: 2.9.1
 
+  '@angular/compiler-cli@22.3.4(@angular/compiler@22.3.4)(typescript@5.9.3)':
+    dependencies:
+      '@angular/compiler': 22.3.4
+      '@babel/core': 8.1.0
+      '@jridgewell/sourcemap-codec': 1.6.0
+      chokidar: 6.0.1
+      convert-source-map: 1.9.0
+      reflect-metadata: 0.2.2
+      semver: 7.8.6
+      tslib: 2.9.1
+      yargs: 18.2.1
+    optionalDependencies:
+      typescript: 5.9.3
+    optional: true
+
   '@angular/compiler-cli@22.3.4(@angular/compiler@22.3.4)(typescript@6.0.3)':
     dependencies:
       '@angular/compiler': 22.3.4
@@ -5945,6 +5966,27 @@ snapshots:
     transitivePeerDependencies:
       - react
 
+  '@braceml/cli@0.8.1(@angular/compiler-cli@22.3.4(@angular/compiler@22.3.4)(typescript@5.9.3))(@angular/compiler@22.3.4)(react@19.3.1)(svelte-check@4.8.1(picomatch@4.0.7)(svelte@5.61.1)(typescript@5.9.3))(svelte@5.61.1)(typescript@5.9.3)(vue-tsc@3.4.3(typescript@5.9.3))(vue@3.5.48(typescript@5.9.3))':
+    dependencies:
+      '@braceml/angular': 0.8.1
+      '@braceml/astro': 0.8.1(react@19.3.1)
+      '@braceml/convert': 0.8.1(@angular/compiler@22.3.4)(svelte@5.61.1)(vue@3.5.48(typescript@5.9.3))
+      '@braceml/core': 0.8.1
+      '@braceml/html': 0.8.1
+      '@braceml/react': 0.8.1(react@19.3.1)
+      '@braceml/svelte': 0.8.1(svelte@5.61.1)
+      '@braceml/vue': 0.8.1(vue@3.5.48(typescript@5.9.3))
+    optionalDependencies:
+      '@angular/compiler-cli': 22.3.4(@angular/compiler@22.3.4)(typescript@5.9.3)
+      svelte-check: 4.8.1(picomatch@4.0.7)(svelte@5.61.1)(typescript@5.9.3)
+      typescript: 5.9.3
+      vue-tsc: 3.4.3(typescript@5.9.3)
+    transitivePeerDependencies:
+      - '@angular/compiler'
+      - react
+      - svelte
+      - vue
+
   '@braceml/cli@0.8.1(@angular/compiler-cli@22.3.4(@angular/compiler@22.3.4)(typescript@6.0.3))(@angular/compiler@22.3.4)(react@19.3.1)(svelte-check@4.8.1(picomatch@4.0.7)(svelte@5.61.1)(typescript@6.0.3))(svelte@5.61.1)(typescript@6.0.3)(vue@3.5.48(typescript@6.0.3))':
     dependencies:
       '@braceml/angular': 0.8.1
@@ -5964,6 +6006,16 @@ snapshots:
       - react
       - svelte
       - vue
+
+  '@braceml/convert@0.8.1(@angular/compiler@22.3.4)(svelte@5.61.1)(vue@3.5.48(typescript@5.9.3))':
+    dependencies:
+      '@babel/parser': 7.29.21
+      '@braceml/core': 0.8.1
+      parse5: 7.3.0
+    optionalDependencies:
+      '@angular/compiler': 22.3.4
+      svelte: 5.61.1
+      vue: 3.5.48(typescript@5.9.3)
 
   '@braceml/convert@0.8.1(@angular/compiler@22.3.4)(svelte@5.61.1)(vue@3.5.48(typescript@6.0.3))':
     dependencies:
