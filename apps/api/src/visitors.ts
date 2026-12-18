@@ -10,6 +10,7 @@ import { bearer, emailSchema, hashPassword, hashToken, verifyPassword } from './
 import { createTwoFactor, type Realm } from 'brace-auth';
 import { transaction } from './db.ts';
 import { createLimiter } from './limits.ts';
+import type { ShopData } from './shop-privacy.ts';
 import type { createTokens } from './tokens.ts';
 
 /** Where visitors' rows live; they share the library's two-factor and passkey code with the admin's users. */
@@ -160,6 +161,15 @@ export function createVisitors(
 				.all(id),
 		};
 	};
+
+	/** The shop's part of an export and of a deletion, once the shop is set up (`attachShop`); none without a shop. */
+	let shopData: ShopData | undefined;
+	const attachShop = (data: ShopData) => {
+		shopData = data;
+	};
+	/** The export with the visitor's orders and checkouts in it, when there is a shop. */
+	const withShop = async (c: Context, data: NonNullable<ReturnType<typeof exportOf>>) =>
+		shopData ? { ...data, ...(await shopData.export(c, data.account.id)) } : data;
 
 	/** Removes a visitor and everything kept about them, their submissions included. */
 	const forget = (id: string) => {
@@ -330,6 +340,7 @@ export function createVisitors(
 			routes,
 			forToken,
 			enabled: false,
+			attachShop,
 			forget,
 			signInWith,
 			sessionFor,
@@ -659,7 +670,7 @@ export function createVisitors(
 
 	// A visitor's own data: to take with them, or to have removed. Deleting asks for the password again, or, for
 	// someone who has none, a session started in the last 10 minutes.
-	routes.get('/me/export', (c) => {
+	routes.get('/me/export', async (c) => {
 		const visitor = visitorOf(c);
 		if (!visitor) return c.json({ error: 'unauthorized' }, 401);
 		note(c, {
@@ -669,7 +680,8 @@ export function createVisitors(
 			entryId: visitor.id,
 			always: true,
 		});
-		return c.json(exportOf(visitor.id));
+		const data = exportOf(visitor.id);
+		return c.json(data && (await withShop(c, data)));
 	});
 	routes.delete('/me', async (c) => {
 		const visitor = visitorOf(c);
@@ -677,17 +689,19 @@ export function createVisitors(
 		const denied = await confirm(c, visitor, (await asked(c)).password);
 		if (denied) return denied;
 		note(c, { action: 'privacy.delete', actor: visitor.email, collection: 'visitors', entryId: visitor.id });
+		// the orders stay, without the link to the account
+		await shopData?.release(visitor.id);
 		forget(visitor.id);
 		return c.body(null, 204);
 	});
 
 	// for admins
-	routes.get('/:id/export', (c) => {
+	routes.get('/:id/export', async (c) => {
 		if (!isAdmin(c)) return c.json({ error: 'forbidden' }, 403);
 		const data = exportOf(c.req.param('id'));
 		if (!data) return c.json({ error: 'not_found' }, 404);
 		note(c, { action: 'privacy.export', collection: 'visitors', entryId: data.account.id, always: true });
-		return c.json(data);
+		return c.json(await withShop(c, data));
 	});
 	routes.get('/', (c) => {
 		if (!isAdmin(c)) return c.json({ error: 'forbidden' }, 403);
@@ -733,10 +747,11 @@ export function createVisitors(
 		note(c, { action: 'visitor.two_factor_reset', collection: 'visitors', entryId: row.id });
 		return c.body(null, 204);
 	});
-	routes.delete('/:id', (c) => {
+	routes.delete('/:id', async (c) => {
 		if (!isAdmin(c)) return c.json({ error: 'forbidden' }, 403);
 		const row = byId.get(c.req.param('id')) as Row | undefined;
 		if (!row) return c.json({ error: 'not_found' }, 404);
+		await shopData?.release(row.id);
 		forget(row.id);
 		note(c, { action: 'privacy.delete', collection: 'visitors', entryId: row.id });
 		return c.body(null, 204);
@@ -746,6 +761,7 @@ export function createVisitors(
 		routes,
 		forToken,
 		enabled: true,
+		attachShop,
 		forget,
 		signInWith,
 		sessionFor,

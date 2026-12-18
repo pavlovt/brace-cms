@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.39.0
+
+### Minor Changes
+
+- Shop privacy (export, deletion, retention) and fixes from the shop review.
+
 ## 0.38.0
 
 ### Minor Changes

@@ -16,6 +16,8 @@ export type AuditNote = {
 	actor?: string;
 	/** Written even when the response is an error, as for a failed login. */
 	always?: boolean;
+	/** Without the address and browser of the request: a guest's, which isn't kept longer than its purpose needs. */
+	withoutAddress?: boolean;
 };
 
 /** Who made a change: a user, an API key, the server itself (schedules, releases), or no one known. */
@@ -160,7 +162,13 @@ export function createAudit(
 		const actor = actorOf(c);
 		const who: Actor =
 			value.actor && actor.type === 'anonymous' ? { type: 'anonymous', name: value.actor, id: null } : actor;
-		write(who, value, { ip: addressOf(c), userAgent: c.req.header('user-agent')?.slice(0, 300) ?? null });
+		write(
+			who,
+			value,
+			value.withoutAddress
+				? undefined
+				: { ip: addressOf(c), userAgent: c.req.header('user-agent')?.slice(0, 300) ?? null },
+		);
 	});
 
 	/** Reading the log; the caller mounts this for admins only. */

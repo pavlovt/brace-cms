@@ -92,6 +92,7 @@ import { createVisitors, visitorPrefix, visitorRealm, type Visitor } from './vis
 import { createForms } from './forms.ts';
 import { createShop } from './shop.ts';
 import { createShopOrders } from './shop-orders.ts';
+import { createShopPrivacy } from './shop-privacy.ts';
 import { createShopWebhook, type ShopEntries } from './shop-webhook.ts';
 import {
 	jsonPath,
@@ -582,6 +583,8 @@ export function createApp({
 		'INSERT INTO entries (id, collection, data, created_at, updated_at, published, published_at, created_by, stage, locale_changes, site, sort_order, revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
 	);
 	const setPublished = db.prepare('UPDATE entries SET published = ?, published_at = ? WHERE collection = ? AND id = ?');
+	// a live copy of its own (the stock the shop takes) is no publish: the time it was published stays
+	const setLiveCopy = db.prepare('UPDATE entries SET published = ? WHERE collection = ? AND id = ?');
 	const setStage = db.prepare('UPDATE entries SET stage = ? WHERE collection = ? AND id = ?');
 
 	/** The entry as the view sees it; an entry that was never published doesn't exist for `published`. */
@@ -1149,8 +1152,10 @@ export function createApp({
 		/** For `create` and `update`: make it live too. */
 		publish?: boolean;
 		/**
-		 * For `update` of a published entry, without `publish`: its new live copy, written as given while the draft
-		 * stays a draft, as for the stock the shop takes. Ignored when the entry isn't published.
+		 * For `update` of a published entry, without `publish`: its new live copy, checked as a save is and written while
+		 * the draft stays a draft, as for the stock the shop takes. Ignored when the entry isn't published. It is no
+		 * publish: `published_at` stays, no publish version is kept, and automations hear of the draft's change only;
+		 * the `entry.publish` webhook, the CDN and realtime are told, as the public copy changed.
 		 */
 		live?: Record<string, unknown>;
 		autosave?: boolean;
@@ -1270,6 +1275,16 @@ export function createApp({
 			const row = getRow.get(ch.collection.slug, ch.id) as Row | undefined;
 			const site = (ch.operation === 'create' ? ch.site : row?.site) ?? who.principal?.site ?? null;
 			sites[i] = site;
+			// a live copy of its own is checked as a save is, and written as checked. The before hooks see the draft
+			// alone: what they work out from it reaches the live copy at the next publish
+			if (ch.live !== undefined) {
+				const live = validate(ch.collection, structuredClone(ch.live), { locales: loc });
+				if (!live.ok) {
+					const body = { error: 'invalid', issues: live.issues, collection: ch.collection.slug, id: ch.id };
+					return { ok: false, saved: false, status: 400, body };
+				}
+				ch.live = live.data;
+			}
 			const before = ch.operation === 'delete' ? [] : hooksOf(ch.collection, 'beforeChange');
 			if (!before.length) continue;
 			seen[i] = JSON.stringify(row ?? null);
@@ -1373,7 +1388,9 @@ export function createApp({
 					versions.record(slug, ch.id, row.data, kind, who.author);
 				}
 				if (goesLive(ch)) {
-					versions.record(slug, ch.id, row.published!, 'publish', who.author);
+					// a live copy of its own (each sale's stock) is not kept as a publish, or sales would push the
+					// editors' publishes out of the history; its webhook still fires, as the public copy changed
+					if (publishes(ch)) versions.record(slug, ch.id, row.published!, 'publish', who.author);
 					webhooks.emit('entry.publish', { ...event, entry: forWebhook(ch.collection, toDoc(row, 'published')) });
 				}
 				if (ch.operation === 'unpublish') webhooks.emit('entry.unpublish', { ...event, entry: null });
@@ -1488,7 +1505,7 @@ export function createApp({
 					} else if (ch.live !== undefined) {
 						// a live copy of its own, leaving the stage and the draft's status as they are
 						if (prev?.published === null || prev?.published === undefined) ch.live = undefined;
-						else setPublished.run(JSON.stringify(ch.live), now, slug, ch.id);
+						else setLiveCopy.run(JSON.stringify(ch.live), slug, ch.id);
 					}
 					if (ch.operation === 'unpublish') setPublished.run(null, null, slug, ch.id);
 					if (ch.operation === 'stage') setStage.run(ch.stage!, slug, ch.id);
@@ -2335,6 +2352,15 @@ export function createApp({
 			stripeFetch,
 		});
 		app.route('/api/shop', shopOrders.routes);
+		// a visitor's orders go into their data export, and deleting the account unlinks them; old checkouts lose the buyer
+		visitors.attachShop(
+			createShopPrivacy(db, {
+				orders,
+				entries: shopEntries,
+				now,
+				visible: (c, doc) => hideFields(c.get('principal' as never) as Principal, orders, doc),
+			}),
+		);
 	}
 	// anyone who may change an entry may start a manual automation on it; the rest is for admins
 	const automationUsers = createMiddleware<Env>(async (c, next) => {

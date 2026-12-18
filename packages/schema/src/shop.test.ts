@@ -165,6 +165,7 @@ describe('shop in the config', () => {
 					confirmation: true,
 					tax: true,
 					shipping: { countries: ['DE', 'FR'] },
+					maxPerCustomer: 2,
 				}),
 			}),
 		).not.toThrow();
@@ -345,6 +346,13 @@ describe('shop in the config', () => {
 			refuses({ shipping: { countries: ['de'] } }, '"de" must be a code of two capital letters');
 			refuses({ shipping: { countries: ['DE', 'DE'] } }, 'lists a country twice');
 			expect(() => build({ shop: shop({ confirmation: false, tax: false }) })).not.toThrow();
+		});
+
+		it('a maxPerCustomer that is not a whole number from 1 to 10000', () => {
+			for (const maxPerCustomer of [0, -1, 1.5, '2', 10_001, null, true])
+				refuses({ maxPerCustomer }, 'shop.maxPerCustomer must be a whole number from 1 to 10000');
+			expect(() => build({ shop: shop({ maxPerCustomer: 1 }) })).not.toThrow();
+			expect(() => build({ shop: shop({ maxPerCustomer: 10_000 }) })).not.toThrow();
 		});
 
 		it('keys in the config, and bad variable names', () => {

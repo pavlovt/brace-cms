@@ -57,6 +57,7 @@ export default defineConfig({
 | `confirmation` | Email the customer a confirmation. Default: yes when `email` is in the config. `true` needs `email`. |
 | `tax` | Let Stripe Tax add tax. Default: false. |
 | `shipping` | `{ countries: ['DE', 'FR'] }`: ask for a shipping address in these countries (two capital letters). |
+| `maxPerCustomer` | How many of one product or variant whose stock is counted one customer may hold in their open checkouts at once: a whole number from 1 to 10000. Default: 10. See [Limits on strangers](#answers). |
 
 `defineConfig` stops with a message that names the problem when the shop does not fit: the collections do not
 exist or are the same, the products have no required `money` field `price`, or one in another currency than
@@ -207,7 +208,8 @@ alike, each by what it holds. Nothing is put back:
 - to a product that has been deleted, or a variant row that is gone or (for an order made by hand, which knows only
   the variant's name) whose name more than one row has;
 - beyond what the webhook took: when the order's note says it was oversold, only what was there is given back, and
-  when it says the stock was not taken at all, none is.
+  when it says the stock was not taken at all, or not for a variant that was gone when the order was paid, none is
+  (even when the variant is back since).
 
 Each of these is listed in the answer's `notes` and added to the order's note. The order and the products are written
 together, through the same path as a save, with the admin as author; when a hook refuses, nothing is changed and its
@@ -281,7 +283,8 @@ if (res.status === 201) location.href = (await res.json()).url;
 ```
 
 The body has `items`, 1 to 20 lines of `product` (the entry's id), `variant` (the variant's `name`, when the
-product has variants) and `quantity` (a whole number from 1 to 99), and an optional `email`. Anything else is
+product has variants) and `quantity` (a whole number from 1 to 99; of a product whose stock is counted, at most
+`shop.maxPerCustomer` for a stranger, see below), and an optional `email`. Anything else is
 refused, a price, a total, a currency or a title among them: those come from the database alone. A product and
 variant appears once; send one line with the quantity. A product that has variants is bought as one of them.
 
@@ -293,10 +296,17 @@ as not found. Most shops give the products `access.read: 'public'`. A variant wi
 A price must be above 0 and in `shop.currency`.
 
 **Stock.** In one SQLite transaction, the stock of each counted line (`stock` not empty) is compared with what open
-checkouts hold, and held for this one for 35 minutes. The stock itself is not lowered: the webhook does that when
-Stripe says the order is paid. The Stripe session ends after 31 minutes (Stripe's least is 30), so it can't be paid
-for once its stock is free again. A product or variant whose `stock` is empty is not counted and holds nothing. An
-expired checkout frees its stock; so does one Stripe refused to open.
+checkouts hold (and those whose payment is on its way, see [the stock](#what-each-event-does)), and held for this one
+for 35 minutes. The stock itself is not lowered: the webhook does that when Stripe says the order is paid. The Stripe
+session ends after 31 minutes (Stripe's least is 30), so it can't be paid for once its stock is free again. A product
+or variant whose `stock` is empty is not counted and holds nothing. An expired checkout frees its stock; so does one
+Stripe refused to open.
+
+**Stock you hide.** The answer to a checkout never holds the stock, but it does say whether there is enough: `409
+out_of_stock` or not. So a caller who may not read the `stock` field (a field rule `access.read`) still learns, by
+trying, whether at least *n* are left, for an *n* up to what one customer may hold (`maxPerCustomer`, 10 by default;
+above it the answer is `per_customer_limit` whatever the stock), and at most 10 tries in 10 minutes per address. A
+site's server with an API key or a user is not held to `maxPerCustomer`, and learns it up to 99.
 
 **The page Stripe sends back to.** `successUrl` gets `?session_id={CHECKOUT_SESSION_ID}` (or `&session_id=…`), which
 Stripe fills in with its session id, the `checkout` of the order to come. To place it yourself, put
@@ -318,6 +328,7 @@ answer or a log line.
 | `400` | `{ error: 'invalid_json' }` | The body isn't JSON. |
 | `404` | `{ error: 'not_found', item }` | Line `item` (from 0) names no product or variant the caller may buy. |
 | `409` | `{ error: 'out_of_stock', item, product, variant? }` | Not enough left of that line. |
+| `409` | `{ error: 'per_customer_limit', item, product, variant?, max }` | With that line, this address or visitor would hold more than `max` (`shop.maxPerCustomer`) of the product or variant in its open checkouts. |
 | `413` | `{ error: 'too_large' }` | The body is over 16 KB. |
 | `415` | `{ error: 'unsupported_media_type' }` | Not sent as `application/json`. |
 | `422` | `{ error: 'not_for_sale', item }` | That line has no price above 0 in the shop's currency, or two variants of the name. |
@@ -327,13 +338,27 @@ answer or a log line.
 | `502` | `{ error: 'payment_provider_error' }` | Stripe could not be reached or refused; the server's log says why. Nothing is held. |
 
 **Limits on strangers.** A checkout holds stock, so how many a stranger can open is capped: 10 tries per address in
-10 minutes, 5 open checkouts per address and per signed-in visitor, and 500 open in all. An API key or a user's
-session is not counted per address, as a site's own server may call for many customers: such a site calls with an
-API key that may read the products. Send the request from a browser only with your site in `cors.origins`; the body
-must be JSON, so another site's page can't send it without that.
+10 minutes, 5 open checkouts per address and per signed-in visitor, and 500 open in all. Of one product or variant
+whose stock is counted, one address or visitor holds at most `shop.maxPerCustomer` (default 10) in its open
+checkouts together, so a few addresses can't hold all of a product for long; set it lower for limited editions, higher
+for a shop whose customers buy by the box. It is a fixed number, not a share of the stock, so the answer tells nothing
+of the stock. An IPv6 address counts by its /64, which one customer's network usually has whole, and an IPv4 address
+written inside IPv6 (`::ffff:203.0.113.5`) as itself. A line may still ask for up to 99: of a product whose stock
+isn't counted that holds nothing, and of a counted one this cap applies first.
 
-Each checkout that opens is in the audit log as `shop.checkout`, with Stripe's session id and the total. The address
-of a guest is kept with the checkout only while it is open.
+An API key or a user's session is not counted per address, as a site's own server may call for many customers: such a
+site calls with an API key that may read the products. Keep that key on your server; one in a page's code lets anyone
+skip these limits. Send the request from a browser only with your site in `cors.origins`; the body must be JSON, so
+another site's page can't send it without that.
+
+**Behind a proxy**, the address is the connection's unless `trustProxy` is set, and `X-Forwarded-For` is ignored. A
+shop behind a proxy or a CDN without `trustProxy` sees every customer as the proxy, so they all share one address's
+limits: 10 checkouts in 10 minutes and 5 open for the whole shop. Set `trustProxy` (see
+[deployment](deployment.md)) to the number of proxies in front of the server.
+
+Each checkout that opens is in the audit log as `shop.checkout`, with Stripe's session id and the total, and, for a
+guest or a visitor, without the address or the browser, which the log would keep for `audit.days` (a year by
+default). The address of a guest (or its /64) is kept with the checkout only while it is open.
 
 There is no OpenAPI description of `/api/shop`.
 
@@ -377,11 +402,23 @@ field missing) is answered `200` so that Stripe stops sending it. A failure of t
 
 | Event | Does |
 |---|---|
-| `checkout.session.completed` | When `payment_status` is `paid` (or `no_payment_required`): makes the order. When it is `unpaid`, a payment method that takes days (such as a bank debit): nothing yet. |
+| `checkout.session.completed` | When `payment_status` is `paid` (or `no_payment_required`): makes the order. When it is `unpaid`, a payment method that takes days (such as a bank debit): the checkout becomes `processing` and keeps its stock held for 14 days (see below). In the audit log as `shop.checkout_processing`. |
 | `checkout.session.async_payment_succeeded` | Makes the order of such a payment, once it is paid. |
 | `checkout.session.async_payment_failed` | The checkout is `failed`, its stock free again. No order. |
 | `checkout.session.expired` | The checkout is `expired`, its stock free at once rather than after 35 minutes. No order. |
-| `charge.refunded` | The order's `refunded` becomes the charge's `amount_refunded`: only ever up, never above the order's `total`. When that is all of it, `state` becomes `refunded` (a `cancelled` order stays `cancelled`). A payment the shop doesn't know is ignored. |
+| `charge.refunded` | The order's `refunded` becomes the charge's `amount_refunded`: only ever up, never above the order's `total`. When that is all of it, `state` becomes `refunded` (a `cancelled` order stays `cancelled`). A payment the shop doesn't know is ignored. When the charge names a checkout (`metadata.checkout`) whose order isn't made yet, as while the paid event still fails, the answer is `500`, so that Stripe sends it again once the order is there; for a checkout older than three days, Stripe's time of trying, it is ignored. |
+
+**Payments that take days.** A bank debit (SEPA, ACH and the like) is submitted on Stripe's page but paid days
+later. Its `checkout.session.completed` comes with `payment_status: 'unpaid'`: the checkout becomes `processing`, its
+reservation is held for 14 days from then instead of 35 minutes, and it is counted with the open checkouts when stock
+is compared, but not toward the 5 open per address or visitor nor the 500 in all. `async_payment_succeeded` makes the
+order from it (no oversold), `async_payment_failed` frees the stock at once, and after the 14 days the checkout is
+`expired` and its stock free; a payment that still comes after that makes its order, noted as oversold when the stock
+is gone.
+
+**A session the server didn't save.** When the server stopped between Stripe opening the session and saving its id,
+the checkout is found by its own id, which the session carries (`client_reference_id`, `metadata.checkout`), and gets
+the session then; only a checkout that has no session yet is found this way.
 
 **The order.** In one SQLite transaction the order is written and published, the stock taken and the checkout
 marked completed, with the payment and the order's id; then its reservation is gone. Stripe sends an event more than
@@ -397,19 +434,30 @@ the customer was priced at, never from the request of the page Stripe sends them
 
 **The stock.** Each line whose stock is counted takes its quantity off the product, or off the variant's row it was
 bought as, in the published copy and in the draft alike: a change saved but not published keeps its own stock,
-less what was sold, and stays unpublished. The product's revision goes up, its live copy is purged from the CDN and
-the `entry.publish` webhook fires for it, as the live copy changed. Stock never goes below 0. A payment that comes
-after its reservation ended (a late webhook, a slow bank debit) still makes the order, since the money was taken;
-when the stock is short by then, it is set to 0, the order's `note` says `Oversold: <title> short by <n>`, the
-owner's notice says so, and so does the server's log. Refund it or find more.
+less what was sold, and stays unpublished. The product's revision goes up, its live copy is purged from the CDN, its
+realtime event is sent and the `entry.publish` webhook fires for it, as the live copy changed. It is not a publish,
+though: the product's `publishedAt` stays (so does its place in a list sorted by it), no `publish` version is kept (a
+sale would push your publishes out of the 50 the history keeps; the draft's change is a `save` version, by "Shop"),
+and automations hear `entry.updated` for the draft, never `entry.published`. Stock never goes below 0. A payment that
+comes after its reservation ended (a late webhook, a payment that took longer than its 14 days) still makes the
+order, since the money was taken; when the stock is short by then, it is set to 0, the order's `note` says
+`Oversold: <title> short by <n>`, the owner's notice says so, and so does the server's log. Refund it or find more.
+
+The live copy is checked as a save is (the collection's fields and their checks) before it is written. The product's
+`beforeChange` hooks see the draft only: a value a hook works out from the stock (a `soldOut` flag, say) is right in
+the draft at once, and reaches the published copy at its next publish. When the variant a line was bought as is gone
+from the product by the time of the payment (deleted, or its name now on two rows), nothing is taken for that line and
+the order's note says `Stock not taken: <title> (<variant>): the variant is gone`.
 
 **When the amount differs.** The order is made all the same, as the money was taken, but when Stripe's subtotal or
 currency is not the checkout's (which only a change in Stripe's dashboard or a fault can cause), its `note` says
 `Amount mismatch: ...`, the owner's notice and the server's log say it too, and `total` is what Stripe charged. A
 discount Stripe applied is noted as well.
 
-**When a write is refused.** When a `beforeChange` hook of the products refuses the stock, the order is made without
-it and its note says `Stock not taken`. When the order doesn't pass the orders collection's own checks (a required
+**When a write is refused.** When a `beforeChange` hook of the products refuses the stock, or its live copy no
+longer passes the collection's checks, the order is made without it and its note says `Stock not taken`. When the
+product was saved by someone else while the stock was being taken, three times running, nothing is made and the answer
+is `500`, so Stripe tries again: the stock is never left untaken for that. When the order doesn't pass the orders collection's own checks (a required
 field of your own), it is saved as it is and its note names the fields. When an `afterChange` hook of the orders
 fails and undoes the order, the checkout is put back as it was and the answer is `500`, so Stripe tries again.
 
@@ -426,6 +474,33 @@ Both are plain text. An address with a line break or other characters that don't
 the name and address are put on one line, without control characters. A mail server that fails never fails the
 webhook: the order is kept, the mail is tried twice more, and a failure is in the log and the audit log
 (`email.failed`).
+
+## Privacy
+
+A customer who signs in as a [visitor](visitors.md) can ask for their data and for their account to be deleted
+(`GET /api/visitors/me/export`, `DELETE /api/visitors/me`; admins do the same for a request that comes by email). With
+`shop` set:
+
+- **The export** has two more lists, `orders` and `checkouts`, for the orders whose `visitor` is the id of that
+  account (never matched by email, and never another visitor's).
+  - Each order has what the list above has (`id`, `createdAt`, `state`, `total`, `tax`, `shippingCost`, `refunded`,
+    `lines`) and, as they are the visitor's own data, `email`, `name` and `shippingAddress`. Never the `note`, which is
+    the owner's, and never the Stripe checkout session or payment ids.
+  - Each checkout of theirs has `status`, `email`, `lines`, `total`, `createdAt` and `completedAt`, and the `ip` while
+    the checkout is open (it is blanked when the checkout ends).
+  - A field rule (`access.read`) you put on an order field applies here as to the visitor's list: a field it keeps from
+    the reader is left out of the orders and of the checkouts, which hold the same email, lines and total.
+- **Deleting the account keeps their orders**, as you must keep your accounting records, but cuts the link: each
+  order's `visitor` is emptied (a normal save, so it has a version and fires your hooks and webhooks, as the author
+  `Shop`) and so is `visitor_id` in their checkouts. A checkout still open when the account goes makes its order without
+  the link. If an order can't be saved (a `beforeChange` hook refuses it), the account is deleted all the same and the
+  log says which order still names it; the id belongs to no account any more.
+- **The order keeps the customer's email, name and shipping address**, and so do its earlier versions. They are yours
+  to keep for as long as the law asks of you for tax and accounting records, and **yours to erase when that time is up**:
+  delete the order, or empty `email`, `name` and `shippingAddress` in the admin. brace-cms doesn't do it for you.
+- **Completed checkouts** lose their `email`, `ip` and visitor link 90 days after they were paid (checked hourly). The
+  row's session, payment, order and totals stay, so refunds, cancels and Stripe's repeated events keep working.
+  Checkouts that expired or failed are deleted after 30 days.
 
 ## What is left to Stripe
 

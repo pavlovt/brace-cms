@@ -128,8 +128,10 @@ For a privacy request (GDPR and the like):
 
 - `GET /api/visitors/me/export` gives a signed-in visitor everything kept about them as JSON: the account, profile,
   linked providers, and their [form submissions](forms.md), both those sent while signed in and those that have their
-  email address in a field. No password hash or token is in it.
-- `DELETE /api/visitors/me` deletes the account, its sessions, links and provider ids, and those submissions. It takes
+  email address in a field. No password hash or token is in it. With the [shop](shop.md#privacy), it also has their
+  orders and checkouts.
+- `DELETE /api/visitors/me` deletes the account, its sessions, links and provider ids, and those submissions. The
+  shop's orders stay, as the owner must keep them, without the link to the account. It takes
   `{ "password": … }` again, or, for someone who has none (they signed in through a provider), a session started
   in the last 10 minutes (`403 sign_in_again` otherwise).
 - Admins do the same from the Visitors page (or `GET /api/visitors/<id>/export` and `DELETE /api/visitors/<id>`), for a
@@ -137,7 +139,8 @@ For a privacy request (GDPR and the like):
 
 Each request is in the [audit log](access.md#audit-log) as `privacy.export` or `privacy.delete`, without the data.
 Visitors don't write entries, so there is nothing to keep with the author removed; if your own hooks store a visitor's
-data elsewhere, they have to remove it. Orders of the shop plugin will be part of the export.
+data elsewhere, they have to remove it. The shop's orders are part of the export and are kept, unlinked, when the account
+is deleted; see [Privacy in the shop](shop.md#privacy).
 
 ## In the admin
 

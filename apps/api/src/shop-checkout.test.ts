@@ -472,6 +472,146 @@ describe('POST /api/shop/checkout', () => {
 		expect((await checkout(one(mug), { ip: '203.0.113.3' })).status).toBe(201);
 	});
 
+	it('caps how many of one product or variant an address may hold in its open checkouts', async () => {
+		const { checkout, product, admin } = await start();
+		const max = checkoutLimits.perCustomer;
+		const mug = await product({ title: 'Mug', price: eur(100), stock: 100 });
+		const ip = '203.0.113.1';
+		expect((await checkout(one(mug, max - 4), { ip })).status).toBe(201);
+		const over = await checkout(one(mug, 5), { ip });
+		expect(over.status).toBe(409);
+		expect(over.body).toEqual({ error: 'per_customer_limit', item: 0, product: mug, max });
+		expect((await checkout(one(mug, 4), { ip })).status).toBe(201);
+		// another address, a product whose stock isn't counted and a site's server are not held to it
+		expect((await checkout(one(mug, max), { ip: '203.0.113.2' })).status).toBe(201);
+		const pen = await product({ title: 'Pen', price: eur(100) });
+		expect((await checkout(one(pen, 99), { ip })).status).toBe(201);
+		expect((await checkout(one(mug, 20), { token: admin, ip })).status).toBe(201);
+		// each variant on its own
+		const shirt = await product({
+			title: 'Shirt',
+			price: eur(100),
+			variants: [
+				{ name: 'S', stock: 50 },
+				{ name: 'L', stock: 50 },
+			],
+		});
+		const both = {
+			items: [
+				{ product: shirt, variant: 'S', quantity: max },
+				{ product: shirt, variant: 'L', quantity: max },
+			],
+		};
+		expect((await checkout(both, { ip: '203.0.113.3' })).status).toBe(201);
+		expect((await checkout(one(shirt, 1, 'S'), { ip: '203.0.113.3' })).body).toEqual({
+			error: 'per_customer_limit',
+			item: 0,
+			product: shirt,
+			variant: 'S',
+			max,
+		});
+	});
+
+	it('takes shop.maxPerCustomer, and gives the units back as the checkouts end', async () => {
+		const { checkout, product, clock } = await start(configWith({ shop: { ...shop, maxPerCustomer: 2 } }));
+		const print = await product({ title: 'Print', price: eur(9000), stock: 20 });
+		const ip = '203.0.113.1';
+		expect((await checkout(one(print, 3), { ip })).body).toEqual({
+			error: 'per_customer_limit',
+			item: 0,
+			product: print,
+			max: 2,
+		});
+		expect((await checkout(one(print, 2), { ip })).status).toBe(201);
+		expect((await checkout(one(print, 1), { ip })).status).toBe(409);
+		clock.now += 35 * MINUTE;
+		expect((await checkout(one(print, 2), { ip })).status).toBe(201);
+	});
+
+	it('counts an IPv6 address by its /64, and an IPv4 address inside IPv6 as itself', async () => {
+		const { checkout, product, rows } = await start();
+		const mug = await product({ title: 'Mug', price: eur(100), stock: 100 });
+		for (let i = 1; i <= checkoutLimits.perClient; i++)
+			expect((await checkout(one(mug), { ip: `2001:db8:1:2::${i}` })).status).toBe(201);
+		const refused = await checkout(one(mug), { ip: '2001:db8:1:2:ffff:ffff:ffff:ffff' });
+		expect(refused.body).toEqual({ error: 'too_many_pending' });
+		expect((await checkout(one(mug), { ip: '2001:DB8:1:3::1' })).status).toBe(201);
+		// what one /64 holds of a product, too
+		expect((await checkout(one(mug, checkoutLimits.perCustomer), { ip: '2001:db8:1:3::2' })).body.error).toBe(
+			'per_customer_limit',
+		);
+		expect(rows('SELECT DISTINCT ip FROM checkouts ORDER BY ip')).toEqual([
+			{ ip: '2001:db8:1:2::/64' },
+			{ ip: '2001:db8:1:3::/64' },
+		]);
+		// and the tries: 6 from the first /64 so far
+		for (let i = 0; i < checkoutLimits.rate.max - 6; i++)
+			expect((await checkout({}, { ip: `2001:db8:1:2:${i + 1}::` })).status).toBe(400);
+		expect((await checkout({}, { ip: '2001:db8:1:2::abcd' })).body).toEqual({ error: 'too_many' });
+		expect((await checkout({}, { ip: '2001:db8:1:4::1' })).status).toBe(400);
+
+		expect((await checkout(one(mug), { ip: '::ffff:203.0.113.5' })).status).toBe(201);
+		expect(rows(`SELECT ip FROM checkouts WHERE ip LIKE '203.%'`)).toEqual([{ ip: '203.0.113.5' }]);
+	});
+
+	it('ignores X-Forwarded-For without trustProxy: the connection’s address is the customer’s', async () => {
+		const { app, product, rows } = await start(configWith({ trustProxy: false }));
+		const mug = await product({ title: 'Mug', price: eur(100) });
+		const from = (socket: string, forwarded: string) =>
+			app.request(
+				'/api/shop/checkout',
+				{
+					method: 'POST',
+					headers: { 'content-type': 'application/json', 'x-forwarded-for': forwarded },
+					body: JSON.stringify(one(mug)),
+				},
+				{ incoming: { socket: { remoteAddress: socket } } },
+			);
+		for (let i = 0; i < checkoutLimits.perClient; i++)
+			expect((await from('198.51.100.7', `10.0.0.${i}`)).status).toBe(201);
+		const refused = await from('198.51.100.7', '10.0.0.99');
+		expect(refused.status).toBe(429);
+		expect(await refused.json()).toEqual({ error: 'too_many_pending' });
+		expect((await from('198.51.100.8', '10.0.0.1')).status).toBe(201);
+		expect(rows('SELECT DISTINCT ip FROM checkouts ORDER BY ip')).toEqual([
+			{ ip: '198.51.100.7' },
+			{ ip: '198.51.100.8' },
+		]);
+	});
+
+	it('keeps no address or browser of a guest in the audit log, as a form does not', async () => {
+		const { app, checkout, product, rows, admin } = await start();
+		const mug = await product({ title: 'Mug', price: eur(100) });
+		const res = await app.request('/api/shop/checkout', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.9', 'user-agent': 'Browser/1.0' },
+			body: JSON.stringify(one(mug)),
+		});
+		expect(res.status).toBe(201);
+		expect((await checkout(one(mug), { token: admin, ip: '203.0.113.10' })).status).toBe(201);
+		expect(rows(`SELECT actor_type, ip, user_agent FROM audit_log WHERE action = 'shop.checkout' ORDER BY id`)).toEqual(
+			[
+				{ actor_type: 'anonymous', ip: null, user_agent: null },
+				{ actor_type: 'user', ip: '203.0.113.10', user_agent: null },
+			],
+		);
+	});
+
+	it('tells a caller who may not read the stock no more than whether a few are left', async () => {
+		const hidden = productsWith();
+		hidden.fields = hidden.fields.map((f) =>
+			f.name === 'stock' ? { ...f, access: { read: ({ user }) => user !== null } } : f,
+		) as Collection['fields'];
+		const { checkout, product, send } = await start(configWith({}, hidden));
+		const mug = await product({ title: 'Mug', price: eur(1999), stock: 3 });
+		expect(Object.hasOwn((await send('GET', `/api/products/${mug}`)).body, 'stock')).toBe(false);
+		// whether n are left, for an n up to what one customer may hold, and nothing above it
+		expect((await checkout(one(mug, 4))).body).toEqual({ error: 'out_of_stock', item: 0, product: mug });
+		const above = await checkout(one(mug, checkoutLimits.perCustomer + 1));
+		expect(above.body).toEqual({ error: 'per_customer_limit', item: 0, product: mug, max: checkoutLimits.perCustomer });
+		expect((await checkout(one(mug, 3))).status).toBe(201);
+	});
+
 	it('refuses a body that is too large or is not JSON', async () => {
 		const { checkout, product } = await start();
 		const mug = await product({ title: 'Mug', price: eur(100) });
@@ -549,9 +689,21 @@ describe('who may check out', () => {
 		const [row] = rows('SELECT email, visitor_id FROM checkouts');
 		expect(row.email).toBe(email);
 		expect(typeof row.visitor_id).toBe('string');
+		// a visitor is held to what one customer may hold, from any address
+		const many = await product({ title: 'Many', price: eur(100), stock: 50 });
+		const max = checkoutLimits.perCustomer;
+		expect((await checkout(one(many, max), { token: visitor, ip: '198.51.100.40' })).status).toBe(201);
+		const more = await checkout(one(many, 1), { token: visitor, ip: '198.51.100.41' });
+		expect(more.body).toEqual({ error: 'per_customer_limit', item: 0, product: many, max });
 		// a key for every collection reads them, and so may check out
 		const allKey = (await send('POST', '/api/keys', { name: 'site', access: 'read' }, admin)).body.key as string;
 		expect((await checkout(one(mug), { token: allKey })).status).toBe(201);
+		// a visitor's address and browser are not kept with the checkout's audit row; a key's are
+		expect(rows(`SELECT ip FROM audit_log WHERE action = 'shop.checkout' ORDER BY id`).map((r) => r.ip)).toEqual([
+			null,
+			null,
+			expect.stringMatching(/^10\./),
+		]);
 	});
 
 	it('needs the fields of the price, the title and the variants to be readable', async () => {

@@ -45,7 +45,7 @@ for (const [net, bits] of [
 }
 
 /** The eight 16-bit groups of an IPv6 address that `isIP` accepted. */
-function groups(ip: string): number[] {
+export function groups(ip: string): number[] {
 	let text = ip;
 	const dotted = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
 	if (dotted) {

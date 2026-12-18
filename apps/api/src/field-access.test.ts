@@ -518,82 +518,96 @@ describe('a field with access.read in a checkout', () => {
 
 describe("a field with access.read in a visitor's orders", () => {
 	// GET /api/shop/orders gives a visitor their own orders, past the orders collection's read rule (for admins): a
-	// field rule the owner put on a field it shows still keeps that field from a visitor who fails it
-	it.each(['lines', 'total'])('keeps the %s from a visitor who fails the rule', async (ruled) => {
-		const rule = { read: ({ user }: { user: unknown }) => user !== null };
-		const orders = ordersCollection({ currency: 'EUR' });
-		const sent: string[] = [];
-		const shopApp = createApp({
-			config: defineConfig({
-				email: { from: 'shop@example.test', smtp: { host: 'smtp.example.test', port: 587 } },
-				visitors: { links: { verify: 'https://e.test/v?t={token}', reset: 'https://e.test/r?t={token}' } },
-				collections: [
-					{
-						slug: 'products',
-						useAsTitle: 'title',
-						access: { read: 'public' },
-						fields: [{ name: 'title', type: 'text', required: true }, ...productFields({ currency: 'EUR' })],
+	// field rule the owner put on a field it shows still keeps that field from a visitor who fails it. So does their
+	// data export (GET /api/visitors/me/export), which also holds their email, name and address
+	const hidden = { lines: SECRET, total: String(BUDGET), email: 'buyer@example.test', shippingAddress: 'Secret Lane' };
+	it.each(['lines', 'total', 'email', 'shippingAddress'] as const)(
+		'keeps the %s from a visitor who fails the rule',
+		async (ruled) => {
+			const rule = { read: ({ user }: { user: unknown }) => user !== null };
+			const orders = ordersCollection({ currency: 'EUR' });
+			const sent: string[] = [];
+			const shopApp = createApp({
+				config: defineConfig({
+					email: { from: 'shop@example.test', smtp: { host: 'smtp.example.test', port: 587 } },
+					visitors: { links: { verify: 'https://e.test/v?t={token}', reset: 'https://e.test/r?t={token}' } },
+					collections: [
+						{
+							slug: 'products',
+							useAsTitle: 'title',
+							access: { read: 'public' },
+							fields: [{ name: 'title', type: 'text', required: true }, ...productFields({ currency: 'EUR' })],
+						},
+						{ ...orders, fields: orders.fields.map((f) => (f.name === ruled ? { ...f, access: rule } : f)) },
+					],
+					shop: {
+						products: 'products',
+						orders: 'orders',
+						currency: 'EUR',
+						successUrl: 'https://example.com/thanks',
+						cancelUrl: 'https://example.com/cart',
 					},
-					{ ...orders, fields: orders.fields.map((f) => (f.name === ruled ? { ...f, access: rule } : f)) },
-				],
-				shop: {
-					products: 'products',
-					orders: 'orders',
-					currency: 'EUR',
-					successUrl: 'https://example.com/thanks',
-					cancelUrl: 'https://example.com/cart',
-				},
-			}),
-			db: openDb(':memory:'),
-			env: { STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: 'whsec_x' },
-			sendEmail: async (_smtp, message) => void sent.push(message.text),
-		});
-		const call = async (method: string, path: string, body?: unknown, as?: string) =>
-			shopApp.request(path, {
-				method,
-				headers: { 'content-type': 'application/json', ...(as ? { authorization: `Bearer ${as}` } : {}) },
-				body: body === undefined ? undefined : JSON.stringify(body),
+				}),
+				db: openDb(':memory:'),
+				env: { STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: 'whsec_x' },
+				sendEmail: async (_smtp, message) => void sent.push(message.text),
 			});
-		const json = async (res: Response) => (await res.json()) as Record<string, any>;
-		const admin = (
-			await json(await call('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' }))
-		).token as string;
-		await call('POST', '/api/visitors/signup', { email: 'v@example.test', password: 'visitor-pass-1', profile: {} });
-		await new Promise((resolve) => setImmediate(resolve));
-		await call('POST', '/api/visitors/verify/confirm', {
-			token: decodeURIComponent(sent.at(-1)?.match(/t=([\w%-]+)/)?.[1] ?? ''),
-		});
-		const visitor = (
-			await json(await call('POST', '/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' }))
-		).token as string;
-		const { id: visitorId } = await json(await call('GET', '/api/visitors/me', undefined, visitor));
-		const money = { amount: BUDGET, currency: 'EUR' };
-		const eur100 = { amount: 100, currency: 'EUR' };
-		const made = await call(
-			'POST',
-			'/api/orders?publish=1',
-			{
-				state: 'paid',
-				checkout: 'cs_test_1',
-				email: 'v@example.test',
-				visitor: visitorId,
-				lines: [{ product: 'p1', title: SECRET, quantity: 1, unit: eur100, total: eur100 }],
-				total: money,
-				refunded: { amount: 0, currency: 'EUR' },
-			},
-			admin,
-		);
-		expect(made.status).toBe(201);
+			const call = async (method: string, path: string, body?: unknown, as?: string) =>
+				shopApp.request(path, {
+					method,
+					headers: { 'content-type': 'application/json', ...(as ? { authorization: `Bearer ${as}` } : {}) },
+					body: body === undefined ? undefined : JSON.stringify(body),
+				});
+			const json = async (res: Response) => (await res.json()) as Record<string, any>;
+			const admin = (
+				await json(await call('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' }))
+			).token as string;
+			await call('POST', '/api/visitors/signup', { email: 'v@example.test', password: 'visitor-pass-1', profile: {} });
+			await new Promise((resolve) => setImmediate(resolve));
+			await call('POST', '/api/visitors/verify/confirm', {
+				token: decodeURIComponent(sent.at(-1)?.match(/t=([\w%-]+)/)?.[1] ?? ''),
+			});
+			const visitor = (
+				await json(await call('POST', '/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' }))
+			).token as string;
+			const { id: visitorId } = await json(await call('GET', '/api/visitors/me', undefined, visitor));
+			const money = { amount: BUDGET, currency: 'EUR' };
+			const eur100 = { amount: 100, currency: 'EUR' };
+			const made = await call(
+				'POST',
+				'/api/orders?publish=1',
+				{
+					state: 'paid',
+					checkout: 'cs_test_1',
+					email: 'v@example.test',
+					visitor: visitorId,
+					lines: [{ product: 'p1', title: SECRET, quantity: 1, unit: eur100, total: eur100 }],
+					total: money,
+					refunded: { amount: 0, currency: 'EUR' },
+				},
+				admin,
+			);
+			expect(made.status).toBe(201);
 
-		const res = await call('GET', '/api/shop/orders', undefined, visitor);
-		const text = await res.text();
-		expect(res.status, text).toBe(200);
-		expect(text).not.toContain(ruled === 'lines' ? SECRET : String(BUDGET));
-		const [doc] = JSON.parse(text).docs;
-		expect(doc).not.toHaveProperty(ruled);
-		expect(doc).toHaveProperty('state', 'paid');
-		shopApp.close();
-	});
+			const res = await call('GET', '/api/shop/orders', undefined, visitor);
+			const text = await res.text();
+			expect(res.status, text).toBe(200);
+			expect(text).not.toContain(hidden[ruled]);
+			const [doc] = JSON.parse(text).docs;
+			expect(doc).not.toHaveProperty(ruled);
+			expect(doc).toHaveProperty('state', 'paid');
+
+			// the export too, and a checkout of theirs (which holds the same email, lines and total) is held to the same rule
+			const download = await call('GET', '/api/visitors/me/export', undefined, visitor);
+			const exported = await download.text();
+			expect(download.status, exported).toBe(200);
+			expect(exported).not.toContain(hidden[ruled]);
+			const [one] = JSON.parse(exported).orders;
+			expect(one).not.toHaveProperty(ruled);
+			expect(one).toHaveProperty('state', 'paid');
+			shopApp.close();
+		},
+	);
 });
 
 describe('a flag that is not public', () => {

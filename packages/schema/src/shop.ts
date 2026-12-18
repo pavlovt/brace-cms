@@ -16,6 +16,8 @@ import type { AccessArgs, Collection, CollectionAccess, Config, Field } from './
  * - `confirmation`: email the customer a confirmation. Default: yes when `email` is in the config.
  * - `tax`: let Stripe Tax add tax. Default: false.
  * - `shipping`: ask for a shipping address, in these countries (two capital letters, such as `DE`).
+ * - `maxPerCustomer`: how many of one product or variant whose stock is counted one customer (an address, or a
+ *   signed-in visitor) may hold in their open checkouts at once. Default: 10.
  */
 export interface ShopConfig {
 	products: string;
@@ -28,6 +30,7 @@ export interface ShopConfig {
 	confirmation?: boolean;
 	tax?: boolean;
 	shipping?: { countries: string[] };
+	maxPerCustomer?: number;
 }
 
 /** The states of an order, in the order they usually come. */
@@ -181,6 +184,7 @@ export function checkShop(config: Pick<Config, 'shop' | 'collections' | 'email'>
 		'confirmation',
 		'tax',
 		'shipping',
+		'maxPerCustomer',
 	];
 	for (const key of Object.keys(shop)) {
 		if (!known.includes(key)) throw new Error(`shop: unknown option "${key}"; use ${known.join(', ')}`);
@@ -237,6 +241,13 @@ export function checkShop(config: Pick<Config, 'shop' | 'collections' | 'email'>
 	}
 	if (shop.confirmation === true && !config.email)
 		throw new Error('shop.confirmation needs email in the config, to send the confirmation');
+	if (
+		shop.maxPerCustomer !== undefined &&
+		(!Number.isInteger(shop.maxPerCustomer) ||
+			(shop.maxPerCustomer as number) < 1 ||
+			(shop.maxPerCustomer as number) > 10_000)
+	)
+		throw new Error('shop.maxPerCustomer must be a whole number from 1 to 10000');
 	if (shop.shipping !== undefined) {
 		const countries = isPlain(shop.shipping) ? shop.shipping.countries : undefined;
 		if (!Array.isArray(countries) || !countries.length)

@@ -87,6 +87,36 @@ export function parseRefund(body: unknown): { amount: number | null } | { issues
 	return { amount: typeof amount === 'number' ? amount : null };
 }
 
+/**
+ * The fields of an order a visitor gets: what they bought and paid, never the note, payment, address or email. A
+ * field the owner's rules keep from them (`shown` lacks it) is left out; one the order has no value for is null.
+ * Also the base of the visitor's data export (shop-privacy.ts), which adds the visitor's own email, name and address.
+ */
+export const forVisitor = (doc: Doc, shown: Doc, id: string, createdAt: string) => {
+	const money = (value: unknown) => {
+		const currency = own(value, 'currency');
+		const amount = whole(own(value, 'amount'));
+		return typeof currency === 'string' && amount !== undefined ? { amount, currency } : null;
+	};
+	const text = (value: unknown) => (typeof value === 'string' ? value : null);
+	const kept = (name: string) => !Object.hasOwn(doc, name) || Object.hasOwn(shown, name);
+	const out: Doc = { id, createdAt };
+	if (kept('state')) out.state = text(own(shown, 'state'));
+	for (const name of ['total', 'tax', 'shippingCost', 'refunded']) if (kept(name)) out[name] = money(own(shown, name));
+	if (kept('lines')) {
+		const lines = own(shown, 'lines');
+		out.lines = (Array.isArray(lines) ? lines.filter(isObject) : []).map((line) => ({
+			title: text(own(line, 'title')) ?? '',
+			sku: text(own(line, 'sku')),
+			variant: text(own(line, 'variant')),
+			quantity: whole(own(line, 'quantity')) ?? 0,
+			unit: money(own(line, 'unit')),
+			total: money(own(line, 'total')),
+		}));
+	}
+	return out;
+};
+
 /** Text to find as it is, in a regular expression. */
 const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -450,6 +480,11 @@ export function createShopOrders(
 			const live = entry.live === null ? null : structuredClone(entry.live);
 			let changed = false;
 			for (const line of sold) {
+				// a variant that was gone when the order was paid had nothing taken
+				if (said.includes(stockNote.variantGone(line))) {
+					notes.push(`Stock not put back: ${lineName(line)}: it was not taken when the order was paid`);
+					continue;
+				}
 				// what the webhook could not take, because there was not enough, is not given back
 				const short = said.match(new RegExp(`${literal(stockNote.oversold(line))}(\\d{1,9})`));
 				const quantity = line.quantity - Math.min(line.quantity, short ? Number(short[1]) : 0);
@@ -573,36 +608,6 @@ export function createShopOrders(
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
 		return alone(c, id, () => cancel(c, id));
 	});
-
-	/**
-	 * The fields of an order a visitor gets: what they bought and paid, never the note, payment, address or email. A
-	 * field the owner's rules keep from them (`shown` lacks it) is left out; one the order has no value for is null.
-	 */
-	const forVisitor = (doc: Doc, shown: Doc, id: string, createdAt: string) => {
-		const money = (value: unknown) => {
-			const currency = own(value, 'currency');
-			const amount = whole(own(value, 'amount'));
-			return typeof currency === 'string' && amount !== undefined ? { amount, currency } : null;
-		};
-		const text = (value: unknown) => (typeof value === 'string' ? value : null);
-		const kept = (name: string) => !Object.hasOwn(doc, name) || Object.hasOwn(shown, name);
-		const out: Doc = { id, createdAt };
-		if (kept('state')) out.state = text(own(shown, 'state'));
-		for (const name of ['total', 'tax', 'shippingCost', 'refunded'])
-			if (kept(name)) out[name] = money(own(shown, name));
-		if (kept('lines')) {
-			const lines = own(shown, 'lines');
-			out.lines = (Array.isArray(lines) ? lines.filter(isObject) : []).map((line) => ({
-				title: text(own(line, 'title')) ?? '',
-				sku: text(own(line, 'sku')),
-				variant: text(own(line, 'variant')),
-				quantity: whole(own(line, 'quantity')) ?? 0,
-				unit: money(own(line, 'unit')),
-				total: money(own(line, 'total')),
-			}));
-		}
-		return out;
-	};
 
 	// A deliberate exception to the orders collection's read rule, which is for admins: a visitor reads their own
 	// orders, matched by the id of their account (never an email or anything in the request), in this short form

@@ -1,6 +1,10 @@
 // POST /api/shop/stripe: nothing is believed before Stripe's signature over the raw body checks out; an order is made
 // once per paid session, with the stock taken from both copies of the product, and refunds only ever raise `refunded`.
 import { createHmac } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineConfig, ordersCollection, productFields, type Collection, type Config } from '@brace-cms/schema';
 import { createApp } from './app.ts';
@@ -12,6 +16,7 @@ const KEY = 'sk_test_zqxj-webhook-test-key-1234567890';
 const SECRET = 'whsec_zqxj-webhook-signing-secret-1234567890';
 const START = Date.parse('2026-12-18T10:00:00.000Z');
 const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
 
 const products: Collection = {
 	slug: 'products',
@@ -112,6 +117,15 @@ async function start(
 		const [row] = rows('SELECT id, session, total FROM checkouts WHERE id = ?', body.id);
 		return row as Checkout;
 	};
+	/** Tries to check out, and gives the status: a checkout also ends the checkouts whose time is up. */
+	const tryCheckout = async (items: { product: string; quantity: number }[]) =>
+		(
+			await app.request('/api/shop/checkout', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ items }),
+			})
+		).status;
 	/** Sends a body to the webhook, signed with the secret unless the test says otherwise. */
 	const deliver = async (
 		event: unknown,
@@ -141,7 +155,23 @@ async function start(
 		return { draft: JSON.parse(r.data) as Doc, live: JSON.parse(r.published) as Doc, revision: r.revision as number };
 	};
 	const statusOf = (id: string) => (rows('SELECT status FROM checkouts WHERE id = ?', id)[0]?.status as string) ?? null;
-	return { app, db, env, clock, mails, send, admin, product, checkout, deliver, orders, copies, rows, statusOf };
+	return {
+		app,
+		db,
+		env,
+		clock,
+		mails,
+		send,
+		admin,
+		product,
+		checkout,
+		tryCheckout,
+		deliver,
+		orders,
+		copies,
+		rows,
+		statusOf,
+	};
 }
 
 let events = 0;
@@ -549,6 +579,27 @@ describe('checkout.session.completed', () => {
 		await app.request('/api/shop/stripe');
 		expect(orders()).toHaveLength(0);
 	});
+
+	it('finds the checkout by its own id when the server stopped before saving the session', async () => {
+		const { checkout, product, deliver, orders, copies, rows, statusOf, db } = await start();
+		const mug = await product({ title: 'Mug', price: eur(1999), stock: 5 });
+		const co = await checkout([{ product: mug, quantity: 2 }]);
+		const other = await checkout([{ product: mug, quantity: 1 }]);
+		// as when the process died between Stripe's answer and the write of its session
+		db.prepare('UPDATE checkouts SET session = NULL WHERE id = ?').run(co.id);
+		expect((await deliver(paid(co))).status).toBe(200);
+		expect(orders()).toHaveLength(1);
+		expect(orders()[0].draft.checkout).toBe(co.session);
+		expect(statusOf(co.id)).toBe('completed');
+		expect(rows('SELECT session FROM checkouts WHERE id = ?', co.id)[0].session).toBe(co.session);
+		expect(copies(mug).live.stock).toBe(3);
+		// a session never takes over a checkout that has one of its own
+		const stranger = paid({ ...other, session: 'cs_test_stranger' });
+		expect((await deliver(stranger)).status).toBe(200);
+		expect(orders()).toHaveLength(1);
+		expect(statusOf(other.id)).toBe('pending');
+		expect(rows('SELECT session FROM checkouts WHERE id = ?', other.id)[0].session).toBe(other.session);
+	});
 });
 
 describe('when a write is refused', () => {
@@ -575,6 +626,36 @@ describe('when a write is refused', () => {
 		expect(copies(mug).live.stock).toBe(5);
 		expect(statusOf(co.id)).toBe('completed');
 		expect(errors.mock.calls.flat().join(' ')).toContain('Stock not taken');
+	});
+
+	it('never makes the order without the stock when the product keeps changing: Stripe tries again', async () => {
+		let jam: (() => void) | null = null;
+		const busy: Collection = {
+			...products,
+			hooks: { beforeChange: [{ name: 'busy', handler: ({ data }) => (jam?.(), data) }] },
+		};
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { checkout, product, deliver, orders, copies, rows, statusOf, db } = await start(
+			configWith({ collections: [busy, ordersCollection({ currency: 'EUR' })] }),
+		);
+		const mug = await product({ title: 'Mug', price: eur(1999), stock: 5 });
+		const co = await checkout([{ product: mug, quantity: 2 }]);
+		const held = rows('SELECT * FROM reservations');
+		// someone else saves the product every time the shop's write is about to go in
+		jam = () => db.prepare('UPDATE entries SET revision = revision + 1 WHERE id = ?').run(mug);
+		const res = await deliver(paid(co));
+		expect(res.status).toBe(500);
+		expect(orders()).toHaveLength(0);
+		expect(statusOf(co.id)).toBe('pending');
+		expect(rows('SELECT * FROM reservations')).toEqual(held);
+		expect(copies(mug).live.stock).toBe(5);
+		// Stripe's next try, once it is quiet, makes the order and takes the stock
+		jam = null;
+		expect((await deliver(paid(co))).status).toBe(200);
+		expect(orders()).toHaveLength(1);
+		expect(orders()[0].draft.note).toBeUndefined();
+		expect(copies(mug).live.stock).toBe(3);
+		expect(statusOf(co.id)).toBe('completed');
 	});
 
 	it('saves the order when the orders collection asks for more than the shop fills in, and says so', async () => {
@@ -635,7 +716,7 @@ describe('payments that take time, and sessions that end', () => {
 		const co = await checkout([{ product: mug, quantity: 2 }]);
 		expect((await deliver(paid(co, { payment_status: 'unpaid' }))).status).toBe(200);
 		expect(orders()).toHaveLength(0);
-		expect(statusOf(co.id)).toBe('pending');
+		expect(statusOf(co.id)).toBe('processing');
 		expect(copies(mug).live.stock).toBe(5);
 		// an async event that isn't paid yet doesn't make one either
 		const unpaid = eventOf('checkout.session.async_payment_succeeded', sessionOf(co, { payment_status: 'unpaid' }));
@@ -656,6 +737,116 @@ describe('payments that take time, and sessions that end', () => {
 		expect(rows('SELECT * FROM reservations WHERE checkout_id = ?', failing.id)).toEqual([]);
 		expect(orders()).toHaveLength(1);
 		expect(copies(mug).live.stock).toBe(3);
+	});
+
+	it('holds the stock of a payment that takes days past the 35 minutes, until it succeeds', async () => {
+		const { checkout, tryCheckout, product, deliver, orders, copies, rows, statusOf, clock } = await start();
+		const mug = await product({ title: 'Mug', price: eur(1999), stock: 3 });
+		const co = await checkout([{ product: mug, quantity: 2 }]);
+		const res = await deliver(paid(co, { payment_status: 'unpaid' }));
+		expect(res.status, res.text).toBe(200);
+		expect(statusOf(co.id)).toBe('processing');
+		const [audit] = rows(`SELECT details FROM audit_log WHERE action = 'shop.checkout_processing'`);
+		expect(JSON.parse(audit.details)).toMatchObject({ session: co.session });
+		// days later, with the sweep of each checkout run meanwhile, the 2 are still held for it
+		clock.now += 3 * DAY;
+		expect(await tryCheckout([{ product: mug, quantity: 2 }])).toBe(409);
+		expect(statusOf(co.id)).toBe('processing');
+		expect(rows('SELECT quantity FROM reservations WHERE checkout_id = ?', co.id)).toEqual([{ quantity: 2 }]);
+		// the bank pays: the order, and no oversold
+		expect((await deliver(eventOf('checkout.session.async_payment_succeeded', sessionOf(co)))).status).toBe(200);
+		expect(orders()).toHaveLength(1);
+		expect(orders()[0].draft.note).toBeUndefined();
+		expect(copies(mug).live.stock).toBe(1);
+		expect(statusOf(co.id)).toBe('completed');
+		expect(rows('SELECT * FROM reservations')).toEqual([]);
+	});
+
+	it('frees the stock of a payment that takes days when it fails, or after 14 days', async () => {
+		const { checkout, tryCheckout, product, deliver, orders, copies, rows, statusOf, clock } = await start();
+		const mug = await product({ title: 'Mug', price: eur(1999), stock: 3 });
+		const failing = await checkout([{ product: mug, quantity: 2 }]);
+		expect((await deliver(paid(failing, { payment_status: 'unpaid' }))).status).toBe(200);
+		clock.now += DAY;
+		const failed = eventOf('checkout.session.async_payment_failed', sessionOf(failing, { payment_status: 'unpaid' }));
+		expect((await deliver(failed)).status).toBe(200);
+		expect(statusOf(failing.id)).toBe('failed');
+		expect(rows('SELECT * FROM reservations WHERE checkout_id = ?', failing.id)).toEqual([]);
+
+		const slow = await checkout([{ product: mug, quantity: 3 }]);
+		expect((await deliver(paid(slow, { payment_status: 'unpaid' }))).status).toBe(200);
+		clock.now += 14 * DAY - MINUTE;
+		expect(await tryCheckout([{ product: mug, quantity: 1 }])).toBe(409);
+		expect(statusOf(slow.id)).toBe('processing');
+		clock.now += MINUTE;
+		expect(await tryCheckout([{ product: mug, quantity: 3 }])).toBe(201);
+		expect(statusOf(slow.id)).toBe('expired');
+		expect(orders()).toHaveLength(0);
+		expect(copies(mug).live.stock).toBe(3);
+	});
+
+	it('lets a database made before processing checkouts have them, keeping its checkouts and reservations', async () => {
+		const dir = mkdtempSync(join(tmpdir(), 'brace-shop-'));
+		const path = join(dir, 'old.db');
+		try {
+			const old = new DatabaseSync(path);
+			old.exec(`
+				PRAGMA foreign_keys = ON;
+				CREATE TABLE checkouts (
+					id TEXT PRIMARY KEY,
+					session TEXT UNIQUE,
+					status TEXT NOT NULL CHECK (status IN ('pending', 'completed', 'expired', 'failed')),
+					site TEXT,
+					email TEXT,
+					visitor_id TEXT,
+					ip TEXT,
+					lines TEXT NOT NULL CHECK (json_valid(lines)),
+					total INTEGER NOT NULL,
+					currency TEXT NOT NULL,
+					payment_intent TEXT,
+					order_id TEXT,
+					created_at TEXT NOT NULL,
+					expires_at TEXT NOT NULL,
+					completed_at TEXT
+				);
+				CREATE INDEX checkouts_status ON checkouts (status, expires_at);
+				CREATE TABLE reservations (
+					checkout_id TEXT NOT NULL REFERENCES checkouts (id) ON DELETE CASCADE,
+					product TEXT NOT NULL,
+					variant TEXT NOT NULL DEFAULT '',
+					quantity INTEGER NOT NULL CHECK (quantity > 0),
+					expires_at TEXT NOT NULL,
+					PRIMARY KEY (checkout_id, product, variant)
+				);
+				INSERT INTO checkouts (id, session, status, lines, total, currency, created_at, expires_at)
+					VALUES ('c1', 'cs_test_old', 'pending', '[]', 100, 'EUR', '2026-12-18T10:00:00.000Z', '2026-12-18T10:35:00.000Z');
+				INSERT INTO reservations (checkout_id, product, quantity, expires_at) VALUES ('c1', 'p1', 2, '2026-12-18T10:35:00.000Z');
+			`);
+			old.close();
+			const db = openDb(path);
+			try {
+				db.prepare(`UPDATE checkouts SET status = 'processing' WHERE id = 'c1'`).run();
+				expect(db.prepare('SELECT id, session, status FROM checkouts').all()).toEqual([
+					{ id: 'c1', session: 'cs_test_old', status: 'processing' },
+				]);
+				expect(db.prepare('SELECT checkout_id, quantity FROM reservations').all()).toEqual([
+					{ checkout_id: 'c1', quantity: 2 },
+				]);
+				expect(() => db.prepare(`UPDATE checkouts SET status = 'other' WHERE id = 'c1'`).run()).toThrow();
+				const indexes = db
+					.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'checkouts'`)
+					.all();
+				expect(indexes.map((i) => i.name)).toEqual(expect.arrayContaining(['checkouts_status', 'checkouts_ip']));
+				// the reservations still belong to it
+				db.prepare(`DELETE FROM checkouts WHERE id = 'c1'`).run();
+				expect(db.prepare('SELECT * FROM reservations').all()).toEqual([]);
+				expect(db.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 });
+			} finally {
+				db.close();
+			}
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 
 	it('frees the stock of an expired session at once', async () => {
@@ -686,6 +877,107 @@ describe('payments that take time, and sessions that end', () => {
 		expect((await deliver(eventOf('checkout.session.async_payment_failed', sessionOf(co)))).status).toBe(200);
 		expect(statusOf(co.id)).toBe('completed');
 		expect(orders()).toHaveLength(1);
+	});
+});
+
+describe('the copies of a product the stock is taken from', () => {
+	it('keeps the product’s publishedAt and publish history, and tells webhooks of the live change', async () => {
+		const { checkout, product, deliver, copies, rows, db, send, admin } = await start();
+		const hook = await send(
+			'POST',
+			'/api/webhooks',
+			{ name: 'sync', url: 'https://hooks.example/products', events: ['entry.publish'] },
+			admin,
+		);
+		expect(hook.status, hook.text).toBe(201);
+		const mug = await product({ title: 'Mug', price: eur(1999), stock: 5 });
+		const published = '2026-01-01T00:00:00.000Z';
+		db.prepare('UPDATE entries SET published_at = ? WHERE id = ?').run(published, mug);
+		const kinds = () =>
+			rows('SELECT kind FROM versions WHERE collection = ? AND entry_id = ? ORDER BY id', 'products', mug).map(
+				(r) => r.kind,
+			);
+		const before = kinds();
+		const co = await checkout([{ product: mug, quantity: 2 }]);
+		expect((await deliver(paid(co))).status).toBe(200);
+		expect(copies(mug).live.stock).toBe(3);
+		// a sale is not a publish: the product keeps its place in a list sorted by publishedAt
+		expect(rows('SELECT published_at FROM entries WHERE id = ?', mug)[0].published_at).toBe(published);
+		expect((await send('GET', `/api/products/${mug}`)).body.publishedAt).toBe(published);
+		// and the publish history, which keeps 50, isn't filled by sales: the draft's change is a save
+		expect(kinds()).toEqual([...before, 'save']);
+		// the public copy did change, so a site built from it hears of it
+		const payloads = rows(`SELECT payload FROM webhook_deliveries WHERE event = 'entry.publish'`).map((r) =>
+			JSON.parse(r.payload),
+		);
+		expect(payloads.filter((p) => p.collection === 'products' && p.id === mug)).toHaveLength(2);
+		// an editor's publish is as it was
+		expect((await send('POST', `/api/products/${mug}/publish`, undefined, admin)).status).toBe(200);
+		expect(rows('SELECT published_at FROM entries WHERE id = ?', mug)[0].published_at).not.toBe(published);
+		expect(kinds().at(-1)).toBe('publish');
+	});
+
+	it('checks the live copy as a save is; a field a hook works out stays the draft’s until the next publish', async () => {
+		const derived: Collection = {
+			...products,
+			fields: [...products.fields, { name: 'soldOut', type: 'boolean' }],
+			hooks: {
+				beforeChange: [{ name: 'soldOut', handler: ({ data }) => ({ ...data, soldOut: data.stock === 0 }) }],
+			},
+		};
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { checkout, product, deliver, orders, copies, db } = await start(
+			configWith({ collections: [derived, ordersCollection({ currency: 'EUR' })] }),
+		);
+		const mug = await product({ title: 'Mug', price: eur(1999), stock: 1 });
+		const co = await checkout([{ product: mug, quantity: 1 }]);
+		expect((await deliver(paid(co))).status).toBe(200);
+		expect(copies(mug).draft).toMatchObject({ stock: 0, soldOut: true });
+		expect(copies(mug).live).toMatchObject({ stock: 0, soldOut: false });
+
+		// a live copy that no longer passes the collection's checks is not written as it is
+		const pen = await product({ title: 'Pen', price: eur(500), stock: 4 });
+		const live = { ...copies(pen).live, title: 5 };
+		db.prepare('UPDATE entries SET published = ? WHERE id = ?').run(JSON.stringify(live), pen);
+		const second = await checkout([{ product: pen, quantity: 1 }]);
+		expect((await deliver(paid(second))).status).toBe(200);
+		expect(orders()[1].draft.note).toBe('Stock not taken: the products could not be saved (invalid)');
+		expect(copies(pen).live).toEqual(live);
+	});
+
+	it('notes a variant that is gone when the payment comes, and cancelling puts none back for it', async () => {
+		const { checkout, product, deliver, orders, copies, send, admin } = await start();
+		const shirt = await product({
+			title: 'Shirt',
+			price: eur(2500),
+			variants: [
+				{ name: 'S', stock: 4 },
+				{ name: 'L', stock: 5 },
+			],
+		});
+		const co = await checkout([
+			{ product: shirt, variant: 'L', quantity: 2 },
+			{ product: shirt, variant: 'S', quantity: 1 },
+		]);
+		const before = copies(shirt);
+		const large = before.draft.variants[1];
+		// L is taken off the shop, and published, before the payment comes
+		const withoutL = { ...before.draft, variants: [before.draft.variants[0]] };
+		expect((await send('PATCH', `/api/products/${shirt}?publish=1`, withoutL, admin)).status).toBe(200);
+		expect((await deliver(paid(co))).status).toBe(200);
+		const [order] = orders();
+		expect(order.draft.note).toBe('Stock not taken: Shirt (L): the variant is gone');
+		expect(copies(shirt).live.variants.map((v: Doc) => v.stock)).toEqual([3]);
+		// L comes back as it was, the same row
+		const withL = { ...copies(shirt).draft, variants: [...copies(shirt).draft.variants, large] };
+		expect((await send('PATCH', `/api/products/${shirt}?publish=1`, withL, admin)).status).toBe(200);
+		expect(copies(shirt).live.variants[1].id).toBe(large.id);
+		const cancelled = await send('POST', `/api/shop/orders/${order.id}/cancel`, {}, admin);
+		expect(cancelled.status, cancelled.text).toBe(200);
+		// S goes back; L, never taken, does not
+		expect(copies(shirt).live.variants.map((v: Doc) => v.stock)).toEqual([4, 5]);
+		expect(copies(shirt).draft.variants.map((v: Doc) => v.stock)).toEqual([4, 5]);
+		expect(cancelled.body.notes).toContain('Stock not put back: Shirt (L): it was not taken when the order was paid');
 	});
 });
 
@@ -746,6 +1038,46 @@ describe('charge.refunded', () => {
 		expect(cancelled.status, cancelled.text).toBe(200);
 		expect((await deliver(refundOf(`pi_${co.session}`, 1999, { refunded: true }))).status).toBe(200);
 		expect(orders()[0].draft).toMatchObject({ state: 'cancelled', refunded: eur(1999) });
+	});
+
+	it('asks Stripe to send a refund again while the order of its checkout is not made yet', async () => {
+		let down = true;
+		const hooked: Collection = {
+			...ordersCollection({ currency: 'EUR' }),
+			hooks: {
+				afterChange: [
+					{
+						name: 'erp',
+						onError: 'abort',
+						handler: () => {
+							if (down) throw new Error('the ERP is down');
+						},
+					},
+				],
+			},
+		};
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { checkout, product, deliver, orders, clock } = await start(configWith({ collections: [products, hooked] }));
+		const mug = await product({ title: 'Mug', price: eur(1999) });
+		const co = await checkout([{ product: mug, quantity: 1 }]);
+		const pi = `pi_${co.session}`;
+		expect((await deliver(paid(co))).status).toBe(500);
+		// refunded in Stripe's dashboard while the order still fails: not lost, Stripe sends it again
+		const refund = refundOf(pi, 1999, { amount: 1999, refunded: true, metadata: { checkout: co.id } });
+		expect((await deliver(refund)).status).toBe(500);
+		down = false;
+		expect((await deliver(paid(co))).status).toBe(200);
+		expect(orders()[0].draft.refunded).toEqual(eur(0));
+		expect((await deliver(refund)).status).toBe(200);
+		expect(orders()[0].draft).toMatchObject({ refunded: eur(1999), state: 'refunded' });
+
+		// past Stripe's three days of trying, a checkout that never made an order is let go
+		down = true;
+		const stuck = await checkout([{ product: mug, quantity: 1 }]);
+		expect((await deliver(paid(stuck))).status).toBe(500);
+		clock.now += 4 * DAY;
+		const late = refundOf(`pi_${stuck.session}`, 1999, { metadata: { checkout: stuck.id } });
+		expect((await deliver(late)).status).toBe(200);
 	});
 });
 

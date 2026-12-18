@@ -1,6 +1,7 @@
 // The shop's Stripe webhook. `POST /api/shop/stripe` believes nothing before Stripe's signature over the raw body checks
 // out. A paid Checkout Session then makes the order, once: one transaction writes the order, takes the stock from the
-// products and claims the checkout. A refunded charge raises the order's `refunded`. See docs/guide/shop.md, "Webhook".
+// products and claims the checkout; one whose payment takes days makes its checkout `processing` until then. A refunded
+// charge raises the order's `refunded`. See docs/guide/shop.md, "Webhook".
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { Hono, type Context } from 'hono';
@@ -9,7 +10,7 @@ import { formatMoney, type Collection, type ShopConfig } from '@brace-cms/schema
 import { note } from './audit.ts';
 import { transaction } from './db.ts';
 import type { Message } from './email.ts';
-import type { CheckoutLine } from './shop.ts';
+import { checkoutLimits, type CheckoutLine } from './shop.ts';
 
 export const webhookLimits = {
 	/** Of a request; Stripe's events are a few KB. Refused before more is read. */
@@ -21,6 +22,11 @@ export const webhookLimits = {
 	signatures: 8,
 	/** Writes of one event tried again when a product changed meanwhile. */
 	tries: 3,
+	/**
+	 * How long a refund that names a checkout whose order isn't made yet is answered 500, so that Stripe sends it again
+	 * once the order is there: about as long as Stripe tries (three days), counted from the checkout.
+	 */
+	refundWaitMs: 3 * 86_400_000,
 };
 
 type Doc = Record<string, unknown>;
@@ -52,7 +58,7 @@ export type ShopEntries = {
 type CheckoutRow = {
 	id: string;
 	session: string | null;
-	status: 'pending' | 'completed' | 'expired' | 'failed';
+	status: 'pending' | 'processing' | 'completed' | 'expired' | 'failed';
 	site: string | null;
 	email: string | null;
 	visitor_id: string | null;
@@ -61,6 +67,7 @@ type CheckoutRow = {
 	currency: string;
 	payment_intent: string | null;
 	order_id: string | null;
+	created_at: string;
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -98,6 +105,9 @@ export const lineName = (line: Pick<CheckoutLine, 'title' | 'variant'>) =>
  */
 export const stockNote = {
 	deleted: (line: Pick<CheckoutLine, 'title' | 'variant'>) => `Stock not taken: ${lineName(line)} has been deleted`,
+	/** The variant's row is gone from the product (or its name is on two rows), so which one was sold can't be told. */
+	variantGone: (line: Pick<CheckoutLine, 'title' | 'variant'>) =>
+		`Stock not taken: ${lineName(line)}: the variant is gone`,
 	/** Followed by how many were missing. */
 	oversold: (line: Pick<CheckoutLine, 'title' | 'variant'>) => `Oversold: ${lineName(line)} short by `,
 	refused: 'Stock not taken: the products could not be saved',
@@ -177,8 +187,15 @@ export function createShopWebhook(
 	// a checkout that ended (expired, failed) is still claimed: the money was taken
 	const claim = db.prepare(
 		`UPDATE checkouts SET status = 'completed', ip = NULL, payment_intent = ?, order_id = ?, completed_at = ?
-		 WHERE id = ? AND status IN ('pending', 'expired', 'failed')`,
+		 WHERE id = ? AND status IN ('pending', 'processing', 'expired', 'failed')`,
 	);
+	// the server stopped between Stripe's answer and saving the session: the checkout is found by its own id
+	const bindSession = db.prepare('UPDATE checkouts SET session = ? WHERE id = ? AND session IS NULL');
+	// a bank debit on its way: its stock stays held, past the session's end, until it is paid or fails
+	const toProcessing = db.prepare(
+		`UPDATE checkouts SET status = 'processing', ip = NULL, expires_at = ? WHERE id = ? AND status IN ('pending', 'expired')`,
+	);
+	const holdUntil = db.prepare('UPDATE reservations SET expires_at = ? WHERE checkout_id = ?');
 	const unclaim = db.prepare(
 		`UPDATE checkouts SET status = ?, payment_intent = NULL, order_id = NULL, completed_at = NULL
 		 WHERE id = ? AND status = 'completed' AND order_id = ?`,
@@ -190,8 +207,24 @@ export function createShopWebhook(
 	const release = db.prepare('DELETE FROM reservations WHERE checkout_id = ?');
 	const expire = db.prepare(`UPDATE checkouts SET status = 'expired', ip = NULL WHERE id = ? AND status = 'pending'`);
 	const failPayment = db.prepare(
-		`UPDATE checkouts SET status = 'failed', ip = NULL WHERE id = ? AND status IN ('pending', 'expired')`,
+		`UPDATE checkouts SET status = 'failed', ip = NULL WHERE id = ? AND status IN ('pending', 'processing', 'expired')`,
 	);
+
+	/**
+	 * The checkout of a Stripe session: by the session, else, when the server stopped before saving it, by the id the
+	 * session was opened with (`client_reference_id`, `metadata.checkout`), only for a checkout that has no session yet,
+	 * which it then gets. The event is signed, and only this server knows the id.
+	 */
+	const checkoutOf = (sessionId: string, session: unknown) => {
+		const row = bySession.get(sessionId) as CheckoutRow | undefined;
+		if (row) return row;
+		const named = own(session, 'client_reference_id') ?? own(own(session, 'metadata'), 'checkout');
+		if (typeof named !== 'string') return undefined;
+		const found = byId.get(named) as CheckoutRow | undefined;
+		if (!found || found.session !== null) return undefined;
+		if (bindSession.run(sessionId, found.id).changes !== 1) return undefined;
+		return { ...found, session: sessionId };
+	};
 
 	/** The lines a checkout stored; it wrote them itself, but they are read as carefully as Stripe's. */
 	const linesOf = (row: CheckoutRow): CheckoutLine[] => {
@@ -217,14 +250,14 @@ export function createShopWebhook(
 				? rows.filter((row) => row.name === line.variantId!.slice('name:'.length))
 				: rows.filter((row) => row.id === line.variantId);
 			// gone, or two rows of the name: which one was sold can't be told
-			if (found.length !== 1) return { changed: false, short: 0 };
+			if (found.length !== 1) return { changed: false, short: 0, gone: true };
 			target = found[0];
 		}
 		const stock = own(target, 'stock');
-		if (!Number.isSafeInteger(stock) || (stock as number) < 0) return { changed: false, short: 0 };
+		if (!Number.isSafeInteger(stock) || (stock as number) < 0) return { changed: false, short: 0, gone: false };
 		const left = (stock as number) - line.quantity;
 		target.stock = Math.max(0, left);
-		return { changed: left !== stock, short: Math.max(0, -left) };
+		return { changed: left !== stock, short: Math.max(0, -left), gone: false };
 	};
 
 	/**
@@ -250,11 +283,19 @@ export function createShopWebhook(
 			let draftChanged = false;
 			let liveChanged = false;
 			for (const line of sold) {
-				const fromDraft = take(draft, line);
-				draftChanged ||= fromDraft.changed;
-				const fromLive = live ? take(live, line) : fromDraft;
-				if (live) liveChanged ||= fromLive.changed;
-				if (fromLive.short) notes.push(`${stockNote.oversold(line)}${fromLive.short}`);
+				// the copy that was sold (the live one, else the draft) says whether the variant is still there; when
+				// it isn't, neither copy is touched, and cancelling reads the note and puts none back
+				const taken = take(live ?? draft, line);
+				if (taken.gone) {
+					notes.push(stockNote.variantGone(line));
+					continue;
+				}
+				if (taken.short) notes.push(`${stockNote.oversold(line)}${taken.short}`);
+				if (!live) draftChanged ||= taken.changed;
+				else {
+					liveChanged ||= taken.changed;
+					draftChanged = take(draft, line).changed || draftChanged;
+				}
 			}
 			if (draftChanged || liveChanged)
 				writes.push({
@@ -388,8 +429,14 @@ export function createShopWebhook(
 			}
 			// a product changed while the hooks ran: once more, from what it is now
 			if (outcome.status === 409 && outcome.body.error === 'conflict' && attempt < webhookLimits.tries) continue;
-			// a product's hook refused: the order is made without the stock rather than not at all
-			if (stockRefused === null && stock.writes.length && outcome.body.collection === products.slug) {
+			// a product's hook or checks refused: the order is made without the stock rather than not at all. Never for a
+			// product that kept changing (a conflict, all tries spent): the stock is there to take, so Stripe tries again
+			if (
+				stockRefused === null &&
+				stock.writes.length &&
+				outcome.body.collection === products.slug &&
+				outcome.body.error !== 'conflict'
+			) {
 				console.error(
 					`brace-cms: the stock of checkout ${row.id} could not be taken, the order is made without: ${words}`,
 				);
@@ -461,9 +508,7 @@ export function createShopWebhook(
 		const sessionId = idOf(own(session, 'id'), 'cs');
 		if (!sessionId || !isObject(session)) return ignored(type, 'unreadable');
 		const payment = own(session, 'payment_status');
-		// a payment that takes days (a bank debit) is `unpaid` until async_payment_succeeded
-		if (payment !== 'paid' && payment !== 'no_payment_required') return ignored(type, 'not_paid_yet');
-		const row = bySession.get(sessionId) as CheckoutRow | undefined;
+		const row = checkoutOf(sessionId, session);
 		// another integration's session on the same Stripe account
 		if (!row) return ignored(type, 'unknown_session');
 		const reference = own(session, 'client_reference_id');
@@ -472,6 +517,24 @@ export function createShopWebhook(
 			return ignored(type, 'mismatch');
 		}
 		if (row.status === 'completed') return ignored(type, 'duplicate');
+		if (payment !== 'paid' && payment !== 'no_payment_required') {
+			// a payment that takes days (a bank debit) is `unpaid` until async_payment_succeeded: its checkout is
+			// `processing`, and holds its stock until then, or async_payment_failed, or the end of processingMs
+			if (type !== 'checkout.session.completed' || payment !== 'unpaid') return ignored(type, 'not_paid_yet');
+			const until = iso(now() + checkoutLimits.processingMs);
+			const changed = transaction(db, () => {
+				const done = Number(toProcessing.run(until, row.id).changes);
+				if (done) holdUntil.run(until, row.id);
+				return done;
+			});
+			if (!changed) return ignored(type, row.status);
+			return {
+				action: 'shop.checkout_processing',
+				collection: 'shop',
+				entryId: row.id,
+				details: { session: sessionId },
+			};
+		}
 		const order = await placeOrder(row, session);
 		if (!order) return ignored(type, 'duplicate');
 		if (order.notes.length)
@@ -492,7 +555,7 @@ export function createShopWebhook(
 	const ended = (type: string, session: unknown, to: 'expired' | 'failed'): Answer => {
 		const sessionId = idOf(own(session, 'id'), 'cs');
 		if (!sessionId) return ignored(type, 'unreadable');
-		const row = bySession.get(sessionId) as CheckoutRow | undefined;
+		const row = checkoutOf(sessionId, session);
 		if (!row) return ignored(type, 'unknown_session');
 		const changed = transaction(db, () => {
 			const done = Number((to === 'expired' ? expire : failPayment).run(row.id).changes);
@@ -519,6 +582,16 @@ export function createShopWebhook(
 			const named = own(own(charge, 'metadata'), 'checkout');
 			const found = typeof named === 'string' ? (byId.get(named) as CheckoutRow | undefined) : undefined;
 			if (found?.status === 'completed' && found.payment_intent === null) row = found;
+			// its order isn't made yet (the paid event still fails, and Stripe tries it again): this one is tried again
+			// too, or the order would be made with nothing refunded. Not past Stripe's days of trying
+			else if (
+				found &&
+				found.status !== 'completed' &&
+				Date.parse(found.created_at) > now() - webhookLimits.refundWaitMs
+			)
+				throw new Error(
+					`a refund came for checkout ${found.id}, whose order is not made yet; Stripe will send it again`,
+				);
 		}
 		if (!row?.order_id || row.status !== 'completed') return ignored(type, 'unknown_payment');
 		const orderId = row.order_id;

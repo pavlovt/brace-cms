@@ -311,11 +311,12 @@ export function openDb(
 		CREATE INDEX IF NOT EXISTS submissions_form ON submissions (form, site, created_at);
 		-- the shop's checkouts: one per Stripe Checkout session opened, with its lines priced from the database. Its id
 		-- is Stripe's client_reference_id, metadata.checkout and Idempotency-Key; session is Stripe's cs_ id, once it
-		-- answered. ip is kept only while it is pending, for the cap of open checkouts per address
+		-- answered. ip is kept only while it is pending, for the cap of open checkouts per address. processing: Stripe
+		-- took a payment that takes days (a bank debit), whose stock stays held until it is paid or fails
 		CREATE TABLE IF NOT EXISTS checkouts (
 			id TEXT PRIMARY KEY,
 			session TEXT UNIQUE,
-			status TEXT NOT NULL CHECK (status IN ('pending', 'completed', 'expired', 'failed')),
+			status TEXT NOT NULL CHECK (status IN ('pending', 'processing', 'completed', 'expired', 'failed')),
 			site TEXT,
 			email TEXT,
 			visitor_id TEXT,
@@ -588,6 +589,36 @@ function migrate(db: DatabaseSync) {
 	const keyColumns = db.prepare(`SELECT name FROM pragma_table_info('api_keys')`).all() as { name: string }[];
 	if (!keyColumns.some((c) => c.name === 'environment'))
 		db.exec('ALTER TABLE api_keys ADD COLUMN environment INTEGER NOT NULL DEFAULT 0');
+	// 0.38 and before had no `processing` checkouts. A CHECK can't be altered, so the table is made again from its own
+	// text (with any column added since), its rows copied, and its indexes made again; foreign keys are off meanwhile,
+	// or dropping it would delete the reservations that point to it
+	const checkouts = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'checkouts'`).get() as
+		| { sql: string }
+		| undefined;
+	const oldCheck = `CHECK (status IN ('pending', 'completed', 'expired', 'failed'))`;
+	if (checkouts?.sql.includes(oldCheck)) {
+		const indexes = db
+			.prepare(`SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'checkouts' AND sql IS NOT NULL`)
+			.all() as { sql: string }[];
+		const made = checkouts.sql
+			.replace(oldCheck, `CHECK (status IN ('pending', 'processing', 'completed', 'expired', 'failed'))`)
+			.replace(/^CREATE TABLE (?:IF NOT EXISTS )?"?checkouts"?/, 'CREATE TABLE checkouts_new');
+		db.exec('PRAGMA foreign_keys = OFF');
+		try {
+			db.exec('BEGIN');
+			db.exec(made);
+			db.exec('INSERT INTO checkouts_new SELECT * FROM checkouts');
+			db.exec('DROP TABLE checkouts');
+			db.exec('ALTER TABLE checkouts_new RENAME TO checkouts');
+			for (const index of indexes) db.exec(index.sql);
+			db.exec('COMMIT');
+		} catch (e) {
+			if (db.isTransaction) db.exec('ROLLBACK');
+			throw e;
+		} finally {
+			db.exec('PRAGMA foreign_keys = ON');
+		}
+	}
 }
 
 export interface Row {

@@ -2,6 +2,7 @@
 // reserves the stock in one SQLite transaction and opens a Stripe Checkout session, whose page the customer pays on.
 // The order is made later, from Stripe's signed webhook; a checkout makes none.
 import { randomUUID } from 'node:crypto';
+import { isIP } from 'node:net';
 import type { DatabaseSync } from 'node:sqlite';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -9,6 +10,7 @@ import type { Collection, Issues, ShopConfig } from '@brace-cms/schema';
 import { note } from './audit.ts';
 import { batchSize, inBatches } from './db.ts';
 import { createSlidingLimiter } from './limits.ts';
+import { groups } from './safe-fetch.ts';
 
 /** Where checkout sessions are opened: fixed here, never taken from the config, stored data or a request. */
 const stripeSessions = 'https://api.stripe.com/v1/checkout/sessions';
@@ -22,10 +24,20 @@ export const checkoutLimits = {
 	bodyBytes: 16 * 1024,
 	/** How long stock stays reserved: longer than the Stripe session, so it can't be paid for once released. */
 	reserveMs: 35 * 60_000,
+	/**
+	 * How long a checkout whose payment takes days (a bank debit: `processing`) holds its stock, from when Stripe said
+	 * it was submitted. The webhook sets it; the sweep ends it.
+	 */
+	processingMs: 14 * 86_400_000,
 	/** The life of the Stripe session; Stripe's least is 30 minutes, and one more keeps a clock a little ahead out of it. */
 	sessionSeconds: 31 * 60,
 	/** Open (pending) checkouts per address and per signed-in visitor. API keys and users aren't counted. */
 	perClient: 5,
+	/**
+	 * Of one product or variant whose stock is counted, what one address or visitor may hold in its open checkouts,
+	 * unless `shop.maxPerCustomer` says otherwise. Not taken from the stock, so the answer tells nothing of it.
+	 */
+	perCustomer: 10,
 	/** Open checkouts in all, so strangers together can't hold every product's stock for long. */
 	pending: 500,
 	/** Tries per address, for callers without an API key or a user's session. */
@@ -129,6 +141,24 @@ export function successUrlOf(url: string) {
 	return `${base}${join}session_id={CHECKOUT_SESSION_ID}${rest}`;
 }
 
+/**
+ * Who a stranger is, for their limits: an IPv4 address as it is, an IPv6 one by its /64 (one customer's network
+ * usually has a whole /64, and picks any address in it), and an IPv4 address inside IPv6 (`::ffff:a.b.c.d`) as itself.
+ */
+export function clientOf(address: string | null): string | null {
+	if (!address) return null;
+	const ip = address.split('%')[0];
+	if (isIP(ip) === 4) return ip;
+	if (isIP(ip) !== 6) return address.slice(0, 100);
+	const g = groups(ip);
+	if (g.slice(0, 5).every((n) => n === 0) && g[5] === 0xffff)
+		return `${g[6] >> 8}.${g[6] & 255}.${g[7] >> 8}.${g[7] & 255}`;
+	return `${g
+		.slice(0, 4)
+		.map((n) => n.toString(16))
+		.join(':')}::/64`;
+}
+
 export function createShop(
 	db: DatabaseSync,
 	{
@@ -165,8 +195,10 @@ export function createShop(
 	const limiter = createSlidingLimiter({ ...checkoutLimits.rate, now });
 	const iso = (ms: number) => new Date(ms).toISOString();
 
+	const perCustomer = shop.maxPerCustomer ?? checkoutLimits.perCustomer;
+	// a processing checkout (a bank debit on its way) ends here too, at the end of its longer time
 	const expirePending = db.prepare(
-		`UPDATE checkouts SET status = 'expired', ip = NULL WHERE status = 'pending' AND expires_at <= ?`,
+		`UPDATE checkouts SET status = 'expired', ip = NULL WHERE status IN ('pending', 'processing') AND expires_at <= ?`,
 	);
 	const dropReservations = db.prepare('DELETE FROM reservations WHERE expires_at <= ?');
 	// an address is kept only while its checkout is open, for the cap per address
@@ -183,9 +215,19 @@ export function createShop(
 	const countPendingOf = db.prepare(
 		`SELECT count(*) AS n, min(expires_at) AS first FROM checkouts WHERE status = 'pending' AND expires_at > ? AND visitor_id = ?`,
 	);
+	// what open checkouts hold, and those whose payment is on its way
 	const reserved = db.prepare(
 		`SELECT coalesce(sum(r.quantity), 0) AS n FROM reservations r JOIN checkouts c ON c.id = r.checkout_id
-		 WHERE r.product = ? AND r.variant = ? AND r.expires_at > ? AND c.status = 'pending'`,
+		 WHERE r.product = ? AND r.variant = ? AND r.expires_at > ? AND c.status IN ('pending', 'processing')`,
+	);
+	// what one address or visitor holds of a product in its open checkouts
+	const heldFrom = db.prepare(
+		`SELECT coalesce(sum(r.quantity), 0) AS n FROM reservations r JOIN checkouts c ON c.id = r.checkout_id
+		 WHERE r.product = ? AND r.variant = ? AND r.expires_at > ? AND c.status = 'pending' AND c.ip = ?`,
+	);
+	const heldBy = db.prepare(
+		`SELECT coalesce(sum(r.quantity), 0) AS n FROM reservations r JOIN checkouts c ON c.id = r.checkout_id
+		 WHERE r.product = ? AND r.variant = ? AND r.expires_at > ? AND c.status = 'pending' AND c.visitor_id = ?`,
 	);
 	const insertCheckout = db.prepare(
 		`INSERT INTO checkouts (id, status, site, email, visitor_id, ip, lines, total, currency, created_at, expires_at)
@@ -376,7 +418,7 @@ export function createShop(
 			const caller = c.get('principal' as never) as Caller;
 			// a key or a user is the site's own server or its staff: their address may be shared by many customers
 			const counted = caller.type !== 'key' && caller.type !== 'user' && caller.type !== 'system';
-			const address = addressOf(c);
+			const address = clientOf(addressOf(c));
 			if (counted) {
 				const wait = limiter.hit(address ?? '');
 				if (wait) return c.json({ error: 'too_many' }, 429, { 'retry-after': String(wait) });
@@ -462,14 +504,23 @@ export function createShop(
 						const priced = lineOf(doc, item, i);
 						if ('status' in priced) return priced;
 						if (priced.stock !== null) {
-							const held = (reserved.get(item.product, priced.key, live) as { n: number }).n;
-							if (priced.stock - held < item.quantity) {
-								const body = { error: 'out_of_stock', item: i, product: item.product };
+							const named = (error: string) => {
+								const body = { error, item: i, product: item.product };
+								return item.variant === null ? body : { ...body, variant: item.variant };
+							};
+							// asked before the stock, so no quantity above it tells anything of the stock
+							const mine = Math.max(
+								counted && address ? (heldFrom.get(item.product, priced.key, live, address) as { n: number }).n : 0,
+								visitor ? (heldBy.get(item.product, priced.key, live, visitor.id) as { n: number }).n : 0,
+							);
+							if (((counted && address) || visitor) && mine + item.quantity > perCustomer)
 								return {
 									status: 409,
-									body: item.variant === null ? body : { ...body, variant: item.variant },
+									body: { ...named('per_customer_limit'), max: perCustomer },
 								} satisfies Refusal;
-							}
+							const held = (reserved.get(item.product, priced.key, live) as { n: number }).n;
+							if (priced.stock - held < item.quantity)
+								return { status: 409, body: named('out_of_stock') } satisfies Refusal;
 							holds.push({ product: item.product, key: priced.key, quantity: item.quantity });
 						}
 						lines.push(priced.line);
@@ -514,6 +565,8 @@ export function createShop(
 				action: 'shop.checkout',
 				collection: 'shop',
 				entryId: id,
+				// a guest's or visitor's address is kept with the checkout only while it is open, not for the log's year
+				withoutAddress: counted,
 				details: {
 					session: opened.session,
 					total: outcome.total,
