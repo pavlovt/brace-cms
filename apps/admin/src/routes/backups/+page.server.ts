@@ -14,4 +14,11 @@ export const actions: Actions = {
 		if (!result.ok) return fail(result.status);
 		return { created: result.data.name };
 	},
+	remove: async ({ request }) => {
+		const name = (await request.formData()).get('name');
+		if (typeof name !== 'string') return fail(400);
+		const result = await api(`/api/backups/${encodeURIComponent(name)}`, { method: 'DELETE' });
+		if (!result.ok) return fail(result.status);
+		return { removed: name };
+	},
 };

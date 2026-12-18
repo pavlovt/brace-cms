@@ -85,6 +85,8 @@
 	"unpublished": "Unpublished",
 	"nav_backups": "Backups",
 	"backups_intro": "A backup is a copy of the whole database, made safely while the server runs. Backups are kept in the backups folder next to the database. To restore one, stop brace-cms and put the file in place of the database.",
+	"backup_delete_title": "Delete this backup?",
+	"backup_delete_description": "\"{name}\" is deleted from the backups folder. This cannot be undone.",
 	"back_up_now": "Back up now",
 	"backing_up": "Backing up…",
 	"backup_made": "Backup made",

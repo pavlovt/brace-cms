@@ -114,7 +114,7 @@ test.describe('audit log', () => {
 	});
 });
 
-test('a backup is made and downloaded', async ({ page }) => {
+test('a backup is made, downloaded and deleted after asking', async ({ page }) => {
 	await page.goto('/backups');
 	const before = await page.getByRole('link', { name: /^Download: / }).count();
 	await page.getByRole('button', { name: 'Back up now' }).click();
@@ -130,6 +130,23 @@ test('a backup is made and downloaded', async ({ page }) => {
 	const bytes = Buffer.concat(await (await file.createReadStream()).toArray());
 	// an SQLite database
 	expect(bytes.subarray(0, 15).toString('latin1')).toBe('SQLite format 3');
+
+	// deleting asks first; the others made by tests are left alone, as only this one is named
+	const name = (
+		(await page
+			.getByRole('link', { name: /^Download: / })
+			.first()
+			.getAttribute('aria-label')) ?? ''
+	).replace('Download: ', '');
+	const count = await page.getByRole('link', { name: /^Download: / }).count();
+	await page.getByRole('button', { name: `Delete: ${name}` }).click();
+	const dialog = page.getByRole('alertdialog', { name: 'Delete this backup?' });
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await expect(page.getByRole('link', { name: /^Download: / })).toHaveCount(count);
+	await page.getByRole('button', { name: `Delete: ${name}` }).click();
+	await dialog.getByRole('button', { name: 'Delete' }).click();
+	await expect(toast(page, 'Deleted')).toBeVisible();
+	await expect(page.getByRole('button', { name: `Delete: ${name}` })).toHaveCount(0);
 });
 
 test('the modules page says what each module may do', async ({ page }) => {

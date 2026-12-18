@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.43.0
+
+### Minor Changes
+
+- The Backups page can delete a backup, after asking.
+
 ## 0.42.3
 
 ### Patch Changes

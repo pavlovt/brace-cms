@@ -1,8 +1,19 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
 	import DownloadIcon from '@lucide/svelte/icons/download';
+	import Trash2Icon from '@lucide/svelte/icons/trash-2';
+	import {
+		AlertDialog,
+		AlertDialogContent,
+		AlertDialogHeader,
+		AlertDialogTitle,
+		AlertDialogDescription,
+		AlertDialogFooter,
+		AlertDialogCancel,
+	} from '#lib/components/ui/alert-dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import {
 		Table,
@@ -14,11 +25,13 @@
 	} from '#lib/components/ui/table/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import type { BackupInfo } from './+page.server';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	let busy = $state(false);
+	let pendingDelete = $state<BackupInfo | null>(null);
 
 	let dateFormat = $derived(
 		new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium', timeStyle: 'short' }),
@@ -77,10 +90,38 @@
 							) {
 								DownloadIcon class="size-4"
 							}
+							Button variant=ghost size=icon aria-label="{m.delete()}: {backup.name}" onclick={() => (pendingDelete = backup)} {
+								Trash2Icon class="size-4"
+							}
 						}
 					}
 				} else {
 					TableRow > TableCell colspan={3} class="h-24 text-center text-muted-foreground" '{m.no_backups()}'
+				}
+			}
+		}
+	}
+	AlertDialog open={pendingDelete !== null} onOpenChange={(open) => { if (!open) pendingDelete = null; }} {
+		AlertDialogContent {
+			AlertDialogHeader {
+				AlertDialogTitle '{m.backup_delete_title()}'
+				AlertDialogDescription '{m.backup_delete_description({ name: pendingDelete?.name ?? "" })}'
+			}
+			form(
+				method=POST
+				action="?/remove"
+				use:enhance={() => async ({ result, update }) => {
+					pendingDelete = null;
+					if (result.type === 'success') toast.success(m.deleted());
+					else toast.error(m.something_wrong());
+					if (result.type === 'success' || result.type === 'failure') await invalidateAll();
+					else await update();
+				}}
+			) {
+				input type=hidden name=name value={pendingDelete?.name}
+				AlertDialogFooter {
+					AlertDialogCancel type=button '{m.cancel()}'
+					Button type=submit variant=destructive '{m.delete()}'
 				}
 			}
 		}
