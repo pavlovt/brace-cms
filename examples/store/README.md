@@ -16,10 +16,10 @@ public API and has the same pages:
 | --- | --- | --- |
 | [`cms/`](cms) | The backend: the config, a seed (13 products, 6 posts, 6 pages, 6 FAQs, 19 pictures) and a contact form | 4000 |
 | [`shared/`](shared) | `@store/shared`: what the four sites have in common, so they differ only in the framework: the API client, the cart, rich text, the messages in both languages and one stylesheet | |
-| [`sveltekit/`](sveltekit) | SvelteKit 3, Svelte 5 with runes, `adapter-node` | 5301 |
-| [`next/`](next) | Next.js 16, App Router, server components | 5302 |
-| [`nuxt/`](nuxt) | Nuxt 4, Vue 3 | 5303 |
-| [`angular/`](angular) | Angular 22 with `@angular/ssr`, standalone components, signals, no zone.js | 5304 |
+| [`sveltekit/`](sveltekit) | SvelteKit 3, Svelte 5 with runes, `adapter-node`, BraceML templates | 5301 |
+| [`next/`](next) | Next.js 16, App Router, server components, re-runes | 5302 |
+| [`nuxt/`](nuxt) | Nuxt 4, Vue 3, re-runes and BraceML templates | 5303 |
+| [`angular/`](angular) | Angular 22 with `@angular/ssr`, standalone components, no zone.js, re-runes and BraceML templates | 5304 |
 | [`e2e/`](e2e) | One Playwright suite (35 tests) that every site must pass | |
 
 The folder is its own pnpm workspace, apart from the one of the repository, and the CMS is the one in
@@ -27,7 +27,8 @@ The folder is its own pnpm workspace, apart from the one of the repository, and 
 
 ## Run it
 
-You need Node 24 and pnpm. From the repository root, build the CMS once:
+You need Node 24 and pnpm, and the checkouts of [re-runes](https://github.com/pavlovt/re-runes) and BraceML next to
+this repository (see [re-runes and BraceML](#re-runes-and-braceml)). From the repository root, build the CMS once:
 
 ```powershell
 pnpm install
@@ -102,6 +103,30 @@ The four sites are written in the way each framework asks for, not as copies of 
 - **Angular**: a router resolver per page reads the CMS and sets the `<head>` and the 404 status, the answer travels to
   the browser in `TransferState` so the browser doesn't ask twice, and an Express server handles `/`, the sitemap and
   robots.
+
+## re-runes and BraceML
+
+The React, Vue and Angular sites write their state with [re-runes](https://github.com/pavlovt/re-runes) (`$state`,
+`$derived`, `$effect`, `persisted`, `resource`), and every site but Next writes its templates in BraceML.
+
+- **The cart** is a `persisted` value in a `cart.rune.ts` file: the first paint is the empty cart, and what the browser
+  stored follows after hydration.
+- **The shop and blog lists** are a `resource` of the query. The server loads it and hands it to the browser
+  (`dehydrate()` and `hydrate`), so the first page makes no request; filtering or paging in the browser asks the CMS
+  once, and going back to a page already seen doesn't ask again.
+- **Templates**: SvelteKit and Nuxt use `<template lang="braceml">` in their components. Angular has
+  `*.component.braceml` files that `braceml build src -t angular` turns into the `.component.html` files (git ignores
+  them; the `dev`, `build` and `check` scripts run it first). Next stays JSX: BraceML has no Next.js integration yet.
+- **Linked, not installed**: `resource` is not in the published `@re-runes/*` packages yet, so `package.json` links the
+  checkout in `../small/re-runes` (`link:../../../../small/re-runes/packages/…`), and SvelteKit's `braceml check` uses
+  the checkout in `../braceml` (the published CLI can't type-check `$app/env/*` on SvelteKit 3 yet). Build those
+  checkouts first (`pnpm build` in each). Angular installs re-runes as an *injected* copy (`file:`, with
+  `dependenciesMeta` and the `overrides` in this folder's `package.json`), so the app and the package share one
+  `@angular/core`; run `pnpm install` again after you rebuild re-runes. Nuxt needs `resolve.dedupe: ['vue']` for the same
+  reason, and Next `turbopack.root` to read the linked folder. Once the packages are published, replace the links with
+  versions.
+- A language-switcher link on Next's server-rendered shell isn't updated when the shop's filter changes in the browser
+  (the filter is client state): it points to the page as the server rendered it.
 
 ## Things to know
 
