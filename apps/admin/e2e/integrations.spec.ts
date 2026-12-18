@@ -116,6 +116,8 @@ test.describe('webhooks', () => {
 		await expect(test).toContainText('Retrying');
 		await expect(test).toContainText('HTTP 500');
 		await expect(test.getByRole('button', { name: 'Resend' })).toBeVisible();
+		await test.getByRole('button', { name: 'Resend' }).click();
+		await expect(toast(page, 'Sent again')).toBeVisible();
 
 		await card.getByRole('button', { name: 'Turn off' }).click();
 		await expect(card.getByText('Off', { exact: true })).toBeVisible();
@@ -125,6 +127,34 @@ test.describe('webhooks', () => {
 		await card.getByRole('button', { name: 'Delete' }).click();
 		await expect(toast(page, 'Deleted')).toBeVisible();
 		await expect(page.getByRole('heading', { name })).toHaveCount(0);
+	});
+
+	test('the buttons of a webhook leave the half-filled form above as it was', async ({ page }) => {
+		const name = unique('Buttons');
+		await page.goto('/webhooks');
+		await page.getByLabel('Name').fill(name);
+		await page.getByLabel('URL').fill(`${hookURL}/ok`);
+		await page.getByRole('checkbox', { name: 'Entry published' }).check();
+		await page.getByRole('button', { name: 'Add webhook' }).click();
+		const card = page
+			.locator('li, section, article')
+			.filter({ has: page.getByRole('heading', { name }) })
+			.first();
+		await expect(card).toBeVisible();
+
+		const half = unique('Half');
+		await page.getByLabel('Name').fill(half);
+		await page.getByLabel('URL').fill('https://example.com/half');
+		await page.getByRole('checkbox', { name: 'Entry unpublished' }).check();
+		await card.getByRole('button', { name: 'Send a test' }).click();
+		await expect(toast(page, 'Test sent')).toBeVisible();
+		await expect(page.getByLabel('Name')).toHaveValue(half);
+		await expect(page.getByLabel('URL')).toHaveValue('https://example.com/half');
+		await expect(page.getByRole('checkbox', { name: 'Entry unpublished' })).toBeChecked();
+		await card.getByRole('button', { name: 'Turn off' }).click();
+		await expect(card.getByText('Off', { exact: true })).toBeVisible();
+		await expect(page.getByLabel('Name')).toHaveValue(half);
+		await expect(page.getByRole('checkbox', { name: 'Entry unpublished' })).toBeChecked();
 	});
 
 	test('a webhook needs an http or https address, and what was typed stays', async ({ page }) => {
