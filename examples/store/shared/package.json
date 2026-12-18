@@ -1,0 +1,19 @@
+{
+	"name": "@store/shared",
+	"private": true,
+	"type": "module",
+	"version": "0.0.0",
+	"exports": {
+		".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+		"./styles.css": "./src/styles.css"
+	},
+	"scripts": {
+		"build": "tsc -p .",
+		"check": "tsc -p . --noEmit",
+		"test": "vitest run"
+	},
+	"devDependencies": {
+		"typescript": "^5.9.0",
+		"vitest": "^3.2.0"
+	}
+}
