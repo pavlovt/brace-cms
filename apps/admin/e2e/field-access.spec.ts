@@ -1,6 +1,5 @@
 // Field access in the admin: a field the role can't read is left out of the entry page, its history and its list, and
-// a field the role can't change is shown disabled. In both cases a save by that role keeps the value. The list's own test (no Fee column, no Fee sort link, and ?sort=fee is not an error
-// page) comes with the fix of the list, which shows every field to every role today.
+// a field the role can't change is shown disabled. In both cases a save by that role keeps the value.
 import { createUser, expect, field, pageWithToken, test, unique } from './fixtures.ts';
 
 const newAuthor = (api: <T = any>(method: string, path: string, body?: unknown) => Promise<T>) =>
@@ -55,5 +54,22 @@ test('the history of an entry does not show a field the role can not read', asyn
 	await panel.locator('ol button').last().click();
 	await expect(panel.getByText('Bio')).toBeVisible();
 	await expect(panel.getByText('Fee')).toHaveCount(0);
+	await page.context().close();
+});
+
+test('the list neither shows nor sorts by a field the role can not read', async ({ browser, api }) => {
+	const editor = await createUser(api, 'editor');
+	await newAuthor(api);
+	const page = await pageWithToken(browser, editor.token);
+	await page.goto('/authors');
+	await expect(page.getByRole('columnheader', { name: 'Name' })).toBeVisible();
+	await expect(page.getByRole('columnheader', { name: 'Fee' })).toHaveCount(0);
+	await page.locator('details').filter({ hasText: 'Columns' }).locator('summary').click();
+	await expect(page.getByRole('checkbox', { name: 'Fee' })).toHaveCount(0);
+
+	// asking for the sort in the address falls back to the default one, with no error page
+	const res = await page.goto('/authors?sort=fee');
+	expect(res?.status()).toBe(200);
+	await expect(page.getByRole('heading', { level: 1 })).toContainText('Authors');
 	await page.context().close();
 });

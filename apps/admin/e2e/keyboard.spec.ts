@@ -133,6 +133,8 @@ test.describe('the rich text toolbar', () => {
 		await dialog.getByRole('button', { name: 'Apply' }).click();
 		await expect(toast(page, 'Links must start with http://, https://, mailto:, tel: or /.')).toBeVisible();
 		await expect(editor.locator('a')).toHaveCount(0);
+		// the first dialog is gone before the next one is asked for, or the second click meets it closing
+		await expect(dialog).toHaveCount(0);
 
 		// Enter in the box applies it too
 		await page.getByRole('button', { name: 'Link', exact: true }).click();

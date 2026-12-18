@@ -119,19 +119,25 @@ test('the account page names the user and links back from the header', async ({ 
 	await expect(page.getByText('admin@example.com')).toBeVisible();
 });
 
-// The card's list of passkeys (and so the Remove button) is not shown yet: /auth-api/passkeys answers with an object, as
-// apps/admin/src/routes/auth-api/[...path]/+server.ts spreads the array. The test of removing one comes with that fix.
-test('a passkey is added with the password and signs in on its own', async ({ browser, api }) => {
+test('a passkey is added with the password, signs in on its own, and is removed', async ({ browser, api }) => {
 	const user = await createUser(api, 'editor');
 	const page = await pageWithToken(browser, user.token);
 	await authenticator(page);
 	await addPasskey(page, 'Laptop', user.password);
 	await expect(page.getByPlaceholder('Your password, to confirm').last()).toHaveValue('');
+	// the card lists it
+	await expect(page.getByText('Laptop', { exact: true })).toBeVisible();
 
 	await page.context().clearCookies();
 	await page.goto('/login');
 	await page.getByRole('button', { name: 'Sign in with a passkey' }).click();
 	await expect(page).toHaveURL(/\/$/);
+
+	// removing it asks for the password again
+	await page.goto('/account');
+	await page.getByPlaceholder('Your password, to confirm').last().fill(user.password);
+	await page.getByRole('button', { name: 'Remove' }).click();
+	await expect(page.getByText('Laptop', { exact: true })).toHaveCount(0);
 	await page.context().close();
 });
 

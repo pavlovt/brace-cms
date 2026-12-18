@@ -31,12 +31,13 @@ test('12.50 is typed, stored as 1250 cents, and shown again as 12.50', async ({ 
 	await field(page, 'Price').fill('1,234.5');
 	await expect(page.getByText('€1,234.50')).toBeVisible();
 	await page.getByRole('button', { name: 'Save draft' }).click();
-	await expect(toast(page, 'Saved')).toBeVisible();
-	expect((await api('GET', `/api/products/${id}?draft=1`)).price).toEqual({ amount: 123450, currency: 'EUR' });
+	// the first save's toast may still be on screen, so each save is waited for in the stored entry
+	await expect
+		.poll(async () => (await api('GET', `/api/products/${id}?draft=1`)).price)
+		.toEqual({ amount: 123450, currency: 'EUR' });
 	await field(page, 'Price').fill('');
 	await page.getByRole('button', { name: 'Save draft' }).click();
-	await expect(toast(page, 'Saved')).toBeVisible();
-	expect((await api('GET', `/api/products/${id}?draft=1`)).price ?? null).toBeNull();
+	await expect.poll(async () => (await api('GET', `/api/products/${id}?draft=1`)).price ?? null).toBeNull();
 });
 
 test('what is not an amount is refused, and nothing is stored', async ({ page, api }) => {

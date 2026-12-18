@@ -20,6 +20,7 @@ const relay: RequestHandler = async ({ params, request, cookies, url }) => {
 	});
 	if (!result.ok) return json(result.body, { status: result.status });
 	if (result.data === undefined) return new Response(null, { status: 204 });
+	if (Array.isArray(result.data)) return json(result.data);
 	const { token, ...rest } = result.data as { token?: string };
 	if (token) {
 		setSessionCookie(cookies, url, token);

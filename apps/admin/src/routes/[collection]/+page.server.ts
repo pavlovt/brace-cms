@@ -8,12 +8,21 @@ const limit = 20;
 
 export const load: PageServerLoad = async ({ params, parent, url }) => {
 	const { collections, permissions } = await parent();
-	const collection = findCollection(collections, params.collection);
+	const whole0 = findCollection(collections, params.collection);
 	// a singleton has no list, only its one entry
-	if (collection.single) redirect(307, localizeHref(`/${collection.slug}/edit`));
+	if (whole0.single) redirect(307, localizeHref(`/${whole0.slug}/edit`));
+	// whether the role and the collection's create rule allow a new entry, and which fields the role may read
+	const access = await apiOrError<{ create: boolean; fields: Record<string, { read: boolean }> }>(
+		`/api/${whole0.slug}/access`,
+	);
+	// a field the role can't read is neither a column, nor a filter choice, nor a sort
+	const collection = { ...whole0, fields: whole0.fields.filter((f) => access.fields[f.name]?.read !== false) };
 	const q = url.searchParams.get('q') ?? '';
 	const defaultSort = collection.orderable ? 'order' : '-updatedAt';
-	const sort = url.searchParams.get('sort') ?? defaultSort;
+	const asked = url.searchParams.get('sort') ?? defaultSort;
+	const sorted = asked.replace(/^-/, '');
+	const hidden = whole0.fields.some((f) => f.name === sorted) && !collection.fields.some((f) => f.name === sorted);
+	const sort = hidden ? defaultSort : asked;
 	const page = Number(url.searchParams.get('page')) || 1;
 
 	// a tree is shown whole when it fits, since a parent and its children can be pages apart
@@ -31,8 +40,7 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 	// filters in the address, such as a saved view's, go to the API as they are
 	for (const [key, value] of url.searchParams) if (key.startsWith('where[')) query.append(key, value);
 	const list = await apiOrError<ListResult>(`/api/${collection.slug}?${query}`);
-	// whether the role and the collection's create rule allow a new entry
-	const { create } = await apiOrError<{ create: boolean }>(`/api/${collection.slug}/access`);
+	const { create } = access;
 	const columns = url.searchParams.get('columns')?.split(',').filter(Boolean) ?? [];
 	const saved = await api<SavedView[]>(`/api/views?collection=${collection.slug}`);
 	// the button purges this collection's tags at the CDN: for roles that may, on a collection a CDN keeps, once purging is set up

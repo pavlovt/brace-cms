@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.43.3
+
+### Patch Changes
+
+- The admin's list leaves out a field the role can't read, and a passkey list shows on the account page.
+
 ## 0.43.2
 
 ### Patch Changes

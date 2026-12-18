@@ -73,6 +73,8 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- The list of a collection no longer shows, or sorts by, a field the role can't read: no column, no choice in Columns, and `?sort=` naming one falls back to the default order instead of an error page. (admin)
+- The account page lists a user's passkeys again, with their Remove button: the admin's passkey relay turned the list into an object. (admin)
 - A variable declared in `env` whose name looks like a secret (`key`, `secret`, `token`, `password`) is treated as secret unless it says `secret: false`, so forgetting the flag doesn't show it to admins. (API)
 - Settings applied from the admin (`emailFrom`, `siteUrl`): only an admin user may create, change, publish or delete them, since a role or key that may change flags could otherwise point password-reset links at its own host; `emailFrom` is a bare address (a display name broke the SMTP envelope); they take no per-site or per-locale overrides. (API, schema)
 - The Flags tab's switch no longer publishes a draft that someone saved after the page was loaded; it answers that the flag changed. (admin)
