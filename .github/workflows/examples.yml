@@ -1,0 +1,59 @@
+name: Examples
+
+# The store example (a CMS and four sites on it) is tested only when it changes, since it builds four frameworks.
+# A change to the CMS package itself is covered by CI; run this workflow by hand to try the examples against it.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'examples/store/**'
+      - '.github/workflows/examples.yml'
+  pull_request:
+    paths:
+      - 'examples/store/**'
+      - '.github/workflows/examples.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  store:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        site: [sveltekit, next, nuxt, angular]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            examples/store/pnpm-lock.yaml
+      # the examples run the CMS of this repository, with its admin built in
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Install the example
+        working-directory: examples/store
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --dir shared build
+          pnpm --dir e2e exec playwright install --with-deps chromium
+      - name: Check the types of every package
+        working-directory: examples/store
+        run: pnpm -r check
+      - name: Build ${{ matrix.site }} and run the suite on it
+        working-directory: examples/store
+        run: pnpm e2e ${{ matrix.site }}
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: report-${{ matrix.site }}
+          path: examples/store/e2e/playwright-report
+          if-no-files-found: ignore

@@ -359,7 +359,7 @@ test.describe('for search engines', () => {
 
 test.describe('the CMS', () => {
 	test('has the content the sites need, in both languages', async ({ request }) => {
-		// a guard for the suite: when it fails, start the CMS and seed it (`pnpm cms:seed`)
+		// a guard for the suite: when it fails, start the CMS and seed it (`pnpm seed`, then `pnpm cms`)
 		for (const locale of languages) {
 			const res = await request.get(`${cms}/api/products?locale=${locale}&limit=1`);
 			expect(res.ok()).toBe(true);

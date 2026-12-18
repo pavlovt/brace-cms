@@ -50,6 +50,12 @@ pnpm build
 cd packages/brace-cms && pnpm pack   # brace-cms-cms-<version>.tgz, to npm install elsewhere
 ```
 
+## Examples
+
+[`examples/store`](examples/store) is a bilingual coffee shop with a blog, a contact form and content pages, built
+with SvelteKit, Next.js, Nuxt and Angular on the same brace-cms backend, with one test suite that all four pass.
+[`examples/docker`](examples/docker) shows a deployment.
+
 ## API
 
 The endpoints are in the [API reference](docs/guide/api.md), with the rest of the [guides](docs/guide/), which the

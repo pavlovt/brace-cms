@@ -118,6 +118,7 @@ versions has a git tag or a GitHub release.
 
 ### Docs
 
+- `examples/store`: a bilingual (English and Spanish) coffee shop with a blog, search, a contact form and content pages, built on one brace-cms backend with SvelteKit, Next.js, Nuxt and Angular (server-rendered), and one Playwright suite that all four pass. The shop guide links to it. (examples)
 - `AGENTS.md` has security rules for new read and write paths, request values used as object keys, scoped tokens, outbound requests, proxy headers and limits on what strangers can spend. (repo)
 - The roadmap plans three more features after 1.0: cache invalidation (tags and purging for a CDN in front of public collections), feature flags and non-secret settings, and environment checks (declared variables, a boot check, `brace-cms doctor`). Secrets stay out of the database. (roadmap)
 - The docs site has a `sitemap.xml`, a canonical link on every page and, for each guide, a description taken from its intro, so search engines index it. The packages' `homepage` is the docs site. (site)

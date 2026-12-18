@@ -1,0 +1,10 @@
+{
+	"name": "store-example",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"seed": "pnpm --dir cms seed",
+		"cms": "pnpm --dir cms start",
+		"e2e": "node run-e2e.mjs"
+	}
+}

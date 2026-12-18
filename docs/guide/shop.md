@@ -17,6 +17,9 @@ and cancelling from the admin and the API, a visitor's list of their own orders,
 export and account deletion. What it guards against, and what is left to you, is in
 [Security](security.md#the-shop).
 
+A complete example, with a bilingual coffee shop, a blog and content pages, built four times (SvelteKit, Next.js,
+Nuxt and Angular) on one backend, is in [`examples/store`](https://github.com/pavlovt/brace-cms/tree/main/examples/store).
+
 ### Setting up, step by step
 
 1. Put a products and an orders collection and `shop` in the config, as below, and publish a product or two with a
