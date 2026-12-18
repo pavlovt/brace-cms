@@ -59,6 +59,8 @@
 		return localizeHref(parts.length > 1 && parts[0] !== 'media' ? '/' + parts[0] : path);
 	});
 	// the Configuration section is for roles that may use at least one of its tabs
+	// the collections brace-cms keeps for itself, such as the flags, have their own pages
+	let content = $derived(data.collections.filter((collection) => !collection.system));
 	let configurable = $derived(tabsFor(data.permissions).length > 0);
 	const isActive = (href: string) => path === href || path.startsWith(href + '/');
 </script>
@@ -184,7 +186,7 @@
 					SidebarGroup {
 						SidebarGroupLabel '{m.nav_collections()}'
 						SidebarGroupContent > SidebarMenu {
-							each data.collections as collection (collection.slug) {
+							each content as collection (collection.slug) {
 								@const href = collectionPath(collection)
 								SidebarMenuItem > SidebarMenuButton isActive={isActive(href)} {
 									snippet child({ props }) {

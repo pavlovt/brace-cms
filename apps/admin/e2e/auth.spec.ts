@@ -115,13 +115,14 @@ test('logging out ends the session', async ({ browser, api }) => {
 });
 
 test.describe('roles', () => {
-	test('an editor sees content but not the settings', async ({ browser, api }) => {
+	test('an editor sees content and the flags, but not the settings of an admin', async ({ browser, api }) => {
 		const page = await pageWithToken(browser, (await createUser(api, 'editor')).token);
 		await page.goto('/');
 		const sidebar = page.locator('[data-sidebar=sidebar]');
 		await expect(sidebar.getByRole('link', { name: 'Posts' })).toBeVisible();
 		await expect(sidebar.getByRole('link', { name: 'Releases' })).toBeVisible();
-		await expect(sidebar.getByText('Settings', { exact: true })).toHaveCount(0);
+		// the flags are the one part of Configuration an editor reads; the rest of the Settings group is for admins
+		await expect(sidebar.getByRole('link', { name: 'Configuration' })).toBeVisible();
 		await expect(sidebar.getByRole('link', { name: 'Users' })).toHaveCount(0);
 		// and the settings pages themselves say no
 		for (const path of ['/users', '/keys', '/webhooks', '/backups', '/audit']) {

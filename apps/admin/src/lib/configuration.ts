@@ -1,4 +1,4 @@
-import type { Permissions } from '@brace-cms/schema';
+import { flagsSlug, type Permissions } from '@brace-cms/schema';
 import { m } from '#lib/paraglide/messages.js';
 
 /** A tab of the Configuration section, at `/configuration/<slug>`. */
@@ -12,6 +12,12 @@ export type ConfigurationTab = {
 /** Every tab, in order. Another tab is one entry here, plus its route under `routes/configuration/<slug>/`. */
 export const configurationTabs: ConfigurationTab[] = [
 	{ slug: 'cache', label: () => m.configuration_cache(), allowed: (permissions) => permissions.cache },
+	{
+		slug: 'flags',
+		label: () => m.configuration_flags(),
+		// whoever may read the flags collection, which exists only when the config has `flags`; changing is checked on the page
+		allowed: (permissions) => Boolean(permissions.collections[flagsSlug]?.read),
+	},
 ];
 
 /** The tabs a role may use; none means the section is hidden from it. */

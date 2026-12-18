@@ -48,7 +48,7 @@
 
 	let code = $derived(data.model.code[draft.slug]);
 	let pending = $derived(data.model.loaded !== data.model.current);
-	let targets = $derived([...new Set([...data.collections.filter((c) => !c.single).map((c) => c.slug), ...(draft.slug ? [draft.slug] : [])])]);
+	let targets = $derived([...new Set([...data.collections.filter((c) => !c.single && !c.system).map((c) => c.slug), ...(draft.slug ? [draft.slug] : [])])]);
 	let preview = $state<Preview | null>(null);
 	let error = $state('');
 	let waiting = $state(false);

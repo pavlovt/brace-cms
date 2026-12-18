@@ -10,7 +10,7 @@
 	let { data }: PageProps = $props();
 
 	let model = $derived(data.model);
-	let fromCode = $derived(data.collections.filter((c) => !model.collections.some((f) => f.slug === c.slug)));
+	let fromCode = $derived(data.collections.filter((c) => !c.system && !model.collections.some((f) => f.slug === c.slug)));
 	let missing = $derived(model.collections.map((c) => c.slug).filter((slug) => !model.imported.includes(slug)));
 	let pending = $derived(model.loaded !== model.current);
 	const snippetText = `import schema from './cms.schema.json' with { type: 'json' };

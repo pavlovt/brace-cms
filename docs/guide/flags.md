@@ -74,6 +74,29 @@ With `sites`, the `feature-flags` collection is shared by all sites. A custom ro
 is granted `feature-flags` can therefore change the flags and the overrides of every site, not only its own.
 Grant the collection only to roles that may do that.
 
+## The Flags tab
+
+The admin lists the flags under Configuration, Flags, for everyone who may read the collection (admins, editors and
+authors by default). Each row shows the key, the type, the value, badges (`production`, `public`, `stale`, and
+`draft pending` for an entry that is not published or has unpublished changes), who changed it last and when, and
+when it was last read.
+
+- A switch turns a boolean flag on or off and publishes the change in one step. A flag that only the config lists
+  gets its entry the first time it is switched. A `production` flag asks to confirm first.
+- A string, number or JSON flag is edited in a sheet: the value, checked against the type, and whether it is in
+  force. When it is off, the flag falls back to the config's default.
+- A row that is `draft pending` can't be switched here, as that would publish the rest of the draft too. Open
+  its entry from the row, review it and publish it there.
+- **New flag** creates and publishes a flag that is not in the config. **Export** downloads `flags.json` (see
+  [the admin's view](#the-admins-view-the-export-and-stale-flags)).
+- A key or value that [looks like a secret](#the-admins-view-the-export-and-stale-flags) is marked in the list and
+  while it is typed, as flags can be public.
+- Users who may read the flags but not change them (editors and authors) see the list with the controls turned
+  off. Changing a flag needs `update` and `publish` on `feature-flags`, and creating one `create` and `publish`.
+
+The `feature-flags` collection is not among the content in the sidebar or on the dashboard, as the tab is where it
+is used. Its entries still open at `/feature-flags/<id>`, which the row links to, for the overrides and the history.
+
 ## Reading them
 
 `GET /api/flags` returns one small document:

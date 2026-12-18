@@ -390,6 +390,11 @@ Not in the first version: targeting by user, role or country, percentage rollout
 a stable hash of a key the caller supplies), scheduled flips, and a flag history beyond the
 versions and audit log.
 
+**Status:** the flags are built: the config and the system collection, `GET /api/flags`, typed reads, the Flags tab
+and the export. Not built yet, so the phase is not done: settings for the values the server itself uses (the public
+site URL, the "from" address and the like), which the admin would set and brace-cms would apply on top of the config
+and the environment. Today a string, number or JSON flag is only read by the site, never by brace-cms.
+
 ## After 1.0: Environment checks
 
 **Goal:** with QA, QA2, staging and production, know what an instance needs, whether it has it, and

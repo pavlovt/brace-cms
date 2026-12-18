@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.29.0
+
+### Minor Changes
+
+- Flags tab in the admin.
+
 ## 0.28.0
 
 ### Minor Changes

@@ -77,15 +77,23 @@ test.describe('configuration', () => {
 		await expect(purger.getByRole('button', { name: 'Purge cache' })).toBeVisible();
 		await purger.context().close();
 
-		for (const role of ['editor', 'reviewer']) {
-			const other = await pageWithToken(browser, (await createUser(api, role)).token);
-			await other.goto('/');
-			await expect(other.getByRole('link', { name: 'Configuration' })).toHaveCount(0);
-			await other.goto('/configuration/cache');
-			await expect(other.getByText('Not found')).toBeVisible();
-			await other.goto('/posts');
-			await expect(other.getByRole('button', { name: 'Purge cache' })).toHaveCount(0);
-			await other.context().close();
-		}
+		// an editor reads the flags, so has the section, but not the Cache tab (see flags.spec.ts); a reviewer has neither
+		const editor = await pageWithToken(browser, (await createUser(api, 'editor')).token);
+		await editor.goto('/');
+		await expect(editor.getByRole('link', { name: 'Configuration' })).toBeVisible();
+		await editor.goto('/configuration/cache');
+		await expect(editor.getByText('Not found')).toBeVisible();
+		await editor.goto('/posts');
+		await expect(editor.getByRole('button', { name: 'Purge cache' })).toHaveCount(0);
+		await editor.context().close();
+
+		const reviewer = await pageWithToken(browser, (await createUser(api, 'reviewer')).token);
+		await reviewer.goto('/');
+		await expect(reviewer.getByRole('link', { name: 'Configuration' })).toHaveCount(0);
+		await reviewer.goto('/configuration/cache');
+		await expect(reviewer.getByText('Not found')).toBeVisible();
+		await reviewer.goto('/posts');
+		await expect(reviewer.getByRole('button', { name: 'Purge cache' })).toHaveCount(0);
+		await reviewer.context().close();
 	});
 });

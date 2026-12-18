@@ -20,6 +20,14 @@ export default defineConfig({
 	webhooks: { allowPrivate: true },
 	// purges go to the e2e inbox, which keeps them for the tests to read at /hooks
 	cache: { purge: { provider: 'url', url: `http://127.0.0.1:${mailPort}/hook/purge` } },
+	// feature flags: a switch, a switch that asks first, a text, a number that asks first and a key that looks like a secret
+	flags: [
+		{ key: 'showBanner', type: 'boolean', value: false, description: 'Show the banner', public: true },
+		{ key: 'newCheckout', type: 'boolean', value: false, description: 'The new checkout', production: true },
+		{ key: 'bannerText', type: 'string', value: 'Welcome', description: 'The text of the banner', public: true },
+		{ key: 'perPage', type: 'number', value: 12, description: 'Entries per page', production: true },
+		{ key: 'webhookSecret', type: 'string', value: 'abc', description: 'Kept here by mistake' },
+	],
 	localization: { locales: ['en', 'bg'] },
 	roles: {
 		reviewer: { label: 'Reviewer', collections: { posts: ['read'], authors: ['read'] } },

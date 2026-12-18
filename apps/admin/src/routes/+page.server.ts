@@ -12,7 +12,9 @@ export type Dashboard = {
 };
 
 export const load: PageServerLoad = async ({ parent }) => {
-	const { collections } = await parent();
+	const { collections: all } = await parent();
+	// the collections brace-cms keeps for itself, such as the flags, are not counted here
+	const collections = all.filter((c) => !c.system);
 	const totals = await Promise.all(
 		collections.map(async (c) =>
 			c.single ? null : (await apiOrError<ListResult>(`/api/${c.slug}?limit=1&draft=1`)).total,

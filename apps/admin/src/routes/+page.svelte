@@ -10,6 +10,8 @@
 
 	let { data }: PageProps = $props();
 
+	// the collections brace-cms keeps for itself, such as the flags, have their own pages
+	let content = $derived(data.collections.filter((collection) => !collection.system));
 	let dateFormat = $derived(new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium', timeStyle: 'short' }));
 	const collectionOf = (slug: string) => data.collections.find((c) => c.slug === slug);
 	/** The page of an entry; a single entry's page isn't named by its id. */
@@ -77,7 +79,7 @@
 	}
 
 	div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" {
-		each data.collections as collection (collection.slug) {
+		each content as collection (collection.slug) {
 			a href={localizeHref(collectionPath(collection))} class="group rounded-xl focus-visible:outline-2" {
 				Card class="transition-colors group-hover:bg-muted/50" > CardHeader {
 					CardTitle '{collectionLabel(collection)}'
