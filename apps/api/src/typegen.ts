@@ -21,7 +21,15 @@ const filterTypes: Record<Exclude<FilterKind, 'select'>, string> = {
 	other: 'brace.ExistsFilter',
 };
 
-export function generateTypes(config: Config): string {
+const flagTypeOf = (type: string) => (type === 'json' ? 'unknown' : type);
+
+/** The `flags` member of `Schema`: each key of the config's flags and the type of its value. */
+const flagsOf = ({ flags }: Config) =>
+	flags ? `\tflags: {\n${flags.map((f) => `\t\t${key(f.key)}: ${flagTypeOf(f.type)};\n`).join('')}\t};\n` : '';
+
+export function generateTypes(full: Config): string {
+	// the collections brace-cms keeps for itself, such as the flags, are read with their own calls
+	const config = { ...full, collections: full.collections.filter((c) => !c.system) };
 	const names = new Map<string, string>();
 	const taken = new Set(['Locale', 'Site', 'Schema']);
 	/** The collections whose type depends on how deep it is read. */
@@ -140,6 +148,6 @@ export function generateTypes(config: Config): string {
 		"import type * as brace from '@brace-cms/cms/client';\n",
 		`export type Locale = ${union(config.localization?.locales ?? [])};\nexport type Site = ${union(config.sites?.map((s) => s.name) ?? [])};\n`,
 		...config.collections.map(interfaceOf),
-		`export type Schema = {\n\tlocale: Locale;\n\tsite: Site;\n\tcollections: {\n${config.collections.map(entryOf).join('')}\t};\n};\n`,
+		`export type Schema = {\n\tlocale: Locale;\n\tsite: Site;\n\tcollections: {\n${config.collections.map(entryOf).join('')}\t};\n${flagsOf(full)}};\n`,
 	].join('\n');
 }

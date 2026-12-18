@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.25.0
+
+### Minor Changes
+
+- Typed flag reads: `readFlags` in the client and `flags` in the generated types.
+
 ## 0.24.0
 
 ### Minor Changes

@@ -90,5 +90,7 @@ export const load = async ({ fetch }) => {
 A missing entry is `null`. Everything else the API refuses throws a `CmsError` with `status`,
 `error` (such as `unauthorized` or `invalid`) and `issues`.
 
+`cms.readFlags({ site, locale, signal, headers })` returns the [feature flags](flags.md#reading-flags-in-your-front-end), typed by the `flags` of `Schema`, which `brace-cms types` writes when the config has `flags`. Collections that brace-cms keeps for itself, such as `feature-flags`, are left out of the types. A collection can't be called `readFlags`.
+
 The client only reads. To write, call the [API](api.md) with `fetch`. It has no `locale: 'all'` or
 `fallback`; call the API for those too.

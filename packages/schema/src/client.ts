@@ -56,6 +56,8 @@ export type SchemaShape = {
 		string,
 		{ single: boolean; doc: Record<Depth, object>; stage: string; sort: string; where: object }
 	>;
+	/** The config's feature flags and the type of each one's value; written by `brace-cms types` when the config has `flags`. */
+	flags?: Record<string, unknown>;
 };
 
 type Slug<S extends SchemaShape> = keyof S['collections'] & string;
@@ -150,8 +152,29 @@ export interface SingleClient<S extends SchemaShape, K extends Slug<S>> {
 	): Promise<Picked<Entry<S, K, D, Draft>, Sel> | null>;
 }
 
+/**
+ * What `GET /api/flags` returns, by flag. A flag the caller may not read, or that has no value, is missing, so
+ * each key of the shape is optional; a key the shape doesn't name is `unknown`.
+ */
+export type FlagValues<S extends SchemaShape> = {
+	[K in keyof NonNullable<S['flags']>]?: NonNullable<S['flags']>[K];
+} & {
+	[key: string]: unknown;
+};
+
+export type FlagsOptions<S extends SchemaShape> = {
+	site?: S['site'];
+	locale?: S['locale'];
+	signal?: AbortSignal;
+	/** More request headers; the client's own `authorization` wins. */
+	headers?: Record<string, string>;
+};
+
 export type Client<S extends SchemaShape> = {
 	[K in Slug<S>]: Of<S, K>['single'] extends true ? SingleClient<S, K> : CollectionClient<S, K>;
+} & {
+	/** The feature flags, from `GET /api/flags`. A collection can't be called `readFlags`. */
+	readFlags(options?: FlagsOptions<S>): Promise<FlagValues<S>>;
 };
 
 export type ClientOptions<S extends SchemaShape> = {
@@ -268,10 +291,27 @@ export function createClient<S extends SchemaShape>(options: ClientOptions<S>): 
 		throw new CmsError(res.status, body);
 	};
 
+	const readFlags = async (o: FlagsOptions<SchemaShape> = {}) => {
+		const query = new URLSearchParams();
+		const locale = o.locale ?? options.locale;
+		const site = o.site ?? options.site;
+		if (locale !== undefined) query.set('locale', locale);
+		if (site !== undefined) query.set('site', site);
+		const send = options.fetch ?? fetch;
+		const res = await send(`${base}/api/flags${query.size ? `?${query}` : ''}`, {
+			headers: { ...o.headers, ...(options.token ? { authorization: `Bearer ${options.token}` } : {}) },
+			...(o.signal ? { signal: o.signal } : {}),
+		});
+		const body = await res.json().catch(() => null);
+		if (res.ok && body && typeof body.flags === 'object' && body.flags !== null) return body.flags;
+		throw new CmsError(res.status, body);
+	};
+
 	return new Proxy({} as Client<S>, {
 		get: (_, slug) => {
 			// `then`, so that awaiting the client itself doesn't call it
 			if (typeof slug !== 'string' || slug === 'then') return undefined;
+			if (slug === 'readFlags') return readFlags;
 			return {
 				list: async (o: Options = {}) => read(slug, undefined, o, false),
 				// a collection's get takes an id first, a singleton's only options
