@@ -1,5 +1,18 @@
 // Logging in and out, the links sent by email, invites, and what each role sees.
-import { createUser, expect, linkIn, mailCount, mailsTo, mailTo, pageWithToken, test, unique } from './fixtures.ts';
+import {
+	baseURL,
+	createUser,
+	expect,
+	field,
+	linkIn,
+	mailCount,
+	mailsTo,
+	mailTo,
+	pageWithToken,
+	test,
+	toast,
+	unique,
+} from './fixtures.ts';
 
 test.describe('without a session', () => {
 	test.use({ storageState: { cookies: [], origins: [] } });
@@ -142,6 +155,70 @@ test.describe('roles', () => {
 		await expect(sidebar.getByRole('link', { name: 'Releases' })).toHaveCount(0);
 		await page.goto('/posts');
 		await expect(page.getByRole('link', { name: /New/ })).toHaveCount(0);
+		await page.context().close();
+	});
+
+	// an author's posts are the ones they made themselves
+	const postBy = async (token: string, title: string) => {
+		const res = await fetch(`${baseURL}/api/posts`, {
+			method: 'POST',
+			headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+			body: JSON.stringify({ title }),
+		});
+		const text = await res.text();
+		expect(res.ok, text).toBe(true);
+		return JSON.parse(text) as { id: string };
+	};
+
+	test('an author saves their own draft but has no Publish button', async ({ browser, api }) => {
+		const author = await createUser(api, 'author');
+		const mine = await postBy(author.token, unique('Mine'));
+		const page = await pageWithToken(browser, author.token);
+		await page.goto(`/posts/${mine.id}`);
+		await expect(page.getByRole('button', { name: 'Publish' })).toHaveCount(0);
+		const title = unique('Edited');
+		await field(page, 'Title').fill(title);
+		await page.getByRole('button', { name: 'Save draft' }).click();
+		await expect(toast(page, 'Saved')).toBeVisible();
+		expect((await api('GET', `/api/posts/${mine.id}?draft=1`)).title).toBe(title);
+		await page.context().close();
+	});
+
+	test('an author sees the post of someone else read only', async ({ browser, api }) => {
+		const author = await createUser(api, 'author');
+		const theirs = await api('POST', '/api/posts', { title: unique('Theirs') });
+		const page = await pageWithToken(browser, author.token);
+		await page.goto(`/posts/${theirs.id}`);
+		await expect(page.getByText('You can view this entry but not change it.')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Save draft' })).toHaveCount(0);
+		await expect(field(page, 'Title')).toBeDisabled();
+		await page.context().close();
+	});
+
+	test('an author deletes their own draft from the list, but not a published entry or the post of someone else', async ({
+		browser,
+		api,
+	}) => {
+		const author = await createUser(api, 'author');
+		const draft = unique('Own draft');
+		const published = unique('Own published');
+		const theirs = unique('Theirs');
+		await postBy(author.token, draft);
+		const live = await postBy(author.token, published);
+		await api('POST', `/api/posts/${live.id}/publish`);
+		await api('POST', '/api/posts', { title: theirs });
+
+		const page = await pageWithToken(browser, author.token);
+		await page.goto('/posts');
+		const row = (title: string) => page.getByRole('row').filter({ hasText: title });
+		await expect(row(published)).toBeVisible();
+		await expect(row(theirs)).toBeVisible();
+		await expect(row(published).getByRole('button', { name: 'Delete' })).toHaveCount(0);
+		await expect(row(theirs).getByRole('button', { name: 'Delete' })).toHaveCount(0);
+		await row(draft).getByRole('button', { name: 'Delete' }).click();
+		await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+		await expect(toast(page, 'Deleted')).toBeVisible();
+		await expect(row(draft)).toHaveCount(0);
 		await page.context().close();
 	});
 });
