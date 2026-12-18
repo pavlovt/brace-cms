@@ -12,6 +12,8 @@ import type { AccessArgs, Collection, CollectionAccess, Config, Field } from './
  * - `stripe`: the environment variables that hold the secret key (`sk_...`) and the webhook signing secret (`whsec_...`).
  *   Defaults: `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`. The server won't start without them.
  * - `successUrl`, `cancelUrl`: pages of your site Stripe sends the customer back to, absolute http(s) addresses.
+ *   `{locale}` in them becomes the language the checkout was asked for (`locale` in its body), or the default one;
+ *   it needs `localization`.
  * - `notify`: addresses that get a notice of every new order. Needs `email`.
  * - `confirmation`: email the customer a confirmation. Default: yes when `email` is in the config.
  * - `tax`: let Stripe Tax add tax. Default: false.
@@ -168,7 +170,7 @@ const isPlain = (value: unknown): value is Record<string, unknown> =>
 const emailShape = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Checks `Config.shop`, once the collections have been checked. Throws on the first problem found. */
-export function checkShop(config: Pick<Config, 'shop' | 'collections' | 'email'>) {
+export function checkShop(config: Pick<Config, 'shop' | 'collections' | 'email' | 'localization'>) {
 	const shop = config.shop as unknown;
 	if (shop === undefined) return;
 	if (!isPlain(shop))
@@ -224,6 +226,9 @@ export function checkShop(config: Pick<Config, 'shop' | 'collections' | 'email'>
 			throw new Error(
 				`shop.${key} must be an absolute http or https address of your site, such as https://example.com/thanks`,
 			);
+		// `{locale}` is the customer's language
+		if (shop[key].includes('{locale}') && !config.localization)
+			throw new Error(`shop.${key} has {locale}, but the config has no localization`);
 	}
 
 	if (shop.notify !== undefined) {

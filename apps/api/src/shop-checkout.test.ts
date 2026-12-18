@@ -413,6 +413,65 @@ describe('POST /api/shop/checkout', () => {
 		expect(rows('SELECT email FROM checkouts')).toEqual([{ email: 'buyer@example.com' }]);
 	});
 
+	it('sends the customer back to the page of their language, with its titles and Stripe page in it', async () => {
+		const config = configWith(
+			{
+				localization: { locales: ['en', 'es', 'xx'] },
+				shop: {
+					...shop,
+					successUrl: 'https://shop.example/{locale}/thanks',
+					cancelUrl: 'https://shop.example/{locale}/cart',
+				},
+			},
+			productsWith({
+				fields: [
+					{ name: 'title', type: 'text', required: true, localized: true },
+					...productFields({ currency: 'EUR' }),
+				],
+			}),
+		);
+		const { checkout, send, admin, sent, rows } = await start(config);
+		const made = await send(
+			'POST',
+			'/api/products?publish=1&locale=all',
+			{ title: { en: 'Mug', es: 'Taza' }, price: eur(1999) },
+			admin,
+		);
+		const mug = made.body.id as string;
+
+		expect((await checkout({ ...one(mug), locale: 'es' })).status).toBe(201);
+		expect(sent[0].form.get('success_url')).toBe('https://shop.example/es/thanks?session_id={CHECKOUT_SESSION_ID}');
+		expect(sent[0].form.get('cancel_url')).toBe('https://shop.example/es/cart');
+		expect(sent[0].form.get('locale')).toBe('es');
+		expect(sent[0].form.get('line_items[0][price_data][product_data][name]')).toBe('Taza');
+		expect(JSON.parse(rows('SELECT lines FROM checkouts')[0].lines as string)[0].title).toBe('Taza');
+
+		// no locale: the default one, and Stripe picks the page's language itself
+		expect((await checkout(one(mug))).status).toBe(201);
+		expect(sent[1].form.get('success_url')).toBe('https://shop.example/en/thanks?session_id={CHECKOUT_SESSION_ID}');
+		expect(sent[1].form.get('locale')).toBe('en');
+		expect(sent[1].form.get('line_items[0][price_data][product_data][name]')).toBe('Mug');
+
+		// a locale the site has, but Stripe doesn't, is left out of what Stripe is sent
+		expect((await checkout({ ...one(mug), locale: 'xx' })).status).toBe(201);
+		expect(sent[2].form.get('success_url')).toBe('https://shop.example/xx/thanks?session_id={CHECKOUT_SESSION_ID}');
+		expect(sent[2].form.has('locale')).toBe(false);
+
+		// a locale the site doesn't have is refused, and nothing is sent to Stripe
+		for (const locale of ['fr', 'constructor', '__proto__', 'es/../..', 7, null]) {
+			const res = await checkout({ ...one(mug), locale });
+			expect(res.status, String(locale)).toBe(400);
+		}
+		expect(sent).toHaveLength(3);
+	});
+
+	it('refuses a locale when the site has no languages', async () => {
+		const { checkout, product, sent } = await start();
+		const mug = await product({ title: 'Mug', price: eur(1999) });
+		expect((await checkout({ ...one(mug), locale: 'en' })).status).toBe(400);
+		expect(sent).toHaveLength(0);
+	});
+
 	it('treats constructor and __proto__ as unknown products, variants and fields, never as keys', async () => {
 		const { checkout, product } = await start();
 		const shirt = await product({ title: 'Shirt', price: eur(2000), variants: [{ name: 'S' }] });

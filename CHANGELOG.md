@@ -14,6 +14,7 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Shop in several languages: `POST /api/shop/checkout` takes a `locale` (one of `localization.locales`), and `{locale}` in `shop.successUrl` and `shop.cancelUrl` becomes it, or the default locale. The titles sent to Stripe are in that language, and so is Stripe's page where Stripe has the language. Orders still record the titles in the language of the checkout. (schema, API)
 - `cache.purge` config option: Cloudflare, Fastly or an address of your own (such as Varnish) to purge cache tags through, with tokens read from environment variables at send time; purges are sent, retried and logged through the webhooks' delivery queue. Nothing triggers a purge yet. (schema, API)
 - Public cached reads and anonymous `GET /api/redirects` carry `Cache-Tag` and `Surrogate-Key` headers (`collection:`, `list:`, `entry:`, `brace`) for purging a CDN by tag; an entry hidden by a rule leaves no tag. (API)
 - `DELETE /api/backups/:name` for admins (logged as `backup.delete`) and a `backups.keep` option (default 14, `false` keeps all) that deletes the oldest backups after each new one. (API, schema)

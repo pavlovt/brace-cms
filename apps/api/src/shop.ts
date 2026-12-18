@@ -14,6 +14,12 @@ import { groups } from './safe-fetch.ts';
 
 /** Where checkout sessions are opened: fixed here, never taken from the config, stored data or a request. */
 const stripeSessions = 'https://api.stripe.com/v1/checkout/sessions';
+/** The languages Stripe Checkout can show its page in; a locale it doesn't know is not sent, and Stripe picks one. */
+const stripeLocales = new Set(
+	'bg cs da de el en en-GB es es-419 et fi fil fr fr-CA hr hu id it ja ko lt lv ms mt nb nl pl pt pt-BR ro ru sk sl sv th tr vi zh zh-HK zh-TW'.split(
+		' ',
+	),
+);
 
 /** What a checkout may ask for and hold. See docs/guide/shop.md, "Checkout". */
 export const checkoutLimits = {
@@ -86,7 +92,10 @@ const inLimit = (value: unknown, max: number): value is string =>
 	typeof value === 'string' && value.length > 0 && value.length <= max;
 
 /** The body of a checkout, or what is wrong with it. Nothing in it says a price, a title or a currency. */
-function parseCheckout(body: unknown): { items: Item[]; email: string | null } | { issues: Issues } {
+function parseCheckout(
+	body: unknown,
+	locales: string[],
+): { items: Item[]; email: string | null; locale: string | null } | { issues: Issues } {
 	// no prototype: a key comes from the request, and `constructor` or `__proto__` must be keys like any other
 	const issues: Issues = Object.create(null);
 	const add = (path: string, message: string) => {
@@ -94,13 +103,23 @@ function parseCheckout(body: unknown): { items: Item[]; email: string | null } |
 	};
 	if (!isObject(body))
 		return { issues: { '': ['Send an object, such as { "items": [{ "product": "<id>", "quantity": 1 }] }'] } };
-	for (const key of Object.keys(body)) if (key !== 'items' && key !== 'email') add(key.slice(0, 100), 'Unknown field');
+	for (const key of Object.keys(body))
+		if (key !== 'items' && key !== 'email' && !(key === 'locale' && locales.length))
+			add(key.slice(0, 100), 'Unknown field');
 
 	let email: string | null = null;
 	if (body.email !== undefined && body.email !== null) {
 		if (typeof body.email !== 'string' || body.email.length > 254 || !emailShape.test(body.email))
 			add('email', 'Must be an email address');
 		else email = body.email;
+	}
+
+	// the language of the titles Stripe shows and of the pages it sends the customer back to
+	let locale: string | null = null;
+	if (body.locale !== undefined && locales.length) {
+		if (typeof body.locale !== 'string' || !locales.includes(body.locale))
+			add('locale', `Must be one of: ${locales.join(', ')}`);
+		else locale = body.locale;
 	}
 
 	const items: Item[] = [];
@@ -130,7 +149,7 @@ function parseCheckout(body: unknown): { items: Item[]; email: string | null } |
 		seen.add(key);
 		items.push({ product, variant: name, quantity: quantity as number });
 	});
-	return Object.keys(issues).length ? { issues } : { items, email };
+	return Object.keys(issues).length ? { issues } : { items, email, locale };
 }
 
 /** Stock as stored: null when it isn't counted (empty), undefined when the value is not a whole number of 0 or more. */
@@ -179,6 +198,7 @@ export function createShop(
 		shop,
 		products,
 		defaultLocale,
+		locales,
 		secretKey,
 		now,
 		addressOf,
@@ -191,6 +211,8 @@ export function createShop(
 		products: Collection;
 		/** The locale a localized title is read in; null without locales. */
 		defaultLocale: string | null;
+		/** The locales of the site's content, the default one first; empty without locales. */
+		locales: string[];
 		/** The Stripe secret key, read when it is needed. */
 		secretKey: () => string | undefined;
 		now: () => number;
@@ -300,6 +322,7 @@ export function createShop(
 		doc: Doc,
 		item: Item,
 		i: number,
+		locale: string | null,
 	): { line: CheckoutLine; stock: number | null; key: string } | Refusal => {
 		const notFound: Refusal = { status: 404, body: { error: 'not_found', item: i } };
 		const notForSale: Refusal = { status: 422, body: { error: 'not_for_sale', item: i } };
@@ -332,7 +355,10 @@ export function createShop(
 		if (!Number.isSafeInteger(total)) return { status: 422, body: { error: 'total_too_large' } };
 
 		let title = titleField ? doc[titleField] : undefined;
-		if (defaultLocale && isObject(title)) title = title[defaultLocale];
+		if (defaultLocale && isObject(title)) {
+			const inTheirs = locale && Object.hasOwn(title, locale) ? title[locale] : undefined;
+			title = typeof inTheirs === 'string' && inTheirs.trim() ? inTheirs : title[defaultLocale];
+		}
 		const sku = variant && inLimit(variant.sku, 100) ? variant.sku : inLimit(doc.sku, 100) ? doc.sku : undefined;
 		const variantId = variant ? (inLimit(variant.id, 100) ? variant.id : `name:${item.variant}`) : undefined;
 		return {
@@ -351,16 +377,19 @@ export function createShop(
 	};
 
 	/** Stripe's form fields for the session. Every amount and name comes from the lines, which come from the database. */
-	const sessionForm = (id: string, lines: CheckoutLine[], email: string | null) => {
+	const sessionForm = (id: string, lines: CheckoutLine[], email: string | null, locale: string | null) => {
 		const form = new URLSearchParams();
 		form.append('mode', 'payment');
 		form.append('client_reference_id', id);
 		form.append('metadata[checkout]', id);
 		form.append('payment_intent_data[metadata][checkout]', id);
-		form.append('success_url', successUrlOf(shop.successUrl));
-		form.append('cancel_url', shop.cancelUrl);
+		// `{locale}` is the customer's language, or the default one
+		const at = (url: string) => url.replaceAll('{locale}', locale ?? defaultLocale ?? '');
+		form.append('success_url', successUrlOf(at(shop.successUrl)));
+		form.append('cancel_url', at(shop.cancelUrl));
 		form.append('expires_at', String(Math.floor(now() / 1000) + checkoutLimits.sessionSeconds));
 		if (email) form.append('customer_email', email);
+		if (locale && stripeLocales.has(locale)) form.append('locale', locale);
 		lines.forEach((line, i) => {
 			const at = `line_items[${i}]`;
 			form.append(`${at}[quantity]`, String(line.quantity));
@@ -376,7 +405,7 @@ export function createShop(
 	};
 
 	/** Opens the Stripe session: its id and the address of its page, or null when Stripe could not be used. */
-	const openSession = async (id: string, lines: CheckoutLine[], email: string | null) => {
+	const openSession = async (id: string, lines: CheckoutLine[], email: string | null, locale: string | null) => {
 		const key = secretKey();
 		if (!key) {
 			console.error('brace-cms: the Stripe secret key is not set, so no checkout can be opened');
@@ -390,7 +419,7 @@ export function createShop(
 					'content-type': 'application/x-www-form-urlencoded',
 					'idempotency-key': id,
 				},
-				body: sessionForm(id, lines, email),
+				body: sessionForm(id, lines, email, locale),
 				redirect: 'error',
 				signal: AbortSignal.timeout(checkoutLimits.stripeTimeoutMs),
 			});
@@ -449,9 +478,11 @@ export function createShop(
 			} catch {
 				return c.json({ error: 'invalid_json' }, 400);
 			}
-			const parsed = parseCheckout(body);
+			const parsed = parseCheckout(body, locales);
 			if ('issues' in parsed) return c.json({ error: 'invalid', issues: parsed.issues }, 400);
 			const { items } = parsed;
+			// the customer's language; the default one when they name none
+			const locale = parsed.locale ?? defaultLocale;
 			const site = caller.site;
 			const visitor = caller.type === 'visitor' && caller.visitor ? caller.visitor : null;
 			const email = parsed.email ?? visitor?.email ?? null;
@@ -529,7 +560,7 @@ export function createShop(
 						// read again inside the transaction: it may have changed while the rules were asked
 						const doc = published(item.product, site);
 						if (!doc) return { status: 404, body: { error: 'not_found', item: i } } satisfies Refusal;
-						const priced = lineOf(doc, item, i);
+						const priced = lineOf(doc, item, i, locale);
 						if ('status' in priced) return priced;
 						if (priced.stock !== null) {
 							const named = (error: string) => {
@@ -583,7 +614,7 @@ export function createShop(
 			}
 
 			// outside the transaction: Stripe takes its time, and the reservation already holds the stock
-			const opened = await openSession(id, outcome.lines, email);
+			const opened = await openSession(id, outcome.lines, email, locale);
 			if (!opened) {
 				fail(id);
 				return c.json({ error: 'payment_provider_error' }, 502);

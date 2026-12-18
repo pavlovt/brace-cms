@@ -1,5 +1,9 @@
 # @brace-cms/create
 
+## 0.44.0
+
+No changes in this release.
+
 ## 0.43.4
 
 No changes in this release.

@@ -2266,6 +2266,7 @@ export function createApp({
 			shop: config.shop,
 			products,
 			defaultLocale: loc?.defaultLocale ?? null,
+			locales: loc?.locales ?? [],
 			secretKey: () => env[secretKeyEnv],
 			now,
 			addressOf: audit.addressOf,

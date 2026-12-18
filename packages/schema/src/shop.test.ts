@@ -327,6 +327,23 @@ describe('shop in the config', () => {
 			expect(() => build({ shop: shop({ successUrl: 'http://localhost:5173/thanks?paid=1' }) })).not.toThrow();
 		});
 
+		it('a {locale} in successUrl or cancelUrl when the content has no locales', () => {
+			for (const key of ['successUrl', 'cancelUrl'])
+				refuses(
+					{ [key]: 'https://example.com/{locale}/thanks' },
+					`shop.${key} has {locale}, but the config has no localization`,
+				);
+			expect(() =>
+				build({
+					localization: { locales: ['en', 'es'] },
+					shop: shop({
+						successUrl: 'https://example.com/{locale}/thanks',
+						cancelUrl: 'https://example.com/{locale}/cart',
+					}),
+				}),
+			).not.toThrow();
+		});
+
 		it('notify that is not a list of emails, or that has nowhere to send from', () => {
 			const email = { from: 'shop@example.com', smtp: { host: 'smtp.example.com' } } as unknown as Config['email'];
 			refuses({ notify: 'owner@example.com' }, 'shop.notify must be a list', { email });

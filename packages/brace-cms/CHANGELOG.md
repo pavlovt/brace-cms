@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.44.0
+
+### Minor Changes
+
+- A shop in several languages: `POST /api/shop/checkout` takes a `locale`, and `{locale}` in `shop.successUrl` and `shop.cancelUrl` becomes it. The customer comes back to the page of their language, the product titles Stripe shows are in it, and so is Stripe's own page, where Stripe has it.
+
 ## 0.43.4
 
 ### Patch Changes

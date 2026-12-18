@@ -71,7 +71,7 @@ export default defineConfig({
 | `orders` | The slug of the orders collection. A different collection from the products. |
 | `currency` | The one currency the shop sells in, three capital letters, such as `EUR`. |
 | `stripe` | The environment variables that hold the keys, `{ secretKeyEnv, webhookSecretEnv }`. Default: `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`. |
-| `successUrl`, `cancelUrl` | Pages of your site that Stripe sends the customer back to. Absolute `http` or `https` addresses. |
+| `successUrl`, `cancelUrl` | Pages of your site that Stripe sends the customer back to. Absolute `http` or `https` addresses. With `localization`, `{locale}` in them is the customer's language, see [languages](#languages). |
 | `notify` | Addresses that get a notice of every new order. At most 20. Needs `email`. |
 | `confirmation` | Email the customer a confirmation. Default: yes when `email` is in the config. `true` needs `email`. |
 | `tax` | Let Stripe Tax add tax. Default: false. |
@@ -363,6 +363,16 @@ site's server with an API key or a user is not held to `maxPerCustomer`, and lea
 Stripe fills in with its session id, the `checkout` of the order to come. To place it yourself, put
 `{CHECKOUT_SESSION_ID}` in `successUrl`, such as `https://example.com/thanks/{CHECKOUT_SESSION_ID}`, and it is left
 as it is. That page only thanks the customer: the order is made from the webhook, never from it.
+
+### Languages
+
+With `localization` in the config, the body of a checkout may have a `locale`, one of `localization.locales` (any
+other value is a `400`). `{locale}` in `successUrl` and `cancelUrl` becomes it, so a customer who paid on the Spanish
+site comes back to `https://example.com/es/thanks`. Without a `locale`, it is the default locale. The product
+titles sent to Stripe, and kept on the order, are read in that language, falling back to the default locale where
+one has no title. Stripe's page is shown in it too when Stripe has the language (`es`, `fr`, `de`, `pt-BR` and so on;
+a locale Stripe doesn't have is not sent, and Stripe picks the language from the browser). `{locale}` in either
+address without `localization` stops the server from starting. The emails of an order are in one language only.
 
 **What Stripe is sent.** For each line the name (the product's title, and the variant's name), the price and the
 quantity, in `shop.currency`; the `email`, or the signed-in visitor's; the addresses; the session's end; the
