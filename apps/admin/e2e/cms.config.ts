@@ -103,6 +103,9 @@ export default defineConfig({
 				{ name: 'email', type: 'email', unique: true },
 				{ name: 'website', type: 'url' },
 				{ name: 'bio', type: 'textarea' },
+				// only the admin may read the fee, and only the admin may change the agent: field-access.spec.ts
+				{ name: 'fee', label: 'Fee', type: 'number', access: { read: ({ user }) => user?.role === 'admin' } },
+				{ name: 'agent', label: 'Agent', type: 'text', access: { update: ({ user }) => user?.role === 'admin' } },
 			],
 		},
 		{
