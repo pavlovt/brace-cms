@@ -553,6 +553,7 @@ export function createShopOrders(
 					id: product,
 					base: entry.revision,
 					data: draft,
+					stock: true,
 					...(live ? { live } : {}),
 				});
 		}

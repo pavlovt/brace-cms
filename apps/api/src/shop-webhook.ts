@@ -36,7 +36,7 @@ export type EntryCopies = { draft: Doc; live: Doc | null; revision: number; site
 /** A write of the shop: an entry made and published, or new copies of one (`live` without publishing the draft). */
 export type EntryWrite =
 	| { kind: 'create'; collection: Collection; id: string; data: Doc; site: string | null }
-	| { kind: 'update'; collection: Collection; id: string; base: number; data: Doc; live?: Doc };
+	| { kind: 'update'; collection: Collection; id: string; base: number; data: Doc; live?: Doc; stock?: true };
 export type WriteOutcome = { ok: true } | { ok: false; saved: boolean; status: number; body: Record<string, unknown> };
 /** The entries, written through the server's own write path, so versions, hooks, webhooks and the cache follow. */
 export type ShopEntries = {
@@ -341,6 +341,7 @@ export function createShopWebhook(
 					id,
 					base: entry.revision,
 					data: draft,
+					stock: true,
 					...(liveChanged && live ? { live } : {}),
 				});
 		}

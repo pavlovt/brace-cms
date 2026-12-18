@@ -1161,6 +1161,8 @@ export function createApp({
 		 * the `entry.publish` webhook, the CDN and realtime are told, as the public copy changed.
 		 */
 		live?: Record<string, unknown>;
+		/** A stock count the shop took or put back is no edit: no `save` version is kept, so sales don't fill the history. */
+		stock?: boolean;
 		autosave?: boolean;
 		stage?: string;
 		/** The site of a new entry. */
@@ -1388,7 +1390,7 @@ export function createApp({
 					webhooks.emit('entry.delete', { ...event, entry: null });
 					continue;
 				}
-				if (ch.writesDraft) {
+				if (ch.writesDraft && !ch.stock) {
 					const kind: VersionKind = ch.operation === 'restore' ? 'restore' : ch.autosave ? 'autosave' : 'save';
 					versions.record(slug, ch.id, row.data, kind, who.author);
 				}
@@ -2322,6 +2324,7 @@ export function createApp({
 									data: w.data,
 									base: w.base,
 									live: w.live,
+									stock: w.stock,
 								},
 					),
 					principal ? { principal, author: authorOf(principal) } : { principal: null, author: 'Shop' },

@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.42.2
+
+### Patch Changes
+
+- A stock count the shop takes or puts back no longer writes a version, so sales don't push editors' saves out of the history.
+
 ## 0.42.1
 
 ### Patch Changes

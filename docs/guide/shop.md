@@ -491,8 +491,8 @@ the customer was priced at, never from the request of the page Stripe sends them
 bought as, in the published copy and in the draft alike: a change saved but not published keeps its own stock,
 less what was sold, and stays unpublished. The product's revision goes up, its live copy is purged from the CDN, its
 realtime event is sent and the `entry.publish` webhook fires for it, as the live copy changed. It is not a publish,
-though: the product's `publishedAt` stays (so does its place in a list sorted by it), no `publish` version is kept (a
-sale would push your publishes out of the 50 the history keeps; the draft's change is a `save` version, by "Shop"),
+though: the product's `publishedAt` stays (so does its place in a list sorted by it), no version is kept at all (a
+sale would push your publishes and saves out of the history; a stock count is not an edit, so cancelling an order puts stock back the same way),
 and automations hear `entry.updated` for the draft, never `entry.published`. Stock never goes below 0. A payment that
 comes after its reservation ended (a late webhook, a payment that took longer than its 14 days) still makes the
 order, since the money was taken; when the stock is short by then, it is set to 0, the order's `note` says

@@ -948,8 +948,8 @@ describe('the copies of a product the stock is taken from', () => {
 		// a sale is not a publish: the product keeps its place in a list sorted by publishedAt
 		expect(rows('SELECT published_at FROM entries WHERE id = ?', mug)[0].published_at).toBe(published);
 		expect((await send('GET', `/api/products/${mug}`)).body.publishedAt).toBe(published);
-		// and the publish history, which keeps 50, isn't filled by sales: the draft's change is a save
-		expect(kinds()).toEqual([...before, 'save']);
+		// and the history, which keeps 50 publishes and 100 in all, isn't filled by sales: a stock count is no edit
+		expect(kinds()).toEqual(before);
 		// the public copy did change, so a site built from it hears of it
 		const payloads = rows(`SELECT payload FROM webhook_deliveries WHERE event = 'entry.publish'`).map((r) =>
 			JSON.parse(r.payload),
