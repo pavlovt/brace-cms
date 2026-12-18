@@ -24,7 +24,7 @@ const isObject = (value: unknown): value is Layer =>
  * A key the document can carry. The config's keys are checked by `defineConfig`; the stored ones are data, which a
  * write that skipped the API could have put there, so `constructor`, `__proto__` and the like are left out here.
  */
-const usableKey = (key: unknown): key is string =>
+export const usableKey = (key: unknown): key is string =>
 	typeof key === 'string' && key.length <= maxFlagKeyLength && flagKeyPattern.test(key) && !(key in Object.prototype);
 
 const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : null);

@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.26.0
+
+### Minor Changes
+
+- Flags in the admin's data: list, export and read tracking for stale flags.
+
 ## 0.25.0
 
 ### Minor Changes

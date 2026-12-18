@@ -524,6 +524,18 @@ purging is set up and through whom, a **Purge everything** button that asks firs
 tags, status, tries and last error. The list of a collection that has `cache` has a **Purge cache** button for
 that collection's tags, also asking first. Neither shows a purge button until `cache.purge` is set.
 
+## Feature flags in the admin
+
+Users who may read the `feature-flags` collection; never API keys, and nothing without a token. Only with `flags`
+in the config.
+
+| Request | Does |
+|---|---|
+| `GET /api/configuration/flags` | `{ flags, truncated }`: every flag, from the config and the entries, with its default, entry, effective value, last change, last read, `stale` and `looksSecret`. |
+| `GET /api/configuration/flags/export` | The published flags as a `flags.json` download, `{ exportedAt, flags }`. Written to the audit log as `flags.export`. |
+
+The fields, and what makes a flag stale, are in [feature flags](flags.md#the-admins-view-the-export-and-stale-flags).
+
 ## Backups
 
 Admins only. See [deployment](deployment.md#backups).

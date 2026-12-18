@@ -379,8 +379,30 @@ describe('a flag that is not public', () => {
 				).json()) as { key: string }
 			).key;
 		const scoped = await key(['vault']);
-		for (const path of ['/api/flags', '/api/flags?locale=bg', '/api/feature-flags', '/api/feature-flags?draft=1']) {
-			for (const bearer of [undefined, scoped]) {
+		const invite = (await (
+			await call('/api/users/invites', admin, 'POST', { email: 'v@example.com', role: 'vaulter' })
+		).json()) as {
+			token: string;
+		};
+		const vaulter = (
+			(await (
+				await call(`/api/auth/invite/${invite.token}`, undefined, 'POST', { password: 'long enough' })
+			).json()) as {
+				token: string;
+			}
+		).token;
+		for (const path of [
+			'/api/flags',
+			'/api/flags?locale=bg',
+			'/api/feature-flags',
+			'/api/feature-flags?draft=1',
+			// the admin's view and the export are for users who may read the flags collection
+			'/api/configuration/flags',
+			'/api/configuration/flags?site=main',
+			'/api/configuration/flags/export',
+		]) {
+			// a key for every collection reads the flags, but is no user, so the admin's view is closed to it
+			for (const bearer of [undefined, scoped, vaulter, ...(path.includes('configuration') ? [await key()] : [])]) {
 				const res = await call(path, bearer);
 				expect(await res.text(), `${path} (${res.status})`).not.toContain(SECRET);
 			}
@@ -388,6 +410,9 @@ describe('a flag that is not public', () => {
 		expect(await (await call('/api/flags')).json()).toEqual({ flags: { open: true } });
 		expect(JSON.stringify(await (await call('/api/flags', admin)).json())).toContain(`${SECRET}-stored`);
 		expect(JSON.stringify(await (await call('/api/flags?locale=bg', await key())).json())).toContain(`${SECRET}-bg`);
+		// an admin does get the value, in the view and in the export
+		for (const path of ['/api/configuration/flags', '/api/configuration/flags/export'])
+			expect(await (await call(path, admin)).text(), path).toContain(`${SECRET}-stored`);
 		flagged.close();
 	});
 });

@@ -94,6 +94,7 @@ import { inCycle, loadTree, move, pathIn, placeLast, syncOrder, treePath, type T
 import { createReleases } from './releases.ts';
 import { allows, coveredByAll, createRoles } from './roles.ts';
 import { createFlags } from './flags.ts';
+import { createFlagReads, createFlagsAdmin } from './flags-admin.ts';
 import { createScheduler } from './schedules.ts';
 import { createSettings } from './settings.ts';
 import { createUsers } from './users.ts';
@@ -199,6 +200,7 @@ export function createApp({
 	translateFetch,
 	storageFetch,
 	env = process.env,
+	now = Date.now,
 }: {
 	config: Config;
 	db: DatabaseSync;
@@ -224,6 +226,8 @@ export function createApp({
 	storageFetch?: typeof fetch;
 	/** The environment the declared variables are checked in. Default: `process.env`. */
 	env?: ProcessEnv;
+	/** The clock of the record of when flags were read, which decides which are stale; for tests. */
+	now?: () => number;
 }) {
 	// before anything is opened: a missing or malformed variable stops the boot, with every problem in one error
 	assertEnv(config, env);
@@ -2204,11 +2208,17 @@ export function createApp({
 		}),
 	);
 
+	/** What `close()` also stops: the flag reads are saved. */
+	const flagStops: (() => void)[] = [];
 	// the feature flags of the site and locale asked for, only with `flags` in the config: without it a collection
 	// may be called `flags`. Public flags to everyone, the rest to those who may read the flags collection.
 	if (config.flags !== undefined) {
 		const flagsCollection = bySlug.get(flagsSlug)!;
 		const flags = createFlags<Principal>({ config, db, canRead: (p) => canRead(p, flagsCollection) });
+		// when each flag was last returned below, kept in memory and saved to the settings once a minute and at close
+		const flagReads = createFlagReads({ settings: createSettings(db), now });
+		flagStops.push(flagReads.close);
+		const flagsAdmin = createFlagsAdmin({ config, db, reads: flagReads, now });
 		app.get('/api/flags', async (c) => {
 			const p = c.get('principal');
 			const asked = c.req.query('locale');
@@ -2219,6 +2229,8 @@ export function createApp({
 				return c.json({ error: 'invalid', issues: { locale: [issue] } }, 400);
 			}
 			const document = { flags: await flags.document(p, asked ?? loc?.defaultLocale ?? null) };
+			// never blocks or fails the read
+			flagReads.record(Object.keys(document.flags));
 			c.header('vary', 'Authorization', { append: true });
 			// what anyone gets is the same for everyone, so a CDN keeps it briefly and is purged when a flag changes
 			if (p.type === 'anonymous') {
@@ -2226,6 +2238,28 @@ export function createApp({
 				for (const [name, value] of Object.entries(tagHeaders(new Set(['flags'])))) c.header(name, value);
 			} else c.header('cache-control', 'private, no-cache');
 			return c.json(document);
+		});
+		// the admin's view of the flags and their export, for users who may read the flags collection
+		const flagReaders = usersWith(() => true);
+		const flagsFor = async (p: Principal) => {
+			if (!(await canRead(p, flagsCollection))) return null;
+			return flags.document(p, loc?.defaultLocale ?? null);
+		};
+		app.get('/api/configuration/flags', flagReaders, async (c) => {
+			const effective = await flagsFor(c.get('principal'));
+			if (!effective) return deny(c.get('principal'));
+			c.header('cache-control', 'private, no-store');
+			return c.json(flagsAdmin.list(effective));
+		});
+		app.get('/api/configuration/flags/export', flagReaders, async (c) => {
+			const effective = await flagsFor(c.get('principal'));
+			if (!effective) return deny(c.get('principal'));
+			const out = flagsAdmin.exported(effective);
+			// a read, but one the audit log keeps
+			note(c, { action: 'flags.export', collection: flagsSlug, details: { count: out.flags.length }, always: true });
+			c.header('content-disposition', 'attachment; filename="flags.json"');
+			c.header('cache-control', 'private, no-store');
+			return c.json(out);
 		});
 	}
 
@@ -3756,6 +3790,6 @@ export function createApp({
 	automations.start();
 	app.notFound((c) => c.json({ error: 'not_found' }, 404));
 	// what `close()` stops before the database is closed: the timers that would touch it
-	const onClose = [webhooks.stop, scheduler.stop];
+	const onClose = [webhooks.stop, scheduler.stop, ...flagStops];
 	return Object.assign(app, { close: () => onClose.forEach((stop) => stop()) });
 }

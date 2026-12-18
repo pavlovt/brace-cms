@@ -101,12 +101,115 @@ default is on. A string, number or JSON flag takes the first `value` whose `enab
 off, or whose value doesn't fit the type, leaves the decision to the next one. A flag only in the collection
 with no value anywhere is left out. A stored value never changes a flag's type.
 
+### Reading flags in your front end
+
+The [typed client](types.md#the-client) reads them with `readFlags`. `brace-cms types` writes each flag of the
+config into `Schema`, with the type of its value (`json` flags are `unknown`):
+
+```ts
+import { createClient } from '@brace-cms/cms/client';
+import type { Schema } from './cms-types';
+
+const cms = createClient<Schema>({ url: 'https://cms.example.com' });
+const flags = await cms.readFlags({ locale: 'en' });
+if (flags.newCheckout) showNewCheckout(); // boolean | undefined
+const perPage = flags.perPage ?? 12; // number | undefined
+```
+
+`readFlags` takes `site`, `locale` (the client's own are the default), `signal` and `headers`, and throws a
+`CmsError` like the other calls. Each flag is optional in the result: one the caller may not read, or that has no
+value, is missing, so give it a fallback. A key the types don't know, such as one added to the config since the
+types were written, is `unknown`. The `feature-flags` collection itself is not in the generated types.
+
 ### Caching
 
 Without a token, the answer is `Cache-Control: public, max-age=10`, tagged `flags` and `brace` (see
 [caching](api.md#caching)). With `cache.purge` in the config, publishing, unpublishing or deleting a published
 flag entry purges `flags`, so a flag flipped during an incident takes effect in seconds, and in ten seconds at
 most without a purge. With a token the answer is `private, no-cache`.
+
+### The admin's view, the export and stale flags
+
+Users who may read the `feature-flags` collection (admins, editors and authors by default; never API keys or
+callers without a token) have two more calls under `/api/configuration/flags`. Neither is cached.
+
+`GET /api/configuration/flags` lists every flag, the config's and the entries', sorted by key:
+
+```json
+{
+  "truncated": false,
+  "flags": [
+    {
+      "key": "newCheckout",
+      "type": "boolean",
+      "description": "The new checkout",
+      "public": true,
+      "production": true,
+      "source": "both",
+      "default": false,
+      "entry": {
+        "id": "…",
+        "enabled": true,
+        "value": null,
+        "published": true,
+        "hasDraftChanges": false,
+        "overrides": [{ "site": "shop", "locale": null, "enabled": false, "value": null }]
+      },
+      "effective": true,
+      "lastChange": { "at": "2026-12-18T10:00:00.000Z", "by": "ana@example.com", "action": "entry.publish" },
+      "lastReadAt": "2026-12-18T11:59:30.000Z",
+      "stale": false,
+      "looksSecret": false
+    }
+  ]
+}
+```
+
+- `source` is `config` (a default and no entry yet, with `entry: null`), `entry` (an entry for a key the config
+  doesn't list, with `default: null`) or `both`.
+- `entry.enabled`, `value` and `overrides` are those of the published copy, which is what is live, or of the draft
+  when nothing is published. `hasDraftChanges` is true when the draft differs from the published copy.
+- `effective` is what `GET /api/flags` gives this caller: for the caller's `site` (`?site=`) and the default
+  locale, from the published entry over the default. `null` means the flag has no value.
+- `lastChange` is the newest audit-log row for the entry (create, update, autosave, publish, unpublish, stage,
+  restore): when, by whom (the user's email or the key's name), and which action. It is `null` for a flag with no
+  entry, and for an entry that was written without the API. Audit rows are kept for `audit.days` (365 by
+  default), after which it is `null`.
+- `looksSecret` is `looksSecret(key, effective)` of `@brace-cms/schema`: a key such as `apiToken`, or a value
+  shaped like a provider's key, a JWT or a long random string. A guess, to warn before a secret is saved in a flag
+  that anyone with the right may read.
+- At most 500 flags are listed; `truncated` is true when there were more.
+
+`GET /api/configuration/flags/export` downloads the published state as `flags.json`
+(`Content-Disposition: attachment`), and writes `flags.export` with the number of flags to the audit log:
+
+```json
+{
+  "exportedAt": "2026-12-18T12:00:00.000Z",
+  "flags": [
+    { "key": "newCheckout", "type": "boolean", "value": true, "enabled": true, "public": true,
+      "production": true, "description": "The new checkout", "overrides": [{ "site": "shop", "locale": null, "enabled": false, "value": null }] }
+  ]
+}
+```
+
+`value` is the effective value for the caller's site and the default locale (`null` for none). `enabled` is the
+published entry's switch, or for a flag only in the config, a boolean flag's default and `true` for the others.
+An entry that is only a draft is left out, as it is not in force. Keep it as a record before a risky change; the
+file is not an import format.
+
+#### Stale flags
+
+Every successful `GET /api/flags` notes which flags it returned: a flag the caller may not read is not noted for
+that call. The time of the last read of each flag is kept in memory, saved to the `flag_reads` setting at most
+once a minute and when the server stops, and loaded again at the next start. A failure to save never fails the
+read. At most 1000 keys are kept; past that, the one read longest ago is forgotten.
+
+A flag is **stale** when it hasn't been read for 30 days, so the code that reads it may be gone, and the flag can
+be removed. Until reads have been recorded for 30 days, which starts the first time the server starts with
+`flags` in the config, nothing is stale; a flag with no entry yet is counted from then, and one with an entry from
+when the entry was made, if that is later. A flag that returns no value (a string, number or JSON flag that is
+off, with no default) is never returned, so it goes stale like one nobody reads.
 
 ### Restoring a database
 
