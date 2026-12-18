@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "vite dev --port 5180",
     "build": "vite build",
-    "check": "svelte-kit sync && tsc --noEmit",
+    "check": "paraglide-js compile --silent --project ./project.inlang --outdir ./src/lib/paraglide --strategy url cookie preferredLanguage baseLocale && svelte-kit sync && tsc --noEmit",
     "preview": "vite preview",
     "e2e": "playwright test",
     "prepare": "svelte-kit sync || echo ''"
