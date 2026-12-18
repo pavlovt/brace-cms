@@ -421,3 +421,54 @@ test('an embed field refuses a link that is not of a known provider', async ({ p
 	await expect(page.getByText('Must be a YouTube, Vimeo, Bluesky or Mastodon link')).toBeVisible();
 	await expect(page).toHaveURL(/\/pages\/new$/);
 });
+
+// The site of the posts is at localhost:5173, where nothing listens: the browser gets a page that keeps the last message
+// the admin sent it.
+const stubSite = (page: Page) =>
+	page.context().route('http://localhost:5173/**', (route) =>
+		route.fulfill({
+			contentType: 'text/html',
+			body: '<!doctype html><title>site</title><script>addEventListener("message", (e) => { window.got = e.data; });</script>',
+		}),
+	);
+
+test('Preview opens the page of the entry on the site with a token that reads only this draft', async ({
+	page,
+	api,
+}) => {
+	await stubSite(page);
+	const slug = unique('mine').replace(' ', '-');
+	const mine = await newPost(api, { slug });
+	const other = await newPost(api);
+	await page.goto(`/posts/${mine.id}`);
+	const popupOpened = page.waitForEvent('popup');
+	await page.getByRole('button', { name: 'Preview', exact: true }).click();
+	const popup = await popupOpened;
+	await popup.waitForURL(/localhost:5173\/blog\//);
+	const url = new URL(popup.url());
+	expect(url.pathname).toBe(`/blog/${slug}`);
+	const token = url.searchParams.get('preview');
+	expect(token).toBeTruthy();
+
+	const read = (id: string) =>
+		fetch(`${new URL(page.url()).origin}/api/posts/${id}?draft=1`, { headers: { authorization: `Bearer ${token}` } });
+	expect((await read(mine.id)).status).toBe(200);
+	expect((await read(other.id)).ok).toBe(false);
+});
+
+test('live preview shows the page beside the form and sends it each change', async ({ page, api }) => {
+	await stubSite(page);
+	const mine = await newPost(api, { slug: unique('live').replace(' ', '-') });
+	await page.goto(`/posts/${mine.id}`);
+	await page.getByRole('button', { name: 'Live preview' }).click();
+	const title = unique('Typed');
+	await field(page, 'Title').fill(title);
+	await expect
+		.poll(async () => page.frame({ url: /localhost:5173/ })?.evaluate(() => (window as any).got?.doc?.title))
+		.toBe(title);
+	const got = await page.frame({ url: /localhost:5173/ })!.evaluate(() => (window as any).got);
+	expect(got).toMatchObject({ type: 'brace-cms:preview', collection: 'posts', id: mine.id });
+	// pressing it again closes the page
+	await page.getByRole('button', { name: 'Live preview' }).click();
+	await expect(page.locator('iframe')).toHaveCount(0);
+});
