@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.27.0
+
+### Minor Changes
+
+- Environment status route and the `environment` API key option.
+
 ## 0.26.1
 
 ### Patch Changes

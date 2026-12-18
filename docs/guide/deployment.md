@@ -135,6 +135,76 @@ Run it before you deploy or restart, in CI with the production variables, or aft
 It makes real calls to your bucket, mail server, webhooks and CDN, from where it runs, so a firewall that only lets the
 server out will fail them from anywhere else. The database check is only about the file at `--db` or `CMS_DB`.
 
+## Environment status in the admin and over the API
+
+`GET /api/configuration/environment` says what the running server sees, so a deploy can be checked without a shell.
+It is for admins and for API keys made with `environment: true`; the option opens this route and nothing else, and
+any other key, an editor, or a call without a token is refused (`403`, or `401` without a token). The Environment
+tab in the admin will show the same data.
+
+It returns `{ version, nodeEnv, variables, config, settings }`:
+
+- `variables`: each variable the server declares (its own, the config's `env`, modules and the cache purge), with
+  whether it is set, whether it fits its type, and the problem if not. The value is shown only for a variable that
+  isn't marked `secret`. For a secret, neither the value nor its length is ever returned.
+- `config`: the values the config needs, such as storage keys, with only `set` true or false, never the value.
+- `settings.flags`: the feature flags, as `GET /api/flags` gives them to the caller: a key made for the
+  environment sees the `public` flags; an admin sees all of them.
+
+Variables that nothing declares are never listed, so the rest of the process environment stays out of the answer.
+The response is `Cache-Control: private, no-store` and has no cache tags.
+
+## Comparing two deployments with `brace-cms config diff`
+
+```sh
+CMS_TOKEN_A=... CMS_TOKEN_B=... brace-cms config diff https://staging.example.com https://www.example.com
+```
+
+The command reads `GET /api/configuration/environment` of both servers and says where they differ, so drift between
+staging and production shows before a release. The addresses are the servers' own, with or without `/api` and a
+trailing slash; both must be `http` or `https`, without a user name or password.
+
+**Tokens.** The token of the first server is read from `CMS_TOKEN_A` and the second from `CMS_TOKEN_B`; they are never
+taken from the command line (it would show in the process list and the shell history) and never printed. Use an
+API key made with `environment: true`, which opens only this route, or an admin session token. A key for the
+environment sees only the `public` flags, so compare like with like: two keys, or two admin tokens.
+
+**What is compared**, by name:
+
+- variables that only one server declares;
+- a variable that is set on one server and missing on the other, or valid on one and not the other;
+- the value of a variable that is not a secret, with both values printed;
+- the config values that are set on one server and missing on the other (`email.host`, `media.storage`, ...);
+- feature flags whose value differs or that only one server has, with both values.
+
+A secret is compared only by whether it is set and valid; its value is never read, compared or printed. The version of
+brace-cms and `NODE_ENV` are shown as information when they differ, and don't make the run fail. Each server is
+named by its host in the output (`A (host)` and `B (host)` if both are the same). Variables that differ by design,
+such as `PORT` or `CMS_DB`, are left out with `--ignore NAME`, which may be repeated; nothing is ignored by default.
+`--json` prints the structured result instead of the lines.
+
+```text
+staging.example.com and www.example.com differ in 3 places.
+
+Variables
+  SITE_NAME: staging.example.com = Shop (staging), www.example.com = Shop
+  SMTP_PASS: missing in staging.example.com, set in www.example.com
+
+Flags
+  checkout: staging.example.com = true, www.example.com = false
+```
+
+**Exit codes**, for a CI job: `0` when the two are the same, `1` when they differ, `2` when the command could not run
+(a token is missing, an address is wrong, a server can't be reached within 10 s, answers with a redirect, is not a
+brace-cms server, or refuses the token: `401` and `403` mean the key needs `environment`). In CI, keep the tokens
+in the secrets of the job:
+
+```sh
+brace-cms config diff "$STAGING_URL" "$PRODUCTION_URL" --ignore PORT --ignore CMS_DB
+```
+
+The servers must run a brace-cms that has the environment status (the route above). The command connects to private addresses too, as you typed them.
+
 ## Stopping
 
 On `SIGINT` (Ctrl+C) and `SIGTERM` (what `docker stop` and most hosts send) the server stops taking new

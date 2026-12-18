@@ -12,6 +12,8 @@ export type ApiKey = {
 	access: 'read' | 'write';
 	/** The collections it may use, or null for all of them. */
 	collections: string[] | null;
+	/** Reads the status of the environment (variable names, set or missing, non-secret values) and nothing more. */
+	environment: boolean;
 };
 
 type KeyRow = {
@@ -22,6 +24,7 @@ type KeyRow = {
 	collections: string | null;
 	created_at: string;
 	last_used_at: string | null;
+	environment: number;
 };
 
 export const keyPrefix = 'bk_';
@@ -34,12 +37,13 @@ const toKey = (row: KeyRow) => ({
 	collections: row.collections ? (JSON.parse(row.collections) as string[]) : null,
 	createdAt: row.created_at,
 	lastUsedAt: row.last_used_at,
+	environment: row.environment === 1,
 });
 
 export function createKeys(db: DatabaseSync, collectionSlugs: string[]) {
 	const listRows = db.prepare('SELECT * FROM api_keys ORDER BY created_at DESC');
 	const insertRow = db.prepare(
-		'INSERT INTO api_keys (id, name, prefix, key_hash, access, collections, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+		'INSERT INTO api_keys (id, name, prefix, key_hash, access, collections, created_at, environment) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
 	);
 	const deleteRow = db.prepare('DELETE FROM api_keys WHERE id = ?');
 	const rowByHash = db.prepare('SELECT * FROM api_keys WHERE key_hash = ?');
@@ -57,6 +61,7 @@ export function createKeys(db: DatabaseSync, collectionSlugs: string[]) {
 				v.minLength(1, 'Pick at least one collection, or none for all'),
 			),
 		),
+		environment: v.nullish(v.boolean('Must be true or false')),
 	});
 
 	/** The key a token belongs to, or undefined when it is unknown or revoked. */
@@ -65,8 +70,8 @@ export function createKeys(db: DatabaseSync, collectionSlugs: string[]) {
 		if (!row) return undefined;
 		const now = Date.now();
 		touch.run(new Date(now).toISOString(), row.id, new Date(now - 60_000).toISOString());
-		const { id, name, access, collections } = toKey(row);
-		return { id, name, access, collections };
+		const { id, name, access, collections, environment } = toKey(row);
+		return { id, name, access, collections, environment };
 	};
 
 	/** Managing keys; the caller only mounts these for logged-in users. */
@@ -78,6 +83,7 @@ export function createKeys(db: DatabaseSync, collectionSlugs: string[]) {
 		const parsed = v.safeParse(newKey, await c.req.json());
 		if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
 		const { name, access, collections } = parsed.output;
+			const environment = parsed.output.environment === true;
 		const secret = keyPrefix + randomBytes(32).toString('base64url');
 		const row: KeyRow = {
 			id: randomUUID(),
@@ -87,13 +93,14 @@ export function createKeys(db: DatabaseSync, collectionSlugs: string[]) {
 			collections: collections ? JSON.stringify(collections) : null,
 			created_at: new Date().toISOString(),
 			last_used_at: null,
+			environment: environment ? 1 : 0,
 		};
-		insertRow.run(row.id, row.name, row.prefix, hashToken(secret), row.access, row.collections, row.created_at);
+		insertRow.run(row.id, row.name, row.prefix, hashToken(secret), row.access, row.collections, row.created_at, row.environment);
 		note(c, {
 			action: 'key.create',
 			collection: 'keys',
 			entryId: row.id,
-			details: { name, access, collections: collections ?? null },
+			details: { name, access, collections: collections ?? null, environment },
 		});
 		// the only time the key itself is returned
 		return c.json({ ...toKey(row), key: secret }, 201);

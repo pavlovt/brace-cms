@@ -221,7 +221,8 @@ export function openDb(
 			access TEXT NOT NULL CHECK (access IN ('read', 'write')),
 			collections TEXT CHECK (collections IS NULL OR json_valid(collections)),
 			created_at TEXT NOT NULL,
-			last_used_at TEXT
+			last_used_at TEXT,
+			environment INTEGER NOT NULL DEFAULT 0
 		);
 		CREATE TABLE IF NOT EXISTS media (
 			id TEXT PRIMARY KEY,
@@ -545,6 +546,10 @@ function migrate(db: DatabaseSync) {
 		name: string;
 	}[];
 	if (!deliveryColumns.some((c) => c.name === 'url')) db.exec('ALTER TABLE webhook_deliveries ADD COLUMN url TEXT');
+	// 0.26 and before had no environment permission for keys; 0 means the key can't read the environment status
+	const keyColumns = db.prepare(`SELECT name FROM pragma_table_info('api_keys')`).all() as { name: string }[];
+	if (!keyColumns.some((c) => c.name === 'environment'))
+		db.exec('ALTER TABLE api_keys ADD COLUMN environment INTEGER NOT NULL DEFAULT 0');
 }
 
 export interface Row {

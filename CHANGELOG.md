@@ -30,6 +30,7 @@ versions has a git tag or a GitHub release.
 - Feature flags (API, schema): with `flags` in the config, `GET /api/flags` returns the flags for a site and locale, from the config defaults and the published entries of a `feature-flags` system collection (overrides per site and locale). Anonymous callers get only public flags, cached for 10 seconds and tagged `flags`; the `flags` tag is purged when a flag is published. Editors and authors can read flags but not change them, releases leave system collections out, and `cms.schema.json` never holds the collection. See the new flags guide.
 - Typed flags (schema client, CLI): `brace-cms types` writes a `flags` member into the generated schema type and leaves system collections out; the client gets `readFlags({ site, locale })`, typed from it.
 - Flags in the admin's data (API): `GET /api/configuration/flags` lists every flag (config default, entry, effective value, last change, last read, stale after 30 days without a read, a warning when a value looks like a secret) and `GET /api/configuration/flags/export` downloads them as JSON. Reads of `GET /api/flags` are tracked in memory and saved once a minute.
+- Environment status over the API: `GET /api/configuration/environment` returns the declared variables (a value only for set, non-secret ones), the config values that must be set and the flags, for admins and for API keys made with the new `environment` option (`POST /api/keys { environment: true }`, admins only). The key opens nothing else. The response carries the brace-cms version. (API)
 
 ### Changed
 

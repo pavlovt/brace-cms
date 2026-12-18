@@ -200,6 +200,18 @@ curl -H "Authorization: Bearer bk_…" https://cms.example.com/api/authors
 A read-only key can't read drafts, so it is safe to put in a website's code. Revoke a key in the
 admin, and it stops working at once.
 
+### The `environment` option
+
+A key made with `environment: true` (set in `POST /api/keys`) may read the status of the
+environment: the names of the environment variables, whether each is set or missing, the values that aren't
+secret, and the settings of the CMS. Nothing else changes: the key reads and writes only what its own `access` and
+`collections` allow. Only an admin can make such a key, and the audit log notes the option
+(`key.create`, `environment`).
+
+Treat it as a credential of its own and give it to one job only: `brace-cms config diff`, which compares two
+installs. Don't put it in a website's code, don't use it for other requests, and revoke it when the job is done.
+Make it read-only and limit it to one small collection; the option doesn't depend on the collections.
+
 ## Public collections
 
 ```ts

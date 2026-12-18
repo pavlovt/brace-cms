@@ -400,6 +400,8 @@ describe('a flag that is not public', () => {
 			'/api/configuration/flags',
 			'/api/configuration/flags?site=main',
 			'/api/configuration/flags/export',
+			// the environment page carries the flags as GET /api/flags gives them to the caller
+			'/api/configuration/environment',
 		]) {
 			// a key for every collection reads the flags, but is no user, so the admin's view is closed to it
 			for (const bearer of [undefined, scoped, vaulter, ...(path.includes('configuration') ? [await key()] : [])]) {
@@ -410,8 +412,17 @@ describe('a flag that is not public', () => {
 		expect(await (await call('/api/flags')).json()).toEqual({ flags: { open: true } });
 		expect(JSON.stringify(await (await call('/api/flags', admin)).json())).toContain(`${SECRET}-stored`);
 		expect(JSON.stringify(await (await call('/api/flags?locale=bg', await key())).json())).toContain(`${SECRET}-bg`);
-		// an admin does get the value, in the view and in the export
-		for (const path of ['/api/configuration/flags', '/api/configuration/flags/export'])
+		// a key made for the environment, and scoped away from the flags, sees the public flags only
+		const envKey = (
+			(await (
+				await call('/api/keys', admin, 'POST', { name: 'env', access: 'read', collections: ['vault'], environment: true })
+			).json()) as { key: string }
+		).key;
+		const seen = await (await call('/api/configuration/environment', envKey)).text();
+		expect(seen).not.toContain(SECRET);
+		expect(JSON.parse(seen).settings).toEqual({ flags: { open: true } });
+		// an admin does get the value, in the view, in the export and on the environment page
+		for (const path of ['/api/configuration/flags', '/api/configuration/flags/export', '/api/configuration/environment'])
 			expect(await (await call(path, admin)).text(), path).toContain(`${SECRET}-stored`);
 		flagged.close();
 	});

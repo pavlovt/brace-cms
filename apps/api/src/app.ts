@@ -49,7 +49,7 @@ import { bearer, noteEvent, twoFactorRequiredKey, type User } from './auth.ts';
 import { collectionTag, createPurger, entryTag, listTag, purgeSender, tagHeaders } from './cache.ts';
 import { createBackups } from './backup.ts';
 import { createBuilder } from './builder.ts';
-import { assertEnv, type Env as ProcessEnv } from './env.ts';
+import { assertEnv, checkEnv, configValues, type Env as ProcessEnv } from './env.ts';
 import { createMailer, type SendEmail } from './email.ts';
 import { createVisitorOAuth, type OAuthClient } from './oauth.ts';
 import { createAuth, createOAuth, createPasskeys } from 'brace-auth/hono';
@@ -159,6 +159,14 @@ export type Principal = (
 };
 
 /**
+ * Who may read the status of the environment: users whose role is admin, and API keys made with
+ * `environment`. Not anonymous callers, visitors, other keys or editors; the flag opens nothing else.
+ */
+export const mayReadEnvironment = (principal: Principal, roleOf: (role: string) => Permissions) =>
+	(principal.type === 'user' && roleOf(principal.user.role).admin) ||
+	(principal.type === 'key' && principal.key.environment === true);
+
+/**
  * The locale a request asks for, or null when the content isn't localized. `code` is a locale or
  * `all`, which keeps every locale's value; `fallback` is used where the locale has no value.
  */
@@ -201,6 +209,7 @@ export function createApp({
 	storageFetch,
 	env = process.env,
 	now = Date.now,
+	version,
 }: {
 	config: Config;
 	db: DatabaseSync;
@@ -228,6 +237,8 @@ export function createApp({
 	env?: ProcessEnv;
 	/** The clock of the record of when flags were read, which decides which are stale; for tests. */
 	now?: () => number;
+	/** The brace-cms version the environment page shows. Default: none. */
+	version?: string;
 }) {
 	// before anything is opened: a missing or malformed variable stops the boot, with every problem in one error
 	assertEnv(config, env);
@@ -1949,6 +1960,12 @@ export function createApp({
 			await next();
 		});
 	const adminsOnly = usersWith((perms) => perms.admin);
+	// for the routes under /api/configuration/environment: admins, and keys made with `environment`, which open nothing else
+	const environmentReaders = createMiddleware<Env>(async (c, next) => {
+		const principal = c.get('principal');
+		if (!mayReadEnvironment(principal, roles.of)) return deny(principal);
+		await next();
+	});
 	// a release can publish entries of any collection, so it takes publish on all of them
 	const publishers = usersWith((perms) => perms.releases);
 	app.use('/api/keys/*', adminsOnly);
@@ -1975,6 +1992,21 @@ export function createApp({
 	app.route('/api/webhooks', webhooks.routes);
 	app.use('/api/audit/*', adminsOnly);
 	app.route('/api/audit', audit.routes);
+	// the flags as the caller may read them, set below when the config has `flags`
+	let flagsOf: ((p: Principal, locale: string | null) => Promise<Record<string, unknown>>) | undefined;
+	// no cache tags and never stored: it differs by caller and holds the state of the server
+	app.get('/api/configuration/environment', environmentReaders, async (c) => {
+		const settings: Record<string, unknown> = {};
+		if (flagsOf) settings.flags = await flagsOf(c.get('principal'), loc?.defaultLocale ?? null);
+		c.header('cache-control', 'private, no-store');
+		return c.json({
+			version: version ?? null,
+			nodeEnv: env.NODE_ENV ?? null,
+			variables: checkEnv(config, env),
+			config: configValues(config),
+			settings,
+		});
+	});
 	// `/api/configuration/*` holds the settings pages; this one is for roles with `cache`, users only
 	const cachers = usersWith((perms) => perms.cache);
 	app.get('/api/configuration/cache', cachers, (c) =>
@@ -2224,6 +2256,7 @@ export function createApp({
 		const flagReads = createFlagReads({ settings: createSettings(db), now });
 		flagStops.push(flagReads.close);
 		const flagsAdmin = createFlagsAdmin({ config, db, reads: flagReads, now });
+		flagsOf = (p, locale) => flags.document(p, locale);
 		app.get('/api/flags', async (c) => {
 			const p = c.get('principal');
 			const asked = c.req.query('locale');

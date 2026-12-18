@@ -478,7 +478,7 @@ permissions.
 | `GET /api/auth/invite/:token` | `{ email, role, reset }` for an open invite or reset link; `404` once used, revoked or expired. |
 | `POST /api/auth/invite/:token` | `{ password }` makes the invited user (`201`) or sets the new password and ends the user's other sessions (`200`). Returns `{ token, user }`; a reset for a user with two-factor login returns `{ twoFactor: true, ticket }` instead. |
 | `GET /api/keys` | The API keys, without the keys themselves. Admins only. |
-| `POST /api/keys` | `{ name, access: 'read' \| 'write', collections? }` returns the new key, once, in `key`. Admins only. |
+| `POST /api/keys` | `{ name, access: 'read' \| 'write', collections?, environment? }` returns the new key, once, in `key`. `environment: true` lets the key read the status of the environment, and nothing more (see [API keys](access.md#the-environment-option)); keys are listed with `environment` (`false` by default). Admins only. |
 | `DELETE /api/keys/:id` | Revokes a key. Admins only. |
 
 ## Users
@@ -535,6 +535,15 @@ in the config.
 | `GET /api/configuration/flags/export` | The published flags as a `flags.json` download, `{ exportedAt, flags }`. Written to the audit log as `flags.export`. |
 
 The fields, and what makes a flag stale, are in [feature flags](flags.md#the-admins-view-the-export-and-stale-flags).
+
+## Environment status
+
+Admins, and API keys made with `environment: true`, which open this route only. See
+[deployment](deployment.md#environment-status-in-the-admin-and-over-the-api).
+
+| Request | Does |
+|---|---|
+| `GET /api/configuration/environment` | `{ version, nodeEnv, variables, config, settings }`: the declared environment variables with `set`, `valid`, `problem` and, for non-secrets, `value`; the config values with `set`; and `settings.flags`, the flags the caller may read. Never a secret's value or length. `Cache-Control: private, no-store`. |
 
 ## Backups
 
