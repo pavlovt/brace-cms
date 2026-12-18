@@ -108,7 +108,7 @@ ok    webhook build  https://api.example.com answered 405
 FAIL  cache purge    cloudflare: https://api.cloudflare.com refused the credentials (403); the token may be wrong, or may lack the right to read the zone
 ```
 
-Each check stands alone, so one failure doesn't hide the others. A line starts with `ok`, `FAIL` or `skip`; a check
+Each check stands alone, so one failure doesn't hide the others. A line starts with `ok`, `warn`, `FAIL` or `skip`; a check
 for something the config doesn't use is skipped.
 
 | Check | What it does |
@@ -117,12 +117,13 @@ for something the config doesn't use is skipped.
 | `database` | The folder is writable and a write lock (`BEGIN IMMEDIATE`, then `ROLLBACK`) can be taken. Without a database file yet, it checks that the folder can hold one and leaves it for the server to create. It fails when the server or a backup holds the lock for more than 3 seconds. |
 | `storage` | With S3, one signed read of a file that isn't there: a "not found" shows that the bucket answers and takes the keys; a refusal or no answer fails. With local storage, it checks that the uploads folder is writable and skips the rest. |
 | `email` | With `email` in the config, connects to the SMTP server, greets, encrypts and logs in as sending does, and says `QUIT`. |
+| `ai` | With `ai` in the config, whether the provider's key variable is set. The key is optional, so a missing one is a `warn`, not a failure: the server starts and the AI buttons say there is no key. |
 | `webhook <name>` | A `HEAD` request to each enabled webhook, within 5 seconds, under the same rules as a delivery (`webhooks.allowPrivate`; no redirect is followed). Any HTTP answer, a `405` included, counts: it checks that the address is reachable, not that it accepts the event. Only the address's host is printed. |
 | `cache purge` | With `cache.purge`, one read that needs the credentials: the Cloudflare zone with the token, the Fastly service with the key, or a `HEAD` of your own address with the configured headers. It never purges. A `401` or `403` fails. The Cloudflare and Fastly reads need a token that may read the zone or the service as well as purge it. |
 
-The exit code is `0` when every check passed or was skipped, `1` when one failed, and `2` when doctor could not run: no
+The exit code is `0` when every check passed, warned or was skipped, `1` when one failed, and `2` when doctor could not run: no
 content model, one that doesn't load, or a wrong argument. `--json` prints the results as a list of
-`{ check, ok, detail }` (and `skipped: true`) for other tools to read.
+`{ check, ok, detail }` (and `skipped: true` or `warn: true`) for other tools to read.
 
 Run it before you deploy or restart, in CI with the production variables, or after changing a secret:
 

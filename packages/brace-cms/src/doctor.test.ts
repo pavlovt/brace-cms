@@ -414,10 +414,26 @@ describe('runDoctor', () => {
 			'database',
 			'storage',
 			'email',
+			'ai',
 			'webhooks',
 			'cache purge',
 		]);
 		expect(results.filter((r) => !r.ok).map((r) => r.check)).toEqual(['environment']);
+	});
+
+	it('warns about an AI key that is not set, and still passes', async () => {
+		const config = configOf({ ai: { provider: 'anthropic', model: 'claude-haiku-5-5' } });
+		const missing = find(await runDoctor({ config, dbPath: ':memory:', env: {} }), 'ai');
+		expect(missing).toMatchObject({ ok: true, warn: true });
+		expect(missing.detail).toContain('ANTHROPIC_API_KEY');
+		const set = find(await runDoctor({ config, dbPath: ':memory:', env: { ANTHROPIC_API_KEY: 'x' } }), 'ai');
+		expect(set).toMatchObject({ ok: true });
+		expect(set.warn).toBeUndefined();
+		expect(find(await runDoctor({ config: configOf(), dbPath: ':memory:', env: {} }), 'ai')).toMatchObject({
+			ok: true,
+			skipped: true,
+		});
+		expect(formatDoctor([{ check: 'ai', ok: true, warn: true, detail: 'x' }])).toBe('warn  ai  x');
 	});
 
 	it('prints one line for each result', () => {
@@ -470,7 +486,7 @@ describe('the command', () => {
 		const res = run(dir, ['doctor']);
 		expect(res.status, res.stderr).toBe(0);
 		const lines = res.stdout.trim().split('\n');
-		expect(lines.map((l) => l.split(/\s+/)[0])).toEqual(['ok', 'ok', 'skip', 'skip', 'skip', 'skip']);
+		expect(lines.map((l) => l.split(/\s+/)[0])).toEqual(['ok', 'ok', 'skip', 'skip', 'skip', 'skip', 'skip']);
 		expect(res.stdout).toContain('environment');
 		// a check changes nothing: the database is still not there
 		expect(() => new DatabaseSync(join(dir, 'data', 'cms.db'), { readOnly: true })).toThrow();

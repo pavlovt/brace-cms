@@ -4,7 +4,7 @@
 import { accessSync, constants, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { Config } from '@brace-cms/schema';
+import { aiKeyEnv, type Config } from '@brace-cms/schema';
 import { checkSmtp, createStorage, envProblems, checkEnv, purgeCheckRequest, safeFetch } from '@brace-cms/api';
 
 export type DoctorResult = {
@@ -13,6 +13,8 @@ export type DoctorResult = {
 	ok: boolean;
 	/** The feature isn't configured, so there was nothing to check. */
 	skipped?: true;
+	/** Passed, but something is worth a look; it doesn't change the exit code. */
+	warn?: true;
 	detail: string;
 };
 
@@ -145,6 +147,16 @@ async function mail(config: Config) {
 	};
 }
 
+/** The AI provider's key is optional: without it the server starts and the AI buttons answer that there is no key. */
+function ai({ config, env }: { config: Config; env: Record<string, string | undefined> }) {
+	if (!config.ai) return { ok: true, skipped: true as const, detail: 'no AI provider is configured' };
+	const name = aiKeyEnv(config.ai);
+	if (!name) return { ok: true, detail: `${config.ai.provider} needs no key` };
+	if (!env[name])
+		return { ok: true, warn: true as const, detail: `${name} is not set, so the AI features will say there is no key` };
+	return { ok: true, detail: `${name} is set` };
+}
+
 /** The enabled webhooks, from the database as it is; undefined when there is none to read. */
 function enabledWebhooks(dbPath: string): { name: string; url: string }[] | undefined {
 	if (dbPath === ':memory:' || !existsSync(dbPath)) return undefined;
@@ -256,6 +268,7 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult[]>
 		guard('database', () => database(dbPath)),
 		guard('storage', () => storage({ config, dbPath })),
 		guard('email', () => mail(config)),
+		guard('ai', () => ai({ config, env })),
 		webhooks({ config, dbPath, fetch }).catch((e) => [{ check: 'webhooks', ok: false, detail: message(e) }]),
 		guard('cache purge', () => purge({ config, env, fetch })),
 	]);
@@ -266,6 +279,9 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult[]>
 export function formatDoctor(results: DoctorResult[]): string {
 	const width = Math.max(...results.map((r) => r.check.length));
 	return results
-		.map((r) => `${(r.skipped ? 'skip' : r.ok ? 'ok' : 'FAIL').padEnd(4)}  ${r.check.padEnd(width)}  ${r.detail}`)
+		.map(
+			(r) =>
+				`${(r.skipped ? 'skip' : !r.ok ? 'FAIL' : r.warn ? 'warn' : 'ok').padEnd(4)}  ${r.check.padEnd(width)}  ${r.detail}`,
+		)
 		.join('\n');
 }

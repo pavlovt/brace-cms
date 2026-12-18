@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.42.0
+
+### Minor Changes
+
+- `brace-cms doctor` has a warn level and an `ai` check: a missing AI key is a warning, not a failure.
+
 ## 0.41.0
 
 ### Minor Changes
