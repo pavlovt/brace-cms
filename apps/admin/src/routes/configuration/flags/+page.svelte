@@ -257,6 +257,9 @@
 								if flag.production {
 									Badge variant=outline '{m.flags_badge_production()}'
 								}
+								if flag.setting {
+									Badge variant=outline '{m.flags_badge_setting()}'
+								}
 								if flag.public {
 									Badge variant=outline '{m.flags_badge_public()}'
 								}

@@ -7,6 +7,7 @@ export type AdminFlag = {
 	description: string;
 	public: boolean;
 	production: boolean;
+	setting: boolean;
 	source: 'config' | 'entry' | 'both';
 	default: unknown;
 	entry: null | {

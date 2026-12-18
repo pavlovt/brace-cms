@@ -665,6 +665,7 @@
 	"flags_type_json": "JSON",
 	"flags_from_config": "القيمة الافتراضية من الإعدادات",
 	"flags_badge_production": "الإنتاج",
+	"flags_badge_setting": "يطبّقه brace-cms",
 	"flags_badge_public": "عام",
 	"flags_badge_stale": "قديم",
 	"flags_badge_draft": "مسودة معلّقة",

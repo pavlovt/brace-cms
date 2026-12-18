@@ -27,6 +27,7 @@ import {
 	validateCustom,
 	withSystemCollections,
 	flagsSlug,
+	type SettingKey,
 	aiKeyEnv,
 	isShopAdmin,
 	shopSecretKeyEnv,
@@ -1763,8 +1764,11 @@ export function createApp({
 		trustProxy: config.trustProxy,
 		actorOf: (c) => actorOf(c.get('principal')),
 	});
+	// the settings the admin may change (`emailFrom`, `siteUrl`), set below when the config has `flags`
+	let settingOf: ((key: SettingKey) => string | undefined) | undefined;
 	const mail = createMailer(config.email, {
 		send: sendEmail,
+		from: () => settingOf?.('emailFrom'),
 		onFailure: (message, error, about) => {
 			// a form's slug, "automation: <name>", "sign-in" or "shop"
 			const automation = about.startsWith('automation: ') ? about.slice('automation: '.length) : null;
@@ -1940,7 +1944,8 @@ export function createApp({
 			config.email && config.url
 				? {
 						tokens,
-						url: (kind, token) => `${config.url}/${kind === 'reset' ? 'reset' : 'login/link'}?token=${token}`,
+						url: (kind, token) =>
+							`${(settingOf?.('siteUrl') ?? config.url)!.replace(/\/+$/, '')}/${kind === 'reset' ? 'reset' : 'login/link'}?token=${token}`,
 						magic: !!config.auth?.magicLinks,
 						send: sendLink,
 					}
@@ -2546,6 +2551,7 @@ export function createApp({
 		flagStops.push(flagReads.close);
 		const flagsAdmin = createFlagsAdmin({ config, db, reads: flagReads, now });
 		flagsOf = (p, locale) => flags.document(p, locale);
+		settingOf = flags.setting;
 		app.get('/api/flags', async (c) => {
 			const p = c.get('principal');
 			const asked = c.req.query('locale');

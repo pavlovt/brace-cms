@@ -3,6 +3,7 @@ import {
 	defineConfig,
 	flagsCollection,
 	flagsSlug,
+	settingProblem,
 	flagValueFits,
 	looksSecret,
 	maxFlags,
@@ -340,5 +341,19 @@ describe('looksSecret', () => {
 		expect(looksSecret('note', 12)).toBe(false);
 		expect(looksSecret('note', null)).toBe(false);
 		expect(looksSecret('note', { a: [1, 'two'] })).toBe(false);
+	});
+});
+
+describe('settingProblem', () => {
+	it('checks the sender address', () => {
+		for (const ok of ['a@b.test', 'Site <a@b.test>', '']) expect(settingProblem('emailFrom', ok)).toBeUndefined();
+		for (const bad of ['a', 'a@b', 'a@b.test\nBcc: c@d.test', 'Site <>', 5])
+			expect(settingProblem('emailFrom', bad)).toBeDefined();
+	});
+	it('checks the site address', () => {
+		for (const ok of ['https://a.test', 'http://localhost:3000/cms', ''])
+			expect(settingProblem('siteUrl', ok)).toBeUndefined();
+		for (const bad of ['a.test', 'ftp://a.test', 'https://u:p@a.test', 'https://a.test?x=1', 'https://a.test#x'])
+			expect(settingProblem('siteUrl', bad)).toBeDefined();
 	});
 });

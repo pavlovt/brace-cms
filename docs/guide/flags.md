@@ -238,6 +238,23 @@ be removed. Until reads have been recorded for 30 days, which starts the first t
 when the entry was made, if that is later. A flag that returns no value (a string, number or JSON flag that is
 off, with no default) is never returned, so it goes stale like one nobody reads.
 
+### Settings brace-cms applies itself
+
+Two string flags are read by brace-cms itself, so a value that differs per environment can be changed in the admin
+without a deploy. Make the flag (in the Flags tab, or listed in `flags`), set the type to string, publish it and switch it on:
+
+| Key | Replaces | Value |
+|---|---|---|
+| `emailFrom` | `email.from`, the sender of every mail brace-cms sends | `name@example.com` or `Name <name@example.com>` |
+| `siteUrl` | `url`, in the links of the password-reset and magic-link mails | `https://cms.example.com`, no user name, query or fragment |
+
+The value is checked when it is saved, and again when it is used: an entry that was written around the API with a
+bad value is ignored and the config's value stays. An empty value means "not set". These flags are never returned to
+the public (`public` has no effect on them), only to those who may read the flags. `url` itself is not replaced
+where it has to match what a sign-in provider has registered (the OAuth callback addresses), and mail is still sent
+only when `email` is configured. Anyone who may publish flags can change where reset links point, so keep that
+permission to admins, which is the default.
+
 ### Restoring a database
 
 The flags' values are in the database. A backup restored into another environment, such as production into

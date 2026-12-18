@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.41.0
+
+### Minor Changes
+
+- Settings from the admin: the flags `emailFrom` and `siteUrl` replace the sender of brace-cms's mail and the address in its sign-in links.
+
 ## 0.40.0
 
 ### Minor Changes

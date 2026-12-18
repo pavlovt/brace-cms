@@ -57,6 +57,50 @@ export function flagValueFits(type: string, value: unknown): boolean {
 	}
 }
 
+/**
+ * The flags that brace-cms itself applies, so the admin can change them without a deploy. Each is a `string` flag;
+ * an entry that is published and switched on replaces the config's value.
+ * - `emailFrom`: the "from" address of the mail it sends (`email.from`), `name@example.com` or `Name <name@example.com>`.
+ * - `siteUrl`: the address of this server in the links of its sign-in mails (`url`), `https://cms.example.com`.
+ * Nothing that opens a door is here: the sign-in providers' callback addresses stay in the config.
+ */
+export const settingKeys = ['emailFrom', 'siteUrl'] as const;
+export type SettingKey = (typeof settingKeys)[number];
+export const isSettingKey = (key: unknown): key is SettingKey => (settingKeys as readonly unknown[]).includes(key);
+
+const addressPattern = /^[^\s<>@",;:()\[\]\\]+@[^\s<>@",;:()\[\]\\]+\.[^\s<>@",;:()\[\]\\]+$/;
+const sender = /^(?:[^<>"\r\n]{1,100}\s)?<([^<>\r\n]+)>$/;
+
+/**
+ * What is wrong with a value for one of the settings above, or undefined when it is fine. An empty string is
+ * fine: it means the setting isn't set, and the config decides.
+ */
+export function settingProblem(key: SettingKey, value: unknown): string | undefined {
+	if (typeof value !== 'string') return 'a string';
+	if (value === '') return;
+	if (key === 'emailFrom') {
+		const address = sender.exec(value)?.[1] ?? value;
+		if (value.length > 200 || !addressPattern.test(address))
+			return 'an address such as name@example.com or Name <name@example.com>';
+		return;
+	}
+	let url: URL;
+	try {
+		url = new URL(value);
+	} catch {
+		return 'a web address such as https://cms.example.com';
+	}
+	if (
+		value.length > 200 ||
+		!['http:', 'https:'].includes(url.protocol) ||
+		url.username ||
+		url.password ||
+		url.search ||
+		url.hash
+	)
+		return 'a web address such as https://cms.example.com, without a user name, query or fragment';
+}
+
 const keyProblem = (key: unknown): string | undefined => {
 	if (typeof key !== 'string' || key.length > maxFlagKeyLength || !flagKeyPattern.test(key))
 		return `the key must be 1 to ${maxFlagKeyLength} letters, digits and _, starting with a letter (${flagKeyPattern})`;
@@ -91,6 +135,10 @@ export function checkFlags(config: Config) {
 			if (typeof type !== 'string' || !(flagTypes as readonly string[]).includes(type))
 				throw new Error(`${where}: type must be ${flagTypes.slice(0, -1).join(', ')} or ${flagTypes.at(-1)}`);
 			if (!flagValueFits(type, value)) throw new Error(`${where}: the value must be ${wanted[type]}`);
+			if (isSettingKey(key)) {
+				const asked = type === 'string' ? settingProblem(key, value) : 'a string';
+				if (asked) throw new Error(`${where}: brace-cms applies this setting, so the value must be ${asked}`);
+			}
 			if (description !== undefined && (typeof description !== 'string' || description.length > maxFlagDescription))
 				throw new Error(`${where}: description must be text of at most ${maxFlagDescription} characters`);
 			if (isPublic !== undefined && typeof isPublic !== 'boolean')
@@ -150,6 +198,10 @@ export function flagsCollection(config: Config): Collection {
 				type: 'select',
 				required: true,
 				options: flagTypes.map((value) => ({ value })),
+				validate: (value, doc) =>
+					isSettingKey(doc.key) && value !== undefined && value !== 'string'
+						? `${doc.key} is applied by brace-cms and must be a string`
+						: undefined,
 			},
 			{
 				name: 'value',
@@ -160,6 +212,10 @@ export function flagsCollection(config: Config): Collection {
 					const type = typeOf(doc);
 					if (value === undefined || value === null || !type) return;
 					if (!flagValueFits(type, value)) return `Must be ${wanted[type]}`;
+					if (isSettingKey(doc.key) && type === 'string') {
+						const asked = settingProblem(doc.key, value);
+						if (asked) return `Must be ${asked}`;
+					}
 				},
 			},
 			{ name: 'enabled', type: 'boolean' },

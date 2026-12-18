@@ -6,6 +6,9 @@ import {
 	flagsSlug,
 	flagTypes,
 	flagValueFits,
+	isSettingKey,
+	settingProblem,
+	type SettingKey,
 	maxFlagKeyLength,
 	type Config,
 	type Flag,
@@ -103,7 +106,12 @@ export function createFlags<P extends { site: string | null }>({
 			const type =
 				flag?.type ?? ((flagTypes as readonly unknown[]).includes(entry?.type) ? (entry!.type as FlagType) : undefined);
 			if (!type) continue;
-			const isPublic = typeof entry?.public === 'boolean' ? entry.public : flag?.public === true;
+			// a setting brace-cms applies is for those who manage flags, whatever `public` says
+			const isPublic = isSettingKey(key)
+				? false
+				: typeof entry?.public === 'boolean'
+					? entry.public
+					: flag?.public === true;
 			if (!isPublic && !all) continue;
 			let value: unknown;
 			for (const layer of entry ? [...overridesFor(entry, principal.site, locale), entry] : []) {
@@ -116,5 +124,18 @@ export function createFlags<P extends { site: string | null }>({
 		return Object.fromEntries(out);
 	}
 
-	return { document };
+	/**
+	 * The value of a setting brace-cms applies: the published entry's when it is switched on and the value is valid
+	 * (it could have been written around the API), else the config's flag, else undefined and the config decides.
+	 */
+	function setting(key: SettingKey): string | undefined {
+		const valid = (value: unknown): value is string =>
+			typeof value === 'string' && value !== '' && settingProblem(key, value) === undefined;
+		const entry = entries().get(key);
+		if (entry && entry.type === 'string' && entry.enabled === true && valid(entry.value)) return entry.value;
+		const flag = defaults.get(key);
+		return flag?.type === 'string' && valid(flag.value) ? flag.value : undefined;
+	}
+
+	return { document, setting };
 }

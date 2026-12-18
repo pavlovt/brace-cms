@@ -372,7 +372,7 @@ cache brings its own invalidation bugs.
 Not in the first version: a purge that waits for the CDN's confirmation, purging browser caches,
 and caching of authenticated reads.
 
-## After 1.0: Feature flags and settings
+## After 1.0: Feature flags and settings (done, 0.41)
 
 **Goal:** switch a banner, a checkout or a beta section on and off, and change non-secret
 per-environment values such as the public site URL or a "from" address, from the admin without a
@@ -394,10 +394,11 @@ Not in the first version: targeting by user, role or country, percentage rollout
 a stable hash of a key the caller supplies), scheduled flips, and a flag history beyond the
 versions and audit log.
 
-**Status:** the flags are built: the config and the system collection, `GET /api/flags`, typed reads, the Flags tab
-and the export. Not built yet, so the phase is not done: settings for the values the server itself uses (the public
-site URL, the "from" address and the like), which the admin would set and brace-cms would apply on top of the config
-and the environment. Today a string, number or JSON flag is only read by the site, never by brace-cms.
+**Status:** done. The flags are built: the config and the system collection, `GET /api/flags`, typed reads, the
+Flags tab and the export. The settings are two string flags that brace-cms applies itself, `emailFrom` (the sender of
+its mail) and `siteUrl` (the address in its sign-in mails' links), which replace `email.from` and `url` when set in the
+admin. A string, number or JSON flag of any other key is still only read by the site. Not applied: `url` where a sign-in
+provider's registered callback must match, and anything needed before the database opens.
 
 ## After 1.0: Environment checks (done, 0.30)
 

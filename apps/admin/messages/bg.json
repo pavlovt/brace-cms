@@ -665,6 +665,7 @@
 	"flags_type_json": "JSON",
 	"flags_from_config": "Стойност по подразбиране от конфигурацията",
 	"flags_badge_production": "Продукция",
+	"flags_badge_setting": "Прилага се от brace-cms",
 	"flags_badge_public": "Публичен",
 	"flags_badge_stale": "Остарял",
 	"flags_badge_draft": "Чернова чака",

@@ -193,11 +193,17 @@ export function createMailer(
 	{
 		send = sendSmtp,
 		onFailure,
-	}: { send?: SendEmail; onFailure: (message: Message, error: Error, about: string) => void },
+		from,
+	}: {
+		send?: SendEmail;
+		onFailure: (message: Message, error: Error, about: string) => void;
+		/** The "from" address the admin set, which takes the place of `config.from`; read at each send. */
+		from?: () => string | undefined;
+	},
 ) {
 	return (message: Omit<Message, 'from'>, about: string) => {
 		if (!config) return;
-		const whole = { from: config.from, ...message };
+		const whole = { from: from?.() ?? config.from, ...message };
 		const attempt = async (tried: number): Promise<void> => {
 			try {
 				await send(config.smtp, whole);

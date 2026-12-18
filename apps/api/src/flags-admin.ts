@@ -1,7 +1,15 @@
 // What the admin shows about feature flags (`GET /api/configuration/flags`), their export, and the record of when each
 // flag was last read from `GET /api/flags`, which tells the flags nobody reads any more.
 import type { DatabaseSync } from 'node:sqlite';
-import { flagsSlug, flagTypes, looksSecret, type Config, type Flag, type FlagType } from '@brace-cms/schema';
+import {
+	flagsSlug,
+	flagTypes,
+	isSettingKey,
+	looksSecret,
+	type Config,
+	type Flag,
+	type FlagType,
+} from '@brace-cms/schema';
 import { maxFlagEntries, usableKey } from './flags.ts';
 
 const day = 86_400_000;
@@ -128,6 +136,8 @@ export type AdminFlag = {
 	description: string | null;
 	public: boolean;
 	production: boolean;
+	/** brace-cms applies its value itself (see `settingKeys`): the sender of its mail, the address in its mails' links. */
+	setting: boolean;
 	/** Where it is defined: `config.flags`, an entry of the flags collection, or both (the entry wins). */
 	source: 'config' | 'entry' | 'both';
 	/** The default from `config.flags`; null when the config doesn't list the flag. */
@@ -247,6 +257,7 @@ export function createFlagsAdmin({
 				description: text(doc?.description) ?? text(flag?.description),
 				public: typeof doc?.public === 'boolean' ? doc.public : flag?.public === true,
 				production: typeof doc?.production === 'boolean' ? doc.production : flag?.production === true,
+				setting: isSettingKey(key),
 				source: flag && row ? 'both' : flag ? 'config' : 'entry',
 				default: flag ? (flag.value ?? null) : null,
 				entry,
