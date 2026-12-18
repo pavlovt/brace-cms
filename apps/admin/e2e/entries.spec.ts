@@ -185,6 +185,21 @@ test.describe('unsaved changes', () => {
 		expect((await api('GET', `/api/posts/${id}?draft=1`)).title).toBe('Saved on the way out');
 	});
 
+	test('a comment posted meanwhile does not make the edits count as stored', async ({ page, api }) => {
+		const { id } = await newPost(api);
+		await page.goto(`/posts/${id}`);
+		// the autosave can't store it, so only the question can save it
+		await page.route(/\/autosave$/, (route) => route.abort('failed'));
+		await field(page, 'Title').fill('Typed, then a comment');
+		const comments = page.locator('section', { has: page.getByRole('heading', { name: 'Comments' }) });
+		await comments.getByPlaceholder('Write a comment').fill('A note.');
+		await comments.getByRole('button', { name: 'Add' }).click();
+		await expect(comments.getByText('A note.')).toBeVisible();
+		await expect(field(page, 'Title')).toHaveValue('Typed, then a comment');
+		await page.getByRole('link', { name: 'Back to Posts' }).click();
+		await expect(page.getByRole('alertdialog', { name: 'Unsaved changes' })).toBeVisible();
+	});
+
 	test('changes stored by the autosave do not ask', async ({ page, api }) => {
 		const { id } = await newPost(api);
 		await page.goto(`/posts/${id}`);

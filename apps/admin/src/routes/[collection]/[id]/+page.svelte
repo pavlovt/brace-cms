@@ -340,12 +340,13 @@
 		replaceForm = false;
 		discarding = false;
 		held = null;
-		// after a failed save the form shows what was sent, which is still not stored
-		if (!(form && 'values' in form && form.values)) stored = null;
 		// A form that starts over (a load, a save, another entry) starts over in all it was keeping. Other
-		// answers of the page, a comment or a schedule, change `form` and `data` but keep the edits.
+		// answers of the page, a comment or a schedule, change `form` and `data` but keep the edits, and what
+		// the form was last stored as: forgetting it would make edits that were never stored count as stored.
 		if (now === startedWith) return;
 		startedWith = now;
+		// after a failed save the form shows what was sent, which is still not stored
+		if (!(form && 'values' in form && form.values)) stored = null;
 		autosave = { state: 'idle' };
 		autosaveIssues = {};
 		retryAutosave = false;

@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.42.1
+
+### Patch Changes
+
+- Fix: a comment, schedule or stage change on an entry page made edits that were never saved count as saved, so leaving did not ask.
+
 ## 0.42.0
 
 ### Minor Changes
