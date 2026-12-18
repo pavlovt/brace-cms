@@ -1,10 +1,10 @@
 name: Examples
 
 # The store example (a CMS and four sites on it) builds four frameworks, so it runs by hand only.
-# It is not run on a push yet: its sites link checkouts of re-runes and BraceML outside this repository
+# It is not run on a push yet: the SvelteKit site links a checkout of BraceML's CLI outside this repository
 # (see examples/store/README.md), which a runner doesn't have. Turn the push trigger back on, with
 #   push: { branches: [main], paths: ['examples/store/**', '.github/workflows/examples.yml'] }
-# when the sites depend on published versions.
+# when that site uses a published @braceml/cli.
 on:
   workflow_dispatch:
 

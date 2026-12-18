@@ -12,9 +12,8 @@ export default defineNuxtConfig({
 		cmsUrl: 'http://localhost:4000',
 		public: { cmsUrl: 'http://localhost:4000', siteUrl: 'http://localhost:5303' },
 	},
-	// re-runes ($state, $derived, $effect) and BraceML templates; the package of re-runes is linked from a folder
-	// next to the repository, which has a Vue of its own, so Vue is taken from here
-	vite: { plugins: [reRunes(), braceml()], resolve: { dedupe: ['vue'] } },
+	// re-runes ($state, $derived, $effect) and BraceML templates
+	vite: { plugins: [reRunes(), braceml()] },
 	typescript: { strict: true },
 	app: { head: { meta: [{ name: 'viewport', content: 'width=device-width, initial-scale=1' }] } },
 });

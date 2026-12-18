@@ -12,7 +12,7 @@
 		"@store/shared": "workspace:*",
 		"nuxt": "latest",
 		"vue": "latest",
-		"@re-runes/vue": "link:../../../../small/re-runes/packages/vue"
+		"@re-runes/vue": "^0.12.0"
 	},
 	"devDependencies": {
 		"typescript": "^5.9.0",

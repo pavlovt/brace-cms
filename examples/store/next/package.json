@@ -13,7 +13,7 @@
 		"next": "latest",
 		"react": "latest",
 		"react-dom": "latest",
-		"@re-runes/react": "link:../../../../small/re-runes/packages/react"
+		"@re-runes/react": "^0.12.0"
 	},
 	"devDependencies": {
 		"@types/node": "^24.0.0",

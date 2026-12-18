@@ -27,8 +27,7 @@ The folder is its own pnpm workspace, apart from the one of the repository, and 
 
 ## Run it
 
-You need Node 24 and pnpm, and the checkouts of [re-runes](https://github.com/pavlovt/re-runes) and BraceML next to
-this repository (see [re-runes and BraceML](#re-runes-and-braceml)). From the repository root, build the CMS once:
+You need Node 24 and pnpm. From the repository root, build the CMS once:
 
 ```powershell
 pnpm install
@@ -117,14 +116,10 @@ The React, Vue and Angular sites write their state with [re-runes](https://githu
 - **Templates**: SvelteKit and Nuxt use `<template lang="braceml">` in their components. Angular has
   `*.component.braceml` files that `braceml build src -t angular` turns into the `.component.html` files (git ignores
   them; the `dev`, `build` and `check` scripts run it first). Next stays JSX: BraceML has no Next.js integration yet.
-- **Linked, not installed**: `resource` is not in the published `@re-runes/*` packages yet, so `package.json` links the
-  checkout in `../small/re-runes` (`link:../../../../small/re-runes/packages/…`), and SvelteKit's `braceml check` uses
-  the checkout in `../braceml` (the published CLI can't type-check `$app/env/*` on SvelteKit 3 yet). Build those
-  checkouts first (`pnpm build` in each). Angular installs re-runes as an *injected* copy (`file:`, with
-  `dependenciesMeta` and the `overrides` in this folder's `package.json`), so the app and the package share one
-  `@angular/core`; run `pnpm install` again after you rebuild re-runes. Nuxt needs `resolve.dedupe: ['vue']` for the same
-  reason, and Next `turbopack.root` to read the linked folder. Once the packages are published, replace the links with
-  versions.
+- **Versions**: the sites use the published `@re-runes/*` 0.12 and `@braceml/*` 0.8. The one exception is SvelteKit's
+  `@braceml/cli`, linked from a checkout in `../braceml` (`link:../../../../braceml/packages/cli`): the published 0.8.1
+  can't type-check `$app/env/*` on SvelteKit 3 yet, so `pnpm check` there needs that checkout built. Use the published
+  CLI once a release has the fix.
 - A language-switcher link on Next's server-rendered shell isn't updated when the shop's filter changes in the browser
   (the filter is client state): it points to the page as the server rendered it.
 
