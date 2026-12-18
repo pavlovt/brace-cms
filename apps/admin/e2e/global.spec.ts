@@ -1,7 +1,19 @@
 // What changes the whole server, so it runs alone after the rest (the `global` project): the content
 // model made in the admin, which restarts the server, and requiring two-factor login for everyone.
 import type { Page } from '@playwright/test';
-import { createUser, expect, pageWithToken, test, toast, turnOn, unique } from './fixtures.ts';
+import {
+	baseURL,
+	createUser,
+	expect,
+	linkIn,
+	mailCount,
+	mailTo,
+	pageWithToken,
+	test,
+	toast,
+	turnOn,
+	unique,
+} from './fixtures.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -96,6 +108,54 @@ test.describe('content model', () => {
 	});
 });
 
+// emailFrom and siteUrl replace the config's `email.from` and `url` for every mail, so this runs with the tests that
+// change the whole server, and puts the config's values back
+test('the sender and the site address of the mail are set in the Flags tab, and go back when the flags are deleted', async ({
+	page,
+	browser,
+	api,
+}) => {
+	const user = await createUser(api, 'editor');
+	/** Asks for a reset link as someone with no session, and returns the mail. */
+	const resetMail = async () => {
+		const guest = await pageWithToken(browser);
+		const before = await mailCount();
+		await guest.goto('/login');
+		await guest.getByLabel('Your email').fill(user.email);
+		await guest.getByRole('button', { name: 'Email me a reset link' }).click();
+		await expect(guest.getByRole('status')).toHaveText(/a link is on its way/);
+		await guest.context().close();
+		return mailTo(user.email, before);
+	};
+	const addSetting = async (key: string, value: string) => {
+		await page.goto('/configuration/flags');
+		await page.getByRole('button', { name: 'New flag' }).click();
+		const sheet = page.getByRole('dialog', { name: 'New flag' });
+		await sheet.getByLabel('Key', { exact: true }).fill(key);
+		await sheet.getByLabel('Type', { exact: true }).selectOption('string');
+		await sheet.getByLabel('Value', { exact: true }).fill(value);
+		await sheet.getByRole('button', { name: 'Create flag' }).click();
+		await expect(toast(page, `${key} created`)).toBeVisible();
+	};
+	const first = await resetMail();
+	expect(first.from).toContain('cms@example.com');
+	expect(linkIn(first)).toMatch(new RegExp(`^${baseURL}/reset\\?token=`));
+	try {
+		await addSetting('emailFrom', 'hello@staging.example.test');
+		await addSetting('siteUrl', 'https://staging.example.test/');
+		const changed = await resetMail();
+		expect(changed.from).toContain('hello@staging.example.test');
+		expect(linkIn(changed)).toMatch(/^https:\/\/staging\.example\.test\/reset\?token=/);
+	} finally {
+		// leave the config's values for the tests after this one
+		const { docs } = await api<{ docs: { id: string; key: string }[] }>('GET', '/api/feature-flags?draft=1&limit=100');
+		for (const flag of docs.filter((f) => f.key === 'emailFrom' || f.key === 'siteUrl'))
+			await api('DELETE', `/api/feature-flags/${flag.id}`);
+	}
+	const back = await resetMail();
+	expect(back.from).toContain('cms@example.com');
+	expect(linkIn(back)).toMatch(new RegExp(`^${baseURL}/reset\\?token=`));
+});
 test('two-factor login is required for everyone, by an admin who has it', async ({ page, browser, api }) => {
 	const checkbox = (p: Page) => p.getByRole('checkbox', { name: 'Require two-factor login for everyone' });
 	// an admin without it would lock themself out

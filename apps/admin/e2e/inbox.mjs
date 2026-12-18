@@ -9,7 +9,7 @@ import { createServer } from 'node:net';
 const smtpPort = Number(process.env.E2E_SMTP_PORT ?? 4525);
 const httpPort = Number(process.env.E2E_MAIL_PORT ?? 4526);
 
-/** @type {{ to: string[]; subject: string; text: string }[]} */
+/** @type {{ to: string[]; from: string; subject: string; text: string }[]} */
 const messages = [];
 
 /** The recipients, subject and text of a message as brace-cms writes it: one base64 text part. */
@@ -25,7 +25,7 @@ function parse(raw, to) {
 	const text = /base64/i.test(header('Content-Transfer-Encoding'))
 		? Buffer.from(body, 'base64').toString('utf8')
 		: body;
-	return { to, subject, text };
+	return { to, from: header('From'), subject, text };
 }
 
 createServer((socket) => {

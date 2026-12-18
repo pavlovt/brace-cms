@@ -1,4 +1,4 @@
-// The accounts of the site's visitors: the list, search, disabling and deleting.
+// The accounts of the site's visitors: the list, search, disabling and deleting, and what deleting leaves in the shop.
 import { request } from '@playwright/test';
 import { baseURL, expect, linkIn, mailTo, test, totp, unique } from './fixtures.ts';
 
@@ -72,6 +72,38 @@ test('a visitor is deleted after asking', async ({ page }) => {
 	await expect(page.getByRole('row').filter({ hasText: email })).toHaveCount(0);
 });
 
+test('deleting a visitor who bought something keeps the order, without the link to them', async ({ page, api }) => {
+	const email = await signUp();
+	const [visitor] = await api<{ id: string }[]>('GET', `/api/visitors?search=${encodeURIComponent(email)}`);
+	const eur = (amount: number) => ({ amount, currency: 'EUR' });
+	const title = unique('Print');
+	const good = await api<{ id: string }>('POST', '/api/goods?publish=1', { title, price: eur(1500), stock: 3 });
+	const buyer = `${unique('buyer').replace(' ', '-')}@example.com`;
+	const order = await api<{ id: string }>('POST', '/api/orders?publish=1', {
+		state: 'paid',
+		checkout: unique('cs_e2e').replace(' ', '_'),
+		email: buyer,
+		visitor: visitor.id,
+		lines: [{ product: good.id, title, quantity: 1, unit: eur(1500), total: eur(1500) }],
+		total: eur(1500),
+		refunded: eur(0),
+	});
+	expect((await api('GET', `/api/orders/${order.id}`)).visitor).toBe(visitor.id);
+	await page.goto(`/visitors?search=${encodeURIComponent(email)}`);
+	const row = page.getByRole('row').filter({ hasText: email });
+	await row.getByRole('button', { name: 'Delete' }).click();
+	await page.getByRole('alertdialog', { name: 'Are you sure?' }).getByRole('button', { name: 'Delete' }).click();
+	await expect(row).toHaveCount(0);
+	// the shop keeps its books: the order, its buyer and its lines stay, and nothing names the visitor in the published or the draft copy
+	for (const query of ['', '?draft=1']) {
+		const kept = await api('GET', `/api/orders/${order.id}${query}`);
+		expect(kept.email, query).toBe(buyer);
+		expect(kept.lines, query).toHaveLength(1);
+		expect(kept, query).not.toHaveProperty('visitor');
+	}
+	await page.goto(`/orders/${order.id}`);
+	await expect(page.getByRole('region', { name: 'Order', exact: true }).getByTestId('order-state')).toHaveText('Paid');
+});
 test('saying no to deleting a visitor keeps them', async ({ page }) => {
 	const email = await signUp();
 	await page.goto(`/visitors?search=${encodeURIComponent(email)}`);

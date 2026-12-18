@@ -343,6 +343,33 @@ test('someone else editing the entry locks it, until taken over', async ({ page,
 	await other.context().close();
 });
 
+test('after someone takes over, a save from the old page is refused and their change stays', async ({
+	page,
+	browser,
+	api,
+}) => {
+	const { id } = await newPost(api);
+	const editor = await createUser(api, 'editor');
+	const old = await pageWithToken(browser, editor.token);
+	await old.goto(`/posts/${id}`);
+	await expect(field(old, 'Title')).toBeEditable();
+	// the admin takes over and saves; the old page asks about the lock only every 30 seconds
+	await page.goto(`/posts/${id}`);
+	await page.getByRole('button', { name: 'Take over' }).click();
+	await expect(field(page, 'Title')).toBeEditable();
+	const theirs = unique('Taken over');
+	await field(page, 'Title').fill(theirs);
+	await page.getByRole('button', { name: 'Save draft' }).click();
+	await expect.poll(async () => (await api('GET', `/api/posts/${id}?draft=1`)).title).toBe(theirs);
+	// the old page still has the entry as it was: its save is refused, and what was typed stays in the form
+	const mine = unique('Typed late');
+	await field(old, 'Title').fill(mine);
+	await old.getByRole('button', { name: 'Save draft' }).click();
+	await expect(old.getByText(/changed since you opened it/).first()).toBeVisible();
+	await expect(field(old, 'Title')).toHaveValue(mine);
+	expect((await api('GET', `/api/posts/${id}?draft=1`)).title).toBe(theirs);
+	await old.context().close();
+});
 test('a role without update rights sees the entry read only', async ({ browser, api }) => {
 	const { id } = await newPost(api);
 	await api('POST', `/api/posts/${id}/publish`);

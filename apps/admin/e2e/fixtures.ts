@@ -91,7 +91,7 @@ export async function pageWithToken(browser: Browser, token?: string): Promise<P
 export const field = (scope: Page | Locator, label: string) =>
 	scope.getByLabel(new RegExp(`^${label.replace(/[()]/g, '\\$&')}\\*?$`)).first();
 
-type Mail = { to: string[]; subject: string; text: string };
+type Mail = { to: string[]; from: string; subject: string; text: string };
 
 /** Waits for the newest message to an address, and returns it. */
 export async function mailTo(address: string, after = 0): Promise<Mail> {
