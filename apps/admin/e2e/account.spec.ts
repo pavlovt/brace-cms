@@ -3,6 +3,29 @@
 import { createUser, expect, pageWithToken, test, toast, totp, turnOn } from './fixtures.ts';
 import type { Page } from '@playwright/test';
 
+/** A virtual authenticator in the page's browser, which answers every passkey question. */
+async function authenticator(page: Page) {
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('WebAuthn.enable');
+	await cdp.send('WebAuthn.addVirtualAuthenticator', {
+		options: {
+			protocol: 'ctap2',
+			transport: 'internal',
+			hasResidentKey: true,
+			hasUserVerification: true,
+			isUserVerified: true,
+			automaticPresenceSimulation: true,
+		},
+	});
+}
+
+async function addPasskey(page: Page, name: string, password: string) {
+	await page.goto('/account');
+	await page.getByPlaceholder('Your password, to confirm').last().fill(password);
+	await page.getByRole('textbox', { name: 'Name, such as Laptop' }).fill(name);
+	await page.getByRole('button', { name: 'Add a passkey' }).click();
+}
+
 async function passwordStep(page: Page, email: string, password: string) {
 	await page.goto('/login');
 	await page.getByLabel('Email', { exact: true }).fill(email);
@@ -94,4 +117,44 @@ test('the account page names the user and links back from the header', async ({ 
 	await page.getByRole('link', { name: 'Account' }).click();
 	await expect(page.getByRole('heading', { level: 1, name: 'Account' })).toBeVisible();
 	await expect(page.getByText('admin@example.com')).toBeVisible();
+});
+
+// The card's list of passkeys (and so the Remove button) is not shown yet: /auth-api/passkeys answers with an object, as
+// apps/admin/src/routes/auth-api/[...path]/+server.ts spreads the array. The test of removing one comes with that fix.
+test('a passkey is added with the password and signs in on its own', async ({ browser, api }) => {
+	const user = await createUser(api, 'editor');
+	const page = await pageWithToken(browser, user.token);
+	await authenticator(page);
+	await addPasskey(page, 'Laptop', user.password);
+	await expect(page.getByPlaceholder('Your password, to confirm').last()).toHaveValue('');
+
+	await page.context().clearCookies();
+	await page.goto('/login');
+	await page.getByRole('button', { name: 'Sign in with a passkey' }).click();
+	await expect(page).toHaveURL(/\/$/);
+	await page.context().close();
+});
+
+test('a wrong password adds no passkey and says so', async ({ browser, api }) => {
+	const user = await createUser(api, 'editor');
+	const page = await pageWithToken(browser, user.token);
+	await authenticator(page);
+	await addPasskey(page, 'Phone', 'not the password');
+	await expect(page.getByRole('alert')).toHaveText('That password is wrong.');
+	await page.context().close();
+});
+
+test('a passkey answers the code step of two-factor login', async ({ browser, api }) => {
+	const user = await createUser(api, 'editor');
+	const page = await pageWithToken(browser, user.token);
+	await authenticator(page);
+	await turnOn(page);
+	await addPasskey(page, 'Key', user.password);
+	await expect(page.getByPlaceholder('Your password, to confirm').last()).toHaveValue('');
+	await page.context().clearCookies();
+
+	await passwordStep(page, user.email, user.password);
+	await page.getByRole('button', { name: 'Use a passkey instead' }).click();
+	await expect(page).toHaveURL(/\/$/);
+	await page.context().close();
 });

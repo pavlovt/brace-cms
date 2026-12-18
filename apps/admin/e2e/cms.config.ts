@@ -14,6 +14,7 @@ export default defineConfig({
 	// a provider with fixed addresses, so starting a sign-in needs no network; the tests stop the browser at GitHub
 	auth: {
 		magicLinks: true,
+		passkeys: { rpId: 'localhost', origins: [`http://localhost:${port}`] },
 		providers: { github: { type: 'github', clientId: 'e2e-client', clientSecret: 'e2e-secret' } },
 	},
 	// the webhook tests listen on this machine, which safeFetch refuses unless told
