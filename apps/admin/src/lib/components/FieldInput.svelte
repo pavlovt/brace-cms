@@ -2,7 +2,18 @@
 	import { getContext, untrack } from 'svelte';
 	import type { SvelteMap } from 'svelte/reactivity';
 	import { flip } from 'svelte/animate';
-	import { cleanEmbed, conditionMet, fieldLabel, rowFields, rowId, type Field } from '@brace-cms/schema';
+	import {
+		cleanEmbed,
+		conditionMet,
+		fieldLabel,
+		formatMoney,
+		formatMoneyInput,
+		isMoney,
+		parseMoneyInput,
+		rowFields,
+		rowId,
+		type Field,
+	} from '@brace-cms/schema';
 	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
 	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
 	import FileIcon from '@lucide/svelte/icons/file';
@@ -24,6 +35,7 @@
 	import { Select, SelectTrigger, SelectContent, SelectItem } from '#lib/components/ui/select/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 
 	type Option = { value: string; label: string };
 
@@ -68,8 +80,11 @@
 	let inputId = $derived(`${id}-${field.name}`);
 	let errorId = $derived(`${inputId}-error`);
 	let draftId = $derived(draftKey ?? path);
-	let errors = $derived(issues[path] ?? []);
-	let invalid = $derived(errors.length > 0);
+	// a money value is refused at its amount or at its currency
+	let errors = $derived(
+		field.type === 'money' ? [path, `${path}.amount`, `${path}.currency`].flatMap((p) => issues[p] ?? []) : (issues[path] ?? []),
+	);
+	let invalid = $derived(errors.length > 0 || moneyError !== '');
 
 	// tags: Enter or a comma adds what is typed, and so does leaving the box, so a save doesn't lose it
 	let tags = $derived(field.type === 'tags' && Array.isArray(value) ? (value as string[]) : []);
@@ -191,7 +206,7 @@
 	const drafts = getContext<SvelteMap<string, string> | undefined>(jsonDrafts);
 	const draft = untrack(() => drafts?.get(draftId));
 	let jsonText = $state(draft ?? (initialValue() == null ? '' : JSON.stringify(initialValue(), null, 2)));
-	let jsonError = $state(draft !== undefined);
+	let jsonError = $state(untrack(() => field.type === 'json') && draft !== undefined);
 	$effect(() => {
 		// a mounted-again textarea starts valid, and must stop the save as before
 		if (jsonError) (document.getElementById(inputId) as HTMLTextAreaElement | null)?.setCustomValidity(m.json_invalid());
@@ -222,6 +237,85 @@
 	const onTimeInput = (e: Event & { currentTarget: HTMLInputElement }) => {
 		value = e.currentTarget.value ? new Date(e.currentTarget.value).toISOString() : null;
 	};
+
+	// money: the amount as typed, which may not be an amount yet, and the currency. The stored value is
+	// { amount, currency } in whole units of the currency's smallest unit; the text is parsed with whole-number
+	// arithmetic. What can't be stored yet (text that isn't an amount, an amount without a currency) is kept in the
+	// page's `drafts` like JSON that doesn't parse: it counts as unsaved, an autosave waits, and the save is stopped.
+	const locale = getLocale();
+	const fixedCurrency = () => (field.type === 'money' ? field.currency : undefined);
+	// where the input starts: what the page kept, or the stored value
+	const start = untrack(() => {
+		const stored = isMoney(value) ? value : null;
+		const picked = fixedCurrency() ?? stored?.currency ?? '';
+		return {
+			currency: picked,
+			text: draft ?? (stored ? formatMoneyInput(stored.amount, stored.currency, locale) : ''),
+			bad: field.type === 'money' && draft !== undefined && parseMoneyInput(draft, picked || 'USD', locale) === null,
+		};
+	});
+	let pickedCurrency = $state(start.currency);
+	let currency = $derived(fixedCurrency() ?? pickedCurrency);
+	let moneyText = $state(start.text);
+	let moneyBad = $state(start.bad);
+	// the currencies to pick from are listed in the browser only, since the server's list may differ and would not hydrate
+	let currencies = $state<{ code: string; name: string }[]>(start.currency ? [{ code: start.currency, name: '' }] : []);
+	$effect(() => {
+		if (field.type !== 'money' || field.currency) return;
+		try {
+			const names = new Intl.DisplayNames(locale, { type: 'currency' });
+			const own = untrack(() => pickedCurrency);
+			const codes = new Set([...Intl.supportedValuesOf('currency'), ...(own ? [own] : [])]);
+			currencies = [...codes].sort().map((code) => ({ code, name: names.of(code) ?? '' }));
+		} catch {
+			// the codes the field already has stay
+		}
+	});
+	/** A limit of the field the amount is outside of, said as money. */
+	let moneyRange = $derived.by(() => {
+		if (field.type !== 'money' || moneyBad || !isMoney(value)) return '';
+		const at = (amount: number) => formatMoney({ amount, currency: value.currency }, locale);
+		if (field.min !== undefined && value.amount < field.min) return m.issue_money_min({ amount: at(field.min) });
+		if (field.max !== undefined && value.amount > field.max) return m.issue_money_max({ amount: at(field.max) });
+		return '';
+	});
+	// what is wrong with the amount before the server is asked: not an amount, no currency to put it in, or outside the limits
+	let moneyError = $derived(
+		field.type !== 'money'
+			? ''
+			: moneyBad
+				? m.money_invalid({ example: formatMoneyInput(1250, currency || 'USD', locale) })
+				: !currency && moneyText.trim() !== ''
+					? m.money_needs_currency()
+					: moneyRange,
+	);
+
+	function commitMoney() {
+		const text = moneyText.trim();
+		if (text === '') {
+			moneyBad = false;
+			drafts?.delete(draftId);
+			value = null;
+			return;
+		}
+		const amount = parseMoneyInput(text, currency || 'USD', locale);
+		moneyBad = amount === null;
+		if (amount === null || !currency) {
+			drafts?.set(draftId, moneyText);
+			// the last amount that was stored stays until there is a new one
+			return;
+		}
+		drafts?.delete(draftId);
+		value = { amount, currency };
+	}
+	function onMoneyInput(e: Event & { currentTarget: HTMLInputElement }) {
+		moneyText = e.currentTarget.value;
+		commitMoney();
+	}
+	function onCurrencyChange(e: Event & { currentTarget: HTMLSelectElement }) {
+		pickedCurrency = e.currentTarget.value;
+		commitMoney();
+	}
 </script>
 
 <template lang="braceml">
@@ -514,6 +608,47 @@
 						) '{fileIds.length && !field.many ? m.replace_file() : m.choose()}'
 					}
 					MediaPicker bind:open={picking} mimeTypes={field.mimeTypes} many={field.many} selected={fileIds} onpick={pickFile}
+				} else if field.type === 'money' {
+					div class="flex flex-wrap items-center gap-2 sm:max-w-md" {
+						Input(
+							id={inputId}
+							type=text
+							inputmode=decimal
+							autocomplete=off
+							dir=ltr
+							value={moneyText}
+							oninput={onMoneyInput}
+							placeholder={formatMoneyInput(0, currency || 'USD', locale)}
+							required={field.required}
+							data-json
+							class="w-40 text-start tabular-nums"
+							aria-invalid={invalid || undefined}
+							aria-describedby={invalid ? errorId : `${inputId}-preview`}
+						)
+						if field.currency {
+							span class="text-sm font-medium text-muted-foreground" dir=ltr '{field.currency}'
+						} else {
+							select(
+								id="{inputId}-currency"
+								class="h-9 max-w-52 rounded-md border bg-background px-2 text-sm"
+								value={pickedCurrency}
+								onchange={onCurrencyChange}
+								aria-label="{fieldLabel(field)}: {m.money_currency()}"
+								required={field.required || moneyText.trim() !== ''}
+								aria-invalid={invalid || undefined}
+							) {
+								option value="" '{m.money_choose_currency()}'
+								each currencies as option (option.code) {
+									option value={option.code} '{option.name ? `${option.code} · ${option.name}` : option.code}'
+								}
+							}
+						}
+					}
+					p id="{inputId}-preview" class="min-h-4 text-xs text-muted-foreground" dir=auto {
+						if isMoney(value) {
+							'{formatMoney(value, locale)}'
+						}
+					}
 				} else if field.type === 'datetime' {
 					Input id={inputId} type=datetime-local value={localTime} oninput={onTimeInput} class="sm:max-w-xs" aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined}
 				} else if field.type === 'color' {
@@ -551,7 +686,7 @@
 			if jsonError {
 				p id={errorId} class="text-sm text-destructive" '{m.json_invalid()}'
 			} else if invalid {
-				p id={errorId} class="text-sm text-destructive" '{errors.join(" ")}'
+				p id={errorId} class="text-sm text-destructive" '{[moneyError, ...errors].filter(Boolean).join(" ")}'
 			}
 		}
 	}

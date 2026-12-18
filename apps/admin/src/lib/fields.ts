@@ -1,4 +1,12 @@
-import { cleanEmbed, rowFields, stageLabel, type Collection, type Field } from '@brace-cms/schema';
+import {
+	cleanEmbed,
+	formatMoney,
+	isMoney,
+	rowFields,
+	stageLabel,
+	type Collection,
+	type Field,
+} from '@brace-cms/schema';
 
 /** The field shown as an entry's title. */
 export function titleField(collection: Collection): string | undefined {
@@ -48,8 +56,8 @@ export function listable(collection: Collection): Field[] {
 	);
 }
 
-/** A field's value as plain text for a table cell. */
-export function cellText(field: Field, value: unknown, relationTitle?: string): string {
+/** A field's value as plain text for a table cell. `locale` is the language the admin is shown in, for money. */
+export function cellText(field: Field, value: unknown, relationTitle?: string, locale?: string): string {
 	if (value == null || value === '') return '—';
 	switch (field.type) {
 		case 'boolean':
@@ -60,6 +68,8 @@ export function cellText(field: Field, value: unknown, relationTitle?: string): 
 			return relationTitle ?? String(value);
 		case 'embed':
 			return cleanEmbed(value)?.title ?? '—';
+		case 'money':
+			return isMoney(value) ? formatMoney(value, locale) : '—';
 		case 'tags':
 			return Array.isArray(value) && value.length ? value.join(', ') : '—';
 		case 'datetime':
@@ -102,7 +112,8 @@ export const collectionPath = (collection: Collection) =>
 	collection.single ? `/${collection.slug}/edit` : `/${collection.slug}`;
 
 /**
- * The context key of the entry's JSON texts that do not parse yet, a map from the field's draft key to its text.
+ * The context key of the entry's JSON texts that do not parse yet, and of money texts that are not an amount yet, a map
+ * from the field's draft key to its text.
  * The page owns the map, so a language switch, a remount or a save cannot drop a draft; see FieldInput.
  */
 export const jsonDrafts = Symbol('json drafts');

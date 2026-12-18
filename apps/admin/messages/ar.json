@@ -818,5 +818,17 @@
 	"ai_user_summary_off": "متوقف",
 	"ai_user_default": "الافتراضي",
 	"ai_user_short_minute": "{count}/د",
-	"ai_user_short_day": "{count}/يوم"
+	"ai_user_short_day": "{count}/يوم",
+	"money_currency": "العملة",
+	"money_choose_currency": "العملة…",
+	"money_invalid": "أدخل مبلغًا مثل {example}.",
+	"money_needs_currency": "اختر عملة.",
+	"issue_not_money_amount": "يجب أن يكون عددًا صحيحًا بأصغر وحدة للعملة، مثل السنت",
+	"issue_invalid_currency": "يجب أن يكون رمز عملة من ثلاثة أحرف كبيرة، مثل EUR",
+	"issue_wrong_currency": "يجب أن تكون {currency}",
+	"issue_money_min": "يجب ألا يقل عن {amount}",
+	"issue_money_max": "يجب ألا يزيد على {amount}",
+	"builder_currency": "عملة ثابتة (مثل EUR)",
+	"builder_min_money": "الحد الأدنى (أصغر وحدة، مثل السنت)",
+	"builder_max_money": "الحد الأقصى (أصغر وحدة، مثل السنت)"
 }

@@ -55,6 +55,8 @@ beforeEach(async () => {
 			title: 'First post',
 			kind: 'news',
 			views: 5,
+			price: { amount: 1250, currency: 'EUR' },
+			deposit: { amount: 300, currency: 'EUR' },
 			featured: true,
 			day: '2026-01-10',
 			at: '2026-01-10T10:00:00.000Z',
@@ -69,6 +71,7 @@ beforeEach(async () => {
 			kind: 'guide',
 			video: 'https://example.com/v',
 			views: 20,
+			price: { amount: 99900, currency: 'USD' },
 			day: '2026-03-01',
 			at: '2026-03-01T10:00:00.000Z',
 			related: [ids.first],
@@ -91,6 +94,9 @@ describe('client', () => {
 		expectTypeOf(post.title).toEqualTypeOf<string>();
 		expectTypeOf(post.views).toEqualTypeOf<number | null | undefined>();
 		expectTypeOf(post.kind).toEqualTypeOf<'news' | 'guide'>();
+		expectTypeOf(post.price).toEqualTypeOf<{ amount: number; currency: string } | null | undefined>();
+		expectTypeOf(post.deposit).toEqualTypeOf<{ amount: number; currency: 'EUR' } | null | undefined>();
+		expect(post.price).toEqual({ amount: 1250, currency: 'EUR' });
 		expectTypeOf(post.author).toEqualTypeOf<string | null | undefined>();
 		expectTypeOf(post.publishedAt).toEqualTypeOf<string>();
 		expectTypeOf(post.seo.title).toEqualTypeOf<string | null | undefined>();
@@ -111,6 +117,11 @@ describe('client', () => {
 		expect(await found(posts.list({ where: { kind: { eq: 'news' } } }))).toEqual([ids.first]);
 		expect(await found(posts.list({ where: { kind: { in: ['news', 'guide'] } } }))).toEqual(both);
 		expect(await found(posts.list({ where: { views: { gt: 5 } } }))).toEqual([ids.second]);
+		// a money field is filtered and sorted by its amount and its currency
+		expect(await found(posts.list({ where: { 'price.amount': { gte: 2000 } } }))).toEqual([ids.second]);
+		expect(await found(posts.list({ where: { 'price.currency': { eq: 'EUR' } } }))).toEqual([ids.first]);
+		expect((await posts.list({ sort: '-price.amount' })).docs.map((d) => d.id)).toEqual([ids.second, ids.first]);
+		expect((await posts.list({ sort: 'price.amount' })).docs.map((d) => d.id)).toEqual([ids.first, ids.second]);
 		expect(await found(posts.list({ where: { featured: { eq: true } } }))).toEqual([ids.first]);
 		expect(await found(posts.list({ where: { day: { lte: '2026-01-10' } } }))).toEqual([ids.first]);
 		expect(await found(posts.list({ where: { at: { gte: new Date('2026-02-01') } } }))).toEqual([ids.second]);

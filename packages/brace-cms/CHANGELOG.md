@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.34.0
+
+### Minor Changes
+
+- Add the `money` field and refuse request bodies with keys such as `constructor` as unknown fields instead of failing with a 500.
+
 ## 0.33.0
 
 ### Minor Changes

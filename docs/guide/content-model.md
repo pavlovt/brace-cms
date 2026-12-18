@@ -53,6 +53,7 @@ the API.
 | `richText` | a document tree; see [rich text](#rich-text) | |
 | `number` | a number | `min`, `max` |
 | `boolean` | `true` or `false` | |
+| `money` | `{ amount, currency }`: a whole number of the currency's smallest unit and its code, like `{ amount: 1250, currency: 'EUR' }`; see [money](#money) | `currency`, `min`, `max` |
 | `date` | `YYYY-MM-DD` | |
 | `datetime` | an ISO 8601 time in UTC, like `2026-11-28T10:00:00.000Z` | Sent with any offset; the admin shows local time. |
 | `select` | one of the option values | `options: [{ value, label? }]` |
@@ -108,9 +109,53 @@ The server then won't start until `npx brace-cms rename` has moved the stored va
 published copies and history. It shows how many there are and asks first (`--yes` doesn't). Back up
 before. Once moved, `renamedFrom` can be removed. Top-level fields only.
 
+## Money
+
+`{ name: 'price', type: 'money' }` stores an amount and its currency, never a decimal:
+
+```json
+{ "price": { "amount": 1250, "currency": "EUR" } }
+```
+
+`amount` is a whole number (a safe integer) of the currency's smallest unit, such as cents, so 1250 euro cents is 12.50 EUR
+and 1500 yen is ¥1,500. `currency` is an ISO 4217 code of three capital letters. Only the shape of the code is checked,
+not a list of currencies, so that a value one server accepts is accepted by another. A decimal, a string or `NaN` for the
+amount is refused, and so is any other key. How many digits a currency has after the point (JPY 0, USD 2, KWD 3) comes
+from the runtime's Intl data (CLDR), which can differ from ISO 4217 for a few currencies, such as ISK.
+
+| Option | Does |
+|---|---|
+| `currency` | One currency only, such as `'EUR'`. The stored currency must be it, and the admin asks for the amount only. Without it, each value has its own, picked in the admin. |
+| `min`, `max` | The lowest and highest amount, in the smallest unit: `min: 0` for no negative prices. Whole numbers. |
+
+A money field can't be `localized` (a price per language is not supported), `unique` or `index`ed, or be in a [form](forms.md),
+and it isn't searched. The AI help never sends it to the model, nor drafts it. Versions, webhooks, export and import
+carry it as the JSON above.
+
+In the API, filter and sort on its two parts: `where[price.amount][gte]=1000` (a whole number), `where[price.currency][eq]=EUR`
+(any case), `sort=price.amount`; `sort=price` is the same as `price.amount`. This works for top-level fields without a read
+rule, like other filters. Sorting mixes currencies if the field has several, so filter by currency first.
+
+`@brace-cms/schema` has the helpers, for the admin and for your site:
+
+```ts
+import { formatMoney, parseMoneyInput, formatMoneyInput, currencyDigits, isMoney } from '@brace-cms/schema';
+
+formatMoney({ amount: 1250, currency: 'EUR' }, 'bg');   // '12,50 €'  (the locale defaults to 'en')
+formatMoney({ amount: 1500, currency: 'JPY' });         // '¥1,500'
+parseMoneyInput('12,50', 'EUR', 'bg');                  // 1250: no float arithmetic, and never rounded
+parseMoneyInput('12.345', 'EUR');                       // null: more decimals than the currency has
+formatMoneyInput(1250, 'EUR');                          // '12.50', to put in an input
+currencyDigits('KWD');                                  // 3
+```
+
+`parseMoneyInput` reads the digits, decimal separator and thousands separator of the locale (a `.` also where the locale's is
+`,`), and Arabic digits; it returns `null` for text that isn't an amount, such as `12,50` in English, where a comma is a
+thousands separator that must be followed by three digits.
+
 ## Tags
 
-`{ name: 'tags', type: 'tags' }` is a list of short strings, trimmed and without repeats, with
+`{ name: 'tags', type: 'tags', type: 'tags' }` is a list of short strings, trimmed and without repeats, with
 `maxTags` and `maxLength` (100) if you like. The admin suggests values already used, which
 `GET /api/:collection/tags/:field?q=` lists for those who may read drafts. Filter with `contains`,
 `in`, `nin` and `exists`; full-text search finds them. When tags need pages of their own, use a

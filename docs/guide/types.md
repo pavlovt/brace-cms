@@ -23,6 +23,7 @@ project that uses it needs `@brace-cms/cms` installed.
 |---|---|
 | `text`, `textarea`, `slug`, `email`, `url`, `color`, `date`, `datetime` | `string` |
 | `number`, `boolean` | `number`, `boolean` |
+| `money` | `{ amount: number; currency: string }`, or `currency: "EUR"` when the field has one currency; filter and sort on `"price.amount"` and `"price.currency"` |
 | `json` | `unknown` |
 | `richText` | `RichTextNode` |
 | `select` | the option values, such as `'news' \| 'guide'` |

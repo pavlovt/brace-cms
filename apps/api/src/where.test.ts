@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defineConfig } from '@brace-cms/schema';
-import { filterSql, parseWhere } from './where.ts';
+import { filterSql, moneyPart, parseWhere } from './where.ts';
 
 const config = defineConfig({
 	collections: [
@@ -25,6 +25,8 @@ const config = defineConfig({
 				{ name: 'tags', type: 'relation', to: 'tags', many: true },
 				{ name: 'body', type: 'richText' },
 				{ name: 'secret', type: 'text', access: { read: () => true } },
+				{ name: 'cost', type: 'money' },
+				{ name: 'hidden', type: 'money', access: { read: () => true } },
 			],
 		},
 	],
@@ -67,6 +69,62 @@ describe('where', () => {
 			expect(parse({ [key]: raw }), key).toEqual({ filters: [], issues: { [key]: [message] } });
 		}
 		expect(parse({ limit: '2', whereabouts: 'x' })).toEqual({ filters: [], issues: {} });
+	});
+
+	it('filters on the amount and the currency of a money field', () => {
+		expect(filterValue('where[cost.amount][gte]', '1250')).toBe(1250);
+		expect(filterValue('where[cost.amount][in]', '1,2')).toEqual([1, 2]);
+		expect(filterValue('where[cost.currency][eq]', 'eur')).toBe('EUR');
+		expect(filterValue('where[cost.currency][in]', 'eur,usd')).toEqual(['EUR', 'USD']);
+		expect(filterValue('where[cost][exists]', 'true')).toBe(true);
+		const { filters } = parse({ 'where[cost.amount][lt]': '5' });
+		expect(filters).toEqual([{ field: 'cost.amount', kind: 'number', op: 'lt', value: 5 }]);
+		expect(filterSql(filters, (name) => `json_extract(data, '$.${name}')`)).toEqual({
+			where: ["json_extract(data, '$.cost.amount') < ?"],
+			params: [5],
+		});
+	});
+
+	it('refuses what is not a part of a money field, and the parts of a field that has read rules', () => {
+		const wrong: Record<string, [string, string]> = {
+			'where[cost.amount][eq]': ['12.5', 'Must be a whole number of the smallest currency unit, such as cents'],
+			'where[cost.amount][gt]': ['1e3', 'Must be a whole number of the smallest currency unit, such as cents'],
+			'where[cost.amount][contains]': [
+				'1',
+				'Unknown operator "contains"; use eq, ne, in, nin, lt, lte, gt, gte, exists',
+			],
+			'where[cost.currency][lt]': ['EUR', 'Unknown operator "lt"; use eq, ne, in, nin, contains, exists'],
+			'where[cost][eq]': ['1', 'Unknown operator "eq"; use exists'],
+			'where[cost.nope][eq]': ['1', 'Unknown field "cost.nope"'],
+			'where[name.amount][eq]': ['1', 'Unknown field "name.amount"'],
+			'where[cost.constructor][eq]': ['1', 'Unknown field "cost.constructor"'],
+			'where[cost.__proto__][eq]': ['1', 'Unknown field "cost.__proto__"'],
+			'where[constructor.amount][eq]': ['1', 'Unknown field "constructor.amount"'],
+			'where[__proto__.amount][eq]': ['1', 'Unknown field "__proto__.amount"'],
+			'where[hidden.amount][eq]': ['1', "Can't be filtered on, because the field has read rules"],
+			'where[hidden.currency][eq]': ['EUR', "Can't be filtered on, because the field has read rules"],
+		};
+		for (const [key, [raw, message]] of Object.entries(wrong)) {
+			expect(parse({ [key]: raw }), key).toEqual({ filters: [], issues: { [key]: [message] } });
+		}
+	});
+
+	it('finds the part of a money field by a name that no request can bend', () => {
+		expect(moneyPart(items, 'cost.amount')).toMatchObject({ part: 'amount', field: { name: 'cost' } });
+		expect(moneyPart(items, 'cost.currency')?.part).toBe('currency');
+		for (const name of [
+			'cost',
+			'cost.',
+			'.amount',
+			'cost.toString',
+			'cost.__proto__',
+			'constructor',
+			'__proto__.amount',
+			'name.amount',
+			'cost.amount.x',
+		]) {
+			expect(moneyPart(items, name), name).toBeUndefined();
+		}
 	});
 
 	it('keeps values out of the SQL text', () => {

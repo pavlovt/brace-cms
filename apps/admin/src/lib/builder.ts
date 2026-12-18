@@ -25,6 +25,7 @@ export const fieldTypes: Field['type'][] = [
 	'textarea',
 	'richText',
 	'number',
+	'money',
 	'boolean',
 	'date',
 	'datetime',
@@ -60,6 +61,8 @@ export function changeType(field: FieldDraft, type: Field['type']) {
 	field.type = type;
 	if (type === 'select') field.options = [{ value: 'one' }];
 	if (type === 'relation') field.to = '';
+	// a price per language is not supported
+	if (type === 'money') delete field.localized;
 	if (type === 'group' || type === 'array') field.fields = [{ name: 'title', type: 'text' }];
 	if (type === 'blocks') field.blocks = [{ slug: 'text', fields: [{ name: 'text', type: 'textarea' }] }];
 }

@@ -30,7 +30,8 @@ code it doesn't know. The codes are `required`, `unknown_field`, `not_object`, `
 `min_value` (`min`), `max_value` (`max`), `max_length` (`max`), `min_rows`, `min_blocks` (`min`), `max_rows`,
 `max_blocks`, `max_tags` (`max`), `invalid_block` (`blocks`), `not_entry_id`, `not_entry_ids`, `not_media_id`,
 `not_media_ids`, `not_tag_list`, `not_embed`, `invalid_rich_text` (`reason`), `invalid_slug`, `invalid_email`,
-`invalid_url`, `invalid_color`, `not_unique`, `no_file` (`id`), `file_type` (`filename`, `types`), `needs_alt`
+`invalid_url`, `invalid_color`, `not_money_amount`, `invalid_currency`, `wrong_currency` (`currency`), `money_min` (`min`, `currency`),
+`money_max` (`max`, `currency`), `not_unique`, `no_file` (`id`), `file_type` (`filename`, `types`), `needs_alt`
 (`filename`) and `no_entry` (`collection`, `id`). `CmsError` of `@brace-cms/schema/client` has them as `details`.
 
 ## Entries
@@ -56,7 +57,7 @@ Reading takes these queries:
 | `where[field][op]` | On lists, only the entries that match; see [filtering](#filtering). |
 | `locale`, `fallback` | The language to read, and the one to use where it has no value; see [languages](#languages). |
 | `limit`, `page` | Up to 100 per page; 20 by default. |
-| `sort` | A field name, or `createdAt`, `updatedAt`, `publishedAt`; `-` in front for descending. Default `-updatedAt`. |
+| `sort` | A field name, or `createdAt`, `updatedAt`, `publishedAt`; `-` in front for descending. Default `-updatedAt`. A [money](content-model.md#money) field is sorted by its amount, also as `price.amount`; `price.currency` sorts by the currency. |
 | `q` | On lists, entries whose title field has this text in it. |
 | `search` | On lists, full-text search; see [search](#search). |
 
@@ -97,7 +98,9 @@ you only walk forward. With the typed client, `after` and `total: false` are opt
 | boolean | `eq`, `ne`, `exists` |
 | relation or upload with one value, and `id` | `eq`, `ne`, `in`, `nin`, `exists` |
 | relation or upload with `many` | `contains` (has this id), `in` (has any of these), `nin` (has none), `exists` |
-| rich text, json, group, array, blocks | `exists` |
+| rich text, json, group, array, blocks, and a money field itself | `exists` |
+| `price.amount` of a [money](content-model.md#money) field | as number, but a whole number of the smallest unit |
+| `price.currency` of a money field | as text; a code is matched in capitals |
 
 - `in` and `nin` take up to 100 values, separated by commas, so a value can't hold a comma.
 - `exists=true` or `false`. An empty text or list counts as no value. `ne` and `nin` also match

@@ -83,7 +83,7 @@ export function createKeys(db: DatabaseSync, collectionSlugs: string[]) {
 		const parsed = v.safeParse(newKey, await c.req.json());
 		if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
 		const { name, access, collections } = parsed.output;
-			const environment = parsed.output.environment === true;
+		const environment = parsed.output.environment === true;
 		const secret = keyPrefix + randomBytes(32).toString('base64url');
 		const row: KeyRow = {
 			id: randomUUID(),
@@ -95,7 +95,16 @@ export function createKeys(db: DatabaseSync, collectionSlugs: string[]) {
 			last_used_at: null,
 			environment: environment ? 1 : 0,
 		};
-		insertRow.run(row.id, row.name, row.prefix, hashToken(secret), row.access, row.collections, row.created_at, row.environment);
+		insertRow.run(
+			row.id,
+			row.name,
+			row.prefix,
+			hashToken(secret),
+			row.access,
+			row.collections,
+			row.created_at,
+			row.environment,
+		);
 		note(c, {
 			action: 'key.create',
 			collection: 'keys',

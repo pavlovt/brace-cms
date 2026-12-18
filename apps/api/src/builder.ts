@@ -38,6 +38,7 @@ const fieldTypes: Record<FieldType, true> = {
 	textarea: true,
 	number: true,
 	boolean: true,
+	money: true,
 	date: true,
 	datetime: true,
 	select: true,

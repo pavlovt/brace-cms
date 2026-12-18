@@ -129,7 +129,7 @@ import { createSettings } from './settings.ts';
 import { createUsers } from './users.ts';
 import { createVersions, type VersionKind } from './versions.ts';
 import { createWebhooks } from './webhooks.ts';
-import { filterSql, parseWhere } from './where.ts';
+import { filterSql, moneyPart, parseWhere } from './where.ts';
 
 export type Doc = Record<string, unknown> & { id: string; createdAt: string; updatedAt: string };
 
@@ -1174,9 +1174,7 @@ export function createApp({
 	const matches = (header: string, row: Row) =>
 		header
 			.split(',')
-			.some((tag) =>
-				['*', String(row.revision)].includes(tag.trim().replace(/^W\//, '').replaceAll('"', '')),
-			);
+			.some((tag) => ['*', String(row.revision)].includes(tag.trim().replace(/^W\//, '').replaceAll('"', '')));
 
 	/**
 	 * One SQLite transaction, or part of the one open already. node:sqlite is synchronous and `fn` mustn't
@@ -2726,7 +2724,11 @@ export function createApp({
 		const filtered = filterSql(parsed.filters, (name) =>
 			name === 'id'
 				? 'id'
-				: (system.get(name) ?? fieldExpr(column, collection.fields.find((f) => f.name === name)!, locale)),
+				: (system.get(name) ??
+					// the amount or the currency of a money field: both parts are checked names, which go into the SQL text
+					(moneyPart(collection, name)
+						? `json_extract(${column}, '${jsonPath(name)}')`
+						: fieldExpr(column, collection.fields.find((f) => f.name === name)!, locale))),
 		);
 		where.push(...filtered.where);
 		whereParams.push(...filtered.params);
@@ -2738,7 +2740,9 @@ export function createApp({
 		const ranked = asked === undefined && !!match;
 		const desc = !ranked && sortParam.startsWith('-');
 		const sortName = sortParam.startsWith('-') ? sortParam.slice(1) : sortParam;
-		const sortField = collection.fields.find((f) => f.name === sortName);
+		// a money field is sorted by its amount, as is `price.amount`; `price.currency` by its currency
+		const money = moneyPart(collection, sortName);
+		const sortField = money?.field ?? collection.fields.find((f) => f.name === sortName);
 		let orderBy: string;
 		if (ranked) {
 			orderBy = 'entries_search.rank';
@@ -2753,7 +2757,11 @@ export function createApp({
 					400,
 				);
 			}
-			orderBy = fieldExpr(column, sortField, locale);
+			orderBy = money
+				? `json_extract(${column}, '${jsonPath(sortName)}')`
+				: sortField.type === 'money'
+					? `json_extract(${column}, '${jsonPath(`${sortField.name}.amount`)}')`
+					: fieldExpr(column, sortField, locale);
 		} else {
 			return c.json({ error: 'invalid', issues: { sort: [`Unknown field "${sortName}"`] } }, 400);
 		}

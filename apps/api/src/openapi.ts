@@ -31,6 +31,19 @@ const valueSchema = (field: Field, shape: Shape, included: Set<string>): JsonSch
 			};
 		case 'boolean':
 			return { type: 'boolean' };
+		case 'money':
+			return object(
+				{
+					amount: {
+						type: 'integer',
+						description: 'In the smallest unit of the currency, such as cents: 1250 is 12.50 EUR.',
+						...(field.min !== undefined ? { minimum: field.min } : {}),
+						...(field.max !== undefined ? { maximum: field.max } : {}),
+					},
+					currency: field.currency ? { const: field.currency } : { type: 'string', pattern: '^[A-Z]{3}$' },
+				},
+				['amount', 'currency'],
+			);
 		case 'json':
 			return {};
 		case 'richText':
@@ -125,7 +138,17 @@ const whereSchema = (collection: Collection): JsonSchema => {
 		['publishedAt', 'datetime'],
 	];
 	// a field with a read rule can't be filtered by
-	const fields = collection.fields.filter((f) => !f.access?.read).map((f): [string, FilterKind] => [f.name, kindOf(f)]);
+	const fields = collection.fields
+		.filter((f) => !f.access?.read)
+		.flatMap((f): [string, FilterKind][] =>
+			f.type === 'money'
+				? [
+						[f.name, kindOf(f)],
+						[`${f.name}.amount`, 'number'],
+						[`${f.name}.currency`, 'text'],
+					]
+				: [[f.name, kindOf(f)]],
+		);
 	const op = (kind: FilterKind, name: Operator): JsonSchema =>
 		name === 'exists' || kind === 'boolean' ? { type: 'boolean' } : kind === 'number' ? { type: 'number' } : string;
 	return object(
@@ -241,7 +264,10 @@ export function generateOpenApi(config: Config, collections: Collection[]): Reco
 				['docs', 'total', 'page', 'limit'],
 			);
 			const sort = [
-				...collection.fields.map((f) => f.name),
+				// a money field is sorted by its amount
+				...collection.fields.flatMap((f) =>
+					f.type === 'money' ? [f.name, `${f.name}.amount`, `${f.name}.currency`] : [f.name],
+				),
 				'createdAt',
 				'updatedAt',
 				'publishedAt',

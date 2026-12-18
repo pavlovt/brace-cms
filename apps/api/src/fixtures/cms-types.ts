@@ -32,6 +32,8 @@ export interface BlogPosts<D extends brace.Depth = 0> {
 	summary?: string | null;
 	views?: number | null;
 	featured?: boolean | null;
+	price?: { amount: number; currency: string } | null;
+	deposit?: { amount: number; currency: "EUR" } | null;
 	day?: string | null;
 	at?: string | null;
 	kind: "news" | "guide";
@@ -105,7 +107,7 @@ export type Schema = {
 			single: false;
 			doc: { [D in brace.Depth]: BlogPosts<D> };
 			stage: never;
-			sort: "title" | "slug" | "summary" | "views" | "featured" | "day" | "at" | "kind" | "contact" | "link" | "color" | "meta" | "body" | "author" | "related" | "cover" | "gallery" | "seo" | "links" | "content" | "video" | "notes" | "createdAt" | "updatedAt" | "publishedAt";
+			sort: "title" | "slug" | "summary" | "views" | "featured" | "price" | "price.amount" | "price.currency" | "deposit" | "deposit.amount" | "deposit.currency" | "day" | "at" | "kind" | "contact" | "link" | "color" | "meta" | "body" | "author" | "related" | "cover" | "gallery" | "seo" | "links" | "content" | "video" | "notes" | "createdAt" | "updatedAt" | "publishedAt";
 			where: {
 				id?: brace.IdFilter;
 				createdAt?: brace.DatetimeFilter;
@@ -116,6 +118,12 @@ export type Schema = {
 				summary?: brace.TextFilter;
 				views?: brace.NumberFilter;
 				featured?: brace.BooleanFilter;
+				price?: brace.ExistsFilter;
+				"price.amount"?: brace.NumberFilter;
+				"price.currency"?: brace.TextFilter;
+				deposit?: brace.ExistsFilter;
+				"deposit.amount"?: brace.NumberFilter;
+				"deposit.currency"?: brace.TextFilter;
 				day?: brace.DateFilter;
 				at?: brace.DatetimeFilter;
 				kind?: brace.SelectFilter<"news" | "guide">;

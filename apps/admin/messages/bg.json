@@ -818,5 +818,17 @@
 	"ai_user_summary_off": "Изключено",
 	"ai_user_default": "По подразбиране",
 	"ai_user_short_minute": "{count}/мин",
-	"ai_user_short_day": "{count}/ден"
+	"ai_user_short_day": "{count}/ден",
+	"money_currency": "Валута",
+	"money_choose_currency": "Валута…",
+	"money_invalid": "Въведете сума, например {example}.",
+	"money_needs_currency": "Изберете валута.",
+	"issue_not_money_amount": "Трябва да е цяло число в най-малката единица на валутата, например стотинки",
+	"issue_invalid_currency": "Трябва да е код на валута от три главни букви, например EUR",
+	"issue_wrong_currency": "Трябва да е {currency}",
+	"issue_money_min": "Трябва да е поне {amount}",
+	"issue_money_max": "Трябва да е най-много {amount}",
+	"builder_currency": "Фиксирана валута (например EUR)",
+	"builder_min_money": "Минимум (най-малка единица, например стотинки)",
+	"builder_max_money": "Максимум (най-малка единица, например стотинки)"
 }

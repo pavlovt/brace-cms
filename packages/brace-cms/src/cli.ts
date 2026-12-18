@@ -130,7 +130,7 @@ const { values, positionals } = (() => {
 				from: { type: 'string' },
 				map: { type: 'string' },
 				yes: { type: 'boolean', short: 'y' },
-			json: { type: 'boolean' },
+				json: { type: 'boolean' },
 				ignore: { type: 'string', multiple: true },
 			},
 		});

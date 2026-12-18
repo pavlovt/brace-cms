@@ -29,6 +29,8 @@ export default defineConfig({
 				{ name: 'summary', type: 'textarea' },
 				{ name: 'views', type: 'number' },
 				{ name: 'featured', type: 'boolean' },
+				{ name: 'price', type: 'money' },
+				{ name: 'deposit', type: 'money', currency: 'EUR' },
 				{ name: 'day', type: 'date' },
 				{ name: 'at', type: 'datetime' },
 				{ name: 'kind', type: 'select', required: true, options: [{ value: 'news' }, { value: 'guide' }] },

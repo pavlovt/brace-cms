@@ -10,6 +10,8 @@ import { openDb } from './db.ts';
 // any way of reading. Add every new read path (query parameter, endpoint, export) to `paths`.
 
 const SECRET = 'zq-secret-value';
+// the amount of a money field with a read rule; digits that no id, date or count in a response has
+const BUDGET = 7391846;
 
 const config = defineConfig({
 	collections: [
@@ -20,6 +22,7 @@ const config = defineConfig({
 			fields: [
 				{ name: 'name', type: 'text', required: true },
 				{ name: 'secret', type: 'text', access: { read: ({ user }) => user !== null } },
+				{ name: 'budget', type: 'money', access: { read: ({ user }) => user !== null } },
 			],
 		},
 		{
@@ -102,9 +105,9 @@ beforeAll(async () => {
 	).token;
 	const made = async (slug: string, body: unknown) =>
 		((await (await send('POST', `/api/${slug}?publish=1`, body, token)).json()) as { id: string }).id;
-	vaultId = await made('vault', { name: 'v', secret: SECRET });
+	vaultId = await made('vault', { name: 'v', secret: SECRET, budget: { amount: BUDGET, currency: 'EUR' } });
 	// a second entry, so that `limit=1` has a next page and so a cursor
-	await made('vault', { name: 'w', secret: `${SECRET}-2` });
+	await made('vault', { name: 'w', secret: `${SECRET}-2`, budget: { amount: BUDGET + 1, currency: 'EUR' } });
 	await made('notes', { title: 'n', vault: vaultId });
 	letterId = await made('letters', { title: 'l', box: vaultId });
 });
@@ -146,6 +149,52 @@ describe('a field with access.read', () => {
 			}
 		})();
 		if (next) expect(Buffer.from(next, 'base64url').toString(), `${path} cursor`).not.toContain(SECRET);
+	});
+});
+
+describe('a money field with access.read', () => {
+	// the amount and the currency are filtered and sorted on as budget.amount and budget.currency: a refusal, never a match
+	const paths = [
+		'/api/vault',
+		'/api/vault/:id',
+		'/api/vault/:id?draft=1',
+		'/api/vault?select=name,budget',
+		`/api/vault?where[budget.amount][eq]=${BUDGET}`,
+		`/api/vault?where[budget.amount][gte]=${BUDGET}`,
+		`/api/vault?where[budget.amount][in]=${BUDGET},${BUDGET + 1}`,
+		'/api/vault?where[budget.currency][eq]=EUR',
+		'/api/vault?where[budget][exists]=true',
+		'/api/vault?sort=budget.amount&limit=1',
+		'/api/vault?sort=-budget.amount&limit=1',
+		'/api/vault?sort=budget&limit=1',
+		'/api/vault?sort=-budget.currency&limit=1',
+		'/api/vault/:id/versions',
+		'/api/vault/versions',
+	];
+
+	it('is returned to a reader who passes the rule, and can be filtered on by no one', async () => {
+		const res = await send('GET', `/api/vault/${vaultId}`, undefined, token);
+		expect(JSON.stringify(await res.json())).toContain(String(BUDGET));
+		for (const query of [`where[budget.amount][eq]=${BUDGET}`, 'sort=budget.amount', 'sort=budget']) {
+			expect((await send('GET', `/api/vault?${query}`, undefined, token)).status, query).toBe(400);
+		}
+	});
+
+	it.each(paths)('does not reach an anonymous reader through %s', async (template) => {
+		const path = template.replace(':id', vaultId);
+		const res = await send('GET', path);
+		const body = await res.text();
+		expect(body, `${path} (${res.status})`).not.toContain(String(BUDGET));
+		expect(body, path).not.toContain(String(BUDGET + 1));
+		if (path.includes('where[') || path.includes('sort=')) expect(res.status, path).toBe(400);
+		const next = (() => {
+			try {
+				return (JSON.parse(body) as { next?: string }).next;
+			} catch {
+				return undefined;
+			}
+		})();
+		if (next) expect(Buffer.from(next, 'base64url').toString(), `${path} cursor`).not.toContain(String(BUDGET));
 	});
 });
 
@@ -485,14 +534,23 @@ describe('a flag that is not public', () => {
 		// a key made for the environment, and scoped away from the flags, sees the public flags only
 		const envKey = (
 			(await (
-				await call('/api/keys', admin, 'POST', { name: 'env', access: 'read', collections: ['vault'], environment: true })
+				await call('/api/keys', admin, 'POST', {
+					name: 'env',
+					access: 'read',
+					collections: ['vault'],
+					environment: true,
+				})
 			).json()) as { key: string }
 		).key;
 		const seen = await (await call('/api/configuration/environment', envKey)).text();
 		expect(seen).not.toContain(SECRET);
 		expect(JSON.parse(seen).settings).toEqual({ flags: { open: true } });
 		// an admin does get the value, in the view, in the export and on the environment page
-		for (const path of ['/api/configuration/flags', '/api/configuration/flags/export', '/api/configuration/environment'])
+		for (const path of [
+			'/api/configuration/flags',
+			'/api/configuration/flags/export',
+			'/api/configuration/environment',
+		])
 			expect(await (await call(path, admin)).text(), path).toContain(`${SECRET}-stored`);
 		flagged.close();
 	});

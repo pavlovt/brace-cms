@@ -34,7 +34,7 @@ export default defineConfig({
 | Option | Does |
 |---|---|
 | `slug` | The name in `POST /api/forms/<slug>`. |
-| `fields` | Any field type but `upload`, `relation`, `slug` and `embed`; none can be `unique`, `localized` or have access rules. |
+| `fields` | Any field type but `upload`, `relation`, `slug`, `embed` and `money`; none can be `unique`, `localized` or have access rules. |
 | `notify` | `{ to, subject? }`: an email with every value, answering to the form's first email field. |
 | `autoReply` | `{ field, subject, text }`: a reply to the address the sender gave. The text is fixed, so nobody can use your form to send their own words to others. |
 | `retentionDays` | Submissions older than this are deleted. |

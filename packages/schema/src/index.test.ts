@@ -1485,3 +1485,17 @@ describe('issue details', () => {
 		expect(issueDetail('Whatever')).toBeUndefined();
 	});
 });
+
+describe('a document with keys that exist on every object', () => {
+	it('is refused as unknown fields, not thrown on', () => {
+		const config = defineConfig({ collections: [{ slug: 'a', fields: [{ name: 'title', type: 'text' }] }] });
+		for (const key of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+			const result = validate(config.collections[0], JSON.parse(`{"${key}":1}`));
+			expect(result.ok, key).toBe(false);
+			if (!result.ok) {
+				expect(Object.hasOwn(result.issues, key), key).toBe(true);
+				expect(detailsOf(result.issues)?.[key], key).toBeDefined();
+			}
+		}
+	});
+});

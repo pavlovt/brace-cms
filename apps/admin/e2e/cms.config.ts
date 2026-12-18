@@ -184,6 +184,18 @@ export default defineConfig({
 				{ name: 'video', type: 'embed' },
 			],
 		},
+		{
+			// money: an amount in any currency with limits, and one in euro only
+			slug: 'products',
+			labels: { singular: 'Product', plural: 'Products' },
+			useAsTitle: 'title',
+			fields: [
+				{ name: 'title', type: 'text', required: true },
+				{ name: 'price', type: 'money', min: 0, max: 100_000_00 },
+				{ name: 'deposit', type: 'money', currency: 'EUR' },
+				{ name: 'note', type: 'text' },
+			],
+		},
 		// the ones made in the builder, saved in cms.schema.json
 		...fromSchema(schema),
 	],

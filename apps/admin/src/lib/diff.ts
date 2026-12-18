@@ -1,4 +1,4 @@
-import { richTextToText, type Field } from '@brace-cms/schema';
+import { formatMoneyInput, isMoney, richTextToText, type Field } from '@brace-cms/schema';
 
 export type DiffPart = { text: string; change: 'same' | 'removed' | 'added' };
 
@@ -50,6 +50,9 @@ export function diffWords(before: string, after: string): DiffPart[] {
 export function comparable(field: Field, value: unknown): string {
 	if (value == null || value === '') return '';
 	if (field.type === 'richText') return richTextToText(value);
+	// the same text in every language, so that two versions are compared by what they hold
+	if (field.type === 'money' && isMoney(value))
+		return `${formatMoneyInput(value.amount, value.currency)} ${value.currency}`;
 	if (typeof value === 'string') return value;
 	if (typeof value === 'number' || typeof value === 'boolean') return String(value);
 	return JSON.stringify(value, null, 2);

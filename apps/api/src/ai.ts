@@ -314,6 +314,8 @@ export function contentForAi(
 			case 'embed':
 			case 'json':
 			case 'email':
+			// a price is never sent to the model, and never drafted by it
+			case 'money':
 				return undefined;
 			case 'number':
 				return typeof value === 'number' && Number.isFinite(value) ? value : undefined;

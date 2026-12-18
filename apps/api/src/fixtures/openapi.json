@@ -2,7 +2,7 @@
 	"openapi": "3.1.0",
 	"info": {
 		"title": "brace-cms",
-		"version": "f30d25f9"
+		"version": "ba935d80"
 	},
 	"paths": {
 		"/api/settings": {
@@ -2044,6 +2044,18 @@
 								"-views",
 								"featured",
 								"-featured",
+								"price",
+								"-price",
+								"price.amount",
+								"-price.amount",
+								"price.currency",
+								"-price.currency",
+								"deposit",
+								"-deposit",
+								"deposit.amount",
+								"-deposit.amount",
+								"deposit.currency",
+								"-deposit.currency",
 								"day",
 								"-day",
 								"at",
@@ -2334,6 +2346,132 @@
 										},
 										"ne": {
 											"type": "boolean"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"price": {
+									"type": "object",
+									"properties": {
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"price.amount": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "number"
+										},
+										"ne": {
+											"type": "number"
+										},
+										"in": {
+											"type": "number"
+										},
+										"nin": {
+											"type": "number"
+										},
+										"lt": {
+											"type": "number"
+										},
+										"lte": {
+											"type": "number"
+										},
+										"gt": {
+											"type": "number"
+										},
+										"gte": {
+											"type": "number"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"price.currency": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"contains": {
+											"type": "string"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"deposit": {
+									"type": "object",
+									"properties": {
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"deposit.amount": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "number"
+										},
+										"ne": {
+											"type": "number"
+										},
+										"in": {
+											"type": "number"
+										},
+										"nin": {
+											"type": "number"
+										},
+										"lt": {
+											"type": "number"
+										},
+										"lte": {
+											"type": "number"
+										},
+										"gt": {
+											"type": "number"
+										},
+										"gte": {
+											"type": "number"
+										},
+										"exists": {
+											"type": "boolean"
+										}
+									}
+								},
+								"deposit.currency": {
+									"type": "object",
+									"properties": {
+										"eq": {
+											"type": "string"
+										},
+										"ne": {
+											"type": "string"
+										},
+										"in": {
+											"type": "string"
+										},
+										"nin": {
+											"type": "string"
+										},
+										"contains": {
+											"type": "string"
 										},
 										"exists": {
 											"type": "boolean"
@@ -2662,7 +2800,7 @@
 						"schema": {
 							"type": "string"
 						},
-						"description": "Comma-separated: title, slug, summary, views, featured, day, at, kind, contact, link, color, meta, body, author, related, cover, gallery, seo, links, content, video, notes."
+						"description": "Comma-separated: title, slug, summary, views, featured, price, deposit, day, at, kind, contact, link, color, meta, body, author, related, cover, gallery, seo, links, content, video, notes."
 					},
 					{
 						"name": "locale",
@@ -2927,7 +3065,7 @@
 						"schema": {
 							"type": "string"
 						},
-						"description": "Comma-separated: title, slug, summary, views, featured, day, at, kind, contact, link, color, meta, body, author, related, cover, gallery, seo, links, content, video, notes."
+						"description": "Comma-separated: title, slug, summary, views, featured, price, deposit, day, at, kind, contact, link, color, meta, body, author, related, cover, gallery, seo, links, content, video, notes."
 					},
 					{
 						"name": "locale",
@@ -5618,6 +5756,53 @@
 							}
 						]
 					},
+					"price": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"amount": {
+										"type": "integer",
+										"description": "In the smallest unit of the currency, such as cents: 1250 is 12.50 EUR."
+									},
+									"currency": {
+										"type": "string",
+										"pattern": "^[A-Z]{3}$"
+									}
+								},
+								"required": [
+									"amount",
+									"currency"
+								]
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"deposit": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"amount": {
+										"type": "integer",
+										"description": "In the smallest unit of the currency, such as cents: 1250 is 12.50 EUR."
+									},
+									"currency": {
+										"const": "EUR"
+									}
+								},
+								"required": [
+									"amount",
+									"currency"
+								]
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
 					"day": {
 						"anyOf": [
 							{
@@ -5970,6 +6155,53 @@
 							}
 						]
 					},
+					"price": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"amount": {
+										"type": "integer",
+										"description": "In the smallest unit of the currency, such as cents: 1250 is 12.50 EUR."
+									},
+									"currency": {
+										"type": "string",
+										"pattern": "^[A-Z]{3}$"
+									}
+								},
+								"required": [
+									"amount",
+									"currency"
+								]
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"deposit": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"amount": {
+										"type": "integer",
+										"description": "In the smallest unit of the currency, such as cents: 1250 is 12.50 EUR."
+									},
+									"currency": {
+										"const": "EUR"
+									}
+								},
+								"required": [
+									"amount",
+									"currency"
+								]
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
 					"day": {
 						"anyOf": [
 							{
@@ -6271,6 +6503,53 @@
 						"anyOf": [
 							{
 								"type": "boolean"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"price": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"amount": {
+										"type": "integer",
+										"description": "In the smallest unit of the currency, such as cents: 1250 is 12.50 EUR."
+									},
+									"currency": {
+										"type": "string",
+										"pattern": "^[A-Z]{3}$"
+									}
+								},
+								"required": [
+									"amount",
+									"currency"
+								]
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"deposit": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"amount": {
+										"type": "integer",
+										"description": "In the smallest unit of the currency, such as cents: 1250 is 12.50 EUR."
+									},
+									"currency": {
+										"const": "EUR"
+									}
+								},
+								"required": [
+									"amount",
+									"currency"
+								]
 							},
 							{
 								"type": "null"

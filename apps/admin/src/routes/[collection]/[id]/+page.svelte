@@ -38,8 +38,8 @@
 	let { data, form }: PageProps = $props();
 
 	let collection = $derived(data.collection);
-	// JSON that doesn't parse yet, by field: only the fields of the language on show are in the page, so the page
-	// keeps them all, and a save, an autosave and leaving all wait for them. See FieldInput.
+	// JSON that doesn't parse yet, and money that isn't an amount yet, by field: only the fields of the language on show
+	// are in the page, so the page keeps them all, and a save, an autosave and leaving all wait for them. See FieldInput.
 	const drafts = new SvelteMap<string, string>();
 	setContext(jsonDrafts, drafts);
 	// What the form starts from: the stored entry, or after a failed save what was sent. Other things

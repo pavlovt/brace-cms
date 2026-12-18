@@ -111,7 +111,8 @@
 									'{m.builder_unique()}'
 								}
 							}
-							if top && localization {
+							// a price per language is not supported
+							if top && localization && field.type !== 'money' {
 								label class={check} {
 									input type=checkbox checked={!!field.localized} onchange={(e) => set(field, 'localized', e.currentTarget.checked)}
 									'{m.builder_localized()}'
@@ -145,6 +146,20 @@
 								label class={caption} {
 									'{m.builder_max()}'
 									Input type=number value={(field.max as number) ?? ''} oninput={(e) => set(field, 'max', number(e.currentTarget.value))}
+								}
+							}
+							if field.type === 'money' {
+								label class={caption} {
+									'{m.builder_currency()}'
+									Input dir=ltr placeholder="EUR" maxlength=3 value={(field.currency as string) ?? ''} oninput={(e) => set(field, 'currency', e.currentTarget.value.toUpperCase())}
+								}
+								label class={caption} {
+									'{m.builder_min_money()}'
+									Input type=number step=1 value={(field.min as number) ?? ''} oninput={(e) => set(field, 'min', number(e.currentTarget.value))}
+								}
+								label class={caption} {
+									'{m.builder_max_money()}'
+									Input type=number step=1 value={(field.max as number) ?? ''} oninput={(e) => set(field, 'max', number(e.currentTarget.value))}
 								}
 							}
 							if field.type === 'relation' {

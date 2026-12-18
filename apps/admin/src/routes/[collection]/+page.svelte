@@ -409,7 +409,7 @@
 							}
 						}
 						each columns as field (field.name) {
-							TableCell class="text-muted-foreground" '{cellText(field, doc[field.name], relationText(field, doc[field.name]))}'
+							TableCell class="text-muted-foreground" '{cellText(field, doc[field.name], relationText(field, doc[field.name]), getLocale())}'
 						}
 						TableCell class="whitespace-nowrap text-muted-foreground" '{dateFormat.format(new Date(doc.updatedAt))}'
 						TableCell > StatusBadge status={doc.status}

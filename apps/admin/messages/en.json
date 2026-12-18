@@ -818,5 +818,17 @@
 	"ai_user_summary_off": "Off",
 	"ai_user_default": "Default",
 	"ai_user_short_minute": "{count}/min",
-	"ai_user_short_day": "{count}/day"
+	"ai_user_short_day": "{count}/day",
+	"money_currency": "Currency",
+	"money_choose_currency": "Currency…",
+	"money_invalid": "Enter an amount such as {example}.",
+	"money_needs_currency": "Choose a currency.",
+	"issue_not_money_amount": "Must be a whole number of the currency’s smallest unit, such as cents",
+	"issue_invalid_currency": "Must be a currency code of three capital letters, such as EUR",
+	"issue_wrong_currency": "Must be {currency}",
+	"issue_money_min": "Must be at least {amount}",
+	"issue_money_max": "Must be at most {amount}",
+	"builder_currency": "Fixed currency (such as EUR)",
+	"builder_min_money": "Minimum (smallest unit, such as cents)",
+	"builder_max_money": "Maximum (smallest unit, such as cents)"
 }

@@ -7,6 +7,7 @@ import { checkAi, type AiConfig } from './ai.ts';
 import { checkAutomation, type Automation, type AutomationTargets } from './automations.ts';
 import { checkEnvDeclarations, type EnvVar } from './env.ts';
 import { checkFlags, flagsSlug, type Flag } from './flags.ts';
+import { currencyCode as currencyShape, formatMoney, isCurrencyCode } from './money.ts';
 
 export * from './ai.ts';
 export * from './automations.ts';
@@ -14,6 +15,7 @@ export * from './embed.ts';
 export * from './env.ts';
 export * from './flags.ts';
 export * from './issue-detail.ts';
+export * from './money.ts';
 export * from './richtext.ts';
 
 /** What a custom validator returns: `true` or nothing when the value is fine, a message when not. */
@@ -122,6 +124,21 @@ export interface NumberField extends BaseField {
 
 export interface BooleanField extends BaseField {
 	type: 'boolean';
+}
+
+/**
+ * An amount of money, stored as `{ amount, currency }`: `amount` a whole number of the currency's smallest unit
+ * (cents: 1250 is 12.50 EUR, 1500 JPY is ¥1,500), `currency` its ISO 4217 code in capitals. Never a decimal.
+ * Filter and sort on `price.amount` and `price.currency`. Top-level fields only can be filtered; not localized, not
+ * in a form, not unique or indexed, and not searched.
+ */
+export interface MoneyField extends BaseField {
+	type: 'money';
+	/** Only this currency, such as `'EUR'`: the stored currency must be it, and the admin asks for the amount only. */
+	currency?: string;
+	/** The smallest and the largest amount, in the currency's smallest unit. */
+	min?: number;
+	max?: number;
 }
 
 /** A calendar date stored as `YYYY-MM-DD`. */
@@ -264,6 +281,7 @@ export type Field =
 	| TextareaField
 	| NumberField
 	| BooleanField
+	| MoneyField
 	| DateField
 	| SelectField
 	| RelationField
@@ -1197,8 +1215,8 @@ function checkHooks(where: string, hooks: object, kinds: readonly string[] = hoo
 }
 
 const emailAddress = /^[^\s@<>",;]+@[^\s@<>",;]+$/;
-/** The field types a submission can't have: they need a login, other entries or a lookup. */
-const notInForms = new Set<FieldType>(['upload', 'relation', 'slug', 'embed']);
+/** The field types a submission can't have: they need a login, other entries, a lookup, or are for prices set by staff. */
+const notInForms = new Set<FieldType>(['upload', 'relation', 'slug', 'embed', 'money']);
 
 function checkForms({ forms = [], email }: Config) {
 	if (email) {
@@ -1656,6 +1674,18 @@ function checkFields(where: string, fields: Field[], top: boolean, localization:
 		if (field.type === 'upload' && field.mimeTypes?.some((t) => !/^[\w.+-]+\/([\w.+-]+|\*)$/.test(t))) {
 			throw new Error(`${where}: upload field "${field.name}" has a bad mimeTypes entry`);
 		}
+		if (field.type === 'money') {
+			const at = `${where}: money field "${field.name}"`;
+			if (field.localized) throw new Error(`${at} can't be localized; a price per language is not supported`);
+			if (field.currency !== undefined && !isCurrencyCode(field.currency))
+				throw new Error(`${at}: currency must be a code of three capital letters, such as EUR`);
+			for (const key of ['min', 'max'] as const) {
+				if (field[key] !== undefined && !Number.isSafeInteger(field[key]))
+					throw new Error(`${at}: ${key} must be a whole number of the currency's smallest unit, such as cents`);
+			}
+			if (field.min !== undefined && field.max !== undefined && field.min > field.max)
+				throw new Error(`${at}: min is above max`);
+		}
 		const many = (field.type === 'relation' || field.type === 'upload') && field.many;
 		if (field.index && (!top || !indexTypes.has(field.type) || many || field.localized)) {
 			throw new Error(`${where}: field "${field.name}" can't be indexed`);
@@ -1998,6 +2028,43 @@ function fieldSchema(field: Field, conditional = false): v.GenericSchema {
 		}
 		case 'boolean':
 			return v.boolean(coded('Must be true or false', { code: 'not_boolean' }));
+		case 'money': {
+			type Amount = { amount: number; currency: string };
+			const notAmount = coded('Must be a whole number of the currency’s smallest unit, such as cents', {
+				code: 'not_money_amount',
+			});
+			const notCurrency = coded('Must be a currency code of three capital letters, such as EUR', {
+				code: 'invalid_currency',
+			});
+			const fixed = field.currency;
+			const currency = fixed
+				? v.literal(fixed, coded(`Must be ${fixed}`, { code: 'wrong_currency', currency: fixed }))
+				: v.pipe(v.string(notCurrency), v.regex(currencyShape, notCurrency));
+			const object = v.strictObject({
+				amount: v.pipe(v.number(notAmount), v.safeInteger(notAmount)),
+				currency,
+			});
+			// the limits are checked once the amount and the currency are both valid, and say the amount as money
+			const limits = (['min', 'max'] as const).flatMap((kind) => {
+				const limit = field[kind];
+				if (limit === undefined) return [];
+				const message = (issue: v.CheckIssue<Amount>) =>
+					coded(
+						`Must be at ${kind === 'min' ? 'least' : 'most'} ${formatMoney({ amount: limit, currency: issue.input.currency })}`,
+						{
+							code: `money_${kind}`,
+							[kind]: limit,
+							currency: issue.input.currency,
+						},
+					);
+				const check = v.check(
+					(value: Amount) => (kind === 'min' ? value.amount >= limit : value.amount <= limit),
+					message,
+				);
+				return [v.forward(check, ['amount']) as unknown as v.PipeItem<Amount, Amount, v.BaseIssue<unknown>>];
+			});
+			return limits.length ? v.pipe(object, ...limits) : object;
+		}
 		case 'date':
 			return v.pipe(
 				v.string(coded('Must be a date', { code: 'not_date' })),
@@ -2289,7 +2356,8 @@ export type IssueDetails = Record<string, (IssueDetail | null)[]>;
 
 /** The details of issues, or undefined when none of the messages has a code. */
 export function detailsOf(issues: Issues): IssueDetails | undefined {
-	const out: IssueDetails = {};
+	// no prototype: a path comes from the request, and `constructor` or `__proto__` must be keys like any other
+	const out: IssueDetails = Object.create(null);
 	let any = false;
 	for (const [path, messages] of Object.entries(issues)) {
 		out[path] = messages.map((message) => issueDetail(message) ?? null);
@@ -2306,7 +2374,7 @@ export function validate(
 ): { ok: true; data: Record<string, unknown> } | { ok: false; issues: Issues } {
 	const result = v.safeParse(documentSchema(collection, options), input);
 	if (result.success) return { ok: true, data: result.output as Record<string, unknown> };
-	const issues: Issues = {};
+	const issues: Issues = Object.create(null);
 	for (const issue of result.issues) {
 		const key = v.getDotPath(issue) ?? '';
 		let message = issue.message;

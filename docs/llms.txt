@@ -31,7 +31,7 @@ export default defineConfig({
 });
 ```
 
-- Field types: text, textarea, richText, number, boolean, date, datetime, select, slug, email,
+- Field types: text, textarea, richText, number, money (currency, min, max), boolean, date, datetime, select, slug, email,
   url, color, json, relation (to, many), upload (many, mimeTypes), group (fields), array (fields,
   minRows, maxRows), blocks (blocks: [{ slug, label, fields }]).
 - Every field: name, label, required, unique, validate(value, doc) => true | message,
@@ -69,6 +69,7 @@ export default defineConfig({
 - Rename a top-level field: add `renamedFrom: '<old>'`, then run `brace-cms rename`.
 - Content-type builder: `fromSchema(schema, code?)` adds `cms.schema.json` (`{ collections: [...] }`, data only) to `defineConfig`; `code` is `{ [slug]: { hooks?, access?, preview?, path?, fields?: { [name]: { validate?, access? } } } }`. `brace-cms dev` lets admins edit the file in the admin; never in production.
 - `type: 'embed'`: send a YouTube/Vimeo/Bluesky/Mastodon link; stored `{ url, provider, title, html, thumbnail? }`. `renderRichText(doc, { embeds: true })` writes a sandboxed `<iframe>` built from the link (never the stored `html`); `embedFrame(embed)` does the same for a field.
+- `type: 'money'`: stored `{ amount, currency }`, amount a whole number of the smallest unit (cents), currency an ISO 4217 code in capitals; `currency: 'EUR'` fixes it; `min`/`max` in the smallest unit. Filter and sort with `where[price.amount][gte]=1000`, `where[price.currency][eq]=EUR`, `sort=price.amount`. Not localized, unique, indexed, searched or allowed in forms. Helpers `formatMoney(value, locale)`, `parseMoneyInput(text, currency, locale)`, `formatMoneyInput`.
 - `type: 'tags'`: string list; `where[tags][contains]=x`; used values at `GET /api/<slug>/tags/<field>?q=`.
 - `seoFields()`: a group with title, description, image, canonical, noindex.
 - `orderable: true`: lists default to `sort=order`; `POST /api/<slug>/<id>/move` `{after: id|null}` or `{before: id}`.

@@ -1,5 +1,6 @@
-import type { IssueDetail, Issues } from '@brace-cms/schema';
+import { formatMoney, type IssueDetail, type Issues } from '@brace-cms/schema';
 import { m } from '#lib/paraglide/messages.js';
+import { getLocale } from '#lib/paraglide/runtime.js';
 
 type Params = Record<string, string | number>;
 
@@ -20,6 +21,13 @@ const texts: Record<string, (p: Params) => string> = {
 	max_value: (p) => m.issue_max_value({ max: p.max }),
 	not_number: () => m.issue_not_number(),
 	not_boolean: () => m.issue_not_boolean(),
+	not_money_amount: () => m.issue_not_money_amount(),
+	invalid_currency: () => m.issue_invalid_currency(),
+	wrong_currency: (p) => m.issue_wrong_currency({ currency: p.currency }),
+	money_min: (p) =>
+		m.issue_money_min({ amount: formatMoney({ amount: Number(p.min), currency: String(p.currency) }, getLocale()) }),
+	money_max: (p) =>
+		m.issue_money_max({ amount: formatMoney({ amount: Number(p.max), currency: String(p.currency) }, getLocale()) }),
 	not_date: () => m.issue_not_date(),
 	invalid_date: () => m.issue_invalid_date(),
 	not_datetime: () => m.issue_not_datetime(),

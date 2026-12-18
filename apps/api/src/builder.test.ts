@@ -163,6 +163,23 @@ describe('the content-type builder', () => {
 		expect(result.body.invalid).toEqual([{ collection: 'posts', entries: 1 }]);
 	});
 
+	it('takes a money field with its options, and refuses a bad one', async () => {
+		const refused = async (field: object) =>
+			(await change((c) => c[0].fields.push({ name: 'p2', type: 'money', ...field }))).body;
+		for (const field of [
+			{ currency: 'eur' },
+			{ min: 1.5 },
+			{ min: 9, max: 1 },
+			{ localized: true },
+			{ unique: true },
+		]) {
+			expect((await refused(field)).error, JSON.stringify(field)).toBe('invalid');
+		}
+		const price = { name: 'price', type: 'money', currency: 'EUR', min: 0, max: 100000 };
+		expect((await change((c) => c[0].fields.push(price))).status).toBe(200);
+		expect(written()[0].fields.at(-1)).toEqual(price);
+	});
+
 	it('writes nothing when the database would refuse the change', async () => {
 		await create({ title: 'Same' });
 		await create({ title: 'Same' });

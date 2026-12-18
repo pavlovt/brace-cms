@@ -49,6 +49,8 @@ export function generateTypes(full: Config): string {
 			case 'number':
 			case 'boolean':
 				return field.type;
+			case 'money':
+				return `{ amount: number; currency: ${field.currency ? literal(field.currency) : 'string'} }`;
 			case 'json':
 				return 'unknown';
 			case 'richText':
@@ -112,13 +114,20 @@ export function generateTypes(full: Config): string {
 					// the API refuses to filter by a field with a read rule
 					...fields
 						.filter((field) => !field.access?.read)
-						.map((field) => {
+						.flatMap((field) => {
 							const kind = kindOf(field);
 							const type =
 								kind === 'select' && field.type === 'select'
 									? `brace.SelectFilter<${union(field.options.map((o) => o.value))}>`
 									: filterTypes[kind as Exclude<FilterKind, 'select'>];
-							return `${field.name}?: ${type}`;
+							// the amount and the currency of a money field are filtered on as `price.amount` and `price.currency`
+							return field.type === 'money'
+								? [
+										`${field.name}?: ${type}`,
+										`${key(`${field.name}.amount`)}?: ${filterTypes.number}`,
+										`${key(`${field.name}.currency`)}?: ${filterTypes.text}`,
+									]
+								: [`${field.name}?: ${type}`];
 						}),
 				]
 					.map((line) => `\t\t\t\t${line};\n`)
@@ -126,7 +135,10 @@ export function generateTypes(full: Config): string {
 		const sort = single
 			? []
 			: [
-					...fields.map((f) => f.name),
+					// a money field is sorted by its amount
+					...fields.flatMap((f) =>
+						f.type === 'money' ? [f.name, `${f.name}.amount`, `${f.name}.currency`] : [f.name],
+					),
 					'createdAt',
 					'updatedAt',
 					'publishedAt',
