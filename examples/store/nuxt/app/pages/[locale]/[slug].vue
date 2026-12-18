@@ -20,17 +20,21 @@ const alternates = slugs ? { en: `/en/${slugs.en}`, es: `/es/${slugs.es}` } : sa
 useSeo({ locale, siteName: settings.siteName, alternates, title: page.seoTitle || page.title, description: page.seoDescription || page.summary });
 </script>
 
-<template>
-	<SiteShell :locale="locale" :alternates="alternates" :path="page.slug">
-		<div class="page container narrow">
-			<h1>{{ page.title }}</h1>
-			<ProseText :value="page.body" />
-			<div v-if="faqs.length" class="faq">
-				<details v-for="faq in faqs" :key="faq.id">
-					<summary>{{ faq.question }}</summary>
-					<p>{{ faq.answer }}</p>
-				</details>
-			</div>
-		</div>
-	</SiteShell>
+<template lang="braceml">
+	SiteShell locale={locale} alternates={alternates} path={page.slug} {
+		.page.container.narrow {
+			h1 '{page.title}'
+			ProseText value={page.body}
+			if faqs.length {
+				.faq {
+					each faqs as faq (faq.id) {
+						details {
+							summary '{faq.question}'
+							p '{faq.answer}'
+						}
+					}
+				}
+			}
+		}
+	}
 </template>

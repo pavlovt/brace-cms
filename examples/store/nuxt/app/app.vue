@@ -1,4 +1,4 @@
 <template>
-	<!-- a page is drawn again for each address, so nothing of the page before is left over -->
-	<NuxtPage :page-key="(route) => route.fullPath" />
+	<!-- a page is drawn again for each address, but not for another query: the shop and the blog follow it -->
+	<NuxtPage :page-key="(route) => route.path" />
 </template>

@@ -6,6 +6,8 @@ settings:
 
 importers:
 
+  .: {}
+
   angular:
     dependencies:
       '@angular/common':
@@ -112,6 +114,9 @@ importers:
 
   nuxt:
     dependencies:
+      '@re-runes/vue':
+        specifier: link:../../../../small/re-runes/packages/vue
+        version: link:../../../../small/re-runes/packages/vue
       '@store/shared':
         specifier: workspace:*
         version: link:../shared
@@ -122,6 +127,9 @@ importers:
         specifier: latest
         version: 3.5.48(typescript@5.9.3)
     devDependencies:
+      '@braceml/vue':
+        specifier: ^0.8.1
+        version: 0.8.1(vue@3.5.48(typescript@5.9.3))
       typescript:
         specifier: ^5.9.0
         version: 5.9.3
@@ -496,6 +504,19 @@ packages:
   '@babel/types@8.1.8':
     resolution: {integrity: sha512-w3mTVpalNxUkJYefGAdlRZv+58cxy/DbyR1/78a98hZosWRkGxWGy4Kj4kuMxB0N25vOrKo26G1TU4N+43Loqw==}
     engines: {node: ^22.18.0 || >=24.11.0}
+
+  '@braceml/core@0.8.1':
+    resolution: {integrity: sha512-BWVFqt10+ceKjF0tyXdUwvDFzKESoET1a6V4M6PwMAwBuxgIStdpEXabyKI4cqhMQbq6X9mIqoaosvztlpbpuQ==}
+    engines: {node: '>=20'}
+
+  '@braceml/vue@0.8.1':
+    resolution: {integrity: sha512-T0LGvDV6o3MGggOZQIM3yxj+uYD8NqjQ2OfJl4IIBOCW1Rd7IADbLcbMY/N8eTLnVsNAfqLrqa5KltQDGMPLZA==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      vue: ^3.3.0
+    peerDependenciesMeta:
+      vue:
+        optional: true
 
   '@bufbuild/protobuf@2.17.0':
     resolution: {integrity: sha512-hcPkSz6D7MiTU/5VBBhK+kxaYDoOdQ6yJRFJ3kS8Nydp+VZXfg1vrpABKPNod8bXMufsVCmiUJVIKFzCzta4uw==}
@@ -5804,6 +5825,14 @@ snapshots:
     dependencies:
       '@babel/helper-string-parser': 8.1.8
       '@babel/helper-validator-identifier': 8.1.8
+
+  '@braceml/core@0.8.1': {}
+
+  '@braceml/vue@0.8.1(vue@3.5.48(typescript@5.9.3))':
+    dependencies:
+      '@braceml/core': 0.8.1
+    optionalDependencies:
+      vue: 3.5.48(typescript@5.9.3)
 
   '@bufbuild/protobuf@2.17.0': {}
 

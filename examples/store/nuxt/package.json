@@ -11,10 +11,12 @@
 	"dependencies": {
 		"@store/shared": "workspace:*",
 		"nuxt": "latest",
-		"vue": "latest"
+		"vue": "latest",
+		"@re-runes/vue": "link:../../../../small/re-runes/packages/vue"
 	},
 	"devDependencies": {
 		"typescript": "^5.9.0",
-		"vue-tsc": "latest"
+		"vue-tsc": "latest",
+		"@braceml/vue": "^0.8.1"
 	}
 }

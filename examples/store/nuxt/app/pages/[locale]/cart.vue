@@ -7,11 +7,11 @@ const { data: settings } = await useAsyncData(`settings:${locale}`, () => useCms
 useSeo({ locale, siteName: settings.value!.siteName, alternates: sameIn('cart'), title: t.cart.title });
 </script>
 
-<template>
-	<SiteShell :locale="locale" :alternates="sameIn('cart')" path="cart">
-		<div class="page container">
-			<h1>{{ t.cart.title }}</h1>
-			<CartView :locale="locale" />
-		</div>
-	</SiteShell>
+<template lang="braceml">
+	SiteShell locale={locale} alternates={sameIn('cart')} path=cart {
+		.page.container {
+			h1 '{t.cart.title}'
+			CartView locale={locale}
+		}
+	}
 </template>

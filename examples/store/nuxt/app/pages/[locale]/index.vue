@@ -16,32 +16,34 @@ const settings = data.value!.settings;
 useSeo({ locale, siteName: settings.siteName, alternates: sameIn(''), title: settings.tagline, description: settings.tagline });
 </script>
 
-<template>
-	<SiteShell :locale="locale" :alternates="sameIn('')">
-		<section class="hero">
-			<div class="container">
-				<h1>{{ settings.tagline }}</h1>
-				<p>{{ settings.shippingNote }}</p>
-				<NuxtLink class="btn" :to="href(locale, 'shop')">{{ t.home.shopAll }}</NuxtLink>
-			</div>
-		</section>
-		<section class="section container">
-			<div class="section__head">
-				<h2>{{ t.home.featured }}</h2>
-				<NuxtLink :to="href(locale, 'shop')">{{ t.home.shopAll }}</NuxtLink>
-			</div>
-			<ul class="grid" data-testid="products">
-				<ProductCard v-for="product in data!.featured" :key="product.id" :product="product" :locale="locale" />
-			</ul>
-		</section>
-		<section class="section container">
-			<div class="section__head">
-				<h2>{{ t.home.latest }}</h2>
-				<NuxtLink :to="href(locale, 'blog')">{{ t.home.readAll }}</NuxtLink>
-			</div>
-			<ul class="grid posts" data-testid="posts">
-				<PostCard v-for="post in data!.posts" :key="post.id" :post="post" :locale="locale" />
-			</ul>
-		</section>
-	</SiteShell>
+<template lang="braceml">
+	SiteShell locale={locale} alternates={sameIn('')} {
+		section.hero > .container {
+			h1 '{settings.tagline}'
+			p '{settings.shippingNote}'
+			NuxtLink.btn to={href(locale, 'shop')} '{t.home.shopAll}'
+		}
+		section.section.container {
+			.section__head {
+				h2 '{t.home.featured}'
+				NuxtLink to={href(locale, 'shop')} '{t.home.shopAll}'
+			}
+			ul.grid data-testid=products {
+				each data.featured as product (product.id) {
+					ProductCard product={product} locale={locale}
+				}
+			}
+		}
+		section.section.container {
+			.section__head {
+				h2 '{t.home.latest}'
+				NuxtLink to={href(locale, 'blog')} '{t.home.readAll}'
+			}
+			ul.grid.posts data-testid=posts {
+				each data.posts as post (post.id) {
+					PostCard post={post} locale={locale}
+				}
+			}
+		}
+	}
 </template>

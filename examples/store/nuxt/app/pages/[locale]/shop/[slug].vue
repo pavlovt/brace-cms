@@ -22,27 +22,35 @@ const image = mediaUrl(usePublicCms(), product.image);
 useSeo({ locale, siteName: settings.siteName, alternates, title: product.seoTitle || product.title, description: product.seoDescription || product.summary });
 </script>
 
-<template>
-	<SiteShell :locale="locale" :alternates="alternates" path="shop">
-		<div class="page container">
-			<nav class="breadcrumb" aria-label="Breadcrumb"><NuxtLink :to="href(locale, 'shop')">{{ t.shop.back }}</NuxtLink></nav>
-			<div class="product">
-				<img v-if="image" class="product__image" :src="image" :alt="product.title" width="800" height="800" />
-				<div>
-					<h1>{{ product.title }}</h1>
-					<p v-if="product.category" class="card__meta">{{ product.category.name }}</p>
-					<p class="product__price" data-testid="price">{{ range.varies ? fill(t.shop.from, { price }) : price }}</p>
-					<p class="lead">{{ product.summary }}</p>
-					<AddToCart :product="product" :locale="locale" />
-					<ProseText :value="product.description" />
-				</div>
-			</div>
-			<section v-if="posts.length" class="section">
-				<h2>{{ t.shop.related }}</h2>
-				<ul class="grid posts" data-testid="posts">
-					<PostCard v-for="post in posts" :key="post.id" :post="post" :locale="locale" />
-				</ul>
-			</section>
-		</div>
-	</SiteShell>
+<template lang="braceml">
+	SiteShell locale={locale} alternates={alternates} path=shop {
+		.page.container {
+			nav.breadcrumb aria-label=Breadcrumb > NuxtLink to={href(locale, 'shop')} '{t.shop.back}'
+			.product {
+				if image {
+					img.product__image src={image} alt={product.title} width=800 height=800
+				}
+				div {
+					h1 '{product.title}'
+					if product.category {
+						p.card__meta '{product.category.name}'
+					}
+					p.product__price data-testid=price '{range.varies ? fill(t.shop.from, { price }) : price}'
+					p.lead '{product.summary}'
+					AddToCart product={product} locale={locale}
+					ProseText value={product.description}
+				}
+			}
+			if posts.length {
+				section.section {
+					h2 '{t.shop.related}'
+					ul.grid.posts data-testid=posts {
+						each posts as post (post.id) {
+							PostCard post={post} locale={locale}
+						}
+					}
+				}
+			}
+		}
+	}
 </template>

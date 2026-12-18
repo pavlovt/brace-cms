@@ -12,12 +12,12 @@ const { data: settings } = await useAsyncData(`settings:${locale}`, () => useCms
 useSeo({ locale, siteName: settings.value?.siteName ?? '', alternates: sameIn(''), title: notFound ? t.notFound.title : t.error.title });
 </script>
 
-<template>
-	<SiteShell :locale="locale" :alternates="sameIn('')">
-		<div class="page container">
-			<h1>{{ notFound ? t.notFound.title : t.error.title }}</h1>
-			<p>{{ notFound ? t.notFound.text : t.error.text }}</p>
-			<p><a class="btn" :href="href(locale)">{{ t.notFound.home }}</a></p>
-		</div>
-	</SiteShell>
+<template lang="braceml">
+	SiteShell locale={locale} alternates={sameIn('')} {
+		.page.container {
+			h1 '{notFound ? t.notFound.title : t.error.title}'
+			p '{notFound ? t.notFound.text : t.error.text}'
+			p > a.btn href={href(locale)} '{t.notFound.home}'
+		}
+	}
 </template>

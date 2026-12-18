@@ -1,25 +1,33 @@
 import { locales, pageTitle, type Locale } from '@store/shared';
 
-/** `<title>`, description, canonical and the links to the translations of a page; also the language of `<html>`. */
-export function useSeo(opts: {
+interface Seo {
 	locale: Locale;
 	siteName: string;
 	/** The address of this page in each language. */
 	alternates: Record<Locale, string>;
 	title?: string;
 	description?: string;
-}) {
+}
+
+/**
+ * `<title>`, description, canonical and the links to the translations of a page; also the language of `<html>`.
+ * A function follows the state it reads, for a page that changes without being drawn again.
+ */
+export function useSeo(seo: Seo | (() => Seo)) {
 	const site = String(useRuntimeConfig().public.siteUrl).replace(/\/+$/, '');
-	const path = (l: Locale) => site + opts.alternates[l].split('?')[0];
-	useHead({
-		htmlAttrs: { lang: opts.locale },
-		title: pageTitle(opts.title, opts.siteName),
-		meta: opts.description ? [{ name: 'description', content: opts.description }] : [],
-		link: [
-			{ rel: 'canonical', href: path(opts.locale) },
-			...locales.map((l) => ({ rel: 'alternate' as const, hreflang: l, href: path(l) })),
-			{ rel: 'alternate' as const, hreflang: 'x-default', href: path('en') },
-		],
+	useHead(() => {
+		const opts = typeof seo === 'function' ? seo() : seo;
+		const path = (l: Locale) => site + opts.alternates[l].split('?')[0];
+		return {
+			htmlAttrs: { lang: opts.locale },
+			title: pageTitle(opts.title, opts.siteName),
+			meta: opts.description ? [{ name: 'description', content: opts.description }] : [],
+			link: [
+				{ rel: 'canonical', href: path(opts.locale) },
+				...locales.map((l) => ({ rel: 'alternate' as const, hreflang: l, href: path(l) })),
+				{ rel: 'alternate' as const, hreflang: 'x-default', href: path('en') },
+			],
+		};
 	});
 }
 

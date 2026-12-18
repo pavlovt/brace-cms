@@ -20,23 +20,33 @@ const cover = mediaUrl(usePublicCms(), post.cover);
 useSeo({ locale, siteName: settings.siteName, alternates, title: post.seoTitle || post.title, description: post.seoDescription || post.excerpt });
 </script>
 
-<template>
-	<SiteShell :locale="locale" :alternates="alternates" path="blog">
-		<article class="page container narrow">
-			<nav class="breadcrumb" aria-label="Breadcrumb"><NuxtLink :to="href(locale, 'blog')">{{ t.blog.back }}</NuxtLink></nav>
-			<h1>{{ post.title }}</h1>
-			<p class="post__meta">
-				<template v-if="post.author">{{ fill(t.blog.by, { name: post.author.name }) }} · </template>
-				<template v-if="post.publishedOn">{{ formatDate(post.publishedOn, locale) }}</template>
-			</p>
-			<img v-if="cover" class="post__cover" :src="cover" alt="" width="1200" height="630" />
-			<ProseText :value="post.body" />
-		</article>
-		<section v-if="post.products?.length" class="section container">
-			<h2>{{ t.blog.products }}</h2>
-			<ul class="grid" data-testid="products">
-				<ProductCard v-for="product in post.products" :key="product.id" :product="product" :locale="locale" />
-			</ul>
-		</section>
-	</SiteShell>
+<template lang="braceml">
+	SiteShell locale={locale} alternates={alternates} path=blog {
+		article.page.container.narrow {
+			nav.breadcrumb aria-label=Breadcrumb > NuxtLink to={href(locale, 'blog')} '{t.blog.back}'
+			h1 '{post.title}'
+			p.post__meta {
+				if post.author {
+					'{fill(t.blog.by, { name: post.author.name })} · '
+				}
+				if post.publishedOn {
+					'{formatDate(post.publishedOn, locale)}'
+				}
+			}
+			if cover {
+				img.post__cover src={cover} alt='' width=1200 height=630
+			}
+			ProseText value={post.body}
+		}
+		if post.products?.length {
+			section.section.container {
+				h2 '{t.blog.products}'
+				ul.grid data-testid=products {
+					each post.products as product (product.id) {
+						ProductCard product={product} locale={locale}
+					}
+				}
+			}
+		}
+	}
 </template>

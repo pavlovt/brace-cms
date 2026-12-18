@@ -3,6 +3,6 @@
 throw createError({ statusCode: 404, fatal: true });
 </script>
 
-<template>
-	<div />
+<template lang="braceml">
+	div
 </template>
