@@ -331,6 +331,69 @@ describe('a cache tag', () => {
 	});
 });
 
+describe('a field with access.read and the AI model', () => {
+	// POST /api/:collection[/:id]/ai/seo sends what the editor posted to the provider: never a field they may not read
+	it('is not sent to the provider, nor returned, for a caller who fails the rule', async () => {
+		const sent: string[] = [];
+		const aiApp = createApp({
+			config: defineConfig({
+				ai: { provider: 'openai-compatible', model: 'm', apiKeyEnv: 'AI_KEY' },
+				collections: [
+					{
+						slug: 'vault',
+						useAsTitle: 'name',
+						fields: [
+							{ name: 'name', type: 'text', required: true },
+							{ name: 'secret', type: 'text', access: { read: ({ user }) => user?.role === 'admin' } },
+							{ name: 'deep', type: 'group', fields: [{ name: 'inner', type: 'text', ai: false }] },
+							{ name: 'seo', type: 'group', seo: true, fields: [{ name: 'title', type: 'text' }] },
+						],
+					},
+				],
+			}),
+			db: openDb(':memory:'),
+			env: { AI_KEY: 'k' },
+			aiFetch: async (_url, init) => {
+				sent.push(String(init.body));
+				return Response.json({ choices: [{ message: { content: `{"title":"t"}` } }] });
+			},
+		});
+		const call = (path: string, bearer?: string, body?: unknown) =>
+			aiApp.request(path, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) },
+				body: JSON.stringify(body),
+			});
+		const admin = (
+			(await (
+				await call('/api/auth/setup', undefined, { email: 'admin@example.com', password: 'correct horse' })
+			).json()) as {
+				token: string;
+			}
+		).token;
+		const invite = (await (
+			await call('/api/users/invites', admin, { email: 'e@example.com', role: 'editor' })
+		).json()) as {
+			token: string;
+		};
+		const editor = (
+			(await (await call(`/api/auth/invite/${invite.token}`, undefined, { password: 'long enough' })).json()) as {
+				token: string;
+			}
+		).token;
+		const id = ((await (await call('/api/vault', admin, { name: 'v', secret: SECRET })).json()) as { id: string }).id;
+		const posted = { name: 'v', secret: SECRET, deep: { inner: SECRET } };
+		for (const path of ['/api/vault/ai/seo', `/api/vault/${id}/ai/seo`]) {
+			const res = await call(path, editor, posted);
+			expect(res.status, path).toBe(200);
+			expect(await res.text(), path).not.toContain(SECRET);
+		}
+		expect(sent).toHaveLength(2);
+		for (const body of sent) expect(body).not.toContain(SECRET);
+		aiApp.close();
+	});
+});
+
 describe('a flag that is not public', () => {
 	// GET /api/flags reads the feature-flags collection: a flag that isn't public needs the right to read that
 	// collection, from a role or an API key whose collections include it

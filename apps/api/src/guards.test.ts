@@ -48,7 +48,13 @@ describe('outbound requests', () => {
 	});
 
 	it('to addresses from stored data or an import go through safeFetch', () => {
-		const callers = ['apps/api/src/embeds.ts', 'apps/api/src/webhooks.ts', 'apps/api/src/wordpress.ts'];
+		const callers = [
+			'apps/api/src/embeds.ts',
+			'apps/api/src/webhooks.ts',
+			'apps/api/src/wordpress.ts',
+			// the AI provider: the operator's baseUrl, or the provider's public address, with redirects refused
+			'apps/api/src/ai.ts',
+		];
 		expect(
 			callers.filter(
 				(file) =>

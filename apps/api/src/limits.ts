@@ -123,31 +123,45 @@ export function createLimiter({
 
 /**
  * Sliding-window rate limiter backed by the bounded LRU, returning seconds to wait when `max` hits
- * have occurred inside `windowMs`, or 0 when allowed.
+ * have occurred inside `windowMs`, or 0 when allowed. `hit` and `wait` take a `max` of their own for
+ * limits that differ per key, such as each user's AI limit; a refused hit isn't counted.
  */
 export function createSlidingLimiter({
 	max,
 	windowMs,
 	capacity = defaultCapacity,
+	now = Date.now,
 }: {
 	max: number;
 	windowMs: number;
 	capacity?: number;
+	/** The clock; for tests. */
+	now?: () => number;
 }) {
 	const seen = createBoundedLru<{ times: number[]; until: number }>(capacity);
+	/** The seconds until fewer than `limit` of `times` are inside the window. */
+	const until = (times: number[], limit: number, since: number) =>
+		limit < 1 ? Math.ceil(windowMs / 1000) : Math.ceil((times[times.length - limit] - since) / 1000);
 	return {
-		hit(key: string): number {
-			const now = Date.now();
-			const since = now - windowMs;
-			const entry = seen.get(key, now);
+		/** How many seconds until the key may go, with at most `limit` in the window; 0 when it may now. Counts nothing. */
+		wait(key: string, limit = max): number {
+			const at = now();
+			const since = at - windowMs;
+			const times = seen.get(key, at)?.times.filter((time) => time > since) ?? [];
+			return times.length >= limit ? until(times, limit, since) : 0;
+		},
+		hit(key: string, limit = max): number {
+			const at = now();
+			const since = at - windowMs;
+			const entry = seen.get(key, at);
 			const times = entry ? entry.times.filter((time) => time > since) : [];
-			if (times.length >= max) {
+			if (times.length >= limit) {
 				if (!entry) return Math.ceil(windowMs / 1000);
 				entry.times = times;
 				seen.touch(key);
-				return Math.ceil((times[0] - since) / 1000);
+				return until(times, limit, since);
 			}
-			seen.set(key, { times: [...times, now], until: now + windowMs }, now);
+			seen.set(key, { times: [...times, at], until: at + windowMs }, at);
 			return 0;
 		},
 	};

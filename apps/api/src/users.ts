@@ -1,17 +1,27 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { Hono, type Context } from 'hono';
 import * as v from 'valibot';
+import { parseLimits, storedLimits } from './ai.ts';
 import { note } from './audit.ts';
 import { emailSchema, resetTwoFactor, twoFactorRequiredKey } from './auth.ts';
 import { createInvites, type Invite } from 'brace-auth';
 
-type UserRow = { id: string; email: string; role: string; created_at: string; totp_enabled_at: string | null };
+type UserRow = {
+	id: string;
+	email: string;
+	role: string;
+	created_at: string;
+	totp_enabled_at: string | null;
+	ai: string | null;
+};
 const toUser = (row: UserRow) => ({
 	id: row.id,
 	email: row.email,
 	role: row.role,
 	createdAt: row.created_at,
 	twoFactor: row.totp_enabled_at !== null,
+	/** The user's own AI limits and switch; what isn't set comes from the settings and the config. */
+	ai: storedLimits(row.ai),
 });
 const toInvite = (invite: Invite) => ({
 	id: invite.id,
@@ -41,8 +51,11 @@ export function createUsers(
 		userId: (c: Context) => string | null;
 	},
 ) {
-	const listUsers = db.prepare('SELECT id, email, role, created_at, totp_enabled_at FROM users ORDER BY created_at');
-	const getUser = db.prepare('SELECT id, email, role, created_at, totp_enabled_at FROM users WHERE id = ?');
+	const listUsers = db.prepare(
+		'SELECT id, email, role, created_at, totp_enabled_at, ai FROM users ORDER BY created_at',
+	);
+	const getUser = db.prepare('SELECT id, email, role, created_at, totp_enabled_at, ai FROM users WHERE id = ?');
+	const setAi = db.prepare('UPDATE users SET ai = ? WHERE id = ?');
 	const getSetting = db.prepare('SELECT value FROM settings WHERE key = ?');
 	const setSetting = db.prepare(
 		'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
@@ -133,6 +146,23 @@ export function createUsers(
 		});
 		setRole.run(parsed.output.role, user.id);
 		return c.json(toUser({ ...user, role: parsed.output.role }));
+	});
+
+	// the user's own AI limits, or AI off for them; what is left out (or null) comes from the defaults again
+	routes.put('/:id/ai', async (c) => {
+		const user = getUser.get(c.req.param('id')) as UserRow | undefined;
+		if (!user) return c.json({ error: 'not_found' }, 404);
+		const parsed = parseLimits(await c.req.json(), true);
+		if (!parsed.ok) return c.json({ error: 'invalid', issues: parsed.issues }, 400);
+		const stored = Object.keys(parsed.value).length ? JSON.stringify(parsed.value) : null;
+		setAi.run(stored, user.id);
+		note(c, {
+			action: 'user.ai',
+			collection: 'users',
+			entryId: user.id,
+			details: { email: user.email, from: storedLimits(user.ai), to: parsed.value },
+		});
+		return c.json(toUser({ ...user, ai: stored }));
 	});
 
 	routes.post('/:id/reset', (c) => {

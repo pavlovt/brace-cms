@@ -1,13 +1,13 @@
 // The environment variables the server knows about: its own, the ones a config or a module declares, and the ones
 // the cache purge config names. `checkEnv` says which are set and fit their type; the boot refuses to go on when a
 // required one is missing or one is malformed. The value of a secret is never read into a result, nor is its length.
-import type { Config, EnvType } from '@brace-cms/schema';
+import { aiKeyEnv, type Config, type EnvType } from '@brace-cms/schema';
 
 export type Env = Record<string, string | undefined>;
 
 export interface DeclaredEnv {
 	name: string;
-	/** Where it is declared: `core`, `cache.purge`, `config.env` or `module "<name>"`; several, joined with `, `. */
+	/** Where it is declared: `core`, `cache.purge`, `ai`, `config.env` or `module "<name>"`; several, joined with `, `. */
 	source: string;
 	type: EnvType;
 	required: boolean;
@@ -47,7 +47,7 @@ const core: [name: string, type: EnvType, description: string][] = [
 	['NODE_ENV', 'string', 'production on a live server.'],
 ];
 
-/** Every variable the server knows, once each, in the order core, cache purge, config, modules. */
+/** Every variable the server knows, once each, in the order core, cache purge, AI key, config, modules. */
 export function declaredEnv(config: Config): DeclaredEnv[] {
 	const known = new Map<string, DeclaredEnv>();
 	const add = (
@@ -98,6 +98,15 @@ export function declaredEnv(config: Config): DeclaredEnv[] {
 					add(name, 'cache.purge', { ...secret, description: 'Sent in a header of the cache purge request.' });
 		}
 	}
+
+	// the key of the AI provider: required, as every AI call would fail without it; none for a local model
+	const aiKey = config.ai && aiKeyEnv(config.ai);
+	if (aiKey)
+		add(aiKey, 'ai', {
+			required: true,
+			secret: true,
+			description: `The API key of the AI provider (${config.ai!.provider}).`,
+		});
 
 	for (const [name, v] of Object.entries(config.env ?? {})) add(name, 'config.env', v);
 	for (const module of config.modules ?? [])

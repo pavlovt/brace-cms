@@ -22,6 +22,7 @@ const order = [
 	'hooks',
 	'automations',
 	'flags',
+	'ai',
 	'api',
 	'types',
 	'performance',

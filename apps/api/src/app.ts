@@ -27,12 +27,16 @@ import {
 	validateCustom,
 	withSystemCollections,
 	flagsSlug,
+	aiKeyEnv,
+	aiLimitBounds,
+	defaultAiRoles,
 	type AccessArgs,
 	type AccessDoc,
 	type Action,
 	type Collection,
 	type Config,
 	type Field,
+	type GroupField,
 	type HookInfo,
 	type HookKind,
 	builtInRoles,
@@ -43,6 +47,21 @@ import {
 	type AutomationEvent,
 	themeCss,
 } from '@brace-cms/schema';
+import {
+	AiFailed,
+	contentForAi,
+	createAiClient,
+	createAiLimiter,
+	effectiveLimits,
+	parseLimits,
+	seoAnswer,
+	seoAsk,
+	seoParts,
+	storedLimits,
+	type AiAnswer,
+	type AiFetch,
+	aiLimitsKey,
+} from './ai.ts';
 import { createAudit, note, type Actor } from './audit.ts';
 import { createAutomations, type Chain, type Trigger } from './automations.ts';
 import { bearer, noteEvent, twoFactorRequiredKey, type User } from './auth.ts';
@@ -207,6 +226,7 @@ export function createApp({
 	captchaFetch,
 	translateFetch,
 	storageFetch,
+	aiFetch,
 	env = process.env,
 	now = Date.now,
 	version,
@@ -233,9 +253,11 @@ export function createApp({
 	translateFetch?: typeof fetch;
 	/** How the media bucket is called, when `media.storage` is set; for tests. */
 	storageFetch?: typeof fetch;
+	/** How the AI provider of `ai` is called; for tests. Default: `safeFetch`. */
+	aiFetch?: AiFetch;
 	/** The environment the declared variables are checked in. Default: `process.env`. */
 	env?: ProcessEnv;
-	/** The clock of the record of when flags were read, which decides which are stale; for tests. */
+	/** The clock of the record of when flags were read, which decides which are stale, and of the AI limits; for tests. */
 	now?: () => number;
 	/** The brace-cms version the environment page shows. Default: none. */
 	version?: string;
@@ -1779,6 +1801,28 @@ export function createApp({
 			return p.type === 'user' && roles.of(p.user.role).admin;
 		},
 	});
+	// the AI help of `config.ai`: who may use it, and within which limits
+	const askAi = config.ai ? createAiClient(config.ai, { env, fetchFn: aiFetch }) : undefined;
+	const aiLimiter = createAiLimiter(now);
+	const aiRoles = new Set<string>(config.ai?.roles ?? defaultAiRoles);
+	const store = createSettings(db);
+	/** The limits an admin set on the settings page, for everyone without limits of their own. */
+	const aiDefaults = () => {
+		const { off, ...limits } = storedLimits(store.get(aiLimitsKey));
+		return limits;
+	};
+	const readUserAi = db.prepare('SELECT ai FROM users WHERE id = ?');
+	/** The user's own limits and switch; a user known only to an outside login has none. */
+	const userAiOf = (id: string) => storedLimits((readUserAi.get(id) as { ai: string | null } | undefined)?.ai);
+	/** Whether the user may use the AI help, and how often; for `/api/auth/me` and the gate. */
+	const aiOf = (user: User) => {
+		const own = userAiOf(user.id);
+		return {
+			allowed: aiRoles.has(user.role) && !own.off,
+			off: own.off === true,
+			limits: effectiveLimits(own, aiDefaults(), config.ai?.limits),
+		};
+	};
 	const providers = config.auth?.providers ?? {};
 	const twoFactorSetting = db.prepare('SELECT value FROM settings WHERE key = ?');
 	const defaultRole = config.auth?.defaultRole;
@@ -1803,6 +1847,9 @@ export function createApp({
 			sites: sitesOf(user.role),
 			...(schemaFile && roles.of(user.role).admin ? { builder: true } : {}),
 			...(config.visitors && roles.of(user.role).admin ? { visitors: true } : {}),
+			// the settings page: GET /api/configuration and the defaults under it
+			...(roles.of(user.role).admin ? { settings: true } : {}),
+			...(config.ai ? { ai: aiOf(user) } : {}),
 			...(theme ? { theme } : {}),
 		}),
 		status: theme ? { theme } : undefined,
@@ -1998,6 +2045,7 @@ export function createApp({
 	app.get('/api/configuration/environment', environmentReaders, async (c) => {
 		const settings: Record<string, unknown> = {};
 		if (flagsOf) settings.flags = await flagsOf(c.get('principal'), loc?.defaultLocale ?? null);
+		if (config.ai) settings.ai = { limits: aiDefaults() };
 		c.header('cache-control', 'private, no-store');
 		return c.json({
 			version: version ?? null,
@@ -2006,6 +2054,41 @@ export function createApp({
 			config: configValues(config),
 			settings,
 		});
+	});
+	/** The AI part of the settings page: the config as admins may see it (the key's name, never its value) and the limits. */
+	const aiSettings = () => {
+		if (!config.ai) return null;
+		const keyEnv = aiKeyEnv(config.ai);
+		const stored = aiDefaults();
+		return {
+			provider: config.ai.provider,
+			model: config.ai.model,
+			baseUrl: config.ai.baseUrl ?? null,
+			apiKeyEnv: keyEnv ?? null,
+			keySet: keyEnv ? typeof env[keyEnv] === 'string' && env[keyEnv] !== '' : null,
+			roles: [...aiRoles],
+			limits: {
+				config: effectiveLimits({}, {}, config.ai.limits),
+				stored,
+				effective: effectiveLimits({}, stored, config.ai.limits),
+				bounds: aiLimitBounds,
+			},
+		};
+	};
+	// the settings page, for admins: site-wide values kept in the database
+	app.get('/api/configuration', adminsOnly, (c) => {
+		c.header('cache-control', 'private, no-store');
+		return c.json({ ai: aiSettings() });
+	});
+	// the AI limits for everyone without their own; what is left out (or null) comes from the config again
+	app.put('/api/configuration/ai', adminsOnly, async (c) => {
+		if (!config.ai) return c.json({ error: 'not_found' }, 404);
+		const parsed = parseLimits(await c.req.json(), false);
+		if (!parsed.ok) return c.json({ error: 'invalid', issues: parsed.issues }, 400);
+		const from = aiDefaults();
+		store.set(aiLimitsKey, JSON.stringify(parsed.value));
+		note(c, { action: 'configuration.ai', collection: 'configuration', details: { from, to: parsed.value } });
+		return c.json({ ai: aiSettings() });
 	});
 	// `/api/configuration/*` holds the settings pages; this one is for roles with `cache`, users only
 	const cachers = usersWith((perms) => perms.cache);
@@ -3535,12 +3618,92 @@ export function createApp({
 		});
 	};
 
+	/**
+	 * Who may use the AI help: users whose role is in `ai.roles`, unless an admin turned it off for them. Not API keys,
+	 * visitors or automations. Without `ai` the routes aren't there.
+	 */
+	const aiGate = (c: C) => {
+		const p = c.get('principal');
+		if (!askAi || !config.ai) return { refused: c.json({ error: 'not_found' }, 404) };
+		if (p.type !== 'user' || p.automation || !aiRoles.has(p.user.role)) return { refused: deny(p) };
+		const own = userAiOf(p.user.id);
+		if (own.off) return { refused: c.json({ error: 'ai_off' }, 403) };
+		return {
+			user: p.user,
+			ask: askAi,
+			model: config.ai.model,
+			limits: effectiveLimits(own, aiDefaults(), config.ai.limits),
+		};
+	};
+
+	/**
+	 * A search result title and description for the `seoFields()` group, from the values the editor posted. Nothing
+	 * stored is sent: the stored entry only decides the access rules, as on a save. Fields the caller can't read and
+	 * fields marked `ai: false` stay out; the answer is a suggestion, saved only when the editor saves.
+	 */
+	const suggestSeo = async (c: C, id: string | null) => {
+		const gate = aiGate(c);
+		if ('refused' in gate) return gate.refused;
+		const collection = c.get('collection');
+		const p = c.get('principal');
+		const body: unknown = await c.req.json();
+		if (!isObject(body)) return c.json({ error: 'invalid', issues: { body: ['Must be the values of the form'] } }, 400);
+		const row = id === null ? undefined : rowOf(c, id);
+		if (id !== null && !row && !collection.single) return c.json({ error: 'not_found' }, 404);
+		const doc = row ? toDoc(row, 'draft') : null;
+		// the rights of a save of this entry, asked before the model is, so nobody spends the quota on what they can't change
+		const denied = doc
+			? (may(c, 'update', row) ?? (await rule(c, 'update', { doc, data: body })))
+			: (may(c, 'create') ?? (await rule(c, 'create', { data: body })));
+		if (denied) return denied;
+		const rights = await fieldRights(p, collection, doc as AccessDoc | null);
+		const readable = collection.fields.filter((f) => rights[f.name]?.read !== false);
+		const seo = readable.find(
+			(f): f is GroupField =>
+				f.type === 'group' && f.seo === true && f.ai !== false && rights[f.name]?.update !== false,
+		);
+		const parts = seo ? seoParts(seo) : [];
+		if (!seo || !parts.length) return c.json({ error: 'no_seo_fields' }, 404);
+		const locale = c.get('locale');
+		const code = locale && locale.code !== 'all' ? locale.code : (loc?.defaultLocale ?? null);
+		const content = contentForAi(
+			readable.filter((f) => f !== seo),
+			body,
+			code,
+		);
+		if (!Object.keys(content).length)
+			return c.json({ error: 'invalid', issues: { body: ['There is no text to write from'] } }, 400);
+		const over = aiLimiter.take(gate.user.id, gate.limits);
+		if (over) {
+			c.header('retry-after', String(over.retryAfter));
+			return c.json({ error: 'ai_limit', limit: over.limit, retryAfter: over.retryAfter }, 429);
+		}
+		const about = { action: 'ai.seo', collection: collection.slug, entryId: row ? row.id : null };
+		let answer: AiAnswer;
+		try {
+			answer = await gate.ask(seoAsk(content, parts, code));
+		} catch (e) {
+			if (!(e instanceof AiFailed)) throw e;
+			note(c, { ...about, details: { feature: 'seo', model: gate.model, error: e.code }, always: true });
+			return c.json({ error: e.code, message: e.message }, e.code === 'ai_timeout' ? 504 : 502);
+		}
+		const { values, dropped } = seoAnswer(answer.value, seo, parts);
+		// the tokens, never the content
+		note(c, { ...about, details: { feature: 'seo', model: gate.model, tokens: answer.usage } });
+		return c.json({ field: seo.name, values, dropped });
+	};
+
 	const single = (handler: (c: C, id: string) => Response | Promise<Response>) => (c: C) =>
 		c.get('collection').single
 			? handler(c, singleIdOf(c.get('collection'), c.get('principal').site))
 			: c.json({ error: 'not_found' }, 404);
 	api.post('/:collection/translate', single(translateEntry));
 	api.post('/:collection/:id/translate', notSingle, (c) => translateEntry(c, c.req.param('id')));
+	// for a new entry, or a singleton
+	api.post('/:collection/ai/seo', (c) =>
+		suggestSeo(c, c.get('collection').single ? singleIdOf(c.get('collection'), c.get('principal').site) : null),
+	);
+	api.post('/:collection/:id/ai/seo', notSingle, (c) => suggestSeo(c, c.req.param('id')));
 	api.post('/:collection/preview', single(previewLink));
 	api.post('/:collection/:id/preview', notSingle, (c) => previewLink(c, c.req.param('id')));
 	api.get('/:collection/schedule', single(listSchedules));

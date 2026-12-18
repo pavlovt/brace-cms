@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.31.0
+
+### Minor Changes
+
+- AI assistance, first part: the `ai` config, a provider client, per-user limits and an SEO suggestion endpoint.
+
 ## 0.30.0
 
 ### Minor Changes

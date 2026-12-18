@@ -124,7 +124,8 @@ export function openDb(
 			totp_secret TEXT,
 			totp_enabled_at TEXT,
 			totp_step INTEGER,
-			backup_codes TEXT CHECK (backup_codes IS NULL OR json_valid(backup_codes))
+			backup_codes TEXT CHECK (backup_codes IS NULL OR json_valid(backup_codes)),
+			ai TEXT CHECK (ai IS NULL OR json_valid(ai))
 		);
 		CREATE TABLE IF NOT EXISTS invites (
 			id TEXT PRIMARY KEY,
@@ -481,6 +482,9 @@ function migrate(db: DatabaseSync) {
 			COMMIT;
 		`);
 	}
+	// 0.30 and before had no AI limits per user: null means the defaults of the settings and the config
+	if (!userColumns.some((c) => c.name === 'ai'))
+		db.exec('ALTER TABLE users ADD COLUMN ai TEXT CHECK (ai IS NULL OR json_valid(ai))');
 	// 0.5.0 and before kept an invite's role in a column of its own; now it is the JSON `data` the app chooses
 	const inviteColumns = db.prepare(`SELECT name FROM pragma_table_info('invites')`).all() as { name: string }[];
 	if (inviteColumns.some((c) => c.name === 'role')) {

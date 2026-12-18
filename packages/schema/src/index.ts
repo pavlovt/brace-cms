@@ -3,10 +3,12 @@ import { cleanEmbed } from './embed.ts';
 import { coded, issueDetail, type IssueDetail } from './issue-detail.ts';
 import { cleanRichText, isRichTextEmpty, type RichTextNode } from './richtext.ts';
 
+import { checkAi, type AiConfig } from './ai.ts';
 import { checkAutomation, type Automation, type AutomationTargets } from './automations.ts';
 import { checkEnvDeclarations, type EnvVar } from './env.ts';
 import { checkFlags, flagsSlug, type Flag } from './flags.ts';
 
+export * from './ai.ts';
 export * from './automations.ts';
 export * from './embed.ts';
 export * from './env.ts';
@@ -90,6 +92,11 @@ interface BaseField {
 	validate?: (value: unknown, doc: Record<string, unknown>) => ValidateResult | Promise<ValidateResult>;
 	/** Who may read and change the field. Top-level fields only. */
 	access?: FieldAccess;
+	/**
+	 * `false` keeps the field's value from the AI model (see `Config.ai`): it is never sent, at any depth, and a
+	 * draft never fills it. Default: true.
+	 */
+	ai?: boolean;
 	/**
 	 * One value per locale of `config.localization`, stored as `{ en: ..., bg: ... }`. Top-level
 	 * fields only; a localized group, array or blocks field has a whole value per locale. `required`
@@ -800,6 +807,11 @@ export interface Config {
 	 */
 	env?: Record<string, EnvVar>;
 	/**
+	 * The AI model that helps editors in the admin: your own provider and key, or a local model. See `AiConfig`.
+	 * Without it the AI buttons are hidden and the AI endpoints answer 404.
+	 */
+	ai?: AiConfig;
+	/**
 	 * Outside logins. `resolveUser` says who a request is from, as a login proxy or the app
 	 * brace-cms is mounted in knows it, or null. A user with the same email as one in the admin is
 	 * that user; another needs a `role`. It must trust only what that proxy or app alone can send.
@@ -1272,6 +1284,7 @@ export function defineConfig(config: Config): Config {
 	if (config.cache?.purge) checkCachePurge(config.cache.purge, allowPrivate === true);
 	checkFlags(config);
 	checkEnvDeclarations(config);
+	checkAi(config);
 	const { resolveUser, passwordLogin } = config.auth ?? {};
 	if (resolveUser !== undefined && typeof resolveUser !== 'function')
 		throw new Error('auth.resolveUser must be a function');
@@ -1658,6 +1671,8 @@ function checkFields(where: string, fields: Field[], top: boolean, localization:
 		if (field.type === 'slug' && !top) {
 			throw new Error(`${where}: slug field "${field.name}" must be a top-level field`);
 		}
+		if (field.ai !== undefined && typeof field.ai !== 'boolean')
+			throw new Error(`${where}: field "${field.name}": ai must be true or false`);
 		if (field.access) {
 			if (!top) throw new Error(`${where}: field "${field.name}" can have access rules only at the top level`);
 			for (const [key, rule] of Object.entries(field.access)) {
