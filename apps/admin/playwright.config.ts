@@ -23,7 +23,7 @@ export default defineConfig({
 		{ name: 'setup', testMatch: /setup\.spec\.ts/ },
 		{
 			name: 'chromium',
-			testIgnore: /(setup|global)\.spec\.ts/,
+			testIgnore: /(setup|global|ai-rights)\.spec\.ts/,
 			dependencies: ['setup'],
 			use: { ...devices['Desktop Chrome'], storageState: 'e2e/.run/admin.json' },
 		},
@@ -32,6 +32,14 @@ export default defineConfig({
 			name: 'global',
 			testMatch: /global\.spec\.ts/,
 			dependencies: ['chromium'],
+			fullyParallel: false,
+			use: { ...devices['Desktop Chrome'], storageState: 'e2e/.run/admin.json' },
+		},
+		// what needs a second admin, which the user tests would count as one too many: after everything else
+		{
+			name: 'rights',
+			testMatch: /ai-rights\.spec\.ts/,
+			dependencies: ['global'],
 			fullyParallel: false,
 			use: { ...devices['Desktop Chrome'], storageState: 'e2e/.run/admin.json' },
 		},
