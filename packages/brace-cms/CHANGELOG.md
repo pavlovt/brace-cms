@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.37.0
+
+### Minor Changes
+
+- Add the shop's Stripe webhook, which makes orders.
+
 ## 0.36.0
 
 ### Minor Changes

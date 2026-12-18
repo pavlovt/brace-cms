@@ -331,6 +331,8 @@ export function openDb(
 		);
 		CREATE INDEX IF NOT EXISTS checkouts_status ON checkouts (status, expires_at);
 		CREATE INDEX IF NOT EXISTS checkouts_ip ON checkouts (ip) WHERE ip IS NOT NULL;
+		-- a refund names the payment; completed checkouts are kept, so this is looked up by an index
+		CREATE INDEX IF NOT EXISTS checkouts_payment_intent ON checkouts (payment_intent) WHERE payment_intent IS NOT NULL;
 		-- stock held by a pending checkout until expires_at; variant is the id of the variant's row, '' for the product
 		CREATE TABLE IF NOT EXISTS reservations (
 			checkout_id TEXT NOT NULL REFERENCES checkouts (id) ON DELETE CASCADE,

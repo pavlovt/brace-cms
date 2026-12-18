@@ -29,6 +29,7 @@ import {
 	flagsSlug,
 	aiKeyEnv,
 	shopSecretKeyEnv,
+	shopWebhookSecretEnv,
 	aiLimitBounds,
 	defaultAiRoles,
 	type AccessArgs,
@@ -89,6 +90,7 @@ import { createTokens } from './tokens.ts';
 import { createVisitors, visitorPrefix, visitorRealm, type Visitor } from './visitors.ts';
 import { createForms } from './forms.ts';
 import { createShop } from './shop.ts';
+import { createShopWebhook } from './shop-webhook.ts';
 import {
 	jsonPath,
 	singleId,
@@ -1144,6 +1146,11 @@ export function createApp({
 		data: Record<string, unknown>;
 		/** For `create` and `update`: make it live too. */
 		publish?: boolean;
+		/**
+		 * For `update` of a published entry, without `publish`: its new live copy, written as given while the draft
+		 * stays a draft, as for the stock the shop takes. Ignored when the entry isn't published.
+		 */
+		live?: Record<string, unknown>;
 		autosave?: boolean;
 		stage?: string;
 		/** The site of a new entry. */
@@ -1174,6 +1181,8 @@ export function createApp({
 
 	const publishes = (ch: Change) =>
 		ch.operation === 'publish' || (!!ch.publish && (ch.operation === 'create' || ch.operation === 'update'));
+	/** Whether the change writes the live copy: a publish, or a live copy of its own. */
+	const goesLive = (ch: Change) => publishes(ch) || ch.live !== undefined;
 
 	/**
 	 * Whether an If-Match header names the draft of an entry: a tag names the revision. The `updatedAt` tags of
@@ -1361,7 +1370,7 @@ export function createApp({
 					const kind: VersionKind = ch.operation === 'restore' ? 'restore' : ch.autosave ? 'autosave' : 'save';
 					versions.record(slug, ch.id, row.data, kind, who.author);
 				}
-				if (publishes(ch)) {
+				if (goesLive(ch)) {
 					versions.record(slug, ch.id, row.published!, 'publish', who.author);
 					webhooks.emit('entry.publish', { ...event, entry: forWebhook(ch.collection, toDoc(row, 'published')) });
 				}
@@ -1474,6 +1483,10 @@ export function createApp({
 						setPublished.run((getRow.get(slug, ch.id) as unknown as Row).data, now, slug, ch.id);
 						// the next change goes through the workflow again
 						setStage.run(null, slug, ch.id);
+					} else if (ch.live !== undefined) {
+						// a live copy of its own, leaving the stage and the draft's status as they are
+						if (prev?.published === null || prev?.published === undefined) ch.live = undefined;
+						else setPublished.run(JSON.stringify(ch.live), now, slug, ch.id);
 					}
 					if (ch.operation === 'unpublish') setPublished.run(null, null, slug, ch.id);
 					if (ch.operation === 'stage') setStage.run(ch.stage!, slug, ch.id);
@@ -1603,7 +1616,7 @@ export function createApp({
 				staleTags(
 					changes.filter(
 						(ch, i) =>
-							publishes(ch) || ((ch.operation === 'unpublish' || ch.operation === 'delete') && !!befores[i]?.published),
+							goesLive(ch) || ((ch.operation === 'unpublish' || ch.operation === 'delete') && !!befores[i]?.published),
 					),
 				),
 			);
@@ -1617,7 +1630,7 @@ export function createApp({
 					site: (row ?? was)?.site ?? null,
 					operation: ch.operation,
 					row,
-					published: publishes(ch) || ch.operation === 'unpublish',
+					published: goesLive(ch) || ch.operation === 'unpublish',
 					wasPublished: was !== undefined && was.published !== null,
 				});
 			}
@@ -1722,20 +1735,21 @@ export function createApp({
 	const mail = createMailer(config.email, {
 		send: sendEmail,
 		onFailure: (message, error, about) => {
-			// a form's slug, or "automation: <name>"
+			// a form's slug, "automation: <name>", "sign-in" or "shop"
 			const automation = about.startsWith('automation: ') ? about.slice('automation: '.length) : null;
-			console.error(
-				`brace-cms: an email of ${automation || about === 'sign-in' ? about : `form ${about}`} was not sent:`,
-				error,
-			);
+			const own = automation || about === 'sign-in' || about === 'shop';
+			console.error(`brace-cms: an email of ${own ? about : `form ${about}`} was not sent:`, error);
 			if (!db.isOpen) return;
 			// who it was for and what it said stay out of the log
 			audit.write(
 				{ type: 'system', name: 'brace-cms', id: null },
 				{
 					action: 'email.failed',
-					collection: automation ? 'automations' : 'forms',
-					details: { ...(automation ? { automation } : { form: about }), recipients: message.to.length },
+					collection: automation ? 'automations' : about === 'shop' ? 'shop' : 'forms',
+					details: {
+						...(automation ? { automation } : about === 'shop' ? {} : { form: about }),
+						recipients: message.to.length,
+					},
 				},
 			);
 		},
@@ -2221,6 +2235,61 @@ export function createApp({
 			stripeFetch,
 		});
 		app.route('/api/shop', shop.routes);
+		// Stripe's webhook: the only way an order is made. It writes through `change`, as an editor's save does
+		const webhookSecretEnv = shopWebhookSecretEnv(config.shop);
+		const webhook = createShopWebhook(db, {
+			shop: config.shop,
+			products,
+			orders: bySlug.get(config.shop.orders)!,
+			secretKey: () => env[secretKeyEnv],
+			webhookSecret: () => env[webhookSecretEnv],
+			now,
+			mail,
+			entries: {
+				get: (slug, id) => {
+					const row = getRow.get(slug, id) as Row | undefined;
+					if (!row) return undefined;
+					const live = row.published === null ? null : JSON.parse(row.published);
+					return { draft: JSON.parse(row.data), live, revision: row.revision, site: row.site };
+				},
+				prepare: async (collection, data) => {
+					const copy = structuredClone(data);
+					fillRowIds(collection.fields, copy);
+					const full = validate(collection, copy, { locales: loc });
+					const issues = full.ok ? await validateCustom(collection, full.data) : full.issues;
+					return full.ok && !Object.keys(issues).length
+						? { data: full.data, issues: [] }
+						: { data: copy, issues: Object.keys(issues) };
+				},
+				write: async (list, transaction) => {
+					const outcome = await change(
+						list.map((w) =>
+							w.kind === 'create'
+								? {
+										collection: w.collection,
+										id: w.id,
+										operation: 'create' as const,
+										data: w.data,
+										publish: true,
+										site: perSite(w.collection) ? w.site : null,
+									}
+								: {
+										collection: w.collection,
+										id: w.id,
+										operation: 'update' as const,
+										data: w.data,
+										base: w.base,
+										live: w.live,
+									},
+						),
+						{ principal: null, author: 'Shop' },
+						transaction,
+					);
+					return outcome.ok ? { ok: true } : outcome;
+				},
+			},
+		});
+		app.route('/api/shop', webhook.routes);
 	}
 	// anyone who may change an entry may start a manual automation on it; the rest is for admins
 	const automationUsers = createMiddleware<Env>(async (c, next) => {

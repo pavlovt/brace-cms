@@ -439,6 +439,7 @@ With `shop` in the config. See [shop](shop.md#checkout).
 | Request | Does |
 |---|---|
 | `POST /api/shop/checkout` | `{ items: [{ product, variant?, quantity }], email? }`: prices the lines from the published products, holds the stock and answers `201 { id, url }`, the Stripe Checkout page. Anyone who may read the products. |
+| `POST /api/shop/stripe` | Stripe's webhook, for Stripe alone: the `Stripe-Signature` over the raw body must check out with the webhook secret, or it is `400`. Makes the order of a paid session, takes the stock, frees what an expired session held and records refunds; answers `200 { received: true }`. See [shop](shop.md#the-stripe-webhook). |
 
 ## Automations
 

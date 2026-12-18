@@ -10,9 +10,9 @@ or marketplaces, and Stripe is the only provider. If you need those, use Medusa,
 site stays responsible for its legal duties, such as withdrawal rights, invoices and keeping order records.
 
 > **What exists now.** The configuration, the `productFields()` and `ordersCollection()` helpers, the checks
-> described below, and checkout with stock reservation (`POST /api/shop/checkout`). The Stripe webhook that makes
-> orders and takes the stock, refunds and the emails come in the next steps; the sections on them say what they will
-> do, and are marked.
+> described below, checkout with stock reservation (`POST /api/shop/checkout`) and the Stripe webhook that makes
+> orders, takes the stock, records refunds made in Stripe and sends the emails (`POST /api/shop/stripe`). Refunding
+> and cancelling from the admin come in the next steps; the sections on them say what they will do, and are marked.
 
 ## Turn it on
 
@@ -132,9 +132,12 @@ orders collection `access.read: 'public'` is refused by `defineConfig`. To let a
 | `refunded` | Given back in full. A part refund keeps the state and raises `refunded`. |
 | `cancelled` | Stopped before it was fulfilled. |
 
-**Coming in the next steps.** An order is made only from Stripe's signed webhook, never from the page the browser
-returns to, so it can't be forged or lost by a closed tab. Refunds are started in the admin and made through
-Stripe, and every change is in the audit log.
+An order is made only from Stripe's signed webhook, never from the page the browser returns to, so it can't be
+forged or lost by a closed tab (see [the Stripe webhook](#the-stripe-webhook)). A refund made in Stripe's dashboard
+raises `refunded` and, when it is all of it, sets `refunded`.
+
+**Coming in the next steps.** Refunds started in the admin and made through Stripe, and cancelling with the stock
+put back.
 
 ## Checkout
 
@@ -213,6 +216,96 @@ Each checkout that opens is in the audit log as `shop.checkout`, with Stripe's s
 of a guest is kept with the checkout only while it is open.
 
 There is no OpenAPI description of `/api/shop`.
+
+## The Stripe webhook
+
+Stripe tells the shop that a customer paid by calling `POST /api/shop/stripe`. Without it there are no orders.
+
+**Set it up.** In Stripe's dashboard, under Developers → Webhooks, add an endpoint with the address
+`https://<your cms>/api/shop/stripe` and these events:
+
+- `checkout.session.completed`
+- `checkout.session.async_payment_succeeded`
+- `checkout.session.async_payment_failed`
+- `checkout.session.expired`
+- `charge.refunded`
+
+Put the endpoint's signing secret (`whsec_...`) in `STRIPE_WEBHOOK_SECRET`. A live key (`sk_live_`, `rk_live_`) takes
+live events only, a test key (`sk_test_`, `rk_test_`) test events only; give each mode its own endpoint and secret.
+Other events are answered `200` and ignored, so subscribing to more does no harm.
+
+To try it on your computer, with test keys, let the Stripe CLI forward the events:
+
+```
+stripe listen --forward-to localhost:4000/api/shop/stripe
+```
+
+It prints a `whsec_...` secret for that session: use it as `STRIPE_WEBHOOK_SECRET` while you test.
+`stripe trigger checkout.session.completed` sends an event of a session that isn't one of yours, which is answered
+`200` and ignored; to make an order, check out on your site and pay with a test card such as `4242 4242 4242 4242`.
+
+**Nothing is believed before the signature.** The request body is read once, as bytes, at most 512 KB (`413`
+above). The `Stripe-Signature` header (`t=<time>,v1=<signature>`, several `v1` while a secret is being rolled) must
+hold an HMAC-SHA256 of `<time>.<body>` with the secret, compared in constant time, and the time must be within 5
+minutes of the server's clock either way. Anything else, or no secret set, is answered `400 { error:
+'invalid_signature' }` and nothing of the body is read. An event whose `livemode` is not the key's is `400` too, as
+is a signed body that isn't JSON or has no `type`. A signed event the shop can't use (a session it doesn't know, a
+field missing) is answered `200` so that Stripe stops sending it. A failure of the server's own (the database) is
+`500`, and Stripe tries again, for up to three days.
+
+### What each event does
+
+| Event | Does |
+|---|---|
+| `checkout.session.completed` | When `payment_status` is `paid` (or `no_payment_required`): makes the order. When it is `unpaid`, a payment method that takes days (such as a bank debit): nothing yet. |
+| `checkout.session.async_payment_succeeded` | Makes the order of such a payment, once it is paid. |
+| `checkout.session.async_payment_failed` | The checkout is `failed`, its stock free again. No order. |
+| `checkout.session.expired` | The checkout is `expired`, its stock free at once rather than after 35 minutes. No order. |
+| `charge.refunded` | The order's `refunded` becomes the charge's `amount_refunded`: only ever up, never above the order's `total`. When that is all of it, `state` becomes `refunded` (a `cancelled` order stays `cancelled`). A payment the shop doesn't know is ignored. |
+
+**The order.** In one SQLite transaction the order is written and published, the stock taken and the checkout
+marked completed, with the payment and the order's id; then its reservation is gone. Stripe sends an event more than
+once, and sometimes twice at the same time: the second finds the checkout completed and makes nothing, and the
+order's unique `checkout` is a second guard. The order holds `state: 'paid'`, the session as `checkout`,
+`paymentIntent`, the customer's `email` (Stripe's, else the one given at checkout) and `name`, `visitor` when a
+visitor checked out, `shippingAddress` (what Stripe collected for shipping), the `lines` as the checkout priced
+them, `total` (what Stripe charged, tax and shipping in), `tax` and `shippingCost` when Stripe added them, and
+`refunded` 0. It is written as an editor's save is: with its versions, `beforeChange` and `afterChange` hooks, the
+`entry.publish` webhook, automations (`entry.created`, `entry.published`) and realtime events. It is in the audit
+log as `shop.order`, by "Stripe", with the checkout, the session and the total. The order is made from the checkout
+the customer was priced at, never from the request of the page Stripe sends them back to.
+
+**The stock.** Each line whose stock is counted takes its quantity off the product, or off the variant's row it was
+bought as, in the published copy and in the draft alike: a change saved but not published keeps its own stock,
+less what was sold, and stays unpublished. The product's revision goes up, its live copy is purged from the CDN and
+the `entry.publish` webhook fires for it, as the live copy changed. Stock never goes below 0. A payment that comes
+after its reservation ended (a late webhook, a slow bank debit) still makes the order, since the money was taken;
+when the stock is short by then, it is set to 0, the order's `note` says `Oversold: <title> short by <n>`, the
+owner's notice says so, and so does the server's log. Refund it or find more.
+
+**When the amount differs.** The order is made all the same, as the money was taken, but when Stripe's subtotal or
+currency is not the checkout's (which only a change in Stripe's dashboard or a fault can cause), its `note` says
+`Amount mismatch: ...`, the owner's notice and the server's log say it too, and `total` is what Stripe charged. A
+discount Stripe applied is noted as well.
+
+**When a write is refused.** When a `beforeChange` hook of the products refuses the stock, the order is made without
+it and its note says `Stock not taken`. When the order doesn't pass the orders collection's own checks (a required
+field of your own), it is saved as it is and its note names the fields. When an `afterChange` hook of the orders
+fails and undoes the order, the checkout is put back as it was and the answer is `500`, so Stripe tries again.
+
+### Emails
+
+With `email` in the config, every new order sends:
+
+- **A confirmation to the customer**, unless `shop.confirmation` is `false`: the lines with their amounts, shipping,
+  tax and the total. Nothing the customer typed (a name, an address) goes into it.
+- **A notice to `shop.notify`**: the order's id, the customer's email (as `Reply-To`) and name, where to ship, the
+  lines, the total, and anything the order needs a look for.
+
+Both are plain text. An address with a line break or other characters that don't belong in one is not used, and
+the name and address are put on one line, without control characters. A mail server that fails never fails the
+webhook: the order is kept, the mail is tried twice more, and a failure is in the log and the audit log
+(`email.failed`).
 
 ## What is left to Stripe
 
