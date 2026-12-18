@@ -122,6 +122,7 @@ versions has a git tag or a GitHub release.
 
 ### Infrastructure
 
+- More end-to-end tests of the admin: passkeys (with a virtual authenticator), field access, the author role, the other field types of a page, Preview and Live preview, the leave question on keys, webhooks, users, redirects, automations and the content model editor, the flag switch over a newer draft, the AI page after a session ended, a visitor's two-factor login, variant prices and the SKU rule, and four more pages in the smoke list. (admin e2e)
 - `pnpm check` of the admin compiles the translations first, so it passes on a clean checkout, where CI failed on the missing `src/lib/paraglide`. (admin)
 - The admin `sessions` table has indexes on `user_id` and `expires_at`, so removing a user and sweeping expired sessions don't scan it. (API)
 - Linting and formatting with [Biome](https://biomejs.dev) (`biome.json`, one root dev dependency): `pnpm lint` runs in CI and `pnpm format` / `pnpm format:check` cover TypeScript, JavaScript and JSON (not `.svelte`, Markdown or generated files). Two names that shadowed globals were renamed (`escape` in the rich-text HTML, `valueOf` in a test).

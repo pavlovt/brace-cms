@@ -21,6 +21,10 @@ const pages: [string, string, RegExp | string][] = [
 	['Authors', '/authors', 'Authors'],
 	['Pages', '/pages', 'Pages'],
 	['Site settings', '/settings/edit', 'Site settings'],
+	['Products', '/products', 'Products'],
+	['Goods', '/goods', 'Goods'],
+	['Orders', '/orders', 'Orders'],
+	['Configuration', '/configuration/cache', 'Configuration'],
 ];
 
 test.describe('every page opens from the sidebar', () => {

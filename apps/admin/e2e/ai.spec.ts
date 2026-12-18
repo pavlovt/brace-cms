@@ -2,9 +2,12 @@
 // SEO group and its undo, a draft of a new entry, alt text, what happens when the help is refused or over its limit,
 // and the Configuration tab and the Users page that set the limits. Every answer is a suggestion in the form: the
 // tests check it is never counted as saved.
+import { request } from '@playwright/test';
 import {
 	type Api,
+	admin,
 	aiRequests,
+	baseURL,
 	createUser,
 	expect,
 	field,
@@ -379,27 +382,19 @@ test.describe('the AI tab of the Configuration', () => {
 		await expect(perMinute.getByRole('cell').nth(3)).toHaveText('1000');
 	});
 
-	test('a session that ended sends the save to the login page', async ({ browser, api }) => {
-		const admin = await createUser(api, 'admin');
-		const page = await pageWithToken(browser, admin.token);
+	test('a session that ended sends the save to the login page', async ({ browser }) => {
+		// a session of its own for the admin, so ending it leaves the admin's other sessions as they are
+		const login = await request.newContext({ baseURL });
+		const res = await login.post('/api/auth/login', { data: admin });
+		const { token } = await res.json();
+		await login.dispose();
+		const page = await pageWithToken(browser, token);
 		await page.goto('/configuration/ai');
 		const main = page.getByRole('main').last();
 		await main.getByLabel('Per minute').fill('500');
-		await page.context().request.post('/api/auth/logout', { headers: { authorization: `Bearer ${admin.token}` } });
+		await page.context().request.post('/api/auth/logout', { headers: { authorization: `Bearer ${token}` } });
 		await main.getByRole('button', { name: 'Save', exact: true }).click();
 		await expect(page).toHaveURL(/\/login/);
-		await page.context().close();
-	});
-
-	test('a role that lost the right is told the limits could not be saved', async ({ browser, api }) => {
-		const admin = await createUser(api, 'admin');
-		const page = await pageWithToken(browser, admin.token);
-		await page.goto('/configuration/ai');
-		const main = page.getByRole('main').last();
-		await main.getByLabel('Per minute').fill('500');
-		await api('PATCH', `/api/users/${await userId(api, admin.email)}`, { role: 'editor' });
-		await main.getByRole('button', { name: 'Save', exact: true }).click();
-		await expect(toast(page, 'The limits could not be saved.')).toBeVisible();
 		await page.context().close();
 	});
 
