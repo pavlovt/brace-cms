@@ -269,6 +269,38 @@ describe('the feature-flags collection', () => {
 		expect((await send('POST', '/api/posts', { title: 'key' }, await keyWith('write'))).status).toBe(201);
 	});
 
+	it('keeps the settings brace-cms applies for admin users: a role or a key that may change flags may not', async () => {
+		const setting = { key: 'siteUrl', type: 'string', value: 'https://attacker.test', enabled: true };
+		const flagger = await joinAs('fl@example.com', 'flagger');
+		const named = await keyWith('write', ['feature-flags']);
+		for (const [i, who] of [flagger, named].entries()) {
+			expect((await send('POST', '/api/feature-flags?publish=1', setting, who)).status).toBe(403);
+			expect(
+				(await send('POST', '/api/feature-flags?publish=1', { ...setting, key: `harmless${i}` }, who)).status,
+			).toBe(201);
+		}
+		// nor can one be made out of an ordinary flag by renaming it, or changed once an admin made it
+		const own = await send(
+			'POST',
+			'/api/feature-flags?publish=1',
+			{ key: 'mine', type: 'string', value: 'https://a.test', enabled: true },
+			flagger,
+		);
+		expect((await send('PATCH', `/api/feature-flags/${own.body.id}`, { key: 'siteUrl' }, flagger)).status).toBe(403);
+		const made = await send('POST', '/api/feature-flags?publish=1', { ...setting, value: 'https://cms.example.com' });
+		expect(made.status).toBe(201);
+		for (const patch of [{ value: 'https://attacker.test' }, { enabled: false }]) {
+			expect((await send('PATCH', `/api/feature-flags/${made.body.id}?publish=1`, patch, flagger)).status).toBe(403);
+		}
+		expect((await send('POST', `/api/feature-flags/${made.body.id}/unpublish`, undefined, flagger)).status).toBe(403);
+		expect((await send('DELETE', `/api/feature-flags/${made.body.id}`, undefined, flagger)).status).toBe(403);
+		// an override can't be given to a setting
+		const overridden = await send('PATCH', `/api/feature-flags/${made.body.id}`, {
+			overrides: [{ site: 'shop', value: 'https://a.test' }],
+		});
+		expect(overridden.status).toBe(400);
+	});
+
 	it('is not anonymous: its entries need a token', async () => {
 		await setFlag({ key: 'banner', type: 'boolean', enabled: true });
 		expect((await send('GET', '/api/feature-flags', undefined, '')).status).toBe(401);

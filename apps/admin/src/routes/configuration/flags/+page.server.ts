@@ -43,6 +43,17 @@ function valueFrom(form: FormData, type: string) {
 	return parsed.ok ? { value: parsed.value } : null;
 }
 
+/** What a flag's entry holds that a change publishes. */
+const shown = (doc: Doc) => [
+	doc.type,
+	doc.value,
+	doc.enabled,
+	doc.public,
+	doc.production,
+	doc.description,
+	doc.overrides,
+];
+
 export const actions: Actions = {
 	/** Changes a flag and publishes the change; a flag that only the config has gets its entry now. */
 	change: async ({ request }) => {
@@ -66,6 +77,10 @@ export const actions: Actions = {
 		// the change is made only while the entry is still the version just read
 		const found = await api<Doc>(`${path}?draft=1`);
 		if (!found.ok) return refused(found);
+		// publishing the change also publishes a draft that someone saved after this page was loaded
+		const live = await api<Doc>(path);
+		if (live.ok && JSON.stringify(shown(live.data)) !== JSON.stringify(shown(found.data)))
+			return fail(412, { message: m.flags_error_stale() });
 		const result = await api<Doc>(`${path}?publish=1`, {
 			method: 'PATCH',
 			body,

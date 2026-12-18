@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.43.1
+
+### Patch Changes
+
+- Review fixes: only admin users may write the flags brace-cms applies itself, `emailFrom` is a bare address, those flags take no overrides, a flag switch refuses to publish someone else's draft, and the AI page tells a refusal from invalid values.
+
 ## 0.43.0
 
 ### Minor Changes

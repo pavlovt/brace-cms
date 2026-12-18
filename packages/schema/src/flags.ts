@@ -60,16 +60,16 @@ export function flagValueFits(type: string, value: unknown): boolean {
 /**
  * The flags that brace-cms itself applies, so the admin can change them without a deploy. Each is a `string` flag;
  * an entry that is published and switched on replaces the config's value.
- * - `emailFrom`: the "from" address of the mail it sends (`email.from`), `name@example.com` or `Name <name@example.com>`.
+ * - `emailFrom`: the "from" address of the mail it sends (`email.from`), a bare address such as `cms@example.com`.
  * - `siteUrl`: the address of this server in the links of its sign-in mails (`url`), `https://cms.example.com`.
- * Nothing that opens a door is here: the sign-in providers' callback addresses stay in the config.
+ * Where a mail comes from and where its links lead are what a phishing mail needs, so only an admin user may write
+ * them (see `flagsCollection`); the sign-in providers' callback addresses stay in the config.
  */
 export const settingKeys = ['emailFrom', 'siteUrl'] as const;
 export type SettingKey = (typeof settingKeys)[number];
 export const isSettingKey = (key: unknown): key is SettingKey => (settingKeys as readonly unknown[]).includes(key);
 
 const addressPattern = /^[^\s<>@",;:()\[\]\\]+@[^\s<>@",;:()\[\]\\]+\.[^\s<>@",;:()\[\]\\]+$/;
-const sender = /^(?:[^<>"\r\n]{1,100}\s)?<([^<>\r\n]+)>$/;
 
 /**
  * What is wrong with a value for one of the settings above, or undefined when it is fine. An empty string is
@@ -79,9 +79,7 @@ export function settingProblem(key: SettingKey, value: unknown): string | undefi
 	if (typeof value !== 'string') return 'a string';
 	if (value === '') return;
 	if (key === 'emailFrom') {
-		const address = sender.exec(value)?.[1] ?? value;
-		if (value.length > 200 || !addressPattern.test(address))
-			return 'an address such as name@example.com or Name <name@example.com>';
+		if (value.length > 200 || !addressPattern.test(value)) return 'an email address such as cms@example.com';
 		return;
 	}
 	let url: URL;
@@ -183,6 +181,13 @@ export function flagsCollection(config: Config): Collection {
 		labels: { singular: 'Feature flag', plural: 'Feature flags' },
 		useAsTitle: 'key',
 		...(config.sites?.length ? { shared: true } : {}),
+		// a role, or a key, that may change flags may not change what brace-cms applies itself: only an admin user
+		access: {
+			create: ({ user, data }) => user?.role === 'admin' || !isSettingKey(data.key),
+			update: ({ user, doc, data }) => user?.role === 'admin' || !(isSettingKey(doc.key) || isSettingKey(data.key)),
+			delete: ({ user, doc }) => user?.role === 'admin' || !isSettingKey(doc.key),
+			publish: ({ user, doc }) => user?.role === 'admin' || !isSettingKey(doc.key),
+		},
 		fields: [
 			{
 				name: 'key',
@@ -235,6 +240,8 @@ export function flagsCollection(config: Config): Collection {
 					{ name: 'value', type: 'json' },
 				],
 				validate: (rows, doc) => {
+					if (isSettingKey(doc.key) && Array.isArray(rows) && rows.length)
+						return `${doc.key} is applied by brace-cms for the whole server: it has no overrides`;
 					const type = typeOf(doc);
 					if (!Array.isArray(rows) || !type || type === 'boolean') return;
 					for (const [i, row] of rows.entries()) {

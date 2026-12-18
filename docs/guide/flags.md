@@ -245,15 +245,19 @@ without a deploy. Make the flag (in the Flags tab, or listed in `flags`), set th
 
 | Key | Replaces | Value |
 |---|---|---|
-| `emailFrom` | `email.from`, the sender of every mail brace-cms sends | `name@example.com` or `Name <name@example.com>` |
+| `emailFrom` | `email.from`, the sender of every mail brace-cms sends | a bare address, `cms@example.com` |
 | `siteUrl` | `url`, in the links of the password-reset and magic-link mails | `https://cms.example.com`, no user name, query or fragment |
 
 The value is checked when it is saved, and again when it is used: an entry that was written around the API with a
 bad value is ignored and the config's value stays. An empty value means "not set". These flags are never returned to
-the public (`public` has no effect on them), only to those who may read the flags. `url` itself is not replaced
-where it has to match what a sign-in provider has registered (the OAuth callback addresses), and mail is still sent
-only when `email` is configured. Anyone who may publish flags can change where reset links point, so keep that
-permission to admins, which is the default.
+the public (`public` has no effect on them), only to those who may read the flags. They have no overrides per site or
+locale, and are refused if given any. `url` itself is not replaced where it has to match what a sign-in provider has
+registered (the OAuth callback addresses). Mail is still sent only when `email` is configured, and the links in it
+only when `url` is too: `siteUrl` replaces the address, it doesn't switch the links on.
+
+Where a mail comes from and where its links lead are what a phishing mail needs, so **only an admin user may create,
+change, publish, unpublish or delete these two flags**. A custom role or an API key that may change flags (such as the
+`operator` role above) can change all the others, and is refused these with `403`.
 
 ### Restoring a database
 

@@ -1,4 +1,5 @@
-import { error, fail } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
+import { localizeHref } from '#lib/paraglide/runtime.js';
 import { m } from '#lib/paraglide/messages.js';
 import { api, apiOrError } from '#lib/server/api.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -50,14 +51,22 @@ export const actions: Actions = {
 			body: Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined)),
 		});
 		if (!result.ok) {
-			return fail(result.status, { bad: Object.keys(result.issues ?? {}), message: m.ai_config_invalid() });
+			if (result.status === 401) redirect(303, localizeHref('/login'));
+			// only a refusal of the values is "invalid"; a missing right or a failing server is another thing
+			return fail(result.status, {
+				bad: Object.keys(result.issues ?? {}),
+				message: result.status === 400 || result.status === 422 ? m.ai_config_invalid() : m.ai_config_failed(),
+			});
 		}
 		return { saved: true };
 	},
 	/** Back to the config's limits. */
 	reset: async () => {
 		const result = await api('/api/configuration/ai', { method: 'PUT', body: {} });
-		if (!result.ok) return fail(result.status, { bad: [], message: m.ai_config_failed() });
+		if (!result.ok) {
+			if (result.status === 401) redirect(303, localizeHref('/login'));
+			return fail(result.status, { bad: [], message: m.ai_config_failed() });
+		}
 		return { reset: true };
 	},
 };

@@ -346,8 +346,8 @@ describe('looksSecret', () => {
 
 describe('settingProblem', () => {
 	it('checks the sender address', () => {
-		for (const ok of ['a@b.test', 'Site <a@b.test>', '']) expect(settingProblem('emailFrom', ok)).toBeUndefined();
-		for (const bad of ['a', 'a@b', 'a@b.test\nBcc: c@d.test', 'Site <>', 5])
+		for (const ok of ['a@b.test', '']) expect(settingProblem('emailFrom', ok)).toBeUndefined();
+		for (const bad of ['a', 'a@b', 'a@b.test\nBcc: c@d.test', 'Site <a@b.test>', 5])
 			expect(settingProblem('emailFrom', bad)).toBeDefined();
 	});
 	it('checks the site address', () => {

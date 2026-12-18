@@ -73,6 +73,9 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- Settings applied from the admin (`emailFrom`, `siteUrl`): only an admin user may create, change, publish or delete them, since a role or key that may change flags could otherwise point password-reset links at its own host; `emailFrom` is a bare address (a display name broke the SMTP envelope); they take no per-site or per-locale overrides. (API, schema)
+- The Flags tab's switch no longer publishes a draft that someone saved after the page was loaded; it answers that the flag changed. (admin)
+- The AI configuration page shows "invalid values" only for a refusal of the values, and sends an expired session to the login page. (admin)
 - A stock count the shop takes at a sale or puts back on a cancel no longer writes a `save` version of the product, so sales don't push editors' saves out of the 100 versions the history keeps. (API, shop)
 - A comment, a schedule or another answer of the entry page made edits that were not saved count as saved, so leaving the page did not ask. (admin)
 - A write whose entry changed while its rules, hooks or checks ran is refused with `409 conflict` (`412 stale` with `If-Match`) instead of overwriting or publishing an unchecked draft (PATCH, bulk set, release, publish, stage, restore, delete). An automatic slug taken meanwhile gets the next suffix instead of a 400; a relation or file deleted meanwhile is refused with 400. Versions, redirects and webhook deliveries are written in the entry's transaction, and webhooks are sent only after it commits. (API)

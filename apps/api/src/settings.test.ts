@@ -50,10 +50,10 @@ describe('settings applied by brace-cms', () => {
 		expect(before.from).toBe('cms@example.test');
 		expect(before.text).toContain('https://cms.example.test/reset?token=');
 
-		expect((await set('emailFrom', 'Site <hello@example.test>')).status).toBe(201);
+		expect((await set('emailFrom', 'hello@example.test')).status).toBe(201);
 		expect((await set('siteUrl', 'https://staging.example.test/')).status).toBe(201);
 		const after = await resetMail();
-		expect(after.from).toBe('Site <hello@example.test>');
+		expect(after.from).toBe('hello@example.test');
 		expect(after.text).toContain('https://staging.example.test/reset?token=');
 	});
 
@@ -73,7 +73,7 @@ describe('settings applied by brace-cms', () => {
 
 	it('refuses values that are not an address, a web address, or a string', async () => {
 		const { set } = await setup();
-		for (const bad of ['not an address', 'a@b.test\r\nBcc: x@y.test', '<x>', 'a@b']) {
+		for (const bad of ['not an address', 'a@b.test\r\nBcc: x@y.test', '<x>', 'a@b', 'Site <a@b.test>']) {
 			expect((await set('emailFrom', bad)).status, bad).toBe(400);
 		}
 		for (const bad of [
