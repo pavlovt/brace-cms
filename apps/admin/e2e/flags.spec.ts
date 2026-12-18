@@ -174,6 +174,23 @@ test.describe('flags', () => {
 		await expect(row.getByRole('link', { name: `Open the entry of ${key}` })).toBeVisible();
 	});
 
+	test('a switch refuses a flag whose draft changed after the page was loaded', async ({ page, api }) => {
+		const key = newKey();
+		const flag = await api<{ id: string }>('POST', '/api/feature-flags?publish=1', {
+			key,
+			type: 'boolean',
+			enabled: false,
+		});
+		await page.goto('/configuration/flags');
+		const toggle = rowOf(page, key).getByRole('switch', { name: key });
+		await expect(toggle).toBeEnabled();
+		// someone saves a draft, which the switch would publish with the rest
+		await api('PATCH', `/api/feature-flags/${flag.id}`, { enabled: true });
+		await toggle.click();
+		await expect(toast(page, 'Someone else changed this flag. The list was reloaded.')).toBeVisible();
+		expect((await live(api))[key]).toBe(false);
+	});
+
 	test('the export downloads the flags as a file', async ({ page }) => {
 		await page.goto('/configuration/flags');
 		const download = page.waitForEvent('download');

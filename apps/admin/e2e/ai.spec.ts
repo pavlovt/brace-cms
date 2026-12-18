@@ -379,6 +379,30 @@ test.describe('the AI tab of the Configuration', () => {
 		await expect(perMinute.getByRole('cell').nth(3)).toHaveText('1000');
 	});
 
+	test('a session that ended sends the save to the login page', async ({ browser, api }) => {
+		const admin = await createUser(api, 'admin');
+		const page = await pageWithToken(browser, admin.token);
+		await page.goto('/configuration/ai');
+		const main = page.getByRole('main').last();
+		await main.getByLabel('Per minute').fill('500');
+		await page.context().request.post('/api/auth/logout', { headers: { authorization: `Bearer ${admin.token}` } });
+		await main.getByRole('button', { name: 'Save', exact: true }).click();
+		await expect(page).toHaveURL(/\/login/);
+		await page.context().close();
+	});
+
+	test('a role that lost the right is told the limits could not be saved', async ({ browser, api }) => {
+		const admin = await createUser(api, 'admin');
+		const page = await pageWithToken(browser, admin.token);
+		await page.goto('/configuration/ai');
+		const main = page.getByRole('main').last();
+		await main.getByLabel('Per minute').fill('500');
+		await api('PATCH', `/api/users/${await userId(api, admin.email)}`, { role: 'editor' });
+		await main.getByRole('button', { name: 'Save', exact: true }).click();
+		await expect(toast(page, 'The limits could not be saved.')).toBeVisible();
+		await page.context().close();
+	});
+
 	test('is not there for a role that is not an admin', async ({ browser, api }) => {
 		const editor = await createUser(api, 'editor');
 		const page = await pageWithToken(browser, editor.token);
