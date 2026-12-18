@@ -24,7 +24,13 @@ const child = spawn(
 	[cli, 'dev', '--config', `${run}cms.config.ts`, '--db', `${run}cms.db`, '--port', port],
 	{
 		stdio: 'inherit',
-		env: { ...process.env, NODE_ENV: 'development' },
+		// the two variables cms.config.ts declares, for the Environment tab (environment.spec.ts reads their values)
+		env: {
+			...process.env,
+			NODE_ENV: 'development',
+			E2E_SHOP_URL: 'https://shop.e2e.example/api',
+			E2E_SHOP_TOKEN: 'tok-e2e-0123456789-do-not-show',
+		},
 	},
 );
 child.on('exit', (code) => process.exit(code ?? 0));

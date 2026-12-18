@@ -28,6 +28,11 @@ export default defineConfig({
 		{ key: 'perPage', type: 'number', value: 12, description: 'Entries per page', production: true },
 		{ key: 'webhookSecret', type: 'string', value: 'abc', description: 'Kept here by mistake' },
 	],
+	// variables the Environment tab lists; e2e/serve.mjs sets both, and the second one's value must never be shown
+	env: {
+		E2E_SHOP_URL: { type: 'url', description: 'The address of the shop' },
+		E2E_SHOP_TOKEN: { secret: true, description: 'The token of the shop' },
+	},
 	localization: { locales: ['en', 'bg'] },
 	roles: {
 		reviewer: { label: 'Reviewer', collections: { posts: ['read'], authors: ['read'] } },

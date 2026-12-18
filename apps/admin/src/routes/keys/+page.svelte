@@ -14,6 +14,7 @@
 		AlertDialogFooter,
 		AlertDialogCancel,
 	} from '#lib/components/ui/alert-dialog/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
@@ -42,6 +43,7 @@
 	// The checkboxes don't clear on form reset, so the template remounts them after each submit,
 	// ticked again only when the submit failed.
 	let picked = $derived((form && 'values' in form ? form.values?.collections : null) ?? []);
+	let environmentPicked = $derived(form && 'values' in form ? form.values?.environment === true : false);
 	let access = $state('read');
 	let busy = $state(false);
 	let pendingRevoke = $state<ApiKeyInfo | null>(null);
@@ -148,6 +150,18 @@
 						p class="text-sm text-destructive" '{issues.collections.join(" ")}'
 					}
 				}
+				div class="grid gap-1" {
+					key form {
+						div class="flex items-center gap-2" {
+							Checkbox id="{id}-environment" name=environment checked={environmentPicked} aria-describedby="{id}-environment-hint"
+							Label for="{id}-environment" class="font-normal" '{m.keys_environment_label()}'
+						}
+					}
+					p id="{id}-environment-hint" class="text-sm text-muted-foreground" '{m.keys_environment_warning()}'
+					if issues.environment {
+						p class="text-sm text-destructive" '{issues.environment.join(" ")}'
+					}
+				}
 				div {
 					Button type=submit disabled={busy} '{m.create_key()}'
 				}
@@ -171,6 +185,9 @@
 						TableCell {
 							span class="font-medium" '{key.name}'
 							span class="ms-2 font-mono text-xs text-muted-foreground" dir=ltr '{key.prefix}…'
+							if key.environment {
+								Badge class="ms-2" variant=outline title={m.keys_environment_tip()} '{m.keys_environment_badge()}'
+							}
 						}
 						TableCell '{accessLabel(key.access)}'
 						TableCell class="text-muted-foreground" '{collectionNames(key.collections)}'

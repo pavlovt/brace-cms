@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.30.0
+
+### Minor Changes
+
+- Environment tab in the admin and the environment option on the API keys page.
+
 ## 0.29.0
 
 ### Minor Changes

@@ -395,7 +395,7 @@ and the export. Not built yet, so the phase is not done: settings for the values
 site URL, the "from" address and the like), which the admin would set and brace-cms would apply on top of the config
 and the environment. Today a string, number or JSON flag is only read by the site, never by brace-cms.
 
-## After 1.0: Environment checks
+## After 1.0: Environment checks (done, 0.30)
 
 **Goal:** with QA, QA2, staging and production, know what an instance needs, whether it has it, and
 how it differs from another, without storing a single secret in the CMS. Environment variables stay

@@ -9,6 +9,8 @@ export type ApiKeyInfo = {
 	prefix: string;
 	access: 'read' | 'write';
 	collections: string[] | null;
+	/** May read the status of the environment, and nothing else of the admin's. */
+	environment: boolean;
 	createdAt: string;
 	lastUsedAt: string | null;
 };
@@ -24,6 +26,7 @@ export const actions: Actions = {
 			access: String(form.get('access') ?? 'read'),
 			// nothing checked means every collection
 			collections: collections.length ? collections : null,
+			environment: form.get('environment') === 'on',
 		};
 		const result = await api<ApiKeyInfo & { key: string }>('/api/keys', { method: 'POST', body: values });
 		if (!result.ok) return fail(result.status, { values, issues: result.issues ?? ({} as Issues) });

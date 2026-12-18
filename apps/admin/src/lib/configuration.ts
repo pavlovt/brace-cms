@@ -18,6 +18,8 @@ export const configurationTabs: ConfigurationTab[] = [
 		// whoever may read the flags collection, which exists only when the config has `flags`; changing is checked on the page
 		allowed: (permissions) => Boolean(permissions.collections[flagsSlug]?.read),
 	},
+	// the state of the server, which the API gives admins only
+	{ slug: 'environment', label: () => m.configuration_environment(), allowed: (permissions) => permissions.admin },
 ];
 
 /** The tabs a role may use; none means the section is hidden from it. */

@@ -139,8 +139,11 @@ server out will fail them from anywhere else. The database check is only about t
 
 `GET /api/configuration/environment` says what the running server sees, so a deploy can be checked without a shell.
 It is for admins and for API keys made with `environment: true`; the option opens this route and nothing else, and
-any other key, an editor, or a call without a token is refused (`403`, or `401` without a token). The Environment
-tab in the admin will show the same data.
+any other key, an editor, or a call without a token is refused (`403`, or `401` without a token). The **Environment**
+tab under Configuration in the admin shows the same data, to admins only and read-only: the variables with where each
+is declared, its type, whether it is required or secret and whether it is set, the values the config needs, and the
+effective feature flags. A secret shows "Hidden", never its value or length. In the admin, a key is given the option
+with the checkbox "Allow reading the environment status" on the API keys page.
 
 It returns `{ version, nodeEnv, variables, config, settings }`:
 
