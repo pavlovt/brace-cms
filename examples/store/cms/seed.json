@@ -60,7 +60,8 @@
 					"es": "Cafés de origen y mezclas, tostados por encargo."
 				}
 			},
-			"published": true
+			"published": true,
+			"order": 1
 		},
 		{
 			"collection": "categories",
@@ -79,7 +80,8 @@
 					"es": "Lo necesario para prepararlo en casa."
 				}
 			},
-			"published": true
+			"published": true,
+			"order": 2
 		},
 		{
 			"collection": "categories",
@@ -98,7 +100,8 @@
 					"es": "Cajas y kits, listos para regalar."
 				}
 			},
-			"published": true
+			"published": true,
+			"order": 3
 		},
 		{
 			"collection": "products",
@@ -2629,7 +2632,8 @@
 					"es": "Quiénes somos y cómo tostamos."
 				}
 			},
-			"published": true
+			"published": true,
+			"order": 1
 		},
 		{
 			"collection": "pages",
@@ -2772,7 +2776,8 @@
 					"es": "Cuánto tarda, cuánto cuesta y cómo devolver un pedido."
 				}
 			},
-			"published": true
+			"published": true,
+			"order": 2
 		},
 		{
 			"collection": "pages",
@@ -2831,7 +2836,8 @@
 					"es": "Respuestas a lo que más nos preguntan."
 				}
 			},
-			"published": true
+			"published": true,
+			"order": 3
 		},
 		{
 			"collection": "pages",
@@ -3058,7 +3064,8 @@
 					"es": "Las condiciones de compra en esta tienda."
 				}
 			},
-			"published": true
+			"published": true,
+			"order": 4
 		},
 		{
 			"collection": "pages",
@@ -3207,7 +3214,8 @@
 					"es": "Qué guardamos sobre ti y durante cuánto tiempo."
 				}
 			},
-			"published": true
+			"published": true,
+			"order": 5
 		},
 		{
 			"collection": "pages",
@@ -3266,7 +3274,8 @@
 					"es": "Las pocas cookies que usa este sitio."
 				}
 			},
-			"published": true
+			"published": true,
+			"order": 6
 		},
 		{
 			"collection": "faqs",
@@ -3281,7 +3290,8 @@
 					"es": "Solo vendemos café en grano: el café molido se estropea en pocos días."
 				}
 			},
-			"published": true
+			"published": true,
+			"order": 1
 		},
 		{
 			"collection": "faqs",
@@ -3296,7 +3306,8 @@
 					"es": "Las bolsas se tuestan los lunes y los jueves y salen en menos de cuatro días."
 				}
 			},
-			"published": true
+			"published": true,
+			"order": 2
 		},
 		{
 			"collection": "faqs",
@@ -3311,7 +3322,8 @@
 					"es": "Con tarjeta, en la página segura de Stripe."
 				}
 			},
-			"published": true
+			"published": true,
+			"order": 3
 		},
 		{
 			"collection": "faqs",
@@ -3326,7 +3338,8 @@
 					"es": "Sí, a Alemania, Francia, Italia y Portugal."
 				}
 			},
-			"published": true
+			"published": true,
+			"order": 4
 		},
 		{
 			"collection": "faqs",
@@ -3341,7 +3354,8 @@
 					"es": "Todavía no. Por ahora cada pedido es una compra única."
 				}
 			},
-			"published": true
+			"published": true,
+			"order": 5
 		},
 		{
 			"collection": "faqs",
@@ -3356,7 +3370,8 @@
 					"es": "Sí, a cafés y oficinas. Escríbenos desde la página de contacto."
 				}
 			},
-			"published": true
+			"published": true,
+			"order": 6
 		}
 	],
 	"media": [

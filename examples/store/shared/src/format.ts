@@ -36,3 +36,7 @@ export function stockOf(product: Product, variant?: string): number | null {
 /** Whether nothing can be bought: no stock left, or every variant is sold out. */
 export const soldOut = (product: Product): boolean =>
 	product.variants?.length ? product.variants.every((v) => v.stock === 0) : product.stock === 0;
+
+/** The address of a picture of the CMS, which the browser fetches from the CMS itself (`base` is its public address). */
+export const mediaUrl = (base: string, media: { url: string } | null | undefined): string | undefined =>
+	media ? base.replace(/\/+$/, '') + media.url : undefined;

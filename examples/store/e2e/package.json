@@ -1,0 +1,15 @@
+{
+	"name": "store-e2e",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"test": "playwright test",
+		"check": "tsc -p . --noEmit"
+	},
+	"devDependencies": {
+		"@playwright/test": "~1.65.2",
+		"@store/shared": "workspace:*",
+		"@types/node": "^24.0.0",
+		"typescript": "^5.9.0"
+	}
+}
