@@ -1,27 +1,28 @@
 'use client';
-import { useState, type FormEvent } from 'react';
+import { $derived, $state } from '@re-runes/react';
+import type { FormEvent } from 'react';
 import { cartTotal, checkoutError, checkoutItems, createApi, formatMoney, href, messages, type Locale } from '@store/shared';
-import { cartActions, useCart } from '@/lib/cart';
+import { cart } from '@/lib/cart.rune';
 import { publicCms } from '@/lib/cms';
 
 export function CartView({ locale }: { locale: Locale }) {
 	const t = messages[locale];
-	const lines = useCart();
-	const [email, setEmail] = useState('');
-	const [busy, setBusy] = useState(false);
-	const [problem, setProblem] = useState('');
+	const lines = $derived(cart.lines);
+	let email = $state('');
+	let busy = $state(false);
+	let problem = $state('');
 
 	async function pay(event: FormEvent) {
 		event.preventDefault();
-		setBusy(true);
-		setProblem('');
+		busy = true;
+		problem = '';
 		try {
 			// the CMS reads every price again; the cart sends only what and how many
 			const { url } = await createApi(publicCms).checkout(checkoutItems(lines), locale, email.trim() || undefined);
 			location.href = url;
 		} catch (e) {
-			setProblem(t.cart.errors[checkoutError(e)]);
-			setBusy(false);
+			problem = t.cart.errors[checkoutError(e)];
+			busy = false;
 		}
 	}
 
@@ -76,7 +77,7 @@ export function CartView({ locale }: { locale: Locale }) {
 									onInput={(e) => {
 										// while typing, only a number that makes sense counts: an empty box is not "remove"
 										const n = e.currentTarget.valueAsNumber;
-										if (n >= 1) cartActions.set(line, n);
+										if (n >= 1) cart.set(line, n);
 									}}
 									onBlur={(e) => {
 										e.currentTarget.value = String(line.quantity);
@@ -84,7 +85,7 @@ export function CartView({ locale }: { locale: Locale }) {
 								/>
 							</td>
 							<td>
-								<button className="btn btn--ghost btn--small" type="button" onClick={() => cartActions.set(line, 0)}>
+								<button className="btn btn--ghost btn--small" type="button" onClick={() => cart.set(line, 0)}>
 									{t.cart.remove}
 								</button>
 							</td>
@@ -98,7 +99,9 @@ export function CartView({ locale }: { locale: Locale }) {
 			<div className="cart__actions">
 				<div className="field">
 					<label htmlFor="email">{t.cart.email}</label>
-					<input id="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+					<input id="email" type="email" autoComplete="email" value={email} onChange={(e) => {
+							email = e.target.value;
+						}} />
 					<span className="card__meta">{t.cart.note}</span>
 				</div>
 				<button className="btn" type="submit" disabled={busy}>

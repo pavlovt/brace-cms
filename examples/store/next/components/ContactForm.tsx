@@ -1,26 +1,23 @@
 'use client';
-import { useState, type FormEvent } from 'react';
-import { createApi, messages, type Locale } from '@store/shared';
+import { $state } from '@re-runes/react';
+import type { FormEvent } from 'react';
+import { createApi, type Locale, messages } from '@store/shared';
 import { publicCms } from '@/lib/cms';
 
 export function ContactForm({ locale }: { locale: Locale }) {
 	const t = messages[locale];
-	const [name, setName] = useState('');
-	const [email, setEmail] = useState('');
-	const [message, setMessage] = useState('');
-	const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
+	const form = $state({ name: '', email: '', message: '' });
+	let status = $state<'idle' | 'sending' | 'sent' | 'failed'>('idle');
 
 	async function send(event: FormEvent) {
 		event.preventDefault();
-		setStatus('sending');
+		status = 'sending';
 		try {
-			await createApi(publicCms).sendContact({ name, email, message });
-			setStatus('sent');
-			setName('');
-			setEmail('');
-			setMessage('');
+			await createApi(publicCms).sendContact({ ...form });
+			status = 'sent';
+			Object.assign(form, { name: '', email: '', message: '' });
 		} catch {
-			setStatus('failed');
+			status = 'failed';
 		}
 	}
 
@@ -28,15 +25,44 @@ export function ContactForm({ locale }: { locale: Locale }) {
 		<form onSubmit={send}>
 			<div className="field">
 				<label htmlFor="name">{t.contact.name}</label>
-				<input id="name" name="name" autoComplete="name" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
+				<input
+					id="name"
+					name="name"
+					autoComplete="name"
+					required
+					maxLength={100}
+					value={form.name}
+					onChange={(e) => {
+						form.name = e.target.value;
+					}}
+				/>
 			</div>
 			<div className="field">
 				<label htmlFor="email">{t.contact.email}</label>
-				<input id="email" name="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+				<input
+					id="email"
+					name="email"
+					type="email"
+					autoComplete="email"
+					required
+					value={form.email}
+					onChange={(e) => {
+						form.email = e.target.value;
+					}}
+				/>
 			</div>
 			<div className="field">
 				<label htmlFor="message">{t.contact.message}</label>
-				<textarea id="message" name="message" required maxLength={4000} value={message} onChange={(e) => setMessage(e.target.value)} />
+				<textarea
+					id="message"
+					name="message"
+					required
+					maxLength={4000}
+					value={form.message}
+					onChange={(e) => {
+						form.message = e.target.value;
+					}}
+				/>
 			</div>
 			<button className="btn" type="submit" disabled={status === 'sending'}>
 				{status === 'sending' ? t.contact.sending : t.contact.send}

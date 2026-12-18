@@ -1,24 +1,25 @@
 'use client';
-import { useState, type FormEvent } from 'react';
-import { fill, mediaUrl, messages, soldOut, stockOf, type Locale, type Product } from '@store/shared';
-import { cartActions } from '@/lib/cart';
+import { $derived, $state } from '@re-runes/react';
+import type { FormEvent } from 'react';
+import { fill, type Locale, mediaUrl, messages, type Product, soldOut, stockOf } from '@store/shared';
+import { cart } from '@/lib/cart.rune';
 import { publicCms } from '@/lib/cms';
 
 export function AddToCart({ product, locale }: { product: Product; locale: Locale }) {
 	const t = messages[locale];
 	const variants = product.variants ?? [];
 	// starts on the first size that can be bought
-	const [variant, setVariant] = useState(variants.find((v) => v.stock !== 0)?.name ?? '');
-	const [quantity, setQuantity] = useState(1);
-	const [added, setAdded] = useState(false);
+	let variant = $state(variants.find((v) => v.stock !== 0)?.name ?? '');
+	let quantity = $state(1);
+	let added = $state(false);
 
-	const left = stockOf(product, variant || undefined);
-	const unavailable = soldOut(product) || left === 0;
-	const unit = variants.find((v) => v.name === variant)?.price ?? product.price;
+	const left = $derived(stockOf(product, variant || undefined));
+	const unavailable = $derived(soldOut(product) || left === 0);
+	const unit = $derived(variants.find((v) => v.name === variant)?.price ?? product.price);
 
 	function add(event: FormEvent) {
 		event.preventDefault();
-		cartActions.add(
+		cart.add(
 			{
 				product: product.id,
 				...(variant ? { variant } : {}),
@@ -29,7 +30,7 @@ export function AddToCart({ product, locale }: { product: Product; locale: Local
 			},
 			quantity,
 		);
-		setAdded(true);
+		added = true;
 	}
 
 	return (
@@ -42,8 +43,8 @@ export function AddToCart({ product, locale }: { product: Product; locale: Local
 						name="variant"
 						value={variant}
 						onChange={(e) => {
-							setVariant(e.target.value);
-							setAdded(false);
+							variant = e.target.value;
+							added = false;
 						}}
 					>
 						{variants.map((v) => (
@@ -64,7 +65,9 @@ export function AddToCart({ product, locale }: { product: Product; locale: Local
 						min={1}
 						max={left ?? 99}
 						value={quantity}
-						onChange={(e) => setQuantity(Math.max(1, Math.floor(e.target.valueAsNumber) || 1))}
+						onChange={(e) => {
+							quantity = Math.max(1, Math.floor(e.target.valueAsNumber) || 1);
+						}}
 					/>
 				</div>
 				<button className="btn" type="submit" disabled={unavailable}>

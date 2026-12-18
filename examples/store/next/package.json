@@ -12,7 +12,8 @@
 		"@store/shared": "workspace:*",
 		"next": "latest",
 		"react": "latest",
-		"react-dom": "latest"
+		"react-dom": "latest",
+		"@re-runes/react": "link:../../../../small/re-runes/packages/react"
 	},
 	"devDependencies": {
 		"@types/node": "^24.0.0",

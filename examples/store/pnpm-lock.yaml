@@ -86,6 +86,9 @@ importers:
 
   next:
     dependencies:
+      '@re-runes/react':
+        specifier: link:../../../../small/re-runes/packages/react
+        version: link:../../../../small/re-runes/packages/react
       '@store/shared':
         specifier: workspace:*
         version: link:../shared

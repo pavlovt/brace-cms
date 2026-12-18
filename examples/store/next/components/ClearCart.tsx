@@ -1,9 +1,9 @@
 'use client';
-import { useEffect } from 'react';
-import { cartActions } from '@/lib/cart';
+import { $effect } from '@re-runes/react';
+import { cart } from '@/lib/cart.rune';
 
 /** The payment is done (the order is made from Stripe's webhook, not from here): the cart has served its purpose. */
 export function ClearCart() {
-	useEffect(() => cartActions.clear(), []);
+	$effect(() => cart.clear());
 	return null;
 }
