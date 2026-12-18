@@ -1,0 +1,14 @@
+{
+	"name": "store-cms",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "brace-cms dev --port 4000",
+		"start": "brace-cms start --port 4000",
+		"seed": "node seed.mjs",
+		"types": "brace-cms types --out ../shared/src/cms-types.ts"
+	},
+	"dependencies": {
+		"@brace-cms/cms": "link:../../../packages/brace-cms"
+	}
+}

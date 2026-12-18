@@ -1,0 +1,8 @@
+packages:
+  - cms
+  - shared
+  - e2e
+  - sveltekit
+  - next
+  - nuxt
+  - angular

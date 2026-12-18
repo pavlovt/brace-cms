@@ -1,0 +1,3611 @@
+{
+	"entries": [
+		{
+			"collection": "settings",
+			"data": {
+				"siteName": {
+					"en": "Brisa Coffee Roasters",
+					"es": "Brisa Tostadores de Café"
+				},
+				"tagline": {
+					"en": "Small-batch coffee, roasted every week.",
+					"es": "Café de lotes pequeños, tostado cada semana."
+				},
+				"contactEmail": "hello@brisa.example",
+				"shippingNote": {
+					"en": "Free shipping in Spain on orders over €40.",
+					"es": "Envío gratis en España en pedidos de más de 40 €."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "authors",
+			"id": "ana",
+			"data": {
+				"name": "Ana Ruiz",
+				"bio": {
+					"en": "Head roaster. Writes about roasting and brewing.",
+					"es": "Maestra tostadora. Escribe sobre tueste y preparación."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "authors",
+			"id": "marcos",
+			"data": {
+				"name": "Marcos Vidal",
+				"bio": {
+					"en": "Buys our coffee and visits the farms.",
+					"es": "Compra nuestro café y visita las fincas."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "categories",
+			"id": "beans",
+			"data": {
+				"name": {
+					"en": "Coffee beans",
+					"es": "Café en grano"
+				},
+				"slug": {
+					"en": "coffee-beans",
+					"es": "cafe-en-grano"
+				},
+				"description": {
+					"en": "Single origins and blends, roasted to order.",
+					"es": "Cafés de origen y mezclas, tostados por encargo."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "categories",
+			"id": "equipment",
+			"data": {
+				"name": {
+					"en": "Equipment",
+					"es": "Equipamiento"
+				},
+				"slug": {
+					"en": "equipment",
+					"es": "equipamiento"
+				},
+				"description": {
+					"en": "What you need to brew at home.",
+					"es": "Lo necesario para prepararlo en casa."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "categories",
+			"id": "gifts",
+			"data": {
+				"name": {
+					"en": "Gifts",
+					"es": "Regalos"
+				},
+				"slug": {
+					"en": "gifts",
+					"es": "regalos"
+				},
+				"description": {
+					"en": "Boxes and kits, ready to give.",
+					"es": "Cajas y kits, listos para regalar."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "products",
+			"id": "ethiopia",
+			"data": {
+				"title": {
+					"en": "Ethiopia Yirgacheffe",
+					"es": "Etiopía Yirgacheffe"
+				},
+				"slug": {
+					"en": "ethiopia-yirgacheffe",
+					"es": "etiopia-yirgacheffe"
+				},
+				"summary": {
+					"en": "Jasmine, lemon and peach. A bright, tea-like coffee.",
+					"es": "Jazmín, limón y melocotón. Un café brillante, casi un té."
+				},
+				"description": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Jasmine, lemon and peach. A bright, tea-like coffee. Roasted in small batches and sent within days of roasting."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 3
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "How to brew it"
+									}
+								]
+							},
+							{
+								"type": "bulletList",
+								"content": [
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Filter: 60 g per litre, water at 94 °C"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Espresso: 18 g in, 36 g out in about 28 seconds"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Jazmín, limón y melocotón. Un café brillante, casi un té. Tostado en lotes pequeños y enviado a los pocos días del tueste."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 3
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "Cómo prepararlo"
+									}
+								]
+							},
+							{
+								"type": "bulletList",
+								"content": [
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Filtro: 60 g por litro, agua a 94 °C"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Espresso: 18 g de café, 36 g de bebida en unos 28 segundos"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					}
+				},
+				"image": "img-ethiopia",
+				"category": "beans",
+				"featured": true,
+				"price": {
+					"amount": 1290,
+					"currency": "EUR"
+				},
+				"sku": "BEAN-ETHIOPIA",
+				"variants": [
+					{
+						"name": "250 g",
+						"sku": "BEAN-ETHIOPIA-250",
+						"price": {
+							"amount": 1290,
+							"currency": "EUR"
+						},
+						"stock": 40
+					},
+					{
+						"name": "1 kg",
+						"sku": "BEAN-ETHIOPIA-1000",
+						"price": {
+							"amount": 4200,
+							"currency": "EUR"
+						},
+						"stock": 12
+					}
+				],
+				"seoTitle": {
+					"en": "Ethiopia Yirgacheffe",
+					"es": "Etiopía Yirgacheffe"
+				},
+				"seoDescription": {
+					"en": "Jasmine, lemon and peach. A bright, tea-like coffee.",
+					"es": "Jazmín, limón y melocotón. Un café brillante, casi un té."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "products",
+			"id": "colombia",
+			"data": {
+				"title": {
+					"en": "Colombia Huila",
+					"es": "Colombia Huila"
+				},
+				"slug": {
+					"en": "colombia-huila",
+					"es": "colombia-huila"
+				},
+				"summary": {
+					"en": "Red apple, caramel and milk chocolate. Sweet and balanced.",
+					"es": "Manzana roja, caramelo y chocolate con leche. Dulce y equilibrado."
+				},
+				"description": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Red apple, caramel and milk chocolate. Sweet and balanced. Roasted in small batches and sent within days of roasting."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 3
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "How to brew it"
+									}
+								]
+							},
+							{
+								"type": "bulletList",
+								"content": [
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Filter: 60 g per litre, water at 94 °C"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Espresso: 18 g in, 36 g out in about 28 seconds"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Manzana roja, caramelo y chocolate con leche. Dulce y equilibrado. Tostado en lotes pequeños y enviado a los pocos días del tueste."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 3
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "Cómo prepararlo"
+									}
+								]
+							},
+							{
+								"type": "bulletList",
+								"content": [
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Filtro: 60 g por litro, agua a 94 °C"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Espresso: 18 g de café, 36 g de bebida en unos 28 segundos"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					}
+				},
+				"image": "img-colombia",
+				"category": "beans",
+				"featured": true,
+				"price": {
+					"amount": 1190,
+					"currency": "EUR"
+				},
+				"sku": "BEAN-COLOMBIA",
+				"variants": [
+					{
+						"name": "250 g",
+						"sku": "BEAN-COLOMBIA-250",
+						"price": {
+							"amount": 1190,
+							"currency": "EUR"
+						},
+						"stock": 40
+					},
+					{
+						"name": "1 kg",
+						"sku": "BEAN-COLOMBIA-1000",
+						"price": {
+							"amount": 3900,
+							"currency": "EUR"
+						},
+						"stock": 20
+					}
+				],
+				"seoTitle": {
+					"en": "Colombia Huila",
+					"es": "Colombia Huila"
+				},
+				"seoDescription": {
+					"en": "Red apple, caramel and milk chocolate. Sweet and balanced.",
+					"es": "Manzana roja, caramelo y chocolate con leche. Dulce y equilibrado."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "products",
+			"id": "brazil",
+			"data": {
+				"title": {
+					"en": "Brazil Santos",
+					"es": "Brasil Santos"
+				},
+				"slug": {
+					"en": "brazil-santos",
+					"es": "brasil-santos"
+				},
+				"summary": {
+					"en": "Hazelnut, cocoa and a creamy body. Made for espresso.",
+					"es": "Avellana, cacao y cuerpo cremoso. Pensado para espresso."
+				},
+				"description": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Hazelnut, cocoa and a creamy body. Made for espresso. Roasted in small batches and sent within days of roasting."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 3
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "How to brew it"
+									}
+								]
+							},
+							{
+								"type": "bulletList",
+								"content": [
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Filter: 60 g per litre, water at 94 °C"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Espresso: 18 g in, 36 g out in about 28 seconds"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Avellana, cacao y cuerpo cremoso. Pensado para espresso. Tostado en lotes pequeños y enviado a los pocos días del tueste."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 3
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "Cómo prepararlo"
+									}
+								]
+							},
+							{
+								"type": "bulletList",
+								"content": [
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Filtro: 60 g por litro, agua a 94 °C"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Espresso: 18 g de café, 36 g de bebida en unos 28 segundos"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					}
+				},
+				"image": "img-brazil",
+				"category": "beans",
+				"featured": false,
+				"price": {
+					"amount": 990,
+					"currency": "EUR"
+				},
+				"sku": "BEAN-BRAZIL",
+				"variants": [
+					{
+						"name": "250 g",
+						"sku": "BEAN-BRAZIL-250",
+						"price": {
+							"amount": 990,
+							"currency": "EUR"
+						},
+						"stock": 40
+					},
+					{
+						"name": "1 kg",
+						"sku": "BEAN-BRAZIL-1000",
+						"price": {
+							"amount": 3200,
+							"currency": "EUR"
+						},
+						"stock": 25
+					}
+				],
+				"seoTitle": {
+					"en": "Brazil Santos",
+					"es": "Brasil Santos"
+				},
+				"seoDescription": {
+					"en": "Hazelnut, cocoa and a creamy body. Made for espresso.",
+					"es": "Avellana, cacao y cuerpo cremoso. Pensado para espresso."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "products",
+			"id": "kenya",
+			"data": {
+				"title": {
+					"en": "Kenya AA",
+					"es": "Kenia AA"
+				},
+				"slug": {
+					"en": "kenya-aa",
+					"es": "kenia-aa"
+				},
+				"summary": {
+					"en": "Blackcurrant, grapefruit and a juicy finish.",
+					"es": "Grosella negra, pomelo y un final jugoso."
+				},
+				"description": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Blackcurrant, grapefruit and a juicy finish. Roasted in small batches and sent within days of roasting."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 3
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "How to brew it"
+									}
+								]
+							},
+							{
+								"type": "bulletList",
+								"content": [
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Filter: 60 g per litre, water at 94 °C"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Espresso: 18 g in, 36 g out in about 28 seconds"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Grosella negra, pomelo y un final jugoso. Tostado en lotes pequeños y enviado a los pocos días del tueste."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 3
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "Cómo prepararlo"
+									}
+								]
+							},
+							{
+								"type": "bulletList",
+								"content": [
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Filtro: 60 g por litro, agua a 94 °C"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Espresso: 18 g de café, 36 g de bebida en unos 28 segundos"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					}
+				},
+				"image": "img-kenya",
+				"category": "beans",
+				"featured": false,
+				"price": {
+					"amount": 1390,
+					"currency": "EUR"
+				},
+				"sku": "BEAN-KENYA",
+				"variants": [
+					{
+						"name": "250 g",
+						"sku": "BEAN-KENYA-250",
+						"price": {
+							"amount": 1390,
+							"currency": "EUR"
+						},
+						"stock": 40
+					},
+					{
+						"name": "1 kg",
+						"sku": "BEAN-KENYA-1000",
+						"price": {
+							"amount": 4500,
+							"currency": "EUR"
+						},
+						"stock": 0
+					}
+				],
+				"seoTitle": {
+					"en": "Kenya AA",
+					"es": "Kenia AA"
+				},
+				"seoDescription": {
+					"en": "Blackcurrant, grapefruit and a juicy finish.",
+					"es": "Grosella negra, pomelo y un final jugoso."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "products",
+			"id": "house",
+			"data": {
+				"title": {
+					"en": "House Espresso Blend",
+					"es": "Mezcla espresso de la casa"
+				},
+				"slug": {
+					"en": "house-espresso-blend",
+					"es": "mezcla-espresso-de-la-casa"
+				},
+				"summary": {
+					"en": "Dark chocolate, toasted almond and orange peel. Our everyday espresso.",
+					"es": "Chocolate negro, almendra tostada y piel de naranja. Nuestro espresso de cada día."
+				},
+				"description": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Dark chocolate, toasted almond and orange peel. Our everyday espresso. Roasted in small batches and sent within days of roasting."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 3
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "How to brew it"
+									}
+								]
+							},
+							{
+								"type": "bulletList",
+								"content": [
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Filter: 60 g per litre, water at 94 °C"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Espresso: 18 g in, 36 g out in about 28 seconds"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Chocolate negro, almendra tostada y piel de naranja. Nuestro espresso de cada día. Tostado en lotes pequeños y enviado a los pocos días del tueste."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 3
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "Cómo prepararlo"
+									}
+								]
+							},
+							{
+								"type": "bulletList",
+								"content": [
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Filtro: 60 g por litro, agua a 94 °C"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Espresso: 18 g de café, 36 g de bebida en unos 28 segundos"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					}
+				},
+				"image": "img-house",
+				"category": "beans",
+				"featured": true,
+				"price": {
+					"amount": 1090,
+					"currency": "EUR"
+				},
+				"sku": "BEAN-HOUSE",
+				"variants": [
+					{
+						"name": "250 g",
+						"sku": "BEAN-HOUSE-250",
+						"price": {
+							"amount": 1090,
+							"currency": "EUR"
+						},
+						"stock": 40
+					},
+					{
+						"name": "1 kg",
+						"sku": "BEAN-HOUSE-1000",
+						"price": {
+							"amount": 3500,
+							"currency": "EUR"
+						},
+						"stock": 18
+					}
+				],
+				"seoTitle": {
+					"en": "House Espresso Blend",
+					"es": "Mezcla espresso de la casa"
+				},
+				"seoDescription": {
+					"en": "Dark chocolate, toasted almond and orange peel. Our everyday espresso.",
+					"es": "Chocolate negro, almendra tostada y piel de naranja. Nuestro espresso de cada día."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "products",
+			"id": "decaf",
+			"data": {
+				"title": {
+					"en": "Decaf Colombia",
+					"es": "Colombia descafeinado"
+				},
+				"slug": {
+					"en": "decaf-colombia",
+					"es": "colombia-descafeinado"
+				},
+				"summary": {
+					"en": "Caramel and red fruit, decaffeinated with sugarcane. Nothing missing but the caffeine.",
+					"es": "Caramelo y fruta roja, descafeinado con caña de azúcar. Solo le falta la cafeína."
+				},
+				"description": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Caramel and red fruit, decaffeinated with sugarcane. Nothing missing but the caffeine. Roasted in small batches and sent within days of roasting."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 3
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "How to brew it"
+									}
+								]
+							},
+							{
+								"type": "bulletList",
+								"content": [
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Filter: 60 g per litre, water at 94 °C"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Espresso: 18 g in, 36 g out in about 28 seconds"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Caramelo y fruta roja, descafeinado con caña de azúcar. Solo le falta la cafeína. Tostado en lotes pequeños y enviado a los pocos días del tueste."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 3
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "Cómo prepararlo"
+									}
+								]
+							},
+							{
+								"type": "bulletList",
+								"content": [
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Filtro: 60 g por litro, agua a 94 °C"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Espresso: 18 g de café, 36 g de bebida en unos 28 segundos"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					}
+				},
+				"image": "img-decaf",
+				"category": "beans",
+				"featured": false,
+				"price": {
+					"amount": 1190,
+					"currency": "EUR"
+				},
+				"sku": "BEAN-DECAF",
+				"variants": [
+					{
+						"name": "250 g",
+						"sku": "BEAN-DECAF-250",
+						"price": {
+							"amount": 1190,
+							"currency": "EUR"
+						},
+						"stock": 40
+					},
+					{
+						"name": "1 kg",
+						"sku": "BEAN-DECAF-1000",
+						"price": {
+							"amount": 3800,
+							"currency": "EUR"
+						},
+						"stock": 10
+					}
+				],
+				"seoTitle": {
+					"en": "Decaf Colombia",
+					"es": "Colombia descafeinado"
+				},
+				"seoDescription": {
+					"en": "Caramel and red fruit, decaffeinated with sugarcane. Nothing missing but the caffeine.",
+					"es": "Caramelo y fruta roja, descafeinado con caña de azúcar. Solo le falta la cafeína."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "products",
+			"id": "dripper",
+			"data": {
+				"title": {
+					"en": "Ceramic pour-over dripper",
+					"es": "Cafetera de goteo de cerámica"
+				},
+				"slug": {
+					"en": "ceramic-pour-over-dripper",
+					"es": "cafetera-de-goteo-de-ceramica"
+				},
+				"summary": {
+					"en": "A cone dripper that keeps the heat. Fits one or two cups.",
+					"es": "Un cono de goteo que mantiene el calor. Para una o dos tazas."
+				},
+				"description": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "A cone dripper that keeps the heat. Fits one or two cups."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Ships in two working days from our workshop in Valencia."
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Un cono de goteo que mantiene el calor. Para una o dos tazas."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Sale de nuestro taller de Valencia en dos días laborables."
+									}
+								]
+							}
+						]
+					}
+				},
+				"image": "img-dripper",
+				"category": "equipment",
+				"featured": false,
+				"price": {
+					"amount": 2400,
+					"currency": "EUR"
+				},
+				"sku": "DRIPPER",
+				"stock": 40,
+				"seoTitle": {
+					"en": "Ceramic pour-over dripper",
+					"es": "Cafetera de goteo de cerámica"
+				},
+				"seoDescription": {
+					"en": "A cone dripper that keeps the heat. Fits one or two cups.",
+					"es": "Un cono de goteo que mantiene el calor. Para una o dos tazas."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "products",
+			"id": "kettle",
+			"data": {
+				"title": {
+					"en": "Gooseneck kettle",
+					"es": "Hervidor de cuello de cisne"
+				},
+				"slug": {
+					"en": "gooseneck-kettle",
+					"es": "hervidor-de-cuello-de-cisne"
+				},
+				"summary": {
+					"en": "A slim spout for a slow, even pour. 0.9 litres, stainless steel.",
+					"es": "Un pico fino para un vertido lento y uniforme. 0,9 litros, acero inoxidable."
+				},
+				"description": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "A slim spout for a slow, even pour. 0.9 litres, stainless steel."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Ships in two working days from our workshop in Valencia."
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Un pico fino para un vertido lento y uniforme. 0,9 litros, acero inoxidable."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Sale de nuestro taller de Valencia en dos días laborables."
+									}
+								]
+							}
+						]
+					}
+				},
+				"image": "img-kettle",
+				"category": "equipment",
+				"featured": true,
+				"price": {
+					"amount": 4900,
+					"currency": "EUR"
+				},
+				"sku": "KETTLE",
+				"stock": 15,
+				"seoTitle": {
+					"en": "Gooseneck kettle",
+					"es": "Hervidor de cuello de cisne"
+				},
+				"seoDescription": {
+					"en": "A slim spout for a slow, even pour. 0.9 litres, stainless steel.",
+					"es": "Un pico fino para un vertido lento y uniforme. 0,9 litros, acero inoxidable."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "products",
+			"id": "grinder",
+			"data": {
+				"title": {
+					"en": "Hand grinder",
+					"es": "Molinillo manual"
+				},
+				"slug": {
+					"en": "hand-grinder",
+					"es": "molinillo-manual"
+				},
+				"summary": {
+					"en": "Steel burrs and 30 grind settings, from espresso to French press.",
+					"es": "Muelas de acero y 30 puntos de molienda, del espresso a la prensa francesa."
+				},
+				"description": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Steel burrs and 30 grind settings, from espresso to French press."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Ships in two working days from our workshop in Valencia."
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Muelas de acero y 30 puntos de molienda, del espresso a la prensa francesa."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Sale de nuestro taller de Valencia en dos días laborables."
+									}
+								]
+							}
+						]
+					}
+				},
+				"image": "img-grinder",
+				"category": "equipment",
+				"featured": false,
+				"price": {
+					"amount": 5900,
+					"currency": "EUR"
+				},
+				"sku": "GRINDER",
+				"stock": 8,
+				"seoTitle": {
+					"en": "Hand grinder",
+					"es": "Molinillo manual"
+				},
+				"seoDescription": {
+					"en": "Steel burrs and 30 grind settings, from espresso to French press.",
+					"es": "Muelas de acero y 30 puntos de molienda, del espresso a la prensa francesa."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "products",
+			"id": "filters",
+			"data": {
+				"title": {
+					"en": "Paper filters (100)",
+					"es": "Filtros de papel (100)"
+				},
+				"slug": {
+					"en": "paper-filters-100",
+					"es": "filtros-de-papel-100"
+				},
+				"summary": {
+					"en": "Unbleached filters for the dripper, 100 in a box.",
+					"es": "Filtros sin blanquear para la cafetera de goteo, 100 por caja."
+				},
+				"description": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Unbleached filters for the dripper, 100 in a box."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Ships in two working days from our workshop in Valencia."
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Filtros sin blanquear para la cafetera de goteo, 100 por caja."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Sale de nuestro taller de Valencia en dos días laborables."
+									}
+								]
+							}
+						]
+					}
+				},
+				"image": "img-filters",
+				"category": "equipment",
+				"featured": false,
+				"price": {
+					"amount": 590,
+					"currency": "EUR"
+				},
+				"sku": "FILTERS",
+				"stock": 200,
+				"seoTitle": {
+					"en": "Paper filters (100)",
+					"es": "Filtros de papel (100)"
+				},
+				"seoDescription": {
+					"en": "Unbleached filters for the dripper, 100 in a box.",
+					"es": "Filtros sin blanquear para la cafetera de goteo, 100 por caja."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "products",
+			"id": "mug",
+			"data": {
+				"title": {
+					"en": "Enamel mug",
+					"es": "Taza esmaltada"
+				},
+				"slug": {
+					"en": "enamel-mug",
+					"es": "taza-esmaltada"
+				},
+				"summary": {
+					"en": "A light enamel mug with our logo. 300 ml.",
+					"es": "Una taza esmaltada y ligera con nuestro logotipo. 300 ml."
+				},
+				"description": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "A light enamel mug with our logo. 300 ml."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Ships in two working days from our workshop in Valencia."
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Una taza esmaltada y ligera con nuestro logotipo. 300 ml."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Sale de nuestro taller de Valencia en dos días laborables."
+									}
+								]
+							}
+						]
+					}
+				},
+				"image": "img-mug",
+				"category": "equipment",
+				"featured": false,
+				"price": {
+					"amount": 1500,
+					"currency": "EUR"
+				},
+				"sku": "MUG",
+				"stock": 25,
+				"seoTitle": {
+					"en": "Enamel mug",
+					"es": "Taza esmaltada"
+				},
+				"seoDescription": {
+					"en": "A light enamel mug with our logo. 300 ml.",
+					"es": "Una taza esmaltada y ligera con nuestro logotipo. 300 ml."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "products",
+			"id": "tasting-box",
+			"data": {
+				"title": {
+					"en": "Tasting box",
+					"es": "Caja de degustación"
+				},
+				"slug": {
+					"en": "tasting-box",
+					"es": "caja-de-degustacion"
+				},
+				"summary": {
+					"en": "Four 100 g bags of our single origins, with tasting notes.",
+					"es": "Cuatro bolsas de 100 g de nuestros cafés de origen, con notas de cata."
+				},
+				"description": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Four 100 g bags of our single origins, with tasting notes."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Ships in two working days from our workshop in Valencia."
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Cuatro bolsas de 100 g de nuestros cafés de origen, con notas de cata."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Sale de nuestro taller de Valencia en dos días laborables."
+									}
+								]
+							}
+						]
+					}
+				},
+				"image": "img-tasting-box",
+				"category": "gifts",
+				"featured": true,
+				"price": {
+					"amount": 3400,
+					"currency": "EUR"
+				},
+				"sku": "TASTING-BOX",
+				"stock": 30,
+				"seoTitle": {
+					"en": "Tasting box",
+					"es": "Caja de degustación"
+				},
+				"seoDescription": {
+					"en": "Four 100 g bags of our single origins, with tasting notes.",
+					"es": "Cuatro bolsas de 100 g de nuestros cafés de origen, con notas de cata."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "products",
+			"id": "starter-kit",
+			"data": {
+				"title": {
+					"en": "Home brewing starter kit",
+					"es": "Kit de inicio para preparar café en casa"
+				},
+				"slug": {
+					"en": "home-brewing-starter-kit",
+					"es": "kit-de-inicio-para-preparar-cafe-en-casa"
+				},
+				"summary": {
+					"en": "Dripper, filters, a 250 g bag of coffee and a mug.",
+					"es": "Cafetera de goteo, filtros, una bolsa de 250 g de café y una taza."
+				},
+				"description": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Dripper, filters, a 250 g bag of coffee and a mug."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Ships in two working days from our workshop in Valencia."
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Cafetera de goteo, filtros, una bolsa de 250 g de café y una taza."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Sale de nuestro taller de Valencia en dos días laborables."
+									}
+								]
+							}
+						]
+					}
+				},
+				"image": "img-starter-kit",
+				"category": "gifts",
+				"featured": false,
+				"price": {
+					"amount": 8900,
+					"currency": "EUR"
+				},
+				"sku": "STARTER-KIT",
+				"stock": 10,
+				"seoTitle": {
+					"en": "Home brewing starter kit",
+					"es": "Kit de inicio para preparar café en casa"
+				},
+				"seoDescription": {
+					"en": "Dripper, filters, a 250 g bag of coffee and a mug.",
+					"es": "Cafetera de goteo, filtros, una bolsa de 250 g de café y una taza."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"id": "pour-over",
+			"data": {
+				"title": {
+					"en": "How to brew better pour-over at home",
+					"es": "Cómo preparar mejor el café de filtro en casa"
+				},
+				"slug": {
+					"en": "better-pour-over-at-home",
+					"es": "mejor-cafe-de-filtro-en-casa"
+				},
+				"excerpt": {
+					"en": "Four small changes that make a bigger difference than any new gadget.",
+					"es": "Cuatro pequeños cambios que importan más que cualquier gadget nuevo."
+				},
+				"body": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Most bad filter coffee comes from the same few things: stale beans, water that is too hot, a grind that is too fine and a pour that is too fast."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 2
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "Start with the beans"
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Buy whole beans roasted in the last month and grind them just before you brew. A hand grinder is enough."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 2
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "Then the water"
+									}
+								]
+							},
+							{
+								"type": "bulletList",
+								"content": [
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Use filtered water if yours is hard"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Aim for 94 °C: let the kettle rest for 30 seconds"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Weigh the coffee: 60 g per litre is a good start"
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Pour in slow circles, in three or four pours, and be done in about three minutes."
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Casi todo el mal café de filtro viene de lo mismo: granos viejos, agua demasiado caliente, molienda demasiado fina y un vertido demasiado rápido."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 2
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "Empieza por los granos"
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Compra café en grano tostado en el último mes y muélelo justo antes de prepararlo. Un molinillo manual es suficiente."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 2
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "Después, el agua"
+									}
+								]
+							},
+							{
+								"type": "bulletList",
+								"content": [
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Usa agua filtrada si la tuya es dura"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Busca los 94 °C: deja reposar el hervidor 30 segundos"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Pesa el café: 60 g por litro es un buen punto de partida"
+													}
+												]
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Vierte en círculos lentos, en tres o cuatro tandas, y termina en unos tres minutos."
+									}
+								]
+							}
+						]
+					}
+				},
+				"cover": "img-post-pour-over",
+				"publishedOn": "2026-11-20",
+				"author": "ana",
+				"products": [
+					"dripper",
+					"kettle",
+					"filters",
+					"grinder"
+				],
+				"featured": true,
+				"seoTitle": {
+					"en": "How to brew better pour-over at home",
+					"es": "Cómo preparar mejor el café de filtro en casa"
+				},
+				"seoDescription": {
+					"en": "Four small changes that make a bigger difference than any new gadget.",
+					"es": "Cuatro pequeños cambios que importan más que cualquier gadget nuevo."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"id": "huila",
+			"data": {
+				"title": {
+					"en": "Meet the farm behind our Huila",
+					"es": "Conoce la finca de nuestro Huila"
+				},
+				"slug": {
+					"en": "meet-the-farm-behind-our-huila",
+					"es": "conoce-la-finca-de-nuestro-huila"
+				},
+				"excerpt": {
+					"en": "A week at 1,700 metres, with the family that grows our Colombian coffee.",
+					"es": "Una semana a 1.700 metros con la familia que cultiva nuestro café colombiano."
+				},
+				"body": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "The farm is small: eleven hectares on a steep hill, picked by hand by the same families every year."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "We pay above the market price, and we agree it before the harvest, so the family can plan."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "This year’s lot is on the shop now, with notes of red apple and caramel."
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "La finca es pequeña: once hectáreas en una ladera empinada, recolectadas a mano por las mismas familias cada año."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Pagamos por encima del precio de mercado, y lo acordamos antes de la cosecha para que la familia pueda planificar."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "El lote de este año ya está en la tienda, con notas de manzana roja y caramelo."
+									}
+								]
+							}
+						]
+					}
+				},
+				"cover": "img-post-huila",
+				"publishedOn": "2026-10-30",
+				"author": "marcos",
+				"products": [
+					"colombia"
+				],
+				"featured": true,
+				"seoTitle": {
+					"en": "Meet the farm behind our Huila",
+					"es": "Conoce la finca de nuestro Huila"
+				},
+				"seoDescription": {
+					"en": "A week at 1,700 metres, with the family that grows our Colombian coffee.",
+					"es": "Una semana a 1.700 metros con la familia que cultiva nuestro café colombiano."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"id": "roast",
+			"data": {
+				"title": {
+					"en": "Light, medium or dark: choosing a roast",
+					"es": "Tueste claro, medio u oscuro: cómo elegir"
+				},
+				"slug": {
+					"en": "light-medium-or-dark-choosing-a-roast",
+					"es": "tueste-claro-medio-u-oscuro-como-elegir"
+				},
+				"excerpt": {
+					"en": "What the roast does to the taste, and which one suits the way you brew.",
+					"es": "Qué hace el tueste con el sabor, y cuál va mejor con tu forma de prepararlo."
+				},
+				"body": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "A light roast keeps the fruit and the acidity of the bean. A dark roast trades them for body and bitterness."
+									}
+								]
+							},
+							{
+								"type": "bulletList",
+								"content": [
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Light: filter, with fruity and floral coffees"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Medium: anything, a safe choice"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Dark: espresso with milk"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Un tueste claro conserva la fruta y la acidez del grano. Uno oscuro las cambia por cuerpo y amargor."
+									}
+								]
+							},
+							{
+								"type": "bulletList",
+								"content": [
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Claro: filtro, con cafés frutales y florales"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Medio: para todo, una elección segura"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Oscuro: espresso con leche"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					}
+				},
+				"cover": "img-post-roast",
+				"publishedOn": "2026-10-12",
+				"author": "ana",
+				"products": [
+					"ethiopia",
+					"house"
+				],
+				"featured": false,
+				"seoTitle": {
+					"en": "Light, medium or dark: choosing a roast",
+					"es": "Tueste claro, medio u oscuro: cómo elegir"
+				},
+				"seoDescription": {
+					"en": "What the roast does to the taste, and which one suits the way you brew.",
+					"es": "Qué hace el tueste con el sabor, y cuál va mejor con tu forma de prepararlo."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"id": "batches",
+			"data": {
+				"title": {
+					"en": "Why we roast in small batches",
+					"es": "Por qué tostamos en lotes pequeños"
+				},
+				"slug": {
+					"en": "why-we-roast-in-small-batches",
+					"es": "por-que-tostamos-en-lotes-pequenos"
+				},
+				"excerpt": {
+					"en": "Fifteen kilos at a time, and what that means for the cup.",
+					"es": "Quince kilos cada vez, y qué significa eso para la taza."
+				},
+				"body": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Our roaster holds fifteen kilos. We roast on Monday and Thursday, and a bag leaves the workshop within four days of roasting."
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Nuestra tostadora admite quince kilos. Tostamos los lunes y los jueves, y una bolsa sale del taller en menos de cuatro días desde el tueste."
+									}
+								]
+							}
+						]
+					}
+				},
+				"cover": "img-post-batches",
+				"publishedOn": "2026-09-18",
+				"author": "ana",
+				"products": [
+					"house"
+				],
+				"featured": false,
+				"seoTitle": {
+					"en": "Why we roast in small batches",
+					"es": "Por qué tostamos en lotes pequeños"
+				},
+				"seoDescription": {
+					"en": "Fifteen kilos at a time, and what that means for the cup.",
+					"es": "Quince kilos cada vez, y qué significa eso para la taza."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"id": "storage",
+			"data": {
+				"title": {
+					"en": "A guide to storing coffee",
+					"es": "Guía para conservar el café"
+				},
+				"slug": {
+					"en": "a-guide-to-storing-coffee",
+					"es": "guia-para-conservar-el-cafe"
+				},
+				"excerpt": {
+					"en": "Keep it dry, dark and out of the fridge.",
+					"es": "Mantenlo seco, a oscuras y fuera de la nevera."
+				},
+				"body": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Air, light, heat and moisture make coffee stale. Keep the bag closed, in a cupboard, and use it within six weeks."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Do not keep it in the fridge: it takes up smells and moisture."
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "El aire, la luz, el calor y la humedad estropean el café. Mantén la bolsa cerrada, en un armario, y consúmela en seis semanas."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "No lo guardes en la nevera: absorbe olores y humedad."
+									}
+								]
+							}
+						]
+					}
+				},
+				"cover": "img-post-storage",
+				"publishedOn": "2026-08-25",
+				"author": "marcos",
+				"products": [
+					"mug"
+				],
+				"featured": false,
+				"seoTitle": {
+					"en": "A guide to storing coffee",
+					"es": "Guía para conservar el café"
+				},
+				"seoDescription": {
+					"en": "Keep it dry, dark and out of the fridge.",
+					"es": "Mantenlo seco, a oscuras y fuera de la nevera."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "posts",
+			"id": "box",
+			"data": {
+				"title": {
+					"en": "New: the tasting box",
+					"es": "Novedad: la caja de degustación"
+				},
+				"slug": {
+					"en": "new-the-tasting-box",
+					"es": "novedad-la-caja-de-degustacion"
+				},
+				"excerpt": {
+					"en": "Four origins in one box, with a card for each.",
+					"es": "Cuatro orígenes en una caja, con una tarjeta para cada uno."
+				},
+				"body": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "The tasting box holds four 100 g bags, each with a card that says where it grew and what to look for in the cup."
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "La caja de degustación contiene cuatro bolsas de 100 g, cada una con una tarjeta que explica dónde creció y qué buscar en la taza."
+									}
+								]
+							}
+						]
+					}
+				},
+				"cover": "img-post-box",
+				"publishedOn": "2026-07-10",
+				"author": "marcos",
+				"products": [
+					"tasting-box",
+					"ethiopia",
+					"colombia"
+				],
+				"featured": false,
+				"seoTitle": {
+					"en": "New: the tasting box",
+					"es": "Novedad: la caja de degustación"
+				},
+				"seoDescription": {
+					"en": "Four origins in one box, with a card for each.",
+					"es": "Cuatro orígenes en una caja, con una tarjeta para cada uno."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "pages",
+			"id": "about",
+			"data": {
+				"title": {
+					"en": "About us",
+					"es": "Sobre nosotros"
+				},
+				"slug": {
+					"en": "about-us",
+					"es": "sobre-nosotros"
+				},
+				"summary": {
+					"en": "Who we are and how we roast.",
+					"es": "Quiénes somos y cómo tostamos."
+				},
+				"body": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Brisa is a roastery in Valencia. We started in 2019 with a second-hand roaster and a stall at a Sunday market."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 2
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "What we care about"
+									}
+								]
+							},
+							{
+								"type": "bulletList",
+								"content": [
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Coffee bought directly from farms we have visited"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Small batches, roasted every week"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Paper and compostable packaging"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Brisa es una tostaduría de Valencia. Empezamos en 2019 con una tostadora de segunda mano y un puesto en un mercado de domingo."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 2
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "Lo que nos importa"
+									}
+								]
+							},
+							{
+								"type": "bulletList",
+								"content": [
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Café comprado directamente en fincas que hemos visitado"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Lotes pequeños, tostados cada semana"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Envases de papel y compostables"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					}
+				},
+				"template": "default",
+				"menu": "header",
+				"seoTitle": {
+					"en": "About us",
+					"es": "Sobre nosotros"
+				},
+				"seoDescription": {
+					"en": "Who we are and how we roast.",
+					"es": "Quiénes somos y cómo tostamos."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "pages",
+			"id": "shipping",
+			"data": {
+				"title": {
+					"en": "Shipping & returns",
+					"es": "Envíos y devoluciones"
+				},
+				"slug": {
+					"en": "shipping-returns",
+					"es": "envios-y-devoluciones"
+				},
+				"summary": {
+					"en": "How long it takes, what it costs and how to return an order.",
+					"es": "Cuánto tarda, cuánto cuesta y cómo devolver un pedido."
+				},
+				"body": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 2
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "Shipping"
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Orders are packed within two working days. Delivery in Spain takes 24 to 48 hours; elsewhere in the EU, three to six days."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Shipping is free in Spain on orders over €40."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 2
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "Returns"
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "You can return unopened items within 14 days of delivery. Write to us and we will send you the address. Coffee bags that have been opened cannot be returned."
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 2
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "Envíos"
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Preparamos los pedidos en dos días laborables. La entrega en España tarda de 24 a 48 horas; en el resto de la UE, de tres a seis días."
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "El envío es gratuito en España en pedidos de más de 40 €."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 2
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "Devoluciones"
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Puedes devolver artículos sin abrir en los 14 días siguientes a la entrega. Escríbenos y te enviaremos la dirección. Las bolsas de café abiertas no se pueden devolver."
+									}
+								]
+							}
+						]
+					}
+				},
+				"template": "default",
+				"menu": "footer",
+				"seoTitle": {
+					"en": "Shipping & returns",
+					"es": "Envíos y devoluciones"
+				},
+				"seoDescription": {
+					"en": "How long it takes, what it costs and how to return an order.",
+					"es": "Cuánto tarda, cuánto cuesta y cómo devolver un pedido."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "pages",
+			"id": "faq",
+			"data": {
+				"title": {
+					"en": "Frequently asked questions",
+					"es": "Preguntas frecuentes"
+				},
+				"slug": {
+					"en": "faq",
+					"es": "preguntas-frecuentes"
+				},
+				"summary": {
+					"en": "Answers to what customers ask most.",
+					"es": "Respuestas a lo que más nos preguntan."
+				},
+				"body": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Can’t find your answer? Use the contact page and we will write back within a day."
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "¿No encuentras tu respuesta? Usa la página de contacto y te escribiremos en un día."
+									}
+								]
+							}
+						]
+					}
+				},
+				"template": "faq",
+				"menu": "footer",
+				"seoTitle": {
+					"en": "Frequently asked questions",
+					"es": "Preguntas frecuentes"
+				},
+				"seoDescription": {
+					"en": "Answers to what customers ask most.",
+					"es": "Respuestas a lo que más nos preguntan."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "pages",
+			"id": "terms",
+			"data": {
+				"title": {
+					"en": "Terms & conditions",
+					"es": "Términos y condiciones"
+				},
+				"slug": {
+					"en": "terms",
+					"es": "terminos-y-condiciones"
+				},
+				"summary": {
+					"en": "The terms of buying from this shop.",
+					"es": "Las condiciones de compra en esta tienda."
+				},
+				"body": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "This is example text for a demo shop. It is not legal advice; replace it with your own terms."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 2
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "1. Orders"
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "An order is accepted when we confirm it by email. Prices are in euro and include VAT."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 2
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "2. Payment"
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Payment is taken by Stripe when you place the order. We never see your card number."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 2
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "3. Delivery and returns"
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "See the shipping and returns page. Your legal rights are not affected."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 2
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "4. Liability"
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "We are liable for what the law says we are liable for, and not for more."
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Este es un texto de ejemplo para una tienda de demostración. No es asesoramiento legal; sustitúyelo por tus propias condiciones."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 2
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "1. Pedidos"
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Un pedido se acepta cuando lo confirmamos por correo electrónico. Los precios están en euros e incluyen el IVA."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 2
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "2. Pago"
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "El pago lo gestiona Stripe al hacer el pedido. Nunca vemos el número de tu tarjeta."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 2
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "3. Entrega y devoluciones"
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Consulta la página de envíos y devoluciones. Tus derechos legales no se ven afectados."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 2
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "4. Responsabilidad"
+									}
+								]
+							},
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Somos responsables de lo que la ley establece, y de nada más."
+									}
+								]
+							}
+						]
+					}
+				},
+				"template": "default",
+				"menu": "footer",
+				"seoTitle": {
+					"en": "Terms & conditions",
+					"es": "Términos y condiciones"
+				},
+				"seoDescription": {
+					"en": "The terms of buying from this shop.",
+					"es": "Las condiciones de compra en esta tienda."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "pages",
+			"id": "privacy",
+			"data": {
+				"title": {
+					"en": "Privacy policy",
+					"es": "Política de privacidad"
+				},
+				"slug": {
+					"en": "privacy",
+					"es": "privacidad"
+				},
+				"summary": {
+					"en": "What we keep about you, and for how long.",
+					"es": "Qué guardamos sobre ti y durante cuánto tiempo."
+				},
+				"body": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "This is example text for a demo shop, not legal advice."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 2
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "What we keep"
+									}
+								]
+							},
+							{
+								"type": "bulletList",
+								"content": [
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Orders: your name, email and address, for the years the law asks us to keep invoices"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Messages from the contact form: 180 days"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Este es un texto de ejemplo para una tienda de demostración, no asesoramiento legal."
+									}
+								]
+							},
+							{
+								"type": "heading",
+								"attrs": {
+									"level": 2
+								},
+								"content": [
+									{
+										"type": "text",
+										"text": "Qué guardamos"
+									}
+								]
+							},
+							{
+								"type": "bulletList",
+								"content": [
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Pedidos: tu nombre, correo y dirección, durante los años que la ley exige conservar las facturas"
+													}
+												]
+											}
+										]
+									},
+									{
+										"type": "listItem",
+										"content": [
+											{
+												"type": "paragraph",
+												"content": [
+													{
+														"type": "text",
+														"text": "Mensajes del formulario de contacto: 180 días"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					}
+				},
+				"template": "default",
+				"menu": "footer",
+				"seoTitle": {
+					"en": "Privacy policy",
+					"es": "Política de privacidad"
+				},
+				"seoDescription": {
+					"en": "What we keep about you, and for how long.",
+					"es": "Qué guardamos sobre ti y durante cuánto tiempo."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "pages",
+			"id": "cookies",
+			"data": {
+				"title": {
+					"en": "Cookies",
+					"es": "Cookies"
+				},
+				"slug": {
+					"en": "cookies",
+					"es": "cookies"
+				},
+				"summary": {
+					"en": "The few cookies this site uses.",
+					"es": "Las pocas cookies que usa este sitio."
+				},
+				"body": {
+					"en": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "This site sets no tracking cookies. It keeps your cart and your language in your browser, and nothing is sent to anyone else."
+									}
+								]
+							}
+						]
+					},
+					"es": {
+						"type": "doc",
+						"content": [
+							{
+								"type": "paragraph",
+								"content": [
+									{
+										"type": "text",
+										"text": "Este sitio no usa cookies de seguimiento. Guarda tu carrito y tu idioma en tu navegador, y no se envía nada a terceros."
+									}
+								]
+							}
+						]
+					}
+				},
+				"template": "default",
+				"menu": "footer",
+				"seoTitle": {
+					"en": "Cookies",
+					"es": "Cookies"
+				},
+				"seoDescription": {
+					"en": "The few cookies this site uses.",
+					"es": "Las pocas cookies que usa este sitio."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "faqs",
+			"id": "grind",
+			"data": {
+				"question": {
+					"en": "Do you grind the coffee?",
+					"es": "¿Moléis el café?"
+				},
+				"answer": {
+					"en": "We sell whole beans only: ground coffee goes stale within days.",
+					"es": "Solo vendemos café en grano: el café molido se estropea en pocos días."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "faqs",
+			"id": "fresh",
+			"data": {
+				"question": {
+					"en": "How fresh is the coffee?",
+					"es": "¿Cuán fresco es el café?"
+				},
+				"answer": {
+					"en": "Bags are roasted on Monday and Thursday and leave within four days.",
+					"es": "Las bolsas se tuestan los lunes y los jueves y salen en menos de cuatro días."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "faqs",
+			"id": "pay",
+			"data": {
+				"question": {
+					"en": "How can I pay?",
+					"es": "¿Cómo puedo pagar?"
+				},
+				"answer": {
+					"en": "By card, through Stripe’s secure page.",
+					"es": "Con tarjeta, en la página segura de Stripe."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "faqs",
+			"id": "abroad",
+			"data": {
+				"question": {
+					"en": "Do you ship outside Spain?",
+					"es": "¿Enviáis fuera de España?"
+				},
+				"answer": {
+					"en": "Yes, to Germany, France, Italy and Portugal.",
+					"es": "Sí, a Alemania, Francia, Italia y Portugal."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "faqs",
+			"id": "subscribe",
+			"data": {
+				"question": {
+					"en": "Do you offer subscriptions?",
+					"es": "¿Ofrecéis suscripciones?"
+				},
+				"answer": {
+					"en": "Not yet. For now each order is a single purchase.",
+					"es": "Todavía no. Por ahora cada pedido es una compra única."
+				}
+			},
+			"published": true
+		},
+		{
+			"collection": "faqs",
+			"id": "wholesale",
+			"data": {
+				"question": {
+					"en": "Do you sell wholesale?",
+					"es": "¿Vendéis al por mayor?"
+				},
+				"answer": {
+					"en": "Yes, to cafés and offices. Write to us from the contact page.",
+					"es": "Sí, a cafés y oficinas. Escríbenos desde la página de contacto."
+				}
+			},
+			"published": true
+		}
+	],
+	"media": [
+		{
+			"id": "img-ethiopia",
+			"filename": "img-ethiopia.svg",
+			"mime_type": "image/svg+xml",
+			"size": 578,
+			"width": null,
+			"height": null,
+			"alt": "Ethiopia Yirgacheffe",
+			"focal_x": null,
+			"focal_y": null,
+			"created_at": "2026-01-05T09:00:00.000Z",
+			"site": null
+		},
+		{
+			"id": "img-colombia",
+			"filename": "img-colombia.svg",
+			"mime_type": "image/svg+xml",
+			"size": 572,
+			"width": null,
+			"height": null,
+			"alt": "Colombia Huila",
+			"focal_x": null,
+			"focal_y": null,
+			"created_at": "2026-01-05T09:00:00.000Z",
+			"site": null
+		},
+		{
+			"id": "img-brazil",
+			"filename": "img-brazil.svg",
+			"mime_type": "image/svg+xml",
+			"size": 571,
+			"width": null,
+			"height": null,
+			"alt": "Brazil Santos",
+			"focal_x": null,
+			"focal_y": null,
+			"created_at": "2026-01-05T09:00:00.000Z",
+			"site": null
+		},
+		{
+			"id": "img-kenya",
+			"filename": "img-kenya.svg",
+			"mime_type": "image/svg+xml",
+			"size": 566,
+			"width": null,
+			"height": null,
+			"alt": "Kenya AA",
+			"focal_x": null,
+			"focal_y": null,
+			"created_at": "2026-01-05T09:00:00.000Z",
+			"site": null
+		},
+		{
+			"id": "img-house",
+			"filename": "img-house.svg",
+			"mime_type": "image/svg+xml",
+			"size": 578,
+			"width": null,
+			"height": null,
+			"alt": "House Espresso Blend",
+			"focal_x": null,
+			"focal_y": null,
+			"created_at": "2026-01-05T09:00:00.000Z",
+			"site": null
+		},
+		{
+			"id": "img-decaf",
+			"filename": "img-decaf.svg",
+			"mime_type": "image/svg+xml",
+			"size": 572,
+			"width": null,
+			"height": null,
+			"alt": "Decaf Colombia",
+			"focal_x": null,
+			"focal_y": null,
+			"created_at": "2026-01-05T09:00:00.000Z",
+			"site": null
+		},
+		{
+			"id": "img-dripper",
+			"filename": "img-dripper.svg",
+			"mime_type": "image/svg+xml",
+			"size": 620,
+			"width": null,
+			"height": null,
+			"alt": "Ceramic pour-over dripper",
+			"focal_x": null,
+			"focal_y": null,
+			"created_at": "2026-01-05T09:00:00.000Z",
+			"site": null
+		},
+		{
+			"id": "img-kettle",
+			"filename": "img-kettle.svg",
+			"mime_type": "image/svg+xml",
+			"size": 611,
+			"width": null,
+			"height": null,
+			"alt": "Gooseneck kettle",
+			"focal_x": null,
+			"focal_y": null,
+			"created_at": "2026-01-05T09:00:00.000Z",
+			"site": null
+		},
+		{
+			"id": "img-grinder",
+			"filename": "img-grinder.svg",
+			"mime_type": "image/svg+xml",
+			"size": 607,
+			"width": null,
+			"height": null,
+			"alt": "Hand grinder",
+			"focal_x": null,
+			"focal_y": null,
+			"created_at": "2026-01-05T09:00:00.000Z",
+			"site": null
+		},
+		{
+			"id": "img-filters",
+			"filename": "img-filters.svg",
+			"mime_type": "image/svg+xml",
+			"size": 614,
+			"width": null,
+			"height": null,
+			"alt": "Paper filters (100)",
+			"focal_x": null,
+			"focal_y": null,
+			"created_at": "2026-01-05T09:00:00.000Z",
+			"site": null
+		},
+		{
+			"id": "img-mug",
+			"filename": "img-mug.svg",
+			"mime_type": "image/svg+xml",
+			"size": 539,
+			"width": null,
+			"height": null,
+			"alt": "Enamel mug",
+			"focal_x": null,
+			"focal_y": null,
+			"created_at": "2026-01-05T09:00:00.000Z",
+			"site": null
+		},
+		{
+			"id": "img-tasting-box",
+			"filename": "img-tasting-box.svg",
+			"mime_type": "image/svg+xml",
+			"size": 569,
+			"width": null,
+			"height": null,
+			"alt": "Tasting box",
+			"focal_x": null,
+			"focal_y": null,
+			"created_at": "2026-01-05T09:00:00.000Z",
+			"site": null
+		},
+		{
+			"id": "img-starter-kit",
+			"filename": "img-starter-kit.svg",
+			"mime_type": "image/svg+xml",
+			"size": 619,
+			"width": null,
+			"height": null,
+			"alt": "Home brewing starter kit",
+			"focal_x": null,
+			"focal_y": null,
+			"created_at": "2026-01-05T09:00:00.000Z",
+			"site": null
+		},
+		{
+			"id": "img-post-pour-over",
+			"filename": "img-post-pour-over.svg",
+			"mime_type": "image/svg+xml",
+			"size": 641,
+			"width": null,
+			"height": null,
+			"alt": "How to brew better pour-over at home",
+			"focal_x": null,
+			"focal_y": null,
+			"created_at": "2026-01-05T09:00:00.000Z",
+			"site": null
+		},
+		{
+			"id": "img-post-huila",
+			"filename": "img-post-huila.svg",
+			"mime_type": "image/svg+xml",
+			"size": 569,
+			"width": null,
+			"height": null,
+			"alt": "Meet the farm behind our Huila",
+			"focal_x": null,
+			"focal_y": null,
+			"created_at": "2026-01-05T09:00:00.000Z",
+			"site": null
+		},
+		{
+			"id": "img-post-roast",
+			"filename": "img-post-roast.svg",
+			"mime_type": "image/svg+xml",
+			"size": 578,
+			"width": null,
+			"height": null,
+			"alt": "Light, medium or dark: choosing a roast",
+			"focal_x": null,
+			"focal_y": null,
+			"created_at": "2026-01-05T09:00:00.000Z",
+			"site": null
+		},
+		{
+			"id": "img-post-batches",
+			"filename": "img-post-batches.svg",
+			"mime_type": "image/svg+xml",
+			"size": 568,
+			"width": null,
+			"height": null,
+			"alt": "Why we roast in small batches",
+			"focal_x": null,
+			"focal_y": null,
+			"created_at": "2026-01-05T09:00:00.000Z",
+			"site": null
+		},
+		{
+			"id": "img-post-storage",
+			"filename": "img-post-storage.svg",
+			"mime_type": "image/svg+xml",
+			"size": 630,
+			"width": null,
+			"height": null,
+			"alt": "A guide to storing coffee",
+			"focal_x": null,
+			"focal_y": null,
+			"created_at": "2026-01-05T09:00:00.000Z",
+			"site": null
+		},
+		{
+			"id": "img-post-box",
+			"filename": "img-post-box.svg",
+			"mime_type": "image/svg+xml",
+			"size": 559,
+			"width": null,
+			"height": null,
+			"alt": "New: the tasting box",
+			"focal_x": null,
+			"focal_y": null,
+			"created_at": "2026-01-05T09:00:00.000Z",
+			"site": null
+		}
+	]
+}
