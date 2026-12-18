@@ -235,6 +235,24 @@ change the media library. What is sent:
 
 Only the image goes, not its file name, its current alt text or where it is used.
 
+## In the admin
+
+The admin shows the help only to a user who may use it (`GET /api/auth/me` has `ai.allowed`) and may change the
+entry. What comes back is put in the form as if it had been typed: it is autosaved like typing, leaving the page
+with it asks first, and nothing is saved or published until the editor saves.
+
+| Where | Button | What it sends |
+|---|---|---|
+| An entry of a collection with a `seoFields()` group, next to the group | **Suggest with AI** | The form as it is now, with the editor's unsaved edits, to `POST /api/:collection/ai/seo`, with `?locale=` and the text of the language being edited for a localized collection. The title and description in the answer replace the fields; a message names them and has **Undo**. |
+| A new entry (or a singleton that was never saved) | **Draft with AI** | A panel with the request (up to 2000 characters, with a counter), sent with the values the editor has written to `POST /api/:collection/ai/draft`, in the language being edited. The answer goes only into the fields that are still empty; the panel names the fields it filled and the ones it couldn't, with **Undo**. Closing the panel while it waits cancels the request. |
+| The details of an image in the media library (not an SVG) | **Suggest alt text** | `POST /api/media/:id/ai/alt`, with the language chosen when the site has several. The text goes into the alt field; the editor saves it with **Save**, as for typed text. |
+| Configuration, **AI** tab (admins, and only when the config has `ai`) | | The provider, model, host of the base URL, the name of the key's variable and whether it is set (never the key), the roles, and the limits from the config, those set here and those in force. A form sets the default limits within their bounds, or goes back to the config's. |
+| Users, **AI limits** on a user's row (admins) | | A dialog for the user's own per-minute and per-day limits, a switch that turns the AI off for them, and **Use the defaults**. The row shows what is set. |
+
+A call that is waiting doesn't stop the editor from saving. An answer that comes after a save, or after the language
+was switched, finds the form made again and is dropped. A request that fails says why in words of the admin's
+language, such as `ai_off`, a limit with the time to wait, or a busy provider, never what the provider said.
+
 ## What is sent to the provider
 
 Only what the editor posted from the form, never stored entries: the stored entry only decides the access rules.

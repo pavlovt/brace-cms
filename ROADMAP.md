@@ -412,7 +412,7 @@ where the host keeps them; the CMS only checks and reports.
 Not in the first version: editing environment variables from the admin, which would need the host's
 API, and syncing content between environments (see not planned).
 
-## After 1.0: AI assistance
+## After 1.0: AI assistance (done, 0.33)
 
 **Goal:** editors get help from an AI model while they write, without anyone hosting a central
 service. Each site brings its own model: a cloud provider with the operator's key, or a local one
@@ -437,6 +437,13 @@ do today.
 | Limits per user | | On the Users page, an admin can set each user's own per-minute and per-day limit, or turn AI off for that user. A user with no values of their own gets the defaults from the Settings page. Each change goes in the audit log. |
 | Audit log | | Each AI call is logged with the user, the feature, the collection and the tokens used, never the content. |
 | Docs | | A guide with examples for OpenAI, Anthropic and Ollama, what is and isn't sent, and the limits. |
+
+**Status:** every row above is built, with two differences from the notes: a draft's rich text arrives as plain
+paragraphs (the model is asked for text, not HTML), and the settings page is the AI tab of the Configuration section
+(`/configuration/ai`), which already holds the cache, flags and environment, so it takes other global settings later
+as tabs. In the admin: a **Suggest with AI** button in the `seoFields()` group, a **Draft with AI** panel on a new
+entry, **Suggest alt text** in the details of an image, the AI tab (provider, model, host, key variable and whether it
+is set, roles, limits) and per-user limits on the Users page. See the [guide](docs/guide/ai.md).
 
 Not in the first version: bulk "fill what is missing" (alt text, SEO, translations), a style check
 at the review stage, spam scoring for form submissions, translation drafts, a chat panel in the

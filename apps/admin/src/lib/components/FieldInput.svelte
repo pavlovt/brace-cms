@@ -10,10 +10,12 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import XIcon from '@lucide/svelte/icons/x';
+	import AiSeoButton from './AiSeoButton.svelte';
 	import FieldInput from './FieldInput.svelte';
 	import MediaPicker from './MediaPicker.svelte';
 	import RichTextEditor from './RichTextEditor.svelte';
 	import { isImage, listMedia, type MediaItem } from '#lib/media.js';
+	import { entryAi, type EntryAi } from '#lib/ai.js';
 	import { blankValue, jsonDrafts } from '#lib/fields.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
@@ -54,6 +56,9 @@
 		/** The entry or the field can't be changed; the browser already disables controls, but not an editor. */
 		disabled?: boolean;
 	} = $props();
+
+	// what the entry's form offers of the AI help, if the user may use it
+	const ai = getContext<EntryAi | undefined>(entryAi);
 
 	// what search results usually show
 	const seoLengths: Record<string, [number, number]> = { title: [50, 60], description: [120, 160] };
@@ -232,6 +237,9 @@
 		fieldset class="grid gap-4 rounded-md border p-4" {
 			legend class="px-1 text-sm font-medium" '{fieldLabel(field)}'
 			@render subFields(field.fields, group, path, draftId, field.seo)
+			if field.seo && ai?.seo && !disabled && field.ai !== false {
+				AiSeoButton group={group} fields={field.fields}
+			}
 			if field.seo {
 				figure class="grid max-w-md gap-0.5 rounded-md border p-3" {
 					figcaption class="mb-1 text-xs text-muted-foreground" '{m.seo_preview()}'

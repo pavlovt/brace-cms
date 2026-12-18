@@ -89,6 +89,15 @@
 				? m.edit_entry({ name: entryTitle(collection, data.doc, m.untitled(), data.contentLocales.defaultLocale ?? undefined) })
 				: m.new_entry({ name: collectionLabel(collection, false) }),
 	);
+	// The AI help of the form, for a user who may use it and change the entry: a suggestion for the SEO group, and for
+	// a new entry a draft. What comes back goes in the form like typing; it is never stored or counted as saved here.
+	let ai = $derived.by(() => {
+		if (!data.ai?.allowed || !data.allowed.save) return undefined;
+		const seo = collection.fields.some(
+			(f) => f.type === 'group' && f.seo && f.ai !== false && data.fields[f.name]?.read !== false && data.fields[f.name]?.update !== false,
+		);
+		return { url: `${page.url.pathname.replace(/\/$/, '')}/ai`, seo, draft: !data.doc };
+	});
 	let saving = $state(false);
 	let asTask = $state(false);
 	let showHistory = $state(false);
@@ -545,7 +554,7 @@
 
 			fieldset disabled={!data.allowed.save || lockedBy !== null} class="contents" {
 				key values {
-					EntryFields collection={collection} initial={values} issues={issues} relationOptions={data.relationOptions} fields={data.fields} locales={hasLocalized ? data.contentLocales.locales : []} defaultLocale={data.contentLocales.defaultLocale} translations={data.translations} translatable={!!data.doc && data.allowed.save && data.allowed.translate && lockedBy === null} disabled={!data.allowed.save || lockedBy !== null} bind:locale={locale} onpause={data.doc && data.allowed.save ? queueAutosave : undefined} onchange={onChange}
+					EntryFields collection={collection} initial={values} issues={issues} relationOptions={data.relationOptions} fields={data.fields} locales={hasLocalized ? data.contentLocales.locales : []} defaultLocale={data.contentLocales.defaultLocale} translations={data.translations} translatable={!!data.doc && data.allowed.save && data.allowed.translate && lockedBy === null} disabled={!data.allowed.save || lockedBy !== null} ai={ai} bind:locale={locale} onpause={data.doc && data.allowed.save ? queueAutosave : undefined} onchange={onChange}
 				}
 			}
 

@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.33.0
+
+### Minor Changes
+
+- AI assistance in the admin: Suggest SEO, Draft with AI, alt text suggestions, the AI settings tab and per-user limits.
+
 ## 0.32.1
 
 ### Patch Changes

@@ -5,7 +5,14 @@ import { m } from '#lib/paraglide/messages.js';
 import { api, apiOrError } from '#lib/server/api.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export type UserInfo = { id: string; email: string; role: string; createdAt: string; twoFactor: boolean };
+/** A user's own AI limits and switch; what is not set comes from the defaults. */
+export type UserAi = { perMinute?: number; perDay?: number; off?: boolean };
+export type UserInfo = { id: string; email: string; role: string; createdAt: string; twoFactor: boolean; ai: UserAi };
+/** What the AI limits dialog needs from the config: the limits a user without their own has, and the bounds. */
+export type AiDefaults = {
+	effective: { perMinute: number; perDay: number };
+	bounds: { perMinute: { min: number; max: number }; perDay: { min: number; max: number } };
+};
 export type InviteInfo = {
 	id: string;
 	email: string;
@@ -17,8 +24,17 @@ export type InviteInfo = {
 };
 export type RoleInfo = { name: string; label: string | null; builtIn: boolean };
 
-export const load: PageServerLoad = async () =>
-	apiOrError<{ users: UserInfo[]; invites: InviteInfo[]; roles: RoleInfo[]; twoFactorRequired: boolean }>('/api/users');
+export const load: PageServerLoad = async ({ locals }) => {
+	const list = await apiOrError<{
+		users: UserInfo[];
+		invites: InviteInfo[];
+		roles: RoleInfo[];
+		twoFactorRequired: boolean;
+	}>('/api/users');
+	// the limits are only for a config with `ai`
+	const config = locals.ai ? await apiOrError<{ ai: { limits: AiDefaults } | null }>('/api/configuration') : null;
+	return { ...list, aiDefaults: config?.ai?.limits ?? null };
+};
 
 const idOf = async (request: Request) => encodeURIComponent(String((await request.formData()).get('id') ?? ''));
 
@@ -66,6 +82,29 @@ export const actions: Actions = {
 				message: result.status === 409 ? m.two_factor_required_own() : m.something_wrong(),
 			});
 		return { twoFactorRequired: required };
+	},
+	/** A user's own AI limits and switch; a field left empty uses the default. */
+	ai: async ({ request }) => {
+		const form = await request.formData();
+		const id = encodeURIComponent(String(form.get('id') ?? ''));
+		const body: Record<string, unknown> = {};
+		for (const name of ['perMinute', 'perDay']) {
+			const text = String(form.get(name) ?? '').trim();
+			if (text === '') continue;
+			if (!/^\d+$/.test(text)) return fail(400, { message: m.ai_user_invalid() });
+			body[name] = Number(text);
+		}
+		if (form.get('off') === 'on') body.off = true;
+		const result = await api(`/api/users/${id}/ai`, { method: 'PUT', body });
+		if (!result.ok)
+			return fail(result.status, { message: result.status === 400 ? m.ai_user_invalid() : m.something_wrong() });
+		return { aiSaved: true };
+	},
+	/** Back to the defaults. */
+	aiClear: async ({ request }) => {
+		const result = await api(`/api/users/${await idOf(request)}/ai`, { method: 'PUT', body: {} });
+		if (!result.ok) return fail(result.status, { message: m.something_wrong() });
+		return { aiCleared: true };
 	},
 	revoke: async ({ request }) => {
 		const result = await api(`/api/users/invites/${await idOf(request)}`, { method: 'DELETE' });

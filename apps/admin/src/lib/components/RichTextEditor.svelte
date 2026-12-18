@@ -55,6 +55,16 @@
 
 	const initial = () => value;
 
+	// What the editor last held. A value set from outside (an AI draft, its undo) is shown in the editor; the
+	// editor's own changes are not set again.
+	let own = JSON.stringify(initial() ?? null);
+	$effect(() => {
+		const next = JSON.stringify(value ?? null);
+		if (next === own) return;
+		own = next;
+		editor?.commands.setContent((value as object | null) ?? '', { emitUpdate: false });
+	});
+
 	/**
 	 * A pasted link, shown as its title. The provider's embed code is never put into the admin. A new
 	 * one has only its link until the entry is saved, which looks it up.
@@ -122,6 +132,7 @@
 			onTransaction: () => version++,
 			onUpdate: ({ editor: e }) => {
 				value = e.isEmpty ? null : e.getJSON();
+				own = JSON.stringify(value ?? null);
 			},
 		});
 		editor = instance;

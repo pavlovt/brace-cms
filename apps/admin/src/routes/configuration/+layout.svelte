@@ -8,7 +8,7 @@
 
 	let { data, children }: LayoutProps = $props();
 
-	let tabs = $derived(tabsFor(data.permissions));
+	let tabs = $derived(tabsFor(data.permissions, data.ai));
 	let path = $derived(deLocalizeHref(page.url.pathname));
 	// a tab is a link to its page, as a list of links with the current one marked, which the keyboard reaches with Tab
 	const href = (slug: string) => localizeHref(`${resolve('/configuration')}/${slug}`);

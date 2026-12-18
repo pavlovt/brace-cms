@@ -7,7 +7,9 @@
 	import { toast } from 'svelte-sonner';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import FileIcon from '@lucide/svelte/icons/file';
+	import SparklesIcon from '@lucide/svelte/icons/sparkles';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
+	import { askAi } from '#lib/ai.js';
 	import UploadDrop from '#lib/components/UploadDrop.svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -30,10 +32,37 @@
 		[item.mimeType, formatSize(item.size, getLocale()), item.width && item.height ? `${item.width} × ${item.height}` : ''].filter(Boolean).join(' · ');
 	let confirmDelete = $state(false);
 
+	// the alt text being written, which the AI help may fill; saving it is the form's, as for typed text
+	let altText = $state('');
+	let describing = $state(false);
+	// the language of the suggestion, for a site with several; the default one to start with
+	let altLocale = $derived(data.contentLocales.defaultLocale ?? '');
+	// the help takes pictures, not SVG, which is a document
+	const describable = (item: MediaItem) => isImage(item) && !item.mimeType.startsWith('image/svg');
+	let altLocales = $derived(data.contentLocales.locales);
+	async function suggestAlt(item: MediaItem) {
+		if (describing) return;
+		describing = true;
+		const locale = altLocales.length ? altLocale || altLocales[0].code : undefined;
+		const answer = await askAi<{ alt: string }>(
+			resolve('/media/[id]/ai/alt', { id: item.id }),
+			locale ? { locale } : {},
+			'alt',
+		);
+		describing = false;
+		// another file may be open by now
+		if (selectedId !== item.id) return;
+		if (answer.ok) {
+			altText = answer.data.alt;
+			toast.success(m.ai_alt_done());
+		} else if (answer.message) toast.error(answer.message);
+	}
+
 	// the focal point being picked, from 0 to 1; reset when another file is opened
 	let focal = $state<{ x: number; y: number } | null>(null);
 	function open(item: MediaItem) {
 		selectedId = item.id;
+		altText = item.alt ?? '';
 		confirmDelete = false;
 		focal = item.focalX === null || item.focalY === null ? null : { x: item.focalX, y: item.focalY };
 	}
@@ -197,9 +226,28 @@
 							div class="grid gap-2" {
 								Label for="{id}-alt" '{m.alt_text()}'
 								key selected.id {
-									Input id="{id}-alt" name=alt value={selected.alt ?? ''} maxlength={500} aria-describedby="{id}-alt-hint"
+									Input id="{id}-alt" name=alt bind:value={altText} maxlength={500} aria-describedby="{id}-alt-hint"
 								}
 								p id="{id}-alt-hint" class="text-xs text-muted-foreground" '{m.alt_hint()}'
+								if data.ai?.allowed && data.permissions?.media && describable(selected) {
+									div class="flex flex-wrap items-center gap-2" {
+										if altLocales.length > 1 {
+											select(
+												aria-label={m.ai_alt_language()}
+												class="h-8 rounded-md border bg-background px-2 text-sm"
+												bind:value={altLocale}
+											) {
+												each altLocales as l (l.code) {
+													option value={l.code} '{l.code}'
+												}
+											}
+										}
+										Button type=button variant=outline size=sm disabled={describing} onclick={() => suggestAlt(selected!)} {
+											SparklesIcon class="size-4"
+											'{describing ? m.ai_alt_busy() : m.ai_alt_suggest()}'
+										}
+									}
+								}
 							}
 						}
 						key selected.id {

@@ -6,7 +6,7 @@ import type { PageServerLoad } from './$types';
 
 /** The section has no page of its own: it opens its first tab. */
 export const load: PageServerLoad = ({ locals }) => {
-	const [first] = tabsFor(locals.permissions);
+	const [first] = tabsFor(locals.permissions, locals.ai);
 	if (!first) error(404, m.not_found());
 	redirect(307, localizeHref(`/configuration/${first.slug}`));
 };

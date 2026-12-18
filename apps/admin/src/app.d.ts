@@ -22,6 +22,8 @@ declare global {
 			/** The admin may change the content model: only under `brace-cms dev`. */
 			builder: boolean;
 			visitors: boolean;
+			/** What the AI help allows this user, when the config has `ai`; null without it. */
+			ai: import('#lib/ai.js').AiMe | null;
 		}
 		// interface PageData {}
 		// interface PageState {}

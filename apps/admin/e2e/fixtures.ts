@@ -119,6 +119,17 @@ export const hookURL = `${mailURL}/hook`;
 export const hooksReceived = async () =>
 	(await (await fetch(`${mailURL}/hooks`)).json()) as { path: string; headers: Record<string, string>; body: string }[];
 
+/** What the fake AI model has been asked so far: the instructions and text of each question, and any key header. */
+export const aiRequests = async () =>
+	(await (await fetch(`${mailURL}/ai/requests`)).json()) as {
+		authorization: string | null;
+		schema: string;
+		fields: string[];
+		system: string;
+		user: string;
+		image: boolean;
+	}[];
+
 /** Every message to an address so far. */
 export const mailsTo = async (address: string) =>
 	((await (await fetch(mailURL)).json()) as Mail[]).filter((m) => m.to.includes(address.toLowerCase()));

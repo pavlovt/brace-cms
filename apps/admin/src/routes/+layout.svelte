@@ -61,7 +61,7 @@
 	// the Configuration section is for roles that may use at least one of its tabs
 	// the collections brace-cms keeps for itself, such as the flags, have their own pages
 	let content = $derived(data.collections.filter((collection) => !collection.system));
-	let configurable = $derived(tabsFor(data.permissions).length > 0);
+	let configurable = $derived(tabsFor(data.permissions, data.ai).length > 0);
 	const isActive = (href: string) => path === href || path.startsWith(href + '/');
 </script>
 

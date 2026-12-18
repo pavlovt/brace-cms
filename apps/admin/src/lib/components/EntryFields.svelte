@@ -1,8 +1,10 @@
 <script lang="ts">
-	import { conditionMet, slugify, slugSource, type Collection } from '@brace-cms/schema';
+	import { conditionMet, slugify, slugSource, type Collection, type Field } from '@brace-cms/schema';
+	import AiDraft from '#lib/components/AiDraft.svelte';
 	import FieldInput from '#lib/components/FieldInput.svelte';
-	import { getContext } from 'svelte';
+	import { getContext, setContext } from 'svelte';
 	import type { SvelteMap } from 'svelte/reactivity';
+	import { askAi, canDraft, entryAi, type EntryAi, type SeoAnswer } from '#lib/ai.js';
 	import { blankValue, inLocale, jsonDrafts } from '#lib/fields.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -27,6 +29,7 @@
 		translations = {},
 		translatable = false,
 		disabled = false,
+		ai,
 		locale = $bindable(''),
 	}: {
 		collection: Collection;
@@ -49,6 +52,8 @@
 		translatable?: boolean;
 		/** The whole entry is read only (no right to change it, or locked by someone else). */
 		disabled?: boolean;
+		/** The AI help this form offers, when the user may use it: where the admin's routes for it are, and which help. */
+		ai?: { url: string; seo: boolean; draft: boolean };
 		/** The locale being edited; the localized fields show this locale's value. */
 		locale?: string;
 	} = $props();
@@ -82,6 +87,23 @@
 		}, 2000);
 		return () => clearTimeout(timer);
 	});
+
+	// The AI help. What it suggests is put in the form like typed text, so the page saves, autosaves and warns
+	// about leaving as it does for typing; nothing here touches what the page knows to be stored.
+	setContext(entryAi, {
+		get seo() {
+			const url = ai?.seo ? `${ai.url}/seo` : null;
+			return url ? () => askAi<SeoAnswer>(url, { doc: $state.snapshot(doc), locale: localized ? locale : undefined }, 'seo') : null;
+		},
+	} satisfies EntryAi);
+	// a draft fills the top-level fields of a few kinds that the user may read and change
+	let draftable = $derived(
+		ai?.draft && !disabled
+			? collection.fields.filter((f) => canDraft(f) && fields[f.name]?.read !== false && fields[f.name]?.update !== false)
+			: [],
+	);
+	const slot = (field: Field) => (field.localized && localized ? maps[field.name] : doc);
+	const slotKey = (field: Field) => (field.localized && localized ? locale : field.name);
 
 	/** What an empty slug becomes on save, shown as its placeholder. */
 	function slugPlaceholder(name: string) {
@@ -136,6 +158,17 @@
 				disabled={readOnly(field.name)}
 			)
 		}
+	}
+
+	if ai && draftable.length {
+		AiDraft(
+			fields={draftable}
+			url="{ai.url}/draft"
+			locale={localized ? locale : ""}
+			snapshot={() => $state.snapshot(doc)}
+			read={(field) => slot(field)[slotKey(field)]}
+			write={(field, value) => (slot(field)[slotKey(field)] = value)}
+		)
 	}
 
 	if localized && locales.length > 1 {

@@ -33,6 +33,14 @@ export default defineConfig({
 		E2E_SHOP_URL: { type: 'url', description: 'The address of the shop' },
 		E2E_SHOP_TOKEN: { secret: true, description: 'The token of the shop' },
 	},
+	// the AI help asks the fake model of e2e/inbox.mjs; a baseUrl needs no key and may be on this machine. The limits are high, since
+	// the tests share the admin; the ones about limits give a user of their own
+	ai: {
+		provider: 'openai-compatible',
+		model: 'fake',
+		baseUrl: `http://127.0.0.1:${mailPort}/ai`,
+		limits: { perMinute: 1000, perDay: 10000 },
+	},
 	localization: { locales: ['en', 'bg'] },
 	roles: {
 		reviewer: { label: 'Reviewer', collections: { posts: ['read'], authors: ['read'] } },

@@ -3,6 +3,7 @@
 	import type { SubmitFunction } from '$app/forms';
 	import { toast } from 'svelte-sonner';
 	import CopyIcon from '@lucide/svelte/icons/copy';
+	import SparklesIcon from '@lucide/svelte/icons/sparkles';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import {
 		AlertDialog,
@@ -29,7 +30,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import type { UserInfo } from './+page.server';
+	import type { UserAi, UserInfo } from './+page.server';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -39,6 +40,18 @@
 	let link = $derived(form && 'link' in form ? form.link : null);
 	let busy = $state(false);
 	let pendingRemove = $state<UserInfo | null>(null);
+	// the user whose own AI limits are being set
+	let aiUser = $state<UserInfo | null>(null);
+	let aiBusy = $state(false);
+	/** What a user's own AI limits come to, in a few words; the defaults when they have none. */
+	const aiSummary = (own: UserAi) => {
+		if (own.off) return m.ai_user_summary_off();
+		const parts = [
+			own.perMinute !== undefined && m.ai_user_short_minute({ count: own.perMinute }),
+			own.perDay !== undefined && m.ai_user_short_day({ count: own.perDay }),
+		].filter(Boolean);
+		return parts.length ? parts.join(' · ') : m.ai_user_default();
+	};
 
 	const label = (role: string) => roleLabel(role, data.roles);
 
@@ -159,6 +172,9 @@
 				TableHead '{m.role()}'
 				TableHead '{m.created()}'
 				TableHead '{m.two_factor_column()}'
+				if data.aiDefaults {
+					TableHead '{m.ai_column()}'
+				}
 				TableHead class="w-0" > span class="sr-only" '{m.actions()}'
 			}
 			TableBody {
@@ -202,7 +218,16 @@
 						}
 						TableCell class="whitespace-nowrap text-muted-foreground" '{dateFormat.format(new Date(user.createdAt))}'
 						TableCell class="text-muted-foreground" '{user.twoFactor ? m.two_factor_yes() : m.two_factor_no()}'
+						if data.aiDefaults {
+							TableCell class="whitespace-nowrap text-muted-foreground" dir=auto '{aiSummary(user.ai)}'
+						}
 						TableCell class="whitespace-nowrap text-end" {
+							if data.aiDefaults {
+								Button variant=ghost size=sm aria-label="{m.ai_user_button()}: {user.email}" onclick={() => (aiUser = user)} {
+									SparklesIcon class="size-4"
+									'{m.ai_user_button()}'
+								}
+							}
 							if user.twoFactor && user.id !== data.user?.id {
 								form method=POST action="?/resetTwoFactor" class="inline" use:enhance={report(m.reset_two_factor_done())} {
 									input type=hidden name=id value={user.id}
@@ -256,6 +281,79 @@
 					}
 				} else {
 					TableRow > TableCell colspan={5} class="h-16 text-center text-muted-foreground" '{m.no_invites()}'
+				}
+			}
+		}
+	}
+
+	AlertDialog open={aiUser !== null} onOpenChange={(open) => { if (!open) aiUser = null; }} {
+		AlertDialogContent {
+			if aiUser && data.aiDefaults {
+				AlertDialogHeader {
+					AlertDialogTitle '{m.ai_user_title({ email: aiUser.email })}'
+					AlertDialogDescription '{m.ai_user_intro()}'
+				}
+				form(
+					method=POST
+					action="?/ai"
+					class="grid gap-4"
+					novalidate
+					use:enhance={() => {
+						aiBusy = true;
+						return async ({ result, update }) => {
+							aiBusy = false;
+							if (result.type === 'success') {
+								toast.success(result.data?.aiCleared ? m.ai_user_cleared() : m.ai_user_saved());
+								aiUser = null;
+							} else toast.error(String(result.type === 'failure' ? (result.data?.message ?? m.something_wrong()) : m.something_wrong()));
+							await update({ reset: false });
+						};
+					}}
+				) {
+					input type=hidden name=id value={aiUser.id}
+					div class="flex flex-wrap gap-4" {
+						div class="grid gap-2" {
+							Label for="{id}-ai-minute" '{m.ai_per_minute()}'
+							Input(
+								id="{id}-ai-minute"
+								name=perMinute
+								type=number
+								inputmode=numeric
+								min={data.aiDefaults.bounds.perMinute.min}
+								max={data.aiDefaults.bounds.perMinute.max}
+								step={1}
+								value={aiUser.ai.perMinute ?? ""}
+								placeholder={m.ai_user_placeholder({ count: data.aiDefaults.effective.perMinute })}
+								class="w-40"
+								dir=ltr
+							)
+						}
+						div class="grid gap-2" {
+							Label for="{id}-ai-day" '{m.ai_per_day()}'
+							Input(
+								id="{id}-ai-day"
+								name=perDay
+								type=number
+								inputmode=numeric
+								min={data.aiDefaults.bounds.perDay.min}
+								max={data.aiDefaults.bounds.perDay.max}
+								step={1}
+								value={aiUser.ai.perDay ?? ""}
+								placeholder={m.ai_user_placeholder({ count: data.aiDefaults.effective.perDay })}
+								class="w-40"
+								dir=ltr
+							)
+						}
+					}
+					label class="flex items-center gap-2 text-sm font-medium" {
+						input type=checkbox name=off checked={aiUser.ai.off === true}
+						'{m.ai_user_off()}'
+					}
+					AlertDialogFooter {
+						AlertDialogCancel type=button '{m.cancel()}'
+						Button type=submit variant=outline formaction="?/aiClear" formnovalidate disabled={aiBusy || Object.keys(aiUser.ai).length === 0} '{m.ai_user_clear()}'
+						Button type=submit disabled={aiBusy} '{m.save()}'
+					}
 				}
 			}
 		}
