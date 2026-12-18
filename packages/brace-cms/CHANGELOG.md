@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.42.3
+
+### Patch Changes
+
+- Index the admin sessions by user and by expiry, so deleting a user or sweeping expired sessions doesn't scan the table.
+
 ## 0.42.2
 
 ### Patch Changes

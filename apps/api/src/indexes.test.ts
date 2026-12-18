@@ -284,6 +284,8 @@ describe('indexes for lookups', () => {
 			['visitor_sessions_visitor', 'DELETE FROM visitor_sessions WHERE visitor_id = ?', 'v'],
 			['visitor_sessions_visitor', 'DELETE FROM visitor_sessions WHERE visitor_id = ? AND token_hash != ?', 'v', 't'],
 			['visitor_sessions_expires', 'DELETE FROM visitor_sessions WHERE expires_at <= ?', 'now'],
+			['sessions_user', 'DELETE FROM sessions WHERE user_id = ?', 'u'],
+			['sessions_expires', 'DELETE FROM sessions WHERE expires_at <= ?', 'now'],
 			[
 				'automation_runs_created',
 				"DELETE FROM automation_runs WHERE id IN (SELECT id FROM automation_runs WHERE status != 'pending' AND created_at < ? LIMIT 100)",
@@ -294,7 +296,7 @@ describe('indexes for lookups', () => {
 			const plan = planOf(db, sql, ...args);
 			expect(plan, sql).toMatch(new RegExp(`USING (COVERING )?INDEX ${index}\\b`));
 			expect(plan, sql).not.toMatch(
-				/SCAN (release_items|redirects|webhook_attempts|webhook_deliveries|visitor_sessions|automation_runs)\b/,
+				/SCAN (release_items|redirects|webhook_attempts|webhook_deliveries|sessions|visitor_sessions|automation_runs)\b/,
 			);
 		}
 	});

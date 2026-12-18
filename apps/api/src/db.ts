@@ -488,6 +488,9 @@ export function openDb(
 	ensureIndex(db, 'redirects_path', 'ON redirects (from_path, site, locale)');
 	ensureIndex(db, 'webhook_attempts_delivery', 'ON webhook_attempts (delivery_id, id)');
 	ensureIndex(db, 'webhook_deliveries_webhook', 'ON webhook_deliveries (webhook_id, id)');
+	// a user's sessions are found and cascade-deleted by user_id, and expired ones are swept by expires_at
+	ensureIndex(db, 'sessions_user', 'ON sessions (user_id)');
+	ensureIndex(db, 'sessions_expires', 'ON sessions (expires_at)');
 	ensureIndex(db, 'visitor_sessions_visitor', 'ON visitor_sessions (visitor_id)');
 	ensureIndex(db, 'visitor_sessions_expires', 'ON visitor_sessions (expires_at)');
 	ensureIndex(db, 'automation_runs_created', 'ON automation_runs (created_at)');
