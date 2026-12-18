@@ -196,3 +196,34 @@ test.describe('in Arabic, which is written right to left', () => {
 		await expect(page.getByRole('cell', { name: /12\.50/ })).toContainText('€');
 	});
 });
+
+test('a variant’s price is typed in its row and stored in cents', async ({ page, api }) => {
+	await page.goto('/goods/new');
+	await field(page, 'Title').fill(unique('Shirt'));
+	await field(page, 'Price').first().fill('20');
+	await page.getByRole('button', { name: 'Add a row' }).click();
+	const row = page.getByRole('group', { name: 'Variants' });
+	await field(row, 'Name').fill('Large');
+	await row.getByLabel('Price', { exact: true }).fill('22.50');
+	await page.getByRole('button', { name: 'Save draft' }).click();
+	await expect(page).toHaveURL(/\/goods\/[\w-]{8,}$/);
+	const id = page.url().split('/').pop()!;
+	const saved = await api('GET', `/api/goods/${id}?draft=1`);
+	expect(saved.price).toEqual({ amount: 2000, currency: 'EUR' });
+	expect(saved.variants).toMatchObject([{ name: 'Large', price: { amount: 2250, currency: 'EUR' } }]);
+
+	await page.reload();
+	await expect(page.getByRole('group', { name: 'Variants' }).getByLabel('Price', { exact: true })).toHaveValue('22.50');
+});
+
+test('a SKU another product uses is refused next to the field', async ({ page, api }) => {
+	const sku = unique('SKU').replace(' ', '-');
+	await api('POST', '/api/goods', { title: unique('First'), price: { amount: 100, currency: 'EUR' }, sku });
+	await page.goto('/goods/new');
+	await field(page, 'Title').fill(unique('Second'));
+	await field(page, 'Price').first().fill('1');
+	await page.getByLabel('SKU', { exact: true }).first().fill(sku);
+	await page.getByRole('button', { name: 'Save draft' }).click();
+	await expect(page.getByLabel('SKU', { exact: true }).first()).toHaveAttribute('aria-invalid', 'true');
+	await expect(page).toHaveURL(/\/goods\/new$/);
+});

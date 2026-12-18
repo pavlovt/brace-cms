@@ -1,6 +1,6 @@
 // The accounts of the site's visitors: the list, search, disabling and deleting.
 import { request } from '@playwright/test';
-import { baseURL, expect, linkIn, mailTo, test, unique } from './fixtures.ts';
+import { baseURL, expect, linkIn, mailTo, test, totp, unique } from './fixtures.ts';
 
 /** Signs a visitor up the way the site does, and verifies the email if asked. */
 async function signUp(verify = false) {
@@ -18,6 +18,15 @@ async function signUp(verify = false) {
 	await site.dispose();
 	return email;
 }
+
+/** What a log in with the password answers: a session, or a ticket for the code step. */
+const loginAnswer = async (email: string) => {
+	const site = await request.newContext({ baseURL });
+	const res = await site.post('/api/visitors/login', { data: { email, password: 'visitor-password' } });
+	const body = (await res.json()) as { token?: string; twoFactor?: boolean };
+	await site.dispose();
+	return body;
+};
 
 const login = async (email: string) => {
 	const site = await request.newContext({ baseURL });
@@ -75,4 +84,43 @@ test('saying no to deleting a visitor keeps them', async ({ page }) => {
 	await page.waitForLoadState('networkidle');
 	await page.reload();
 	await expect(page.getByRole('row').filter({ hasText: email })).toHaveCount(1);
+});
+
+/** Turns on two-factor login for a visitor, the way the site's own page would. */
+async function turnOnTwoFactor(email: string) {
+	const site = await request.newContext({ baseURL });
+	const login = await site.post('/api/visitors/login', { data: { email, password: 'visitor-password' } });
+	const { token } = await login.json();
+	const headers = { authorization: `Bearer ${token}` };
+	const setup = await site.post('/api/visitors/two-factor/setup', { headers });
+	expect(setup.ok(), await setup.text()).toBe(true);
+	const { secret } = await setup.json();
+	const enabled = await site.post('/api/visitors/two-factor/enable', {
+		headers,
+		data: { code: totp(secret), password: 'visitor-password' },
+	});
+	expect(enabled.ok(), await enabled.text()).toBe(true);
+	await site.dispose();
+}
+
+test('saying no to turning off the two-factor login of a visitor keeps it, and yes turns it off', async ({ page }) => {
+	const email = await signUp(true);
+	await turnOnTwoFactor(email);
+	expect(await loginAnswer(email)).toMatchObject({ twoFactor: true });
+	await page.goto(`/visitors?search=${encodeURIComponent(email)}`);
+	const row = page.getByRole('row').filter({ hasText: email });
+	await row.getByRole('button', { name: 'Turn off two-factor' }).click();
+	const dialog = page.getByRole('alertdialog', { name: 'Are you sure?' });
+	await expect(dialog).toContainText(email);
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await expect(dialog).toHaveCount(0);
+	await page.waitForLoadState('networkidle');
+	await page.reload();
+	await expect(row.getByRole('button', { name: 'Turn off two-factor' })).toBeVisible();
+
+	await row.getByRole('button', { name: 'Turn off two-factor' }).click();
+	await dialog.getByRole('button', { name: 'Turn off two-factor' }).click();
+	await expect(row.getByRole('button', { name: 'Turn off two-factor' })).toHaveCount(0);
+	// the password is enough again
+	expect(await loginAnswer(email)).toMatchObject({ token: expect.any(String) });
 });
