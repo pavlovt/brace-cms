@@ -29,6 +29,7 @@ describe('outbound requests', () => {
 		'apps/api/src/hooks.ts', // `ctx.fetch` for the config's code, and for modules limited to the hosts they declare
 		'apps/api/src/safe-fetch.ts', // the helper itself
 		'apps/api/src/shop.ts', // Stripe's fixed API address, never one from the config, stored data or a request (below)
+		'apps/api/src/shop-orders.ts', // the same for refunds: Stripe's fixed address, and nothing else (below)
 		'apps/api/src/storage.ts', // the S3 endpoint from the config
 		'apps/api/src/translate.ts', // the translation provider
 		// `brace-cms doctor`: HEAD to the stored webhooks through the injected `safeFetch` (the config's allowPrivate),
@@ -66,12 +67,24 @@ describe('outbound requests', () => {
 });
 
 describe('the shop', () => {
-	it('calls Stripe only at its fixed address', () => {
-		const source = readFileSync(join(root, 'apps/api/src/shop.ts'), 'utf8');
-		expect(source).toMatch(/const stripeSessions = 'https:\/\/api\.stripe\.com\/v1\/checkout\/sessions';/);
+	it.each([
+		['apps/api/src/shop.ts', 'stripeSessions', 'checkout\\/sessions'],
+		['apps/api/src/shop-orders.ts', 'stripeRefunds', 'refunds'],
+	])('calls Stripe only at its fixed address, in %s', (file, constant, path) => {
+		const source = readFileSync(join(root, file), 'utf8');
+		expect(source).toMatch(new RegExp(`const ${constant} = 'https:\\/\\/api\\.stripe\\.com\\/v1\\/${path}';`));
 		// every call names that constant, so no address from elsewhere can be put in
-		expect([...source.matchAll(/\bstripeFetch\(([^,]*),/g)].map((m) => m[1].trim())).toEqual(['stripeSessions']);
+		expect([...source.matchAll(/\bstripeFetch\(([^,]*),/g)].map((m) => m[1].trim())).toEqual([constant]);
 		expect(source).not.toMatch(/globalThis\.fetch|(?<![.\w])fetch\(/);
+		// the address is never read from the environment, where a changed variable could send the key elsewhere
+		expect(source).not.toMatch(/process\.env|STRIPE_API|stripeUrl|stripeBase/i);
+	});
+
+	it('lists every file that calls Stripe here', () => {
+		expect(named(server.filter((file) => /api\.stripe\.com/.test(readFileSync(file, 'utf8'))))).toEqual([
+			'apps/api/src/shop-orders.ts',
+			'apps/api/src/shop.ts',
+		]);
 	});
 });
 

@@ -30,6 +30,9 @@ const child = spawn(
 			NODE_ENV: 'development',
 			E2E_SHOP_URL: 'https://shop.e2e.example/api',
 			E2E_SHOP_TOKEN: 'tok-e2e-0123456789-do-not-show',
+			// the shop's keys: a test key that opens nothing, as no test calls Stripe
+			STRIPE_SECRET_KEY: 'sk_test_e2e-not-a-real-key-0123456789',
+			STRIPE_WEBHOOK_SECRET: 'whsec_e2e-not-a-real-secret-0123456789',
 		},
 	},
 );

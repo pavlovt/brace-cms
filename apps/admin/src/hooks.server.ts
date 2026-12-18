@@ -35,6 +35,7 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 	event.locals.builder = false;
 	event.locals.visitors = false;
 	event.locals.ai = null;
+	event.locals.shop = null;
 	// the config's colours, as CSS
 	let theme = '';
 	const path = deLocalizeUrl(event.url).pathname;
@@ -55,6 +56,7 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 				builder?: boolean;
 				visitors?: boolean;
 				ai?: App.Locals['ai'];
+				shop?: App.Locals['shop'];
 				theme?: string;
 			}>('/api/auth/me');
 			if (me.ok) {
@@ -62,6 +64,7 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 				event.locals.builder = me.data.builder ?? false;
 				event.locals.visitors = me.data.visitors ?? false;
 				event.locals.ai = me.data.ai ?? null;
+				event.locals.shop = me.data.shop ?? null;
 				theme = me.data.theme ?? theme;
 				event.locals.outside = me.data.outside ?? false;
 				event.locals.twoFactorSetup = me.data.twoFactor.required && !me.data.twoFactor.enabled;

@@ -26,6 +26,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import HistoryPanel from '#lib/components/HistoryPanel.svelte';
+	import OrderActions from '#lib/components/OrderActions.svelte';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import { entryTitle, inLocale, jsonDrafts, stageText } from '#lib/fields.js';
@@ -607,6 +608,10 @@
 
 	if data.doc {
 		HistoryPanel bind:open={showHistory} collection={collection} current={data.doc} canRestore={data.allowed.save} etag={version} settled={() => pending} onrestore={() => (replaceForm = true)}
+
+		if data.order {
+			OrderActions order={data.order} canSave={data.allowed.save && lockedBy === null} etag={version} settled={() => pending} unsaved={unsaved} ondone={() => (replaceForm = true)}
+		}
 
 		if data.references {
 			section class="mt-8 max-w-3xl rounded-md border p-4" aria-labelledby="used-in-heading" {

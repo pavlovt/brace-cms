@@ -24,6 +24,11 @@ declare global {
 			visitors: boolean;
 			/** What the AI help allows this user, when the config has `ai`; null without it. */
 			ai: import('#lib/ai.js').AiMe | null;
+			/**
+			 * The shop's collections and currency, when the config has `shop`, and whether the user may refund and cancel
+			 * orders (the API asks again); null without a shop.
+			 */
+			shop: { products: string; orders: string; currency: string; manage: boolean } | null;
 		}
 		// interface PageData {}
 		// interface PageState {}

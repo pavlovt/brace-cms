@@ -1,7 +1,7 @@
 // The content model of the end-to-end tests: every kind of field and every part of the admin that
 // a config turns on. e2e/serve.mjs copies it into e2e/.run, where the builder may write its
 // cms.schema.json, and starts brace-cms on a fresh database.
-import { defineConfig, fromSchema } from '@brace-cms/schema';
+import { defineConfig, fromSchema, ordersCollection, productFields } from '@brace-cms/schema';
 import schema from './cms.schema.json' with { type: 'json' };
 
 const port = Number(process.env.E2E_PORT ?? 4500);
@@ -42,6 +42,16 @@ export default defineConfig({
 		limits: { perMinute: 1000, perDay: 10000 },
 	},
 	localization: { locales: ['en', 'bg'] },
+	// the shop's products and orders; e2e/serve.mjs sets keys that open nothing, and no test reaches Stripe: the
+	// refunds themselves are in the API's tests, shop-orders.spec.ts shows the order panel and cancels
+	shop: {
+		products: 'goods',
+		orders: 'orders',
+		currency: 'EUR',
+		successUrl: 'http://localhost:5173/thanks',
+		cancelUrl: 'http://localhost:5173/cart',
+		confirmation: false,
+	},
 	roles: {
 		reviewer: { label: 'Reviewer', collections: { posts: ['read'], authors: ['read'] } },
 		purger: { label: 'Purger', collections: { posts: ['read'] }, cache: true },
@@ -196,6 +206,14 @@ export default defineConfig({
 				{ name: 'note', type: 'text' },
 			],
 		},
+		{
+			slug: 'goods',
+			labels: { singular: 'Good', plural: 'Goods' },
+			useAsTitle: 'title',
+			access: { read: 'public' },
+			fields: [{ name: 'title', type: 'text', required: true }, ...productFields({ currency: 'EUR' })],
+		},
+		ordersCollection({ currency: 'EUR' }),
 		// the ones made in the builder, saved in cms.schema.json
 		...fromSchema(schema),
 	],

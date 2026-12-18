@@ -80,7 +80,12 @@ export function productFields(options: { currency?: string } = {}): Field[] {
 	];
 }
 
-const adminOnly = ({ user }: AccessArgs) => user?.role === 'admin';
+/**
+ * Whether the caller is a user whose role is `admin`: who the default rules of `ordersCollection()` let in, and the
+ * only one who may refund or cancel an order, whatever rules the orders collection is given.
+ */
+export const isShopAdmin = ({ user }: Pick<AccessArgs, 'user'>) => user?.role === 'admin';
+const adminOnly = isShopAdmin;
 
 /**
  * A collection for orders, to put in `collections` and name in `shop.orders`. Only admins can read or change it: an

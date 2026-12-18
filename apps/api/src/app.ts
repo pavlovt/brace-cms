@@ -28,6 +28,7 @@ import {
 	withSystemCollections,
 	flagsSlug,
 	aiKeyEnv,
+	isShopAdmin,
 	shopSecretKeyEnv,
 	shopWebhookSecretEnv,
 	aiLimitBounds,
@@ -90,7 +91,8 @@ import { createTokens } from './tokens.ts';
 import { createVisitors, visitorPrefix, visitorRealm, type Visitor } from './visitors.ts';
 import { createForms } from './forms.ts';
 import { createShop } from './shop.ts';
-import { createShopWebhook } from './shop-webhook.ts';
+import { createShopOrders } from './shop-orders.ts';
+import { createShopWebhook, type ShopEntries } from './shop-webhook.ts';
 import {
 	jsonPath,
 	singleId,
@@ -1880,6 +1882,18 @@ export function createApp({
 			// the settings page: GET /api/configuration and the defaults under it
 			...(roles.of(user.role).admin ? { settings: true } : {}),
 			...(config.ai ? { ai: aiOf(user) } : {}),
+			// which collections are the shop's, for the order panel: never the keys, addresses or anything else of `shop`
+			...(config.shop
+				? {
+						shop: {
+							products: config.shop.products,
+							orders: config.shop.orders,
+							currency: config.shop.currency,
+							// may refund and cancel; the server asks again, with the order's own rules
+							manage: isShopAdmin({ user }),
+						},
+					}
+				: {}),
 			...(theme ? { theme } : {}),
 		}),
 		status: theme ? { theme } : undefined,
@@ -2235,61 +2249,92 @@ export function createApp({
 			stripeFetch,
 		});
 		app.route('/api/shop', shop.routes);
-		// Stripe's webhook: the only way an order is made. It writes through `change`, as an editor's save does
+		const orders = bySlug.get(config.shop.orders)!;
+		// how the shop's webhook and an admin's refund or cancel read and write entries: through `change`, as an
+		// editor's save does
+		const shopEntries: ShopEntries = {
+			get: (slug, id) => {
+				const row = getRow.get(slug, id) as Row | undefined;
+				if (!row) return undefined;
+				const live = row.published === null ? null : JSON.parse(row.published);
+				return { draft: JSON.parse(row.data), live, revision: row.revision, site: row.site };
+			},
+			prepare: async (collection, data) => {
+				const copy = structuredClone(data);
+				fillRowIds(collection.fields, copy);
+				const full = validate(collection, copy, { locales: loc });
+				const issues = full.ok ? await validateCustom(collection, full.data) : full.issues;
+				return full.ok && !Object.keys(issues).length
+					? { data: full.data, issues: [] }
+					: { data: copy, issues: Object.keys(issues) };
+			},
+			write: async (list, transaction, by) => {
+				const principal = by ? (by.get('principal') as Principal) : null;
+				const outcome = await change(
+					list.map((w) =>
+						w.kind === 'create'
+							? {
+									collection: w.collection,
+									id: w.id,
+									operation: 'create' as const,
+									data: w.data,
+									publish: true,
+									site: perSite(w.collection) ? w.site : null,
+								}
+							: {
+									collection: w.collection,
+									id: w.id,
+									operation: 'update' as const,
+									data: w.data,
+									base: w.base,
+									live: w.live,
+								},
+					),
+					principal ? { principal, author: authorOf(principal) } : { principal: null, author: 'Shop' },
+					transaction,
+				);
+				return outcome.ok ? { ok: true } : outcome;
+			},
+		};
+		// Stripe's webhook: the only way an order is made
 		const webhookSecretEnv = shopWebhookSecretEnv(config.shop);
 		const webhook = createShopWebhook(db, {
 			shop: config.shop,
 			products,
-			orders: bySlug.get(config.shop.orders)!,
+			orders,
 			secretKey: () => env[secretKeyEnv],
 			webhookSecret: () => env[webhookSecretEnv],
 			now,
 			mail,
-			entries: {
-				get: (slug, id) => {
-					const row = getRow.get(slug, id) as Row | undefined;
-					if (!row) return undefined;
-					const live = row.published === null ? null : JSON.parse(row.published);
-					return { draft: JSON.parse(row.data), live, revision: row.revision, site: row.site };
-				},
-				prepare: async (collection, data) => {
-					const copy = structuredClone(data);
-					fillRowIds(collection.fields, copy);
-					const full = validate(collection, copy, { locales: loc });
-					const issues = full.ok ? await validateCustom(collection, full.data) : full.issues;
-					return full.ok && !Object.keys(issues).length
-						? { data: full.data, issues: [] }
-						: { data: copy, issues: Object.keys(issues) };
-				},
-				write: async (list, transaction) => {
-					const outcome = await change(
-						list.map((w) =>
-							w.kind === 'create'
-								? {
-										collection: w.collection,
-										id: w.id,
-										operation: 'create' as const,
-										data: w.data,
-										publish: true,
-										site: perSite(w.collection) ? w.site : null,
-									}
-								: {
-										collection: w.collection,
-										id: w.id,
-										operation: 'update' as const,
-										data: w.data,
-										base: w.base,
-										live: w.live,
-									},
-						),
-						{ principal: null, author: 'Shop' },
-						transaction,
-					);
-					return outcome.ok ? { ok: true } : outcome;
-				},
-			},
+			entries: shopEntries,
 		});
 		app.route('/api/shop', webhook.routes);
+		// an admin's refund and cancel, and a visitor's own orders
+		const shopOrders = createShopOrders(db, {
+			products,
+			orders,
+			secretKey: () => env[secretKeyEnv],
+			now,
+			entries: shopEntries,
+			// a signed-in user whose role is admin (the rule of ordersCollection(), whatever rules the collection was
+			// given), whom the role, the site and the orders collection's own update rule let change this order
+			mayManage: async (c, id) => {
+				const p = c.get('principal') as Principal;
+				if (p.type !== 'user' || p.automation || !isShopAdmin(argsOf(p))) return deny(p);
+				if (sites && !roles.mayUseSite(p.user.role, p.site)) return deny(p);
+				const row = getRow.get(orders.slug, id) as Row | undefined;
+				if (!row || (perSite(orders) && row.site !== p.site)) return c.json({ error: 'not_found' }, 404);
+				if (!userMay(p.user, orders.slug, 'update', row)) return deny(p);
+				const rule = orders.access?.update;
+				const doc = toDoc(row, 'draft');
+				if (typeof rule === 'function' && !(await rule({ ...argsOf(p), doc, data: fieldsOf(doc) }))) return deny(p);
+				return undefined;
+			},
+			siteOf: (c) => (perSite(orders) ? (c.get('principal') as Principal).site : null),
+			visible: (c, doc) => hideFields(c.get('principal') as Principal, orders, doc),
+			stripeFetch,
+		});
+		app.route('/api/shop', shopOrders.routes);
 	}
 	// anyone who may change an entry may start a manual automation on it; the rest is for admins
 	const automationUsers = createMiddleware<Env>(async (c, next) => {

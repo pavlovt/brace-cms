@@ -37,8 +37,16 @@ export type ShopEntries = {
 	get: (collection: string, id: string) => EntryCopies | undefined;
 	/** The data with row ids, checked as a request's would be: `issues` names what doesn't pass. */
 	prepare: (collection: Collection, data: Doc) => Promise<{ data: Doc; issues: string[] }>;
-	/** `inCommit` runs in the transaction of the writes, after them; `onUndo` when an after hook puts them back. */
-	write: (list: EntryWrite[], transaction: { inCommit: () => void; onUndo: () => void }) => Promise<WriteOutcome>;
+	/**
+	 * `inCommit` runs in the transaction of the writes, after them; `onUndo` when an after hook puts them back. `by`: the
+	 * request of the person who made the change (an admin's refund), whose name the versions and hooks get; without
+	 * it, the shop's.
+	 */
+	write: (
+		list: EntryWrite[],
+		transaction: { inCommit: () => void; onUndo: () => void },
+		by?: Context,
+	) => Promise<WriteOutcome>;
 };
 
 type CheckoutRow = {
@@ -80,6 +88,20 @@ const clean = (value: unknown, max = 200) => {
 const mailShape = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]+$/;
 const mailbox = (value: unknown) =>
 	typeof value === 'string' && value.length <= 254 && mailShape.test(value) ? value : undefined;
+
+/** A line as the order's note names it: its title, and its variant in brackets. */
+export const lineName = (line: Pick<CheckoutLine, 'title' | 'variant'>) =>
+	`${clean(line.title, 500) ?? ''}${line.variant ? ` (${clean(line.variant)})` : ''}`;
+/**
+ * What the order's note says when the stock was not all taken. Cancelling an order reads them back, so the stock it
+ * puts back is only what was taken.
+ */
+export const stockNote = {
+	deleted: (line: Pick<CheckoutLine, 'title' | 'variant'>) => `Stock not taken: ${lineName(line)} has been deleted`,
+	/** Followed by how many were missing. */
+	oversold: (line: Pick<CheckoutLine, 'title' | 'variant'>) => `Oversold: ${lineName(line)} short by `,
+	refused: 'Stock not taken: the products could not be saved',
+};
 
 /**
  * Whether `header` (Stripe-Signature: `t=<unix seconds>,v1=<hex>[,v1=<hex>...]`) signs the body with the secret:
@@ -181,8 +203,6 @@ export function createShopWebhook(
 		}
 		return Array.isArray(parsed) ? (parsed.filter(isObject) as CheckoutLine[]) : [];
 	};
-	const lineName = (line: Pick<CheckoutLine, 'title' | 'variant'>) =>
-		`${clean(line.title, 500) ?? ''}${line.variant ? ` (${clean(line.variant)})` : ''}`;
 
 	/**
 	 * Takes `line.quantity` from the stock it is counted in, in one copy of a product: the variant's row when the line
@@ -222,7 +242,7 @@ export function createShopWebhook(
 		for (const [id, sold] of byProduct) {
 			const entry = entries.get(products.slug, id);
 			if (!entry) {
-				notes.push(`Stock not taken: ${lineName(sold[0])} has been deleted`);
+				notes.push(stockNote.deleted(sold[0]));
 				continue;
 			}
 			const draft = structuredClone(entry.draft);
@@ -234,7 +254,7 @@ export function createShopWebhook(
 				draftChanged ||= fromDraft.changed;
 				const fromLive = live ? take(live, line) : fromDraft;
 				if (live) liveChanged ||= fromLive.changed;
-				if (fromLive.short) notes.push(`Oversold: ${lineName(line)} short by ${fromLive.short}`);
+				if (fromLive.short) notes.push(`${stockNote.oversold(line)}${fromLive.short}`);
 			}
 			if (draftChanged || liveChanged)
 				writes.push({
@@ -373,7 +393,7 @@ export function createShopWebhook(
 				console.error(
 					`brace-cms: the stock of checkout ${row.id} could not be taken, the order is made without: ${words}`,
 				);
-				stockRefused = `Stock not taken: the products could not be saved (${String(outcome.body.error ?? outcome.status)})`;
+				stockRefused = `${stockNote.refused} (${String(outcome.body.error ?? outcome.status)})`;
 				continue;
 			}
 			// Stripe tries again, for days; the owner sees it fail in Stripe's dashboard and in the log
@@ -485,7 +505,8 @@ export function createShopWebhook(
 
 	/**
 	 * `charge.refunded`: the order's `refunded` becomes what Stripe has given back, only ever up and never above the
-	 * order's total, and its state `refunded` when that is all of it. Refunds are made in Stripe (or, later, the admin).
+	 * order's total, and its state `refunded` when that is all of it. Refunds are made in Stripe, or by an admin through
+	 * `POST /api/shop/orders/:id/refund` (shop-orders.ts), which records its own the same way: neither counts one twice.
 	 */
 	const refunded = async (type: string, charge: unknown): Promise<Answer> => {
 		const paymentIntent = idOf(own(charge, 'payment_intent'), 'pi');

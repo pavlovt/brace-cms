@@ -1,6 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
-import { eachFieldDeep, publishStage, type Collection, type Issues } from '@brace-cms/schema';
+import { eachFieldDeep, isMoney, publishStage, type Collection, type Issues, type Money } from '@brace-cms/schema';
 import { entryTitle, stageText } from '#lib/fields.js';
 import { can } from '#lib/permissions.js';
 import { m } from '#lib/paraglide/messages.js';
@@ -12,7 +12,7 @@ import type { Actions, PageServerLoad } from './$types';
 export type RelationOption = { value: string; label: string };
 
 export const load: PageServerLoad = async ({ params, parent }) => {
-	const { collections, permissions, user } = await parent();
+	const { collections, permissions, user, shop } = await parent();
 	const collection = findCollection(collections, params.collection);
 	const isNew = !collection.single && params.id === 'new';
 	let doc: Doc | null = null;
@@ -119,7 +119,22 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		? await api<Discussion>(`/api/${collection.slug}/${encodeURIComponent(entryId)}/comments`)
 		: null;
 	const discussion = discussionRes?.ok ? discussionRes.data : null;
+	// an order of the shop: what its panel shows, from the published copy, which the server refunds and cancels by
+	// (the draft when the order isn't published)
+	let order: OrderRecord | null = null;
+	if (doc && shop && collection.slug === shop.orders && !collection.single) {
+		const live = await api<Doc>(`/api/${collection.slug}/${encodeURIComponent(params.id)}`);
+		const record = live.ok ? live.data : doc;
+		order = {
+			state: typeof record.state === 'string' ? record.state : null,
+			total: isMoney(record.total) ? record.total : null,
+			refunded: isMoney(record.refunded) ? record.refunded : null,
+			payment: typeof record.paymentIntent === 'string' && record.paymentIntent !== '',
+			manage: shop.manage,
+		};
+	}
 	return {
+		order,
 		discussion,
 		automations,
 		collection,
@@ -178,6 +193,45 @@ export type EntryAccess = {
 };
 
 type OpenRelease = { id: string; name: string; status: string; scheduledAt: string | null };
+
+/** What the order panel shows of an order of the shop; `manage`: the user may refund and cancel, as far as the role says. */
+export type OrderRecord = {
+	state: string | null;
+	total: Money | null;
+	refunded: Money | null;
+	/** It has a Stripe payment to refund. */
+	payment: boolean;
+	manage: boolean;
+};
+
+/** What to say when the API refused a refund or a cancel. */
+function orderMessage(status: number, body: Record<string, unknown>): string {
+	const code = typeof body.code === 'string' ? body.code : '';
+	switch (body.error) {
+		case 'stale':
+			return m.entry_stale();
+		case 'state':
+			return m.order_wrong_state();
+		case 'busy':
+			return m.order_busy();
+		case 'nothing_to_refund':
+			return m.order_nothing_to_refund();
+		case 'no_payment':
+			return m.order_no_payment();
+		case 'amount_too_large':
+			return m.order_amount_too_large();
+		case 'invalid':
+			return m.order_amount_invalid();
+		case 'payment_provider_error':
+			return code ? m.order_stripe_error_code({ code }) : m.order_stripe_error();
+		case 'refund_failed':
+		case 'refund_canceled':
+		case 'refund_not_finished':
+			return m.order_refund_not_made();
+	}
+	if (status === 401 || status === 403) return m.order_not_allowed();
+	return serverMessage(body) ?? m.request_failed();
+}
 
 export type Schedule = { id: number; action: 'publish' | 'unpublish'; at: string; author: string | null };
 
@@ -374,6 +428,35 @@ export const actions: Actions = {
 				? m.automation_conditions({ conditions: failing })
 				: m.automation_not_started();
 		return fail(result.status, { values: null, issues: {} as Issues, message });
+	},
+	refund: async ({ params, request }) => {
+		const form = await request.formData();
+		const amount = Number(form.get('amount'));
+		const result = await api(`/api/shop/orders/${encodeURIComponent(params.id)}/refund`, {
+			method: 'POST',
+			body: Number.isSafeInteger(amount) && amount > 0 ? { amount } : { amount: String(form.get('amount') ?? '') },
+			headers: ifMatch(form),
+		});
+		if (result.ok) return { orderDone: 'refund' as const };
+		return fail(result.status, {
+			values: null,
+			issues: {} as Issues,
+			orderError: orderMessage(result.status, result.body),
+		});
+	},
+	cancelOrder: async ({ params, request }) => {
+		const form = await request.formData();
+		const result = await api(`/api/shop/orders/${encodeURIComponent(params.id)}/cancel`, {
+			method: 'POST',
+			body: {},
+			headers: ifMatch(form),
+		});
+		if (result.ok) return { orderDone: 'cancel' as const };
+		return fail(result.status, {
+			values: null,
+			issues: {} as Issues,
+			orderError: orderMessage(result.status, result.body),
+		});
 	},
 	unpublish: async ({ params, request }) => {
 		const form = await request.formData();

@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.38.0
+
+### Minor Changes
+
+- Add shop refunds, order cancelling, visitor order lists and the admin Order panel.
+
 ## 0.37.0
 
 ### Minor Changes
