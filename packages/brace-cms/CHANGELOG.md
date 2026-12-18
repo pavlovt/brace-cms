@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.35.0
+
+### Minor Changes
+
+- Add `productFields()`, `ordersCollection()` and the `shop` config with its checks.
+
 ## 0.34.0
 
 ### Minor Changes

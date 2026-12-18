@@ -1,13 +1,13 @@
 // The environment variables the server knows about: its own, the ones a config or a module declares, and the ones
 // the cache purge config names. `checkEnv` says which are set and fit their type; the boot refuses to go on when a
 // required one is missing or one is malformed. The value of a secret is never read into a result, nor is its length.
-import { aiKeyEnv, type Config, type EnvType } from '@brace-cms/schema';
+import { aiKeyEnv, shopSecretKeyEnv, shopWebhookSecretEnv, type Config, type EnvType } from '@brace-cms/schema';
 
 export type Env = Record<string, string | undefined>;
 
 export interface DeclaredEnv {
 	name: string;
-	/** Where it is declared: `core`, `cache.purge`, `ai`, `config.env` or `module "<name>"`; several, joined with `, `. */
+	/** Where it is declared: `core`, `cache.purge`, `ai`, `shop`, `config.env` or `module "<name>"`; several, joined with `, `. */
 	source: string;
 	type: EnvType;
 	required: boolean;
@@ -47,7 +47,7 @@ const core: [name: string, type: EnvType, description: string][] = [
 	['NODE_ENV', 'string', 'production on a live server.'],
 ];
 
-/** Every variable the server knows, once each, in the order core, cache purge, AI key, config, modules. */
+/** Every variable the server knows, once each, in the order core, cache purge, AI key, shop, config, modules. */
 export function declaredEnv(config: Config): DeclaredEnv[] {
 	const known = new Map<string, DeclaredEnv>();
 	const add = (
@@ -108,6 +108,20 @@ export function declaredEnv(config: Config): DeclaredEnv[] {
 			secret: true,
 			description: `The API key of the AI provider (${config.ai!.provider}).`,
 		});
+
+	// the Stripe keys of the shop: required, since an order can't be taken or believed without them
+	if (config.shop) {
+		add(shopSecretKeyEnv(config.shop), 'shop', {
+			required: true,
+			secret: true,
+			description: 'The Stripe secret key (sk_...), used to open checkouts and make refunds.',
+		});
+		add(shopWebhookSecretEnv(config.shop), 'shop', {
+			required: true,
+			secret: true,
+			description: "The signing secret (whsec_...) of Stripe's webhook, which makes orders.",
+		});
+	}
 
 	for (const [name, v] of Object.entries(config.env ?? {})) add(name, 'config.env', v);
 	for (const module of config.modules ?? [])

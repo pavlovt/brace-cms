@@ -8,6 +8,7 @@ import { checkAutomation, type Automation, type AutomationTargets } from './auto
 import { checkEnvDeclarations, type EnvVar } from './env.ts';
 import { checkFlags, flagsSlug, type Flag } from './flags.ts';
 import { currencyCode as currencyShape, formatMoney, isCurrencyCode } from './money.ts';
+import { checkShop, type ShopConfig } from './shop.ts';
 
 export * from './ai.ts';
 export * from './automations.ts';
@@ -17,6 +18,7 @@ export * from './flags.ts';
 export * from './issue-detail.ts';
 export * from './money.ts';
 export * from './richtext.ts';
+export * from './shop.ts';
 
 /** What a custom validator returns: `true` or nothing when the value is fine, a message when not. */
 export type ValidateResult = string | true | undefined | void;
@@ -830,6 +832,11 @@ export interface Config {
 	 */
 	ai?: AiConfig;
 	/**
+	 * A small shop: products and orders are collections of yours, paid for through Stripe Checkout. See `ShopConfig`,
+	 * `productFields()` and `ordersCollection()`. `shop` is a reserved collection slug.
+	 */
+	shop?: ShopConfig;
+	/**
 	 * Outside logins. `resolveUser` says who a request is from, as a login proxy or the app
 	 * brace-cms is mounted in knows it, or null. A user with the same email as one in the admin is
 	 * that user; another needs a `role`. It must trust only what that proxy or app alone can send.
@@ -1114,6 +1121,7 @@ const reservedSlugs = new Set([
 	'dashboard',
 	'visitors',
 	'configuration',
+	'shop',
 ]);
 /** Keys the API adds to every document. */
 const reservedNames = new Set(['id', 'createdAt', 'updatedAt', 'publishedAt', 'status', 'createdBy', 'stage']);
@@ -1567,6 +1575,7 @@ export function defineConfig(config: Config): Config {
 		slugs,
 	);
 	checkForms(config);
+	checkShop(config);
 	if (config.admin) checkTheme(config.admin);
 	const storage = config.media?.storage;
 	if (storage) {
