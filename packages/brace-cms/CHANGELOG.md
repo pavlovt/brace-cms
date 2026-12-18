@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.23.0
+
+### Minor Changes
+
+- `brace-cms doctor` checks the environment, database, storage, SMTP, webhooks and cache purge provider before a deploy.
+
 ## 0.22.0
 
 ### Minor Changes

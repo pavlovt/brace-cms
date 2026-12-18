@@ -1,6 +1,6 @@
 import { createServer, type AddressInfo, type Server } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createMailer, formatMessage, sendSmtp, type Message } from './email.ts';
+import { checkSmtp, createMailer, formatMessage, sendSmtp, type Message } from './email.ts';
 
 let server: Server | undefined;
 afterEach(() => {
@@ -86,6 +86,23 @@ describe('SMTP', () => {
 	it('says what the server refused', async () => {
 		const { smtp } = await fake('RCPT');
 		await expect(sendSmtp(smtp, message)).rejects.toThrow(/refused the recipient a@example.com: 550 no such user/);
+	});
+
+	it('checks the settings with a login and a QUIT, and sends no message', async () => {
+		const { smtp, lines } = await fake();
+		await expect(checkSmtp({ ...smtp, user: 'me', pass: 'secret' })).resolves.toEqual({
+			encryption: 'none',
+			login: true,
+		});
+		await vi.waitFor(() => expect(lines).toContain('QUIT'));
+		expect(lines).toEqual(['EHLO localhost', `AUTH PLAIN ${Buffer.from('\0me\0secret').toString('base64')}`, 'QUIT']);
+		await expect(checkSmtp(smtp)).resolves.toEqual({ encryption: 'none', login: false });
+	});
+
+	it('says what the server refused when checking the settings', async () => {
+		const { smtp, lines } = await fake('AUTH');
+		await expect(checkSmtp({ ...smtp, user: 'me', pass: 'secret' })).rejects.toThrow(/refused the login: 550/);
+		expect(lines.some((line) => line.startsWith('MAIL'))).toBe(false);
 	});
 
 	it('tries again, then gives up and says so', async () => {

@@ -24,6 +24,7 @@ import {
 	resetTwoFactor,
 	sendSmtp,
 } from '@brace-cms/api';
+import { formatDoctor, runDoctor } from './doctor.ts';
 import { apiUrlOf, fromEnv, portOf } from './env.ts';
 import { createCms } from './server.ts';
 import { shutdownOn } from './shutdown.ts';
@@ -40,6 +41,7 @@ const help = `Usage: brace-cms [start] [options]
        brace-cms rename [--yes] [--db <file>]
        brace-cms reset-two-factor <email> [--db <file>]
        brace-cms send-test-email <address>
+       brace-cms doctor [--json] [--config <file>] [--db <file>]
 
 Commands:
   start          Serve the content API (/api) and the admin UI on one port (the default)
@@ -62,6 +64,9 @@ Commands:
                  Turn off two-factor login for a user who lost their phone and backup codes
   send-test-email <address>
                  Send one message with the email settings of the config, to check them
+  doctor         Check before a deploy that the environment, database, file storage, mail server, webhooks and
+                 cache purge target work, without changing anything. Exit code 0 when every check passes, 1 when
+                 one fails, 2 when it could not run (no content model, a wrong argument).
 
 Options:
   -c, --config <file>  Content model (default: cms.config.ts, .mts, .js or .mjs)
@@ -70,6 +75,7 @@ Options:
       --db <file>      SQLite database (default: $CMS_DB or data/cms.db)
   -o, --out <file>     Where the types command writes (default: cms-types.ts)
       --binary         build: make an executable instead of app.mjs (default name: brace-cms-app)
+      --json           doctor: print the results as JSON
       --dry-run        Say what import would do, without writing
       --from <system>  What import reads: wordpress
       --map <file>     The mapping for --from, as JSON
@@ -79,10 +85,13 @@ Options:
 
 const configNames = ['cms.config.ts', 'cms.config.mts', 'cms.config.js', 'cms.config.mjs'];
 
-function fail(message: string): never {
+function fail(message: string, code = 1): never {
 	console.error(`brace-cms: ${message}`);
-	process.exit(1);
+	process.exit(code);
 }
+
+/** doctor's exit code is 1 when a check fails, so what stops it from running is 2. */
+const unusable = process.argv.slice(2).includes('doctor') ? 2 : 1;
 
 /** The databases the command opened. The commands leave with process.exit, so they are closed when it runs. */
 const opened: ReturnType<typeof openDb>[] = [];
@@ -112,10 +121,11 @@ const { values, positionals } = (() => {
 				from: { type: 'string' },
 				map: { type: 'string' },
 				yes: { type: 'boolean', short: 'y' },
+			json: { type: 'boolean' },
 			},
 		});
 	} catch (e) {
-		fail(`${(e as Error).message}\n\n${help}`);
+		fail(`${(e as Error).message}\n\n${help}`, unusable);
 	}
 })();
 
@@ -169,19 +179,21 @@ const withConfig: Record<string, number> = {
 	seed: 1,
 	rename: 0,
 	'send-test-email': 1,
+	doctor: 0,
 };
 if (
 	!(command in withConfig) ||
 	positionals.length > withConfig[command] + 1 ||
 	((command === 'import' || command === 'send-test-email') && !positionals[1])
 )
-	fail(`unknown command "${positionals.join(' ')}"\n\n${help}`);
+	fail(`unknown command "${positionals.join(' ')}"\n\n${help}`, unusable);
+if (values.json && command !== 'doctor') fail('--json goes with doctor');
 
 const configPath = values.config
 	? resolve(values.config)
 	: configNames.map((name) => resolve(name)).find((path) => existsSync(path));
 if (!configPath || !existsSync(configPath)) {
-	fail(`no content model found. Create cms.config.ts in ${process.cwd()} or pass --config.`);
+	fail(`no content model found. Create cms.config.ts in ${process.cwd()} or pass --config.`, unusable);
 }
 
 /** Set by `dev` for the server it starts. It makes the content model writable from the admin. */
@@ -271,7 +283,13 @@ let config: Config;
 try {
 	config = defineConfig((await import(pathToFileURL(configPath).href)).default);
 } catch (e) {
-	fail(`could not load ${configPath}: ${(e as Error).message}`);
+	fail(`could not load ${configPath}: ${(e as Error).message}`, unusable);
+}
+
+if (command === 'doctor') {
+	const results = await runDoctor({ config, dbPath });
+	console.log(values.json ? JSON.stringify(results, null, '\t') : formatDoctor(results));
+	process.exit(results.every((r) => r.ok) ? 0 : 1);
 }
 
 if (command === 'types') {

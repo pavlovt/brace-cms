@@ -30,6 +30,9 @@ describe('outbound requests', () => {
 		'apps/api/src/safe-fetch.ts', // the helper itself
 		'apps/api/src/storage.ts', // the S3 endpoint from the config
 		'apps/api/src/translate.ts', // the translation provider
+		// `brace-cms doctor`: HEAD to the stored webhooks through the injected `safeFetch` (the config's allowPrivate),
+		// and one harmless read of the operator-set purge target (`purgeCheckRequest`, allowPrivate true, never a purge)
+		'packages/brace-cms/src/doctor.ts',
 	];
 
 	it('are made only from the files that were reviewed for it', () => {
@@ -49,6 +52,15 @@ describe('outbound requests', () => {
 					!/import \{[^}]*\bsafeFetch\b[^}]*\} from '\.\/safe-fetch\.ts'/.test(readFileSync(join(root, file), 'utf8')),
 			),
 		).toEqual([]);
+	});
+});
+
+describe('brace-cms doctor', () => {
+	it('calls webhooks and the purge target only through safeFetch', () => {
+		const source = readFileSync(join(root, 'packages/brace-cms/src/doctor.ts'), 'utf8');
+		expect(source).toMatch(/import \{[^}]*\bsafeFetch\b[^}]*\} from '@brace-cms\/api'/);
+		expect(source).toMatch(/options\.fetch \?\? safeFetch/);
+		expect(source).not.toMatch(/globalThis\.fetch|=\s*fetch\b/);
 	});
 });
 

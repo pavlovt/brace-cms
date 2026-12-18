@@ -89,6 +89,52 @@ it is safe to keep in logs.
 Mark a variable `secret` when its value mustn't be shown: the checks say a secret's name and whether it is set, never
 its value or its length. A variable that isn't secret may have its value shown.
 
+## Checking a deploy with `brace-cms doctor`
+
+`brace-cms doctor` checks, from the machine that will run the server, that what the config promises is there. It reads
+the config and the environment the way `start` does, takes `--config` and `--db` like the other commands, and changes
+nothing: no mail is sent, no file is uploaded, nothing is purged and a database that doesn't exist is not created.
+
+```bash
+npx brace-cms doctor
+```
+
+```
+ok    environment    14 variables checked, and the values the config needs are set
+ok    database       /srv/app/data/cms.db is writable: its folder is, and a write lock can be taken
+skip  storage        local; /srv/app/data/uploads is writable
+ok    email          smtp.example.com answered with STARTTLS and took the login; no message was sent
+ok    webhook build  https://api.example.com answered 405
+FAIL  cache purge    cloudflare: https://api.cloudflare.com refused the credentials (403); the token may be wrong, or may lack the right to read the zone
+```
+
+Each check stands alone, so one failure doesn't hide the others. A line starts with `ok`, `FAIL` or `skip`; a check
+for something the config doesn't use is skipped.
+
+| Check | What it does |
+|---|---|
+| `environment` | The boot check of [the variables above](#environment-variables): every required variable is set and every one fits its type, and the values the config needs (storage keys, the SMTP host, sign-in secrets) are not empty. Values are never printed. |
+| `database` | The folder is writable and a write lock (`BEGIN IMMEDIATE`, then `ROLLBACK`) can be taken. Without a database file yet, it checks that the folder can hold one and leaves it for the server to create. It fails when the server or a backup holds the lock for more than 3 seconds. |
+| `storage` | With S3, one signed read of a file that isn't there: a "not found" shows that the bucket answers and takes the keys; a refusal or no answer fails. With local storage, it checks that the uploads folder is writable and skips the rest. |
+| `email` | With `email` in the config, connects to the SMTP server, greets, encrypts and logs in as sending does, and says `QUIT`. |
+| `webhook <name>` | A `HEAD` request to each enabled webhook, within 5 seconds, under the same rules as a delivery (`webhooks.allowPrivate`; no redirect is followed). Any HTTP answer, a `405` included, counts: it checks that the address is reachable, not that it accepts the event. Only the address's host is printed. |
+| `cache purge` | With `cache.purge`, one read that needs the credentials: the Cloudflare zone with the token, the Fastly service with the key, or a `HEAD` of your own address with the configured headers. It never purges. A `401` or `403` fails. The Cloudflare and Fastly reads need a token that may read the zone or the service as well as purge it. |
+
+The exit code is `0` when every check passed or was skipped, `1` when one failed, and `2` when doctor could not run: no
+content model, one that doesn't load, or a wrong argument. `--json` prints the results as a list of
+`{ check, ok, detail }` (and `skipped: true`) for other tools to read.
+
+Run it before you deploy or restart, in CI with the production variables, or after changing a secret:
+
+```yaml
+- run: npx brace-cms doctor --db ./data/cms.db
+  env:
+    CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+```
+
+It makes real calls to your bucket, mail server, webhooks and CDN, from where it runs, so a firewall that only lets the
+server out will fail them from anywhere else. The database check is only about the file at `--db` or `CMS_DB`.
+
 ## Stopping
 
 On `SIGINT` (Ctrl+C) and `SIGTERM` (what `docker stop` and most hosts send) the server stops taking new
@@ -246,7 +292,8 @@ the API aren't affected by this setting.
 ## Email
 
 Forms that send email need `email: { from, smtp }` in the config; read the password from the
-environment rather than writing it in the file. Check it with `brace-cms send-test-email <address>`.
+environment rather than writing it in the file. Check it with `brace-cms send-test-email <address>`, which sends one message, or with
+[`brace-cms doctor`](#checking-a-deploy-with-brace-cms-doctor), which only connects and logs in.
 See [forms](forms.md#email).
 
 ## The admin's colours

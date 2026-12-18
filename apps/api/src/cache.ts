@@ -96,6 +96,33 @@ export function purgeRequests(purge: CachePurge, tags: string[], env: Env = proc
 }
 
 /**
+ * A harmless request that tells whether the purge target answers and takes the credentials, for `brace-cms doctor`:
+ * a read of the Cloudflare zone or the Fastly service with the token, or a HEAD of the URL with the configured
+ * headers. Never a purge. A missing variable throws an error that names it.
+ */
+export function purgeCheckRequest(purge: CachePurge, env: Env = process.env): Omit<PurgeRequest, 'body'> {
+	if (purge.provider === 'cloudflare') {
+		const token = fromEnv(env, purge.tokenEnv ?? 'CLOUDFLARE_API_TOKEN');
+		return {
+			url: `https://api.cloudflare.com/client/v4/zones/${encodeURIComponent(purge.zoneId)}`,
+			method: 'GET',
+			headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
+		};
+	}
+	if (purge.provider === 'fastly') {
+		const token = fromEnv(env, purge.tokenEnv ?? 'FASTLY_API_TOKEN');
+		return {
+			url: `https://api.fastly.com/service/${encodeURIComponent(purge.serviceId)}`,
+			method: 'GET',
+			headers: { 'fastly-key': token, accept: 'application/json' },
+		};
+	}
+	// the headers as a purge sends them, with no tags: a `{tags}` in one becomes empty
+	const { url, headers } = purgeRequest(purge, [], env);
+	return { url, method: 'HEAD', headers };
+}
+
+/**
  * Makes the request of a purge's delivery when it is sent, for `createWebhooks({ custom })`, so the token is read
  * from `env` then and is never stored. Without a purge config a purge left in the queue fails.
  */

@@ -103,11 +103,21 @@ const open = (socket: Socket, event: 'connect' | 'secureConnect') =>
 		});
 	});
 
+/** How a mail server connection turned out: how it is encrypted, and whether a login was made. */
+export type SmtpSession = { encryption: 'tls' | 'starttls' | 'none'; login: boolean };
+
 /**
- * Sends one message. The connection is encrypted before the password goes over it: TLS from the
- * start with `secure`, else STARTTLS. Only a server on this computer may do without.
+ * Connects, greets and logs in as the config says, then lets `use` go on with the commands. The connection is
+ * encrypted before the password goes over it: TLS from the start with `secure`, else STARTTLS. Only a server on
+ * this computer may do without.
  */
-export const sendSmtp: SendEmail = async (smtp, message) => {
+async function converse(
+	smtp: EmailConfig['smtp'],
+	use: (talk: {
+		command: (line: string, what: string, ...codes: number[]) => Promise<string>;
+		quit: () => void;
+	}) => Promise<void>,
+): Promise<SmtpSession> {
 	const secure = smtp.secure ?? smtp.port === 465;
 	const port = smtp.port ?? (secure ? 465 : 587);
 	const local = smtp.host === 'localhost' || smtp.host === '127.0.0.1' || smtp.host === '::1';
@@ -126,6 +136,7 @@ export const sendSmtp: SendEmail = async (smtp, message) => {
 			socket.write(`${line}\r\n`);
 			return expect(what, ...codes);
 		};
+		let encryption: SmtpSession['encryption'] = secure ? 'tls' : 'none';
 		await expect('the connection', 220);
 		let offered = await command('EHLO localhost', 'EHLO', 250);
 		if (!secure) {
@@ -135,6 +146,7 @@ export const sendSmtp: SendEmail = async (smtp, message) => {
 				socket = await open(connectTls({ socket, servername }), 'secureConnect');
 				reader = replies(socket);
 				offered = await command('EHLO localhost', 'EHLO', 250);
+				encryption = 'starttls';
 			} else if (!local)
 				throw new Error('the mail server offers no STARTTLS, and the connection would not be encrypted');
 		}
@@ -142,16 +154,32 @@ export const sendSmtp: SendEmail = async (smtp, message) => {
 			const login = Buffer.from(`\0${smtp.user}\0${smtp.pass ?? ''}`).toString('base64');
 			await command(`AUTH PLAIN ${login}`, 'the login', 235);
 		}
+		await use({ command, quit: () => void socket.write('QUIT\r\n') });
+		return { encryption, login: !!smtp.user };
+	} finally {
+		socket.end();
+	}
+}
+
+/** Sends one message. */
+export const sendSmtp: SendEmail = async (smtp, message) => {
+	await converse(smtp, async ({ command, quit }) => {
 		await command(`MAIL FROM:<${header(message.from)}>`, 'the sender', 250);
 		for (const to of message.to) await command(`RCPT TO:<${header(to)}>`, `the recipient ${to}`, 250, 251);
 		await command('DATA', 'DATA', 354);
 		await command(`${formatMessage(message)}.`, 'the message', 250);
 		// the message is accepted by now, so a server that hangs up here has still got it
-		socket.write('QUIT\r\n');
-	} finally {
-		socket.end();
-	}
+		quit();
+	});
 };
+
+/**
+ * Checks the mail settings without sending anything: connects, greets, encrypts and logs in as `sendSmtp` does,
+ * then says QUIT. Resolves with how the connection was encrypted and whether it logged in; rejects with the
+ * reason, which never holds the password.
+ */
+export const checkSmtp = (smtp: EmailConfig['smtp']): Promise<SmtpSession> =>
+	converse(smtp, async ({ quit }) => quit());
 
 /** Waits before the 2nd and 3rd tries. */
 const retryDelaysMs = [60_000, 5 * 60_000];
