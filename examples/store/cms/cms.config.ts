@@ -142,6 +142,8 @@ export default defineConfig({
 				{ name: 'message', type: 'textarea', required: true, maxLength: 4000 },
 			],
 			retentionDays: 180,
+			// 5 messages in 10 minutes per address, unless CONTACT_LIMIT says otherwise (the tests send a few on every run)
+			rateLimit: { max: Number(process.env.CONTACT_LIMIT ?? 5), minutes: 10 },
 		},
 	],
 	// Selling needs a Stripe key (STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET). Without it the shop is a catalogue:

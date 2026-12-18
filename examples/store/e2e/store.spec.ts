@@ -23,6 +23,8 @@ const cms = process.env.CMS_URL ?? 'http://localhost:4000';
 const languages: Locale[] = ['en', 'es'];
 
 const cards = (page: Page, kind: 'products' | 'posts') => page.getByTestId(kind).locator('.card');
+/** A message that is shown (a framework may keep an empty `role="alert"` of its own, for announcing page changes). */
+const alert = (page: Page) => page.getByRole('alert').filter({ hasText: /\S/ });
 const cartCount = (page: Page) => page.getByTestId('cart-count');
 /** The cart is kept in the browser; every test starts with an empty one. */
 test.beforeEach(async ({ page }) => {
@@ -221,11 +223,11 @@ for (const locale of languages) {
 				);
 			await refuse(409, { error: 'out_of_stock', item: 0 });
 			await page.getByRole('button', { name: t.cart.checkout }).click();
-			await expect(page.getByRole('alert')).toHaveText(t.cart.errors.out_of_stock);
+			await expect(alert(page)).toHaveText(t.cart.errors.out_of_stock);
 			await page.unroute('**/api/shop/checkout');
 			await refuse(404, { error: 'not_found' });
 			await page.getByRole('button', { name: t.cart.checkout }).click();
-			await expect(page.getByRole('alert')).toHaveText(t.cart.errors.unavailable);
+			await expect(alert(page)).toHaveText(t.cart.errors.unavailable);
 		});
 	});
 
@@ -289,7 +291,7 @@ for (const locale of languages) {
 			await page.getByLabel(t.contact.email).fill('customer@example.com');
 			await page.getByLabel(t.contact.message).fill('Hello');
 			await page.getByRole('button', { name: t.contact.send }).click();
-			await expect(page.getByRole('alert')).toHaveText(t.contact.error);
+			await expect(alert(page)).toHaveText(t.contact.error);
 		});
 	});
 }
