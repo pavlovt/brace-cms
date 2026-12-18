@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.24.0
+
+### Minor Changes
+
+- Feature flags: `GET /api/flags` and the `feature-flags` system collection, with per-site and per-locale overrides.
+
 ## 0.23.0
 
 ### Minor Changes

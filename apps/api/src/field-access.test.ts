@@ -330,3 +330,64 @@ describe('a cache tag', () => {
 		expect((await call('GET', `/api/letters/${letter}?depth=1`, undefined, admin)).headers.get('cache-tag')).toBeNull();
 	});
 });
+
+describe('a flag that is not public', () => {
+	// GET /api/flags reads the feature-flags collection: a flag that isn't public needs the right to read that
+	// collection, from a role or an API key whose collections include it
+	it('reaches nobody who may not read the flags collection', async () => {
+		const flagged = createApp({
+			config: defineConfig({
+				localization: { locales: ['en', 'bg'] },
+				collections: config.collections,
+				flags: [
+					{ key: 'launch', type: 'string', value: SECRET },
+					{ key: 'open', type: 'boolean', value: true, public: true },
+				],
+			}),
+			db: openDb(':memory:'),
+		});
+		const call = (path: string, bearer?: string, method = 'GET', body?: unknown) =>
+			flagged.request(path, {
+				method,
+				headers: {
+					...(body === undefined ? {} : { 'content-type': 'application/json' }),
+					...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
+				},
+				body: body === undefined ? undefined : JSON.stringify(body),
+			});
+		const admin = (
+			(await (
+				await call('/api/auth/setup', undefined, 'POST', { email: 'admin@example.com', password: 'correct horse' })
+			).json()) as { token: string }
+		).token;
+		// a published entry with an override, so the stored value is in play too
+		await call('/api/feature-flags?publish=1', admin, 'POST', {
+			key: 'launch',
+			type: 'string',
+			value: `${SECRET}-stored`,
+			enabled: true,
+			overrides: [{ locale: 'bg', enabled: true, value: `${SECRET}-bg` }],
+		});
+		const key = async (collections?: string[]) =>
+			(
+				(await (
+					await call('/api/keys', admin, 'POST', {
+						name: `k${collections?.join() ?? ''}`,
+						access: 'write',
+						collections,
+					})
+				).json()) as { key: string }
+			).key;
+		const scoped = await key(['vault']);
+		for (const path of ['/api/flags', '/api/flags?locale=bg', '/api/feature-flags', '/api/feature-flags?draft=1']) {
+			for (const bearer of [undefined, scoped]) {
+				const res = await call(path, bearer);
+				expect(await res.text(), `${path} (${res.status})`).not.toContain(SECRET);
+			}
+		}
+		expect(await (await call('/api/flags')).json()).toEqual({ flags: { open: true } });
+		expect(JSON.stringify(await (await call('/api/flags', admin)).json())).toContain(`${SECRET}-stored`);
+		expect(JSON.stringify(await (await call('/api/flags?locale=bg', await key())).json())).toContain(`${SECRET}-bg`);
+		flagged.close();
+	});
+});

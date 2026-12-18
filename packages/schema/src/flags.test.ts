@@ -286,6 +286,12 @@ describe('withSystemCollections', () => {
 		});
 		expect(() => defineConfig(withSystemCollections(config))).not.toThrow();
 	});
+
+	it('lets a custom role name the flags collection, which only exists with flags', () => {
+		const roles = { flagger: { collections: { [flagsSlug]: ['update' as const, 'publish' as const] } } };
+		expect(withFlags([], { roles })).not.toThrow();
+		expect(() => defineConfig({ collections: [], roles })).toThrow('unknown collection "feature-flags"');
+	});
 });
 
 describe('looksSecret', () => {

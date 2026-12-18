@@ -11,6 +11,7 @@ import {
 	fromSchema,
 	localeInfo,
 	validate,
+	withSystemCollections,
 	type Collection,
 	type CollectionCode,
 	type Config,
@@ -294,7 +295,10 @@ function tryOnCopy(db: DatabaseSync, renaming: Config, removals: Removal[], loca
 	}
 }
 
-/** The caller mounts these for admins only. */
+/**
+ * The caller mounts these for admins only. `config` is the config as written, without the system collections the
+ * server adds (the feature flags), which are never in the file.
+ */
 export function createBuilder({ config, db, schemaFile }: { config: Config; db: DatabaseSync; schemaFile: string }) {
 	const text = () => (existsSync(schemaFile) ? readFileSync(schemaFile, 'utf8') : '');
 	const hash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -418,7 +422,10 @@ export function createBuilder({ config, db, schemaFile }: { config: Config; db: 
 			const own = config.collections.filter((c) => !old.collections.some((o) => o.slug === c.slug));
 			const clash = collections.find((c) => own.some((o) => o.slug === c.slug));
 			if (clash) throw new Error(`collection "${clash.slug}" is already defined in cms.config.ts`);
-			return defineConfig({ ...config, collections: [...fromSchema({ collections: written }, code), ...own] });
+			// tried as the restarted server will have it, with the system collections it adds itself
+			return withSystemCollections(
+				defineConfig({ ...config, collections: [...fromSchema({ collections: written }, code), ...own] }),
+			);
 		};
 		let renaming: Config;
 		try {

@@ -140,7 +140,8 @@ instead of by address:
 | `entry:<slug>:<id>`     | each entry in the body, and each related entry that `depth` filled in        |
 | `brace`                 | every tagged response, to purge everything this CMS served                   |
 
-`GET /api/redirects` without a token is tagged `redirects` and `brace`. A related entry is tagged only when the
+`GET /api/redirects` without a token is tagged `redirects` and `brace`, and `GET /api/flags` `flags` and `brace`
+(see [feature flags](flags.md)). A related entry is tagged only when the
 reader sees it in the body: one behind a field the reader may not read, in a collection they may not read, in
 another site or not published leaves no tag. A response with a token, a draft and a collection without `cache`
 carry none. When the tags of a long list would pass 8000 bytes, the `entry:` tags are left out and the
@@ -203,6 +204,7 @@ With `cache.purge` set, brace-cms purges on its own whenever what a reader witho
 | an unpublish or a delete of a published entry (scheduled, in a release, in bulk too)    | `entry:<slug>:<id>`, `list:<slug>`                 |
 | either of these, in a collection with a `path` or a `tree`                              | also `redirects`, as its addresses may have moved  |
 | either of these, for each published entry that points to it by a relation, 3 levels up  | also `entry:<their slug>:<their id>`               |
+| either of these, in the `feature-flags` collection                                      | also `flags`, for `GET /api/flags`                 |
 | a published entry moved in an `orderable` collection                                    | `list:<slug>`                                      |
 | a redirect added or removed                                                             | `redirects`                                        |
 | the first start after `localization` or `sites` changed                                 | `brace`, everything                                |

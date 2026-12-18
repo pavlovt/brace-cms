@@ -5,7 +5,7 @@ import { cleanRichText, isRichTextEmpty, type RichTextNode } from './richtext.ts
 
 import { checkAutomation, type Automation, type AutomationTargets } from './automations.ts';
 import { checkEnvDeclarations, type EnvVar } from './env.ts';
-import { checkFlags, type Flag } from './flags.ts';
+import { checkFlags, flagsSlug, type Flag } from './flags.ts';
 
 export * from './automations.ts';
 export * from './embed.ts';
@@ -1604,7 +1604,9 @@ export function defineConfig(config: Config): Config {
 			if (!siteNames.has(site)) throw new Error(`${where}: unknown site "${site}"`);
 		}
 		for (const [slug, list] of Object.entries(role.collections ?? {})) {
-			if (!slugs.has(slug)) throw new Error(`${where}: unknown collection "${slug}"`);
+			// the flags collection is added when the server starts, and a role must be able to name it to change flags
+			const system = slug === flagsSlug && config.flags !== undefined;
+			if (!slugs.has(slug) && !system) throw new Error(`${where}: unknown collection "${slug}"`);
 			const bad = list.find((a) => !actions.includes(a));
 			if (bad !== undefined)
 				throw new Error(`${where}: unknown action "${bad}" for "${slug}"; use ${actions.join(', ')}`);

@@ -42,6 +42,10 @@ another role.
 A role of your own reads form submissions only with `forms: true`, and purges the CDN's cache (see
 [the API](api.md#purging-the-cache)) only with `cache: true`. Admins may; editors and authors may not.
 
+With `flags` in the config, editors and authors only read the `feature-flags` collection: changing a
+[feature flag](flags.md) takes an admin, a role of your own that lists `feature-flags`, or an API key whose
+collections include it.
+
 An entry belongs to the user who created it (`createdBy` in drafts). Entries made with an API key,
 and entries from before 0.4.3, belong to no one, so authors can't change them. Users from before
 0.4.3 become admins.
@@ -64,7 +68,7 @@ The actions are `read`, `create`, `update`, `delete` and `publish`; any of them 
 read the collection's drafts and history. Collections it doesn't list are hidden from it, except
 for reading the published entries of a public collection, as anyone can. `media: true` lets the
 role upload and change files. Releases and `GET /api/schedules` need `publish` on every
-collection, since a release can hold any entry. A role that is removed from the config can do
+collection, since a release can hold any entry, except `feature-flags`, which releases don't hold. A role that is removed from the config can do
 nothing until its users get another one.
 
 [Automations](automations.md) make their changes as a role named in each.
@@ -185,8 +189,9 @@ guessed.
 
 Create keys in the admin, under **API keys**. A key is shown once, when it is created; only a
 hash is stored. Each key is read-only or read-write, and can be limited to some collections; only a
-read-write key for every collection may upload files. Keys don't have roles: they can't manage
-users, keys, webhooks, backups or releases; only an admin can.
+read-write key for every collection may upload files. A key for every collection reads the
+[feature flags](flags.md) but changes them only when its collections name `feature-flags`. Keys don't have
+roles: they can't manage users, keys, webhooks, backups or releases; only an admin can.
 
 ```sh
 curl -H "Authorization: Bearer bk_…" https://cms.example.com/api/authors

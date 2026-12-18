@@ -358,6 +358,28 @@ export function generateOpenApi(config: Config, collections: Collection[]): Reco
 	plain('/api/media/{id}', 'media', 'One file’s details', open, [
 		{ name: 'id', in: 'path', required: true, schema: string },
 	]);
+	if (config.flags !== undefined) {
+		paths['/api/flags'] = {
+			get: {
+				operationId: 'flags',
+				summary: 'The feature flags the caller may read: the public ones without a token',
+				security: open,
+				parameters: [
+					...site,
+					...(localization
+						? [query('locale', { type: 'string', enum: localization.locales }, 'Default: the default locale.')]
+						: []),
+				],
+				responses: {
+					400: failures[400],
+					200: answer(
+						'Each flag’s value',
+						object({ flags: { type: 'object', additionalProperties: true } }, ['flags']),
+					),
+				},
+			},
+		};
+	}
 
 	for (const { endpoint } of listEndpoints(config)) {
 		const names = [...endpoint.path.matchAll(/:([A-Za-z_]\w*)/g)].map((m) => m[1]);

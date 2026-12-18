@@ -1,19 +1,40 @@
-import { actions, builtInRoles, type Action, type Allowance, type Config, type Permissions } from '@brace-cms/schema';
+import {
+	actions,
+	builtInRoles,
+	type Action,
+	type Allowance,
+	type Collection,
+	type Config,
+	type Permissions,
+} from '@brace-cms/schema';
 
 /** The part of an entry's row a check needs. */
 export type Owned = { created_by: string | null; published: string | null };
 
 const all = (value: Allowance) => Object.fromEntries(actions.map((a) => [a, value])) as Record<Action, Allowance>;
+const readOnly = { ...all(false), read: true };
+
+/**
+ * Whether a grant for every collection covers changing this one: the built-in editor and author roles, an API key
+ * without a list of collections, and releases. Not for a system collection (the feature flags), which changes how
+ * the whole site behaves: only admins, custom roles and keys that name it change it. Editors and authors read it.
+ */
+export const coveredByAll = (collection: Pick<Collection, 'system'>) => collection.system === undefined;
 
 export function createRoles(config: Config) {
 	const slugs = config.collections.map((c) => c.slug);
+	/** The collections a grant for all of them covers; the others are what `coveredByAll` leaves out. */
+	const everyday = new Set(config.collections.filter(coveredByAll).map((c) => c.slug));
 	const each = (make: (slug: string) => Record<Action, Allowance>) =>
 		Object.fromEntries(slugs.map((s) => [s, make(s)]));
+	/** The editor's and the author's rights: `rights` in the everyday collections, reading in the others. */
+	const everydayOnly = (rights: Record<Action, Allowance>) =>
+		each((s) => ({ ...(everyday.has(s) ? rights : readOnly) }));
 
 	const build = (role: string): Permissions => {
 		if (role === 'admin' || role === 'editor') {
 			return {
-				collections: each(() => all(true)),
+				collections: role === 'admin' ? each(() => all(true)) : everydayOnly(all(true)),
 				media: true,
 				releases: true,
 				forms: true,
@@ -24,7 +45,7 @@ export function createRoles(config: Config) {
 		}
 		if (role === 'author') {
 			return {
-				collections: each(() => ({ read: true, create: true, update: 'own', delete: 'own', publish: false })),
+				collections: everydayOnly({ read: true, create: true, update: 'own', delete: 'own', publish: false }),
 				media: true,
 				releases: false,
 				forms: false,
@@ -46,8 +67,9 @@ export function createRoles(config: Config) {
 		return {
 			collections,
 			media: custom?.media ?? false,
-			// a release can hold entries of any site, so a role limited to some sites can't use them
-			releases: sites === null && slugs.every((s) => collections[s].publish === true),
+			// a release can hold entries of any site, so a role limited to some sites can't use them; it never holds
+			// entries of a system collection, so publishing those isn't needed
+			releases: sites === null && [...everyday].every((s) => collections[s].publish === true),
 			forms: custom?.forms ?? false,
 			cache: custom?.cache ?? false,
 			admin: false,

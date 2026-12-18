@@ -25,6 +25,8 @@ import {
 	textDirection,
 	validate,
 	validateCustom,
+	withSystemCollections,
+	flagsSlug,
 	type AccessArgs,
 	type AccessDoc,
 	type Action,
@@ -90,7 +92,8 @@ import { createViews } from './views.ts';
 import { checkRenames } from './renames.ts';
 import { inCycle, loadTree, move, pathIn, placeLast, syncOrder, treePath, type TreeRows } from './order.ts';
 import { createReleases } from './releases.ts';
-import { allows, createRoles } from './roles.ts';
+import { allows, coveredByAll, createRoles } from './roles.ts';
+import { createFlags } from './flags.ts';
 import { createScheduler } from './schedules.ts';
 import { createSettings } from './settings.ts';
 import { createUsers } from './users.ts';
@@ -224,6 +227,10 @@ export function createApp({
 }) {
 	// before anything is opened: a missing or malformed variable stops the boot, with every problem in one error
 	assertEnv(config, env);
+	/** The config as written, for what writes it back (the builder): without the system collections. */
+	const configAsWritten = config;
+	// the collections brace-cms keeps for itself, such as the feature flags, are served like any other
+	config = withSystemCollections(config);
 	const bySlug = new Map(config.collections.map((c) => [c.slug, c]));
 	const isObject = (value: unknown): value is Record<string, unknown> =>
 		typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -395,9 +402,14 @@ export function createApp({
 		for (const name of Object.keys(rights)) if (!rights[name].update) delete input[name];
 	};
 
-	/** Writing, for API keys; a user's role is checked per action with `userMay`. */
+	/**
+	 * Writing, for API keys; a user's role is checked per action with `userMay`. A key for every collection
+	 * doesn't write a system one (`coveredByAll`); a key that names it does.
+	 */
 	const keyCanWrite = (p: Principal, collection: Collection) =>
-		p.type === 'key' && p.key.access === 'write' && (p.key.collections?.includes(collection.slug) ?? true);
+		p.type === 'key' &&
+		p.key.access === 'write' &&
+		(p.key.collections?.includes(collection.slug) ?? coveredByAll(collection));
 	// first: the others would take a renamed field for a new one
 	checkRenames(db, config);
 	syncSites(db, config);
@@ -453,6 +465,8 @@ export function createApp({
 		for (const { collection, id } of entries) {
 			tags.add(entryTag(collection.slug, id)).add(listTag(collection.slug));
 			if (hasPaths(collection)) tags.add('redirects');
+			// what GET /api/flags answers is made from these
+			if (collection.system === 'flags') tags.add('flags');
 		}
 		const found = references.embedders(entries.map(({ collection, id }) => ({ collection: collection.slug, id })));
 		if ('entries' in found) for (const one of found.entries) tags.add(entryTag(one.collection, one.id));
@@ -572,14 +586,19 @@ export function createApp({
 		return fn({ ...argsOf(principal), doc: toDoc(row, 'draft') });
 	};
 
+	/** The collections a release may hold: not the system ones, whose changes go live on their own. */
+	const releasable = (slug: string) => {
+		const collection = bySlug.get(slug);
+		return collection !== undefined && coveredByAll(collection);
+	};
 	const releases = createReleases(db, {
-		collectionExists: (slug) => bySlug.has(slug),
+		collectionExists: releasable,
 		mayPublish: async (c, collection, id) => {
 			const row = getRow.get(collection, id) as Row | undefined;
 			return !row || publishRule((c as unknown as C).get('principal'), bySlug.get(collection)!, row);
 		},
 		entry: (collection, id) => {
-			const row = bySlug.has(collection) ? (getRow.get(collection, id) as Row | undefined) : undefined;
+			const row = releasable(collection) ? (getRow.get(collection, id) as Row | undefined) : undefined;
 			if (!row) return undefined;
 			const doc = toDoc(row, 'draft');
 			return {
@@ -2010,7 +2029,7 @@ export function createApp({
 	});
 	if (schemaFile) {
 		app.use('/api/builder/*', adminsOnly);
-		app.route('/api/builder', createBuilder({ config, db, schemaFile }).routes);
+		app.route('/api/builder', createBuilder({ config: configAsWritten, db, schemaFile }).routes);
 	}
 	const forms = createForms(db, {
 		config,
@@ -2184,6 +2203,31 @@ export function createApp({
 			locales: siteLocales(c.get('principal').site).map((code) => ({ code, dir: textDirection(code) })),
 		}),
 	);
+
+	// the feature flags of the site and locale asked for, only with `flags` in the config: without it a collection
+	// may be called `flags`. Public flags to everyone, the rest to those who may read the flags collection.
+	if (config.flags !== undefined) {
+		const flagsCollection = bySlug.get(flagsSlug)!;
+		const flags = createFlags<Principal>({ config, db, canRead: (p) => canRead(p, flagsCollection) });
+		app.get('/api/flags', async (c) => {
+			const p = c.get('principal');
+			const asked = c.req.query('locale');
+			// the site was checked on arrival; the locale must be one of the site's, as for entries
+			const allowed = siteLocales(p.site);
+			if (asked !== undefined && !allowed.includes(asked)) {
+				const issue = allowed.length ? `Must be one of: ${allowed.join(', ')}` : 'The content has no locales';
+				return c.json({ error: 'invalid', issues: { locale: [issue] } }, 400);
+			}
+			const document = { flags: await flags.document(p, asked ?? loc?.defaultLocale ?? null) };
+			c.header('vary', 'Authorization', { append: true });
+			// what anyone gets is the same for everyone, so a CDN keeps it briefly and is purged when a flag changes
+			if (p.type === 'anonymous') {
+				c.header('cache-control', 'public, max-age=10');
+				for (const [name, value] of Object.entries(tagHeaders(new Set(['flags'])))) c.header(name, value);
+			} else c.header('cache-control', 'private, no-cache');
+			return c.json(document);
+		});
+	}
 
 	// open to all, as the site needs them to answer old addresses
 	app.get('/api/redirects', async (c) => {

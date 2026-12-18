@@ -27,6 +27,7 @@ versions has a git tag or a GitHub release.
 - Cache purge from the admin and the API: a `cache` permission (built-in admins, or `cache: true` on a custom role), `GET /api/configuration/cache` (state and recent purges) and `POST /api/configuration/cache/purge` (everything, or one collection). The admin gets a Configuration section with a Cache tab and a Purge cache button on cached collection lists. `configuration` is now a reserved collection slug.
 - A `purge` automation action (`{ purge: { tags, collections } }`): saved only by roles with the `cache` permission, and it runs only when its `as` role has it.
 - `brace-cms doctor` (CLI, API): checks a deploy before it goes live: the declared environment variables, that the database can be written, the storage, an SMTP handshake (no mail is sent), enabled webhooks and the cache purge provider. One line per check, `--json` for scripts, exit 0 when all pass, 1 when one fails, 2 when it can't run.
+- Feature flags (API, schema): with `flags` in the config, `GET /api/flags` returns the flags for a site and locale, from the config defaults and the published entries of a `feature-flags` system collection (overrides per site and locale). Anonymous callers get only public flags, cached for 10 seconds and tagged `flags`; the `flags` tag is purged when a flag is published. Editors and authors can read flags but not change them, releases leave system collections out, and `cms.schema.json` never holds the collection. See the new flags guide.
 
 ### Changed
 
