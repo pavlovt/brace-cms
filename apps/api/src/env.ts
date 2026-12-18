@@ -99,11 +99,12 @@ export function declaredEnv(config: Config): DeclaredEnv[] {
 		}
 	}
 
-	// the key of the AI provider: required, as every AI call would fail without it; none for a local model
+	// the key of the AI provider: listed, but not required, so a missing key never stops the CMS (the AI buttons answer
+	// `ai_key` instead, and `keySet` says so); none for a local model
 	const aiKey = config.ai && aiKeyEnv(config.ai);
 	if (aiKey)
 		add(aiKey, 'ai', {
-			required: true,
+			required: false,
 			secret: true,
 			description: `The API key of the AI provider (${config.ai!.provider}).`,
 		});

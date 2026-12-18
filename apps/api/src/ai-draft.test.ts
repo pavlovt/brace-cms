@@ -223,20 +223,74 @@ describe('what the provider is asked', () => {
 		expect(user.content.startsWith('<request>\n')).toBe(true);
 	});
 
-	it('names the locale, takes the value of that locale for a localized field, and refuses an unknown one', async () => {
+	it('names the locale, takes the value of that locale for a localized field sent as maps, and refuses an unknown one', async () => {
 		const { send, admin, calls, asked } = await start();
 		const values = { heading: { en: 'Welcome' } };
-		expect((await send('POST', '/api/pages/ai/draft', { prompt, values, locale: 'bg' }, admin)).status).toBe(200);
+		const all = '/api/pages/ai/draft?locale=all';
+		expect((await send('POST', all, { prompt, values, locale: 'bg' }, admin)).status).toBe(200);
 		expect(asked()).toEqual(['heading']);
 		expect(calls[0].body.messages[0].content).toContain('"bg"');
 		// the English heading is written
-		expect((await send('POST', '/api/pages/ai/draft', { prompt, values, locale: 'en' }, admin)).body).toEqual({
+		expect((await send('POST', all, { prompt, values, locale: 'en' }, admin)).body).toEqual({
 			error: 'no_ai_fields',
 		});
-		expect((await send('POST', '/api/pages/ai/draft?locale=en', { prompt, values }, admin)).body).toEqual({
-			error: 'no_ai_fields',
+		expect((await send('POST', all, { prompt, values }, admin)).body).toEqual({ error: 'no_ai_fields' });
+		expect((await send('POST', all, { prompt, values, locale: 'fr' }, admin)).status).toBe(400);
+		expect(calls).toHaveLength(1);
+	});
+
+	it('takes the values as posted, one language, unless ?locale=all says they are maps', async () => {
+		const { send, admin, calls, asked } = await start();
+		const draft = (query: string, heading: unknown, locale?: string) =>
+			send(
+				'POST',
+				`/api/pages/ai/draft${query}`,
+				{ prompt, values: { heading }, ...(locale ? { locale } : {}) },
+				admin,
+			);
+		expect((await draft('?locale=bg', '')).status).toBe(200);
+		expect(asked()).toEqual(['heading']);
+		expect(calls[0].body.messages[0].content).toContain('"bg"');
+		expect((await draft('?locale=bg', 'Добре дошли')).body).toEqual({ error: 'no_ai_fields' });
+		expect((await draft('', 'Welcome')).body).toEqual({ error: 'no_ai_fields' });
+		expect(calls).toHaveLength(1);
+	});
+
+	it('sends a localized rich text or group the editor wrote, as posted, and is refused above the data limit', async () => {
+		const config = defineConfig({
+			...base,
+			roles: {},
+			collections: [
+				{
+					slug: 'notes',
+					fields: [
+						{ name: 'title', type: 'text' },
+						{ name: 'body', type: 'richText', localized: true },
+						{ name: 'hero', type: 'group', localized: true, fields: [{ name: 'heading', type: 'text' }] },
+						{
+							name: 'rows',
+							type: 'array',
+							fields: Array.from({ length: 50 }, (_, i) => ({ name: `n${i}`, type: 'number' })),
+						},
+					],
+				},
+			],
+			ai,
 		});
-		expect((await send('POST', '/api/pages/ai/draft', { prompt, values, locale: 'fr' }, admin)).status).toBe(400);
+		const { send, admin, calls } = await start(config);
+		const body = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'zq-rich-words' }] }] };
+		const values = { title: '', body, hero: { heading: 'zq-hero-heading' } };
+		expect((await send('POST', '/api/notes/ai/draft?locale=en', { prompt, values }, admin)).status).toBe(200);
+		expect(calls[0].body.messages[1].content).toContain('zq-rich-words');
+		expect(calls[0].body.messages[1].content).toContain('zq-hero-heading');
+		// numbers and key names are not text, but they are sent
+		const row = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`n${i}`, 123456]));
+		const wide = { title: '', rows: Array.from({ length: 100 }, () => row) };
+		const refused = await send('POST', '/api/notes/ai/draft', { prompt, values: wide }, admin);
+		expect(refused).toMatchObject({
+			status: 400,
+			body: { error: 'invalid', issues: { values: [expect.any(String)] } },
+		});
 		expect(calls).toHaveLength(1);
 	});
 });

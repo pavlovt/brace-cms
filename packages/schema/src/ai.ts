@@ -62,6 +62,20 @@ export function aiLimitProblem(name: keyof AiLimits, value: unknown): string | u
 const isPlain = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/** Whether a key may travel to this address: https, or http to a loopback or private-network host. */
+function keySafeUrl(u: URL): boolean {
+	if (u.protocol === 'https:') return true;
+	const host = u.hostname.toLowerCase();
+	if (host === 'localhost' || host === '[::1]' || host.endsWith('.local') || host.endsWith('.internal')) return true;
+	const ip = host.match(/^(\d+)\.(\d+)\.\d+\.\d+$/);
+	if (ip) {
+		const [a, b] = [Number(ip[1]), Number(ip[2])];
+		return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+	}
+	// a name without a dot is one of the local network (an IPv6 address has colons)
+	return !host.includes('.') && !host.includes(':');
+}
+
 /** Checks `Config.ai`. Throws on the first problem found. */
 export function checkAi(config: Pick<Config, 'ai' | 'roles'>) {
 	const ai = config.ai as unknown;
@@ -98,6 +112,11 @@ export function checkAi(config: Pick<Config, 'ai' | 'roles'>) {
 	}
 	if (ai.apiKeyEnv !== undefined && (typeof ai.apiKeyEnv !== 'string' || !envNamePattern.test(ai.apiKeyEnv)))
 		throw new Error('ai.apiKeyEnv must be the name of an environment variable, such as OPENAI_API_KEY, not the key');
+	// the key goes in a header: in clear text over http, only where nobody on the way can read it
+	if (typeof ai.baseUrl === 'string' && aiKeyEnv(ai as unknown as AiConfig) && !keySafeUrl(new URL(ai.baseUrl)))
+		throw new Error(
+			'ai.baseUrl sends the key of ai.apiKeyEnv, so it must be https, or http to this machine or a private network (localhost, 10.x, 172.16-31.x, 192.168.x, .local, .internal, a name without a dot)',
+		);
 	if (ai.roles !== undefined) {
 		if (!Array.isArray(ai.roles) || !ai.roles.length) throw new Error('ai.roles must list at least one role');
 		const roles = [...builtInRoles, ...Object.keys(config.roles ?? {})] as string[];

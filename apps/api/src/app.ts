@@ -51,6 +51,7 @@ import {
 	AiFailed,
 	altAnswer,
 	altAsk,
+	contentFits,
 	contentForAi,
 	createAiClient,
 	createAiLimiter,
@@ -58,6 +59,8 @@ import {
 	draftAsk,
 	draftFields,
 	effectiveLimits,
+	maxContentChars,
+	maxContentJson,
 	maxDraftPrompt,
 	parseLimits,
 	seoAnswer,
@@ -3687,6 +3690,7 @@ export function createApp({
 		return answer;
 	};
 
+	const tooMuchToSend = `Too long to send: at most ${maxContentChars} characters of text and ${maxContentJson} of data. Shorten it, or mark long fields ai: false`;
 	/** A language code, for a site without `localization`. */
 	const localeCode = /^[a-z]{2,3}(-[a-z0-9]{2,8}){0,3}$/i;
 	/**
@@ -3727,13 +3731,16 @@ export function createApp({
 		if (!seo || !parts.length) return c.json({ error: 'no_seo_fields' }, 404);
 		const locale = c.get('locale');
 		const code = locale && locale.code !== 'all' ? locale.code : (loc?.defaultLocale ?? null);
+		// only a save with ?locale=all holds a map of locales for a localized field
 		const content = contentForAi(
 			readable.filter((f) => f !== seo),
 			body,
 			code,
+			locale?.code === 'all',
 		);
 		if (!Object.keys(content).length)
 			return c.json({ error: 'invalid', issues: { body: ['There is no text to write from'] } }, 400);
+		if (!contentFits(content)) return c.json({ error: 'invalid', issues: { body: [tooMuchToSend] } }, 400);
 		const about = { action: 'ai.seo', collection: collection.slug, entryId: row ? row.id : null };
 		const answer = await askModel(c, gate, about, 'seo', seoAsk(content, parts, code));
 		if (answer instanceof Response) return answer;
@@ -3768,13 +3775,17 @@ export function createApp({
 		if ('refused' in allowed) return allowed.refused;
 		const { row, rights } = allowed;
 		const readable = collection.fields.filter((f) => rights[f.name]?.read !== false);
+		// only a save with ?locale=all holds a map of locales for a localized field
+		const maps = c.get('locale')?.code === 'all';
 		const fields = draftFields(
 			readable.filter((f) => rights[f.name]?.update !== false),
 			values,
 			language.code,
+			maps,
 		);
 		if (!fields.length) return c.json({ error: 'no_ai_fields' }, 404);
-		const content = contentForAi(readable, values, language.code);
+		const content = contentForAi(readable, values, language.code, maps);
+		if (!contentFits(content)) return c.json({ error: 'invalid', issues: { values: [tooMuchToSend] } }, 400);
 		const about = { action: 'ai.draft', collection: collection.slug, entryId: row ? row.id : null };
 		const question = draftAsk(collection, fields, prompt, content, language.code);
 		const answer = await askModel(c, gate, about, 'draft', question);

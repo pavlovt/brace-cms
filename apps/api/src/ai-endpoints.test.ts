@@ -352,6 +352,62 @@ describe('Suggest SEO', () => {
 	});
 });
 
+describe('Suggest SEO on a localized site', () => {
+	const rows = Array.from({ length: 50 }, (_, i) => ({ name: `n${i}`, type: 'number' as const }));
+	const config = withAi(
+		{},
+		{
+			localization: { locales: ['en', 'bg'] },
+			collections: [
+				{
+					slug: 'pages',
+					fields: [
+						{ name: 'title', type: 'text', localized: true },
+						{ name: 'body', type: 'richText', localized: true },
+						{ name: 'hero', type: 'group', localized: true, fields: [{ name: 'heading', type: 'text' }] },
+						{ name: 'rows', type: 'array', fields: rows },
+						seoFields(),
+					],
+				},
+			],
+		},
+	);
+	const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'zq-rich-words' }] }] };
+
+	it('sends a localized rich text and group posted as plain values, with ?locale=xx or without a locale', async () => {
+		const { send, admin, calls } = await start(config);
+		const values = { title: 'zq-title', body: doc, hero: { heading: 'zq-hero-heading' } };
+		for (const query of ['', '?locale=en', '?locale=bg']) {
+			calls.length = 0;
+			expect((await send('POST', `/api/pages/ai/seo${query}`, values, admin)).status, query).toBe(200);
+			const sent = calls[0].body.messages[1].content as string;
+			for (const text of ['zq-title', 'zq-rich-words', 'zq-hero-heading']) expect(sent, query).toContain(text);
+		}
+	});
+
+	it('takes the language asked for from maps sent with ?locale=all', async () => {
+		const { send, admin, calls } = await start(config);
+		const values = {
+			title: { en: 'zq-english', bg: 'zq-bulgarian' },
+			body: { en: doc },
+			hero: { en: { heading: 'zq-hero-heading' } },
+		};
+		expect((await send('POST', '/api/pages/ai/seo?locale=all', values, admin)).status).toBe(200);
+		const sent = calls[0].body.messages[1].content as string;
+		for (const text of ['zq-english', 'zq-rich-words', 'zq-hero-heading']) expect(sent).toContain(text);
+		expect(sent).not.toContain('zq-bulgarian');
+	});
+
+	it('refuses what is more than 32,000 characters of JSON, even when most of it is not text', async () => {
+		const { send, admin, calls } = await start(config);
+		const row = Object.fromEntries(rows.map((f) => [f.name, 123456]));
+		const values = { title: 'Fine', rows: Array.from({ length: 100 }, () => row) };
+		const res = await send('POST', '/api/pages/ai/seo', values, admin);
+		expect(res).toMatchObject({ status: 400, body: { error: 'invalid', issues: { body: [expect.any(String)] } } });
+		expect(calls).toEqual([]);
+	});
+});
+
 describe('the ai column of users', () => {
 	it('is added to an older database, and opening it again changes nothing', () => {
 		const dir = mkdtempSync(join(tmpdir(), 'brace-cms-'));

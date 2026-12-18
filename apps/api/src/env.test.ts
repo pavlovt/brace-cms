@@ -49,10 +49,10 @@ describe('declaredEnv', () => {
 		expect(fastly.map((v) => v.name)).not.toContain('FASTLY_API_TOKEN');
 	});
 
-	it('adds the key of the AI provider as a required secret, by its default or chosen name, and none for a local model', () => {
+	it('adds the key of the AI provider as an optional secret, by its default or chosen name, and none for a local model', () => {
 		const anthropic = declaredEnv(config({ ai: { provider: 'anthropic', model: 'm' } }));
 		expect(anthropic.find((v) => v.name === 'ANTHROPIC_API_KEY')).toMatchObject({
-			required: true,
+			required: false,
 			secret: true,
 			source: 'ai',
 		});
@@ -63,9 +63,8 @@ describe('declaredEnv', () => {
 			config({ ai: { provider: 'openai-compatible', model: 'llama3.1', baseUrl: 'http://localhost:11434/v1' } }),
 		);
 		expect(local.some((v) => v.source === 'ai')).toBe(false);
-		expect(envProblems(config({ ai: { provider: 'anthropic', model: 'm' } }), {})).toEqual([
-			expect.stringContaining('ANTHROPIC_API_KEY (ai) is required, but not set'),
-		]);
+		// a missing key never stops the CMS: the AI buttons answer ai_key instead
+		expect(envProblems(config({ ai: { provider: 'anthropic', model: 'm' } }), {})).toEqual([]);
 	});
 
 	it('adds the {env:NAME} placeholders of a url purge as required secrets', () => {

@@ -49,6 +49,38 @@ describe('ai in the config', () => {
 			expect(withAi({ provider: 'openai-compatible', model: 'm', baseUrl }), baseUrl).toThrow(/ai\.baseUrl/);
 	});
 
+	it('sends a key over http only to this machine or a private network', () => {
+		const key = { provider: 'openai-compatible', model: 'm', apiKeyEnv: 'LLM_KEY' } as const;
+		for (const baseUrl of [
+			'http://api.openai.com/v1',
+			'http://203.0.113.5/v1',
+			'http://172.32.0.1/v1',
+			'http://192.169.0.1/v1',
+			'http://11.0.0.1/v1',
+			'http://example.com:8080/v1',
+			'http://localhost.example.com/v1',
+			'http://[2001:db8::1]/v1',
+		])
+			expect(withAi({ ...key, baseUrl }), baseUrl).toThrow(/ai\.baseUrl.*https/);
+		for (const baseUrl of [
+			'https://api.openai.com/v1',
+			'http://localhost:11434/v1',
+			'http://127.0.0.1:8080/v1',
+			'http://127.1.2.3/v1',
+			'http://[::1]:8080/v1',
+			'http://10.1.2.3/v1',
+			'http://172.16.0.1/v1',
+			'http://172.31.255.255/v1',
+			'http://192.168.1.10/v1',
+			'http://ollama.local/v1',
+			'http://llm.internal:8000/v1',
+			'http://ollama:11434/v1',
+		])
+			expect(withAi({ ...key, baseUrl }), baseUrl).not.toThrow();
+		// no key, nothing to leak
+		expect(withAi({ provider: 'openai-compatible', model: 'm', baseUrl: 'http://example.com/v1' })).not.toThrow();
+	});
+
 	it('names the key by an environment variable, never holds it', () => {
 		expect(withAi({ provider: 'anthropic', model: 'm', apiKeyEnv: 'sk-ant-123' })).toThrow(/ai\.apiKeyEnv/);
 		expect(withAi({ provider: 'anthropic', model: 'm', apiKeyEnv: '__proto__' })).toThrow(/ai\.apiKeyEnv/);

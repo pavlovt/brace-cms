@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.32.1
+
+### Patch Changes
+
+- AI review fixes: localized fields, size cap, hidden characters, http provider addresses.
+
 ## 0.32.0
 
 ### Minor Changes

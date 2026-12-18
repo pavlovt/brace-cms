@@ -37,9 +37,15 @@ The key is never in the config, which goes into git, nor in the database. `apiKe
 variable that holds it; it is read at each call and sent only in the provider's header. It never reaches the
 browser, an error message, a log or the audit log. Writing `apiKey` in the config is refused.
 
-The variable is required: the server won't start without it, and the [environment checks](deployment.md)
-list it as a secret, by name only. With a `baseUrl` and no `apiKeyEnv`, no key is read or sent, which is what a
-local model wants.
+The variable is not required at boot: without it the CMS runs as usual, and the AI buttons fail with `502 ai_key`.
+The [environment checks](deployment.md) (the Environment page) list it as an optional secret, by name only, and
+`GET /api/configuration` says `keySet: false` (below); `brace-cms doctor` doesn't report an unset optional variable. With a
+`baseUrl` and no `apiKeyEnv`, no key is read or sent, which is what a local model wants.
+
+A key is sent only over `https`, or over `http` to this machine or a private network (`localhost`, `127.x`, `::1`,
+`10.x`, `172.16` to `172.31`, `192.168.x`, `.local` and `.internal` names, and names without a dot, such as
+`ollama`). A config with an `http` `baseUrl` on a public host and an `apiKeyEnv` is refused. Without a key, any
+`http` address is fine.
 
 ### Examples
 
@@ -240,9 +246,14 @@ Only what the editor posted from the form, never stored entries: the stored entr
   { name: 'internalNotes', type: 'textarea', ai: false }
   ```
 
-- Relations, uploads, embeds and JSON fields are left out; they hold ids and code, not text. Rich text is sent as
-  plain text. Keys that aren't fields are never read.
-- At most 24,000 characters of text in all.
+- Relations, uploads, embeds, JSON and email fields are left out: they hold ids, code or personal data, not text
+  to write from. Rich text is sent as plain text. Keys that aren't fields are never read.
+- What is sent: text, textarea, slug, rich text, tags, number, boolean, date, select, URL and colour values, and the
+  contents of groups, arrays and blocks (with each block's type).
+- At most 24,000 characters of text, and at most 32,000 characters of JSON in all (key names, numbers and block
+  types count); a request over it is refused with `400`, so shorten the entry or mark long fields `ai: false`.
+- With `?locale=all` the values of a localized field are a map per language and the language asked for is sent;
+  otherwise they are the values as posted.
 - The text is passed as data, not instructions: as JSON between `<entry>` markers that nothing in it can close,
   and the instructions tell the model to ignore any instructions inside it. Whatever comes back is checked as
   above, so the most a crafted entry can do is spoil its own suggestion.

@@ -267,15 +267,27 @@ export function createAiLimiter(now: () => number = Date.now) {
 
 /** The most characters of an entry's text sent to the model, so a long entry can't run up the bill. */
 export const maxContentChars = 24_000;
+/** The most characters of the JSON sent, which counts what the text budget doesn't: numbers, key names, block types. */
+export const maxContentJson = 32_000;
 const maxRows = 100;
+
+/** Whether what is sent stays within `maxContentJson`; a request over it is refused. */
+export const contentFits = (content: unknown) => JSON.stringify(content).length <= maxContentJson;
 
 /**
  * What the model may see of the values an editor posted: walked by the fields' names, so unknown keys (`__proto__`,
  * `constructor`) are never read; fields marked `ai: false` are left out at any depth, and so are relations, uploads,
- * embeds and JSON, which hold ids and code rather than text. Rich text comes as plain text. `locale` picks the value
- * of a localized field sent as a map. At most `maxContentChars` characters of text in all.
+ * embeds and JSON, which hold ids and code rather than text, and emails, which are personal data. Rich text comes as
+ * plain text. With `maps` (the body of a save with `?locale=all`), a localized field holds a map of locales and
+ * `locale` picks its value; otherwise the values are as posted, even where one is an object. At most
+ * `maxContentChars` characters of text in all.
  */
-export function contentForAi(fields: Field[], values: unknown, locale: string | null): Record<string, unknown> {
+export function contentForAi(
+	fields: Field[],
+	values: unknown,
+	locale: string | null,
+	maps: boolean,
+): Record<string, unknown> {
 	let budget = maxContentChars;
 	const take = (text: string) => {
 		const kept = text.slice(0, Math.max(budget, 0));
@@ -288,7 +300,7 @@ export function contentForAi(fields: Field[], values: unknown, locale: string | 
 		for (const field of list) {
 			if (field.ai === false || budget <= 0 || !Object.hasOwn(holder, field.name)) continue;
 			let value = holder[field.name];
-			if (top && field.localized && locale && isPlainObject(value))
+			if (maps && top && field.localized && locale && isPlainObject(value))
 				value = Object.hasOwn(value, locale) ? value[locale] : undefined;
 			const seen = one(field, value);
 			if (seen !== undefined) out[field.name] = seen;
@@ -301,18 +313,21 @@ export function contentForAi(fields: Field[], values: unknown, locale: string | 
 			case 'upload':
 			case 'embed':
 			case 'json':
+			case 'email':
 				return undefined;
 			case 'number':
 				return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 			case 'boolean':
 				return typeof value === 'boolean' ? value : undefined;
-			case 'tags':
-				return Array.isArray(value)
-					? value
-							.filter((tag): tag is string => typeof tag === 'string' && tag !== '')
-							.slice(0, maxRows)
-							.map(take)
-					: undefined;
+			case 'tags': {
+				if (!Array.isArray(value)) return undefined;
+				const tags: string[] = [];
+				for (const tag of value.slice(0, maxRows)) {
+					if (budget <= 0) break;
+					if (typeof tag === 'string' && tag !== '') tags.push(take(tag));
+				}
+				return tags.length ? tags : undefined;
+			}
 			case 'richText': {
 				const text = typeof value === 'string' ? value : richTextToText(value);
 				return text ? take(text) : undefined;
@@ -388,6 +403,8 @@ export function plainText(value: string, max: number, lines = false): string {
 	const text = value
 		.replace(/<[^>]*>/g, ' ')
 		.replace(/[<>]/g, '')
+		// zero-width and direction-control characters hide text from the editor
+		.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
 		.replace(/\r\n?/g, '\n')
 		.replace(
 			lines
@@ -452,13 +469,19 @@ const draftTypes = new Set<Field['type']>([
 
 /**
  * The fields of `fields` a draft may fill: of a type above, not `ai: false`, shown by their condition, and empty in the
- * posted `values` (in `locale`, for a localized field sent as a map), so what the editor wrote is never replaced.
+ * posted `values` (in `locale`, for a localized field when the body holds `maps`), so what the editor wrote is never
+ * replaced.
  */
-export function draftFields(fields: Field[], values: Record<string, unknown>, locale: string | null): Field[] {
+export function draftFields(
+	fields: Field[],
+	values: Record<string, unknown>,
+	locale: string | null,
+	maps: boolean,
+): Field[] {
 	return fields.filter((field) => {
 		if (field.ai === false || !draftTypes.has(field.type) || !conditionMet(field.condition, values)) return false;
 		let value = Object.hasOwn(values, field.name) ? values[field.name] : undefined;
-		if (field.localized && locale && isPlainObject(value) && value.type !== 'doc')
+		if (maps && field.localized && locale && isPlainObject(value))
 			value = Object.hasOwn(value, locale) ? value[locale] : undefined;
 		return isEmpty(value);
 	});

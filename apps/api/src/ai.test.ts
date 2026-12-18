@@ -11,9 +11,13 @@ import {
 	createAiClient,
 	createAiLimiter,
 	effectiveLimits,
+	contentFits,
+	draftFields,
 	maxAnswerBytes,
 	maxContentChars,
+	maxContentJson,
 	parseLimits,
+	plainText,
 	seoAnswer,
 	seoAsk,
 	storedLimits,
@@ -319,7 +323,7 @@ describe('what the model sees of an entry', () => {
 			}),
 		);
 		Object.defineProperty(posted, '__proto__', { value: { polluted: 'zq-proto' }, enumerable: true });
-		const content = contentForAi(fields, posted, null);
+		const content = contentForAi(fields, posted, null, false);
 		expect(content).toEqual({
 			title: 'Hello',
 			count: 3,
@@ -331,10 +335,30 @@ describe('what the model sees of an entry', () => {
 		expect(JSON.stringify(content)).not.toContain('zq');
 	});
 
-	it('takes the locale asked for from a localized field sent as a map', () => {
+	it('takes the locale asked for from a localized field sent as a map, and a plain value as it is', () => {
 		const localized: Field[] = [{ name: 'title', type: 'text', localized: true }];
-		expect(contentForAi(localized, { title: { en: 'Hello', bg: 'Здравей' } }, 'bg')).toEqual({ title: 'Здравей' });
-		expect(contentForAi(localized, { title: 'Hello' }, 'bg')).toEqual({ title: 'Hello' });
+		expect(contentForAi(localized, { title: { en: 'Hello', bg: 'Здравей' } }, 'bg', true)).toEqual({
+			title: 'Здравей',
+		});
+		expect(contentForAi(localized, { title: 'Hello' }, 'bg', true)).toEqual({ title: 'Hello' });
+		expect(contentForAi(localized, { title: 'Hello' }, 'bg', false)).toEqual({ title: 'Hello' });
+	});
+
+	it('keeps a localized rich text or group posted as a plain value, which is an object too', () => {
+		const localized: Field[] = [
+			{ name: 'body', type: 'richText', localized: true },
+			{ name: 'hero', type: 'group', localized: true, fields: [{ name: 'heading', type: 'text' }] },
+		];
+		const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Rich words' }] }] };
+		expect(contentForAi(localized, { body: doc, hero: { heading: 'Hi' } }, 'en', false)).toEqual({
+			body: 'Rich words',
+			hero: { heading: 'Hi' },
+		});
+		// sent as maps (?locale=all), the language asked for is taken
+		expect(
+			contentForAi(localized, { body: { en: doc, bg: null }, hero: { en: { heading: 'Hi' } } }, 'en', true),
+		).toEqual({ body: 'Rich words', hero: { heading: 'Hi' } });
+		expect(contentForAi(localized, { body: { en: doc }, hero: { en: { heading: 'Hi' } } }, 'bg', true)).toEqual({});
 	});
 
 	it(`stops at ${maxContentChars} characters in all`, () => {
@@ -346,9 +370,79 @@ describe('what the model sees of an entry', () => {
 			],
 			{ a: 'x'.repeat(20_000), b: 'y'.repeat(20_000), c: 'z' },
 			null,
+			false,
 		);
 		expect(JSON.stringify(content).length).toBeLessThan(maxContentChars + 100);
 		expect(content.c).toBeUndefined();
+	});
+
+	it('has no empty tags once the budget is used up', () => {
+		const content = contentForAi(
+			[
+				{ name: 'a', type: 'textarea' },
+				{ name: 'tags', type: 'tags' },
+			],
+			{ a: 'x'.repeat(maxContentChars + 10), tags: Array.from({ length: 100 }, (_, i) => `tag${i}`) },
+			null,
+			false,
+		);
+		expect(content.tags).toBeUndefined();
+		const some = contentForAi(
+			[{ name: 'tags', type: 'tags' }],
+			{ tags: ['x'.repeat(maxContentChars - 2), 'abc', 'def', 'ghi'] },
+			null,
+			false,
+		);
+		expect(some.tags).toEqual(['x'.repeat(maxContentChars - 2), 'ab']);
+	});
+
+	it(`is refused above ${maxContentJson} characters of JSON, counting what is not text`, () => {
+		const row: Field[] = Array.from({ length: 50 }, (_, i) => ({ name: `figure${i}`, type: 'number' }));
+		const fields: Field[] = [{ name: 'rows', type: 'array', fields: row }];
+		const values = {
+			rows: Array.from({ length: 100 }, () => Object.fromEntries(row.map((f) => [f.name, 123456]))),
+		};
+		const big = contentForAi(fields, values, null, false);
+		expect(JSON.stringify(big).length).toBeGreaterThan(maxContentJson);
+		expect(contentFits(big)).toBe(false);
+		expect(contentFits(contentForAi(fields, { rows: values.rows.slice(0, 2) }, null, false))).toBe(true);
+	});
+
+	it('leaves out email fields, which are personal data, and keeps dates, colours, selects and links', () => {
+		const fields: Field[] = [
+			{ name: 'contact', type: 'email' },
+			{ name: 'day', type: 'date' },
+			{ name: 'tint', type: 'color' },
+			{ name: 'kind', type: 'select', options: [{ value: 'news' }] },
+			{ name: 'site', type: 'url' },
+		];
+		expect(
+			contentForAi(
+				fields,
+				{ contact: 'zq@example.com', day: '2026-12-18', tint: '#ffffff', kind: 'news', site: 'https://example.com' },
+				null,
+				false,
+			),
+		).toEqual({ day: '2026-12-18', tint: '#ffffff', kind: 'news', site: 'https://example.com' });
+	});
+
+	it('is the empty fields of a draft: a localized field is read as a map only when the body holds maps', () => {
+		const fields: Field[] = [
+			{ name: 'body', type: 'richText', localized: true },
+			{ name: 'title', type: 'text', localized: true },
+		];
+		const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Words' }] }] };
+		expect(draftFields(fields, { body: doc, title: '' }, 'en', false).map((f) => f.name)).toEqual(['title']);
+		expect(draftFields(fields, { body: { en: doc }, title: { en: 'Hi' } }, 'bg', true).map((f) => f.name)).toEqual([
+			'body',
+			'title',
+		]);
+		expect(draftFields(fields, { body: { en: doc }, title: { en: 'Hi' } }, 'en', true)).toEqual([]);
+	});
+
+	it('is kept as plain text without zero-width or direction-control characters', () => {
+		expect(plainText('a\u200bb\u200fc\u202ed\u2066e\u2069f\ufeffg', 100)).toBe('abcdefg');
+		expect(plainText('one\u202e\n\u200btwo', 100, true)).toBe('one\ntwo');
 	});
 
 	it('is passed as data that no value can close', () => {
