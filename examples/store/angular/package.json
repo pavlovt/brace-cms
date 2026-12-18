@@ -3,10 +3,11 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"dev": "ng serve --port 5304",
-		"build": "ng build",
+		"dev": "braceml build src -t angular && ng serve --port 5304",
+		"build": "braceml build src -t angular && ng build",
+		"templates": "braceml build src -t angular",
 		"start": "node dist/store-angular/server/server.mjs",
-		"check": "tsc -p tsconfig.app.json --noEmit"
+		"check": "braceml build src -t angular && tsc -p tsconfig.app.json --noEmit"
 	},
 	"dependencies": {
 		"@angular/common": "^22.3.0",
@@ -19,7 +20,9 @@
 		"@store/shared": "workspace:*",
 		"express": "^5.1.0",
 		"rxjs": "~7.8.0",
-		"tslib": "^2.8.0"
+		"tslib": "^2.8.0",
+		"@re-runes/angular": "file:../../../../small/re-runes/packages/angular",
+		"@re-runes/core": "file:../../../../small/re-runes/packages/core"
 	},
 	"devDependencies": {
 		"@angular/build": "^22.3.0",
@@ -27,6 +30,15 @@
 		"@angular/compiler-cli": "^22.3.0",
 		"@types/express": "^5.0.0",
 		"@types/node": "^24.0.0",
-		"typescript": "~6.0.0"
+		"typescript": "~6.0.0",
+		"@braceml/cli": "^0.8.1"
+	},
+	"dependenciesMeta": {
+		"@re-runes/angular": {
+			"injected": true
+		},
+		"@re-runes/core": {
+			"injected": true
+		}
 	}
 }

@@ -10,7 +10,7 @@
 			"prefix": "app",
 			"architect": {
 				"build": {
-					"builder": "@angular/build:application",
+					"builder": "@re-runes/angular:application",
 					"options": {
 						"browser": "src/main.ts",
 						"server": "src/main.server.ts",
@@ -28,7 +28,7 @@
 					"defaultConfiguration": "production"
 				},
 				"serve": {
-					"builder": "@angular/build:dev-server",
+					"builder": "@re-runes/angular:dev-server",
 					"configurations": {
 						"production": { "buildTarget": "store-angular:build:production" },
 						"development": { "buildTarget": "store-angular:build:development" }

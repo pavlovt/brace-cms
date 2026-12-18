@@ -1,0 +1,5 @@
+.page.container.narrow {
+	h1 '{t.thanks.title}'
+	p.lead '{t.thanks.text}'
+	p > a.btn routerLink={path('shop')} '{t.thanks.back}'
+}

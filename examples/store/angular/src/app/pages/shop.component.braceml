@@ -1,0 +1,34 @@
+.page.container {
+	h1 '{t.shop.title}'
+	.filters {
+		nav aria-label={t.shop.categories} > ul {
+			li > a routerLink={path('shop')} queryParams={pick(null)} aria-current={!query.category ? 'true' : null} '{t.shop.all}'
+			each categories as c (c.id) {
+				li > a routerLink={path('shop')} queryParams={pick(c.id)} aria-current={query.category === c.id ? 'true' : null} '{c.name}'
+			}
+		}
+		// a plain GET form: it works before the page's script has loaded, and without it
+		form method=get action={path('shop')} {
+			if query.category {
+				input type=hidden name=category value={query.category}
+			}
+			label for=sort '{t.shop.sortBy}'
+			select#sort name=sort {
+				each sortKeys as key (key) {
+					option value={key} selected={key === query.sort} '{t.shop.sort[key]}'
+				}
+			}
+			button.btn.btn--small type=submit '{t.shop.sortBy}'
+		}
+	}
+	if products.current?.docs?.length {
+		ul.grid data-testid=products {
+			each products.current!.docs as product (product.id) {
+				li app-product-card product={product} locale={locale()}
+			}
+		}
+		app-pager locale={locale()} path={path('shop')} base={base} page={products.current!.page} total={products.current!.total} limit={products.current!.limit}
+	} else if products.current {
+		p '{t.shop.none}'
+	}
+}

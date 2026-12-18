@@ -1,0 +1,11 @@
+if image {
+	img.card__image src={image} alt='' loading=lazy width=400 height=210
+}
+.card__body {
+	if post().publishedOn {
+		span.card__meta '{formatDate(post().publishedOn!, locale())}'
+	}
+	h3.card__title > a routerLink={link} '{post().title}'
+	p '{post().excerpt}'
+	span.card__meta '{t.blog.more}'
+}

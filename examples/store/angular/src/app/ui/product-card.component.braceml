@@ -1,0 +1,16 @@
+if image {
+	img.card__image src={image} alt='' loading=lazy width=400 height=300
+}
+.card__body {
+	if product().category {
+		span.card__meta '{product().category?.name}'
+	}
+	h3.card__title > a routerLink={link} '{product().title}'
+	p.card__meta '{product().summary}'
+	p.price {
+		'{range.varies ? from : price}'
+		if out {
+			span.tag.tag--out '{t.shop.soldOut}'
+		}
+	}
+}

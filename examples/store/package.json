@@ -6,5 +6,11 @@
 		"seed": "pnpm --dir cms seed",
 		"cms": "pnpm --dir cms start",
 		"e2e": "node run-e2e.mjs"
+	},
+	"pnpm": {
+		"overrides": {
+			"@re-runes/core": "file:../../../small/re-runes/packages/core",
+			"@re-runes/transform": "file:../../../small/re-runes/packages/transform"
+		}
 	}
 }

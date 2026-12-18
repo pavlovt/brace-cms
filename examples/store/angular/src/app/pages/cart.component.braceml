@@ -1,0 +1,4 @@
+.page.container {
+	h1 '{t.cart.title}'
+	app-cart locale={locale()}
+}

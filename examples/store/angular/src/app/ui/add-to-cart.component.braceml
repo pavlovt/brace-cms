@@ -1,0 +1,23 @@
+form (submit)="add($event)" {
+	if variants.length {
+		.field {
+			label for=variant '{t.shop.option}'
+			select#variant name=variant (change)="choose($event)" {
+				each variants as v (v.name) {
+					option value={v.name} selected={v.name === chosen} disabled={v.stock === 0} '{v.name + (v.stock === 0 ? " – " + t.shop.soldOut : "")}'
+				}
+			}
+		}
+	}
+	.row {
+		.field {
+			label for=quantity '{t.shop.quantity}'
+			input#quantity type=number min=1 max={left ?? 99} value={quantity} (input)="typed($event)"
+		}
+		button.btn type=submit disabled={unavailable} '{unavailable ? t.shop.soldOut : t.shop.add}'
+	}
+	if low {
+		p.card__meta '{low}'
+	}
+	p.notice.notice--ok role=status hidden={!added} '{added ? t.shop.added : ""}'
+}

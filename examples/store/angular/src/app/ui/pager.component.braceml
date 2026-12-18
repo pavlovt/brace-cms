@@ -1,0 +1,11 @@
+if pages > 1 {
+	nav.pagination aria-label={t.label} {
+		if page() > 1 {
+			a.btn.btn--ghost.btn--small rel=prev routerLink={path()} queryParams={previous} '{t.previous}'
+		}
+		span '{summary}'
+		if page() < pages {
+			a.btn.btn--ghost.btn--small rel=next routerLink={path()} queryParams={next} '{t.next}'
+		}
+	}
+}

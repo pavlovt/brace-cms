@@ -1,0 +1,30 @@
+if view(); as v {
+	article.page.container.narrow {
+		nav.breadcrumb aria-label=Breadcrumb > a routerLink={path('blog')} '{t.blog.back}'
+		h1 '{v.post.title}'
+		p.post__meta {
+			if v.post.author {
+				'{by(v.post.author.name)} · '
+			}
+			if v.post.publishedOn {
+				'{formatDate(v.post.publishedOn, locale())}'
+			}
+		}
+		if cover {
+			img.post__cover src={cover} alt='' width=1200 height=630
+		}
+		app-prose value={v.post.body}
+	}
+	if v.post.products?.length {
+		section.section.container {
+			h2 '{t.blog.products}'
+			ul.grid data-testid=products {
+				each v.post.products as product (product.id) {
+					li app-product-card product={product} locale={locale()}
+				}
+			}
+		}
+	}
+} else {
+	app-not-found locale={locale()}
+}

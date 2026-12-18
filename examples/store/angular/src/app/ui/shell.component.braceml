@@ -1,0 +1,43 @@
+a.skip href="#content" '{t.skip}'
+header.site-header > .container.site-header__inner {
+	a.brand routerLink={path()} '{shell().settings.siteName}'
+	nav aria-label={t.nav.menu} > ul.nav {
+		li > a routerLink={path('shop')} aria-current={current('shop')} '{t.nav.shop}'
+		li > a routerLink={path('blog')} aria-current={current('blog')} '{t.nav.blog}'
+		each shell().header as p (p.id) {
+			li > a routerLink={path(p.slug)} aria-current={current(p.slug)} '{p.title}'
+		}
+		li > a routerLink={path('contact')} aria-current={current('contact')} '{t.nav.contact}'
+	}
+	.tools {
+		a routerLink={path('search')} '{t.nav.search}'
+		a routerLink={path('cart')} {
+			'{t.nav.cart}'
+			if count > 0 {
+				span.badge data-testid=cart-count '{count}'
+			}
+		}
+		.lang role=group aria-label={t.language} {
+			each locales as l (l) {
+				a href={alternate(l)} [attr.hreflang]="l" [attr.lang]="l" aria-current={l === locale() ? 'true' : null} '{l.toUpperCase()}'
+			}
+		}
+	}
+}
+main#content > router-outlet
+footer.site-footer > .container.site-footer__inner {
+	div {
+		strong '{shell().settings.siteName}'
+		p '{shell().settings.tagline}'
+		p '{shell().settings.shippingNote}'
+		p.sans '{t.footer.rights}'
+	}
+	nav aria-label={t.footer.pages} {
+		h2 '{t.footer.pages}'
+		ul {
+			each shell().footer as p (p.id) {
+				li > a routerLink={path(p.slug)} '{p.title}'
+			}
+		}
+	}
+}

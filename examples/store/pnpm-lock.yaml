@@ -4,6 +4,10 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  '@re-runes/core': file:../../../small/re-runes/packages/core
+  '@re-runes/transform': file:../../../small/re-runes/packages/transform
+
 importers:
 
   .: {}
@@ -31,6 +35,12 @@ importers:
       '@angular/ssr':
         specifier: ^22.3.0
         version: 22.3.2(5164fa039e5527d788f16d32856f1954)
+      '@re-runes/angular':
+        specifier: file:../../../../small/re-runes/packages/angular
+        version: file:../../../small/re-runes/packages/angular(@angular/build@22.3.2(a59dc7ab452154729b583c702e4ad0f4))(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2)(zone.js@0.16.4))(typescript@6.0.3)
+      '@re-runes/core':
+        specifier: file:../../../../small/re-runes/packages/core
+        version: file:../../../small/re-runes/packages/core
       '@store/shared':
         specifier: workspace:*
         version: link:../shared
@@ -43,6 +53,11 @@ importers:
       tslib:
         specifier: ^2.8.0
         version: 2.9.1
+    dependenciesMeta:
+      '@re-runes/angular':
+        injected: true
+      '@re-runes/core':
+        injected: true
     devDependencies:
       '@angular/build':
         specifier: ^22.3.0
@@ -53,6 +68,9 @@ importers:
       '@angular/compiler-cli':
         specifier: ^22.3.0
         version: 22.3.4(@angular/compiler@22.3.4)(typescript@6.0.3)
+      '@braceml/cli':
+        specifier: ^0.8.1
+        version: 0.8.1(@angular/compiler-cli@22.3.4(@angular/compiler@22.3.4)(typescript@6.0.3))(@angular/compiler@22.3.4)(react@19.3.1)(svelte-check@4.8.1(picomatch@4.0.7)(svelte@5.61.1)(typescript@6.0.3))(svelte@5.61.1)(typescript@6.0.3)(vue@3.5.48(typescript@6.0.3))
       '@types/express':
         specifier: ^5.0.0
         version: 5.0.6
@@ -508,9 +526,73 @@ packages:
     resolution: {integrity: sha512-w3mTVpalNxUkJYefGAdlRZv+58cxy/DbyR1/78a98hZosWRkGxWGy4Kj4kuMxB0N25vOrKo26G1TU4N+43Loqw==}
     engines: {node: ^22.18.0 || >=24.11.0}
 
+  '@braceml/angular@0.8.1':
+    resolution: {integrity: sha512-BFhsLVlUWy4TZg+xRFbdgj4LHF83UhpK9uyjvoZSIk3+PBmgbedlVqUx+1DyfzxMFx2fQYnSs/W3kCID1yEkZg==}
+    engines: {node: '>=20'}
+
+  '@braceml/astro@0.8.1':
+    resolution: {integrity: sha512-bp3K/gDgO3KqTNkl29dfkvrOjORfIRkoW9spZOyFTW/isSn749eYVbwpUx6azOesaeF42X7vfQWLFrbdpeFyDA==}
+    engines: {node: '>=20'}
+
+  '@braceml/cli@0.8.1':
+    resolution: {integrity: sha512-593gMEoPaHg88nUWRJDEr0tqXQtiK/1SChaVH5wn7O3Mj8rx2amRDthaGR2QARftgF2WmSpf6VHQWY920cDvzw==}
+    engines: {node: '>=20'}
+    hasBin: true
+    peerDependencies:
+      '@angular/compiler-cli': '>=17'
+      prettier-plugin-tailwindcss: '>=0.7.0'
+      svelte-check: '>=4'
+      typescript: '>=5'
+      vue-tsc: '>=2'
+    peerDependenciesMeta:
+      '@angular/compiler-cli':
+        optional: true
+      prettier-plugin-tailwindcss:
+        optional: true
+      svelte-check:
+        optional: true
+      typescript:
+        optional: true
+      vue-tsc:
+        optional: true
+
+  '@braceml/convert@0.8.1':
+    resolution: {integrity: sha512-CAl5mW0Ln1Vz9CU4kCJrcldwczXiSDfFMD1o06eZ5gih3k3DdcoMoA227j/cU86YFhYfH6Lhxd8utu8n0ckLTw==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@angular/compiler': '>=17'
+      svelte: '>=5'
+      vue: '>=3.4'
+    peerDependenciesMeta:
+      '@angular/compiler':
+        optional: true
+      svelte:
+        optional: true
+      vue:
+        optional: true
+
   '@braceml/core@0.8.1':
     resolution: {integrity: sha512-BWVFqt10+ceKjF0tyXdUwvDFzKESoET1a6V4M6PwMAwBuxgIStdpEXabyKI4cqhMQbq6X9mIqoaosvztlpbpuQ==}
     engines: {node: '>=20'}
+
+  '@braceml/html@0.8.1':
+    resolution: {integrity: sha512-jJgjCmqvHyAZt87O0ZsSppfJ67+ZAp01XLlw3Yz+ytaBjox/y/D1yDkvxHPAKvjdux8SHEc8bwUgjqPKePGPCw==}
+    engines: {node: '>=20'}
+
+  '@braceml/react@0.8.1':
+    resolution: {integrity: sha512-FabeZH0qw4/ydv+1qdNrmvVg08dHHS2q4v+27PbXPkkThAIGIEjZAiG8X9HAM3iPIfKoh6jN0ec63ACn+bQmEg==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      react: '>=18'
+
+  '@braceml/svelte@0.8.1':
+    resolution: {integrity: sha512-PyMWx4efAnkyVN5EgKZXird5cmIgZW3tdVpcf2sz3bmQvm/c03H+nuOJsb2J5f1sXk9wH+PVblHWeWuPRUkl2g==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      svelte: ^5.0.0
+    peerDependenciesMeta:
+      svelte:
+        optional: true
 
   '@braceml/vue@0.8.1':
     resolution: {integrity: sha512-T0LGvDV6o3MGggOZQIM3yxj+uYD8NqjQ2OfJl4IIBOCW1Rd7IADbLcbMY/N8eTLnVsNAfqLrqa5KltQDGMPLZA==}
@@ -1758,6 +1840,22 @@ packages:
 
   '@poppinss/exception@1.2.3':
     resolution: {integrity: sha512-dCED+QRChTVatE9ibtoaxc+WkdzOSjYTKi/+uacHWIsfodVfpsueo3+DKpgU5Px8qXjgmXkSvhXvSCz3fnP9lw==}
+
+  '@re-runes/angular@file:../../../small/re-runes/packages/angular':
+    resolution: {directory: ../../../small/re-runes/packages/angular, type: directory}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    peerDependencies:
+      '@angular/build': ^22.0.0
+      '@angular/core': ^22.0.0
+      typescript: '>=5.9'
+
+  '@re-runes/core@file:../../../small/re-runes/packages/core':
+    resolution: {directory: ../../../small/re-runes/packages/core, type: directory}
+    engines: {node: ^20.19.0 || >=22.12.0}
+
+  '@re-runes/transform@file:../../../small/re-runes/packages/transform':
+    resolution: {directory: ../../../small/re-runes/packages/transform, type: directory}
+    engines: {node: ^20.19.0 || >=22.12.0}
 
   '@rolldown/binding-android-arm-eabi@1.2.19':
     resolution: {integrity: sha512-e+Ebe0WT+9tbXmNKPIiC8YrWAHYwug3m6i4p3rZGGulfZri1jtI4HslT+OZnFf/OIHowWF71DTlHwXBP2SiA7A==}
@@ -3231,6 +3329,10 @@ packages:
     resolution: {integrity: sha512-mIteYONiEfc4xWf2F1WXovh1c8npzS00vNeiUPdwFF+QlVJni+gNvpQltLMQhob8rew/bWWc/bGTuUr0EUGt0w==}
     engines: {node: '>= 0.8'}
 
+  entities@6.0.1:
+    resolution: {integrity: sha512-aN97NXWF6AWBTahfVOIrB/NShkzi5H7F9r1s9mD3cDj4Ko5f2qhhVoYMibXF7GlLveb/D2ioWay8lxI97Ven3g==}
+    engines: {node: '>=0.12'}
+
   entities@7.0.1:
     resolution: {integrity: sha512-TWrgLOFUQTH994YUyl1yT4uyavY5nNB5muff+RtWaqNVCAK408b5ZnnbNAUEWLTCpum9w6arT70i1XdQ4UeOPA==}
     engines: {node: '>=0.12'}
@@ -4090,6 +4192,9 @@ packages:
 
   parse5-sax-parser@8.0.1:
     resolution: {integrity: sha512-6eHc4FeWwv8uBX1yMZ8Vl5zcT61k8EpK/rgRwNl/BLY4pOkUqXI1RIwGSIvxyBXzl5TGj4TvIQBJGwTU4P+ddg==}
+
+  parse5@7.3.0:
+    resolution: {integrity: sha512-IInvU7fabl34qmi9gY8XOVxhYyMyuH2xUNpb2q8/Y+7552KlejkRvqvD19nMoUW/uQGGbqNpA6Tufu5FL5BZgw==}
 
   parse5@8.1.1:
     resolution: {integrity: sha512-EcR/6WDcU7b2N3vQSxKALCk9lXGtUMQxXio008OEMBE0kavu/7JLfBEeFPzi43nMqVDSbEn3QCK+BMCc9zO//w==}
@@ -5829,13 +5934,76 @@ snapshots:
       '@babel/helper-string-parser': 8.1.8
       '@babel/helper-validator-identifier': 8.1.8
 
+  '@braceml/angular@0.8.1':
+    dependencies:
+      '@braceml/core': 0.8.1
+
+  '@braceml/astro@0.8.1(react@19.3.1)':
+    dependencies:
+      '@braceml/core': 0.8.1
+      '@braceml/react': 0.8.1(react@19.3.1)
+    transitivePeerDependencies:
+      - react
+
+  '@braceml/cli@0.8.1(@angular/compiler-cli@22.3.4(@angular/compiler@22.3.4)(typescript@6.0.3))(@angular/compiler@22.3.4)(react@19.3.1)(svelte-check@4.8.1(picomatch@4.0.7)(svelte@5.61.1)(typescript@6.0.3))(svelte@5.61.1)(typescript@6.0.3)(vue@3.5.48(typescript@6.0.3))':
+    dependencies:
+      '@braceml/angular': 0.8.1
+      '@braceml/astro': 0.8.1(react@19.3.1)
+      '@braceml/convert': 0.8.1(@angular/compiler@22.3.4)(svelte@5.61.1)(vue@3.5.48(typescript@6.0.3))
+      '@braceml/core': 0.8.1
+      '@braceml/html': 0.8.1
+      '@braceml/react': 0.8.1(react@19.3.1)
+      '@braceml/svelte': 0.8.1(svelte@5.61.1)
+      '@braceml/vue': 0.8.1(vue@3.5.48(typescript@6.0.3))
+    optionalDependencies:
+      '@angular/compiler-cli': 22.3.4(@angular/compiler@22.3.4)(typescript@6.0.3)
+      svelte-check: 4.8.1(picomatch@4.0.7)(svelte@5.61.1)(typescript@6.0.3)
+      typescript: 6.0.3
+    transitivePeerDependencies:
+      - '@angular/compiler'
+      - react
+      - svelte
+      - vue
+
+  '@braceml/convert@0.8.1(@angular/compiler@22.3.4)(svelte@5.61.1)(vue@3.5.48(typescript@6.0.3))':
+    dependencies:
+      '@babel/parser': 7.29.21
+      '@braceml/core': 0.8.1
+      parse5: 7.3.0
+    optionalDependencies:
+      '@angular/compiler': 22.3.4
+      svelte: 5.61.1
+      vue: 3.5.48(typescript@6.0.3)
+
   '@braceml/core@0.8.1': {}
+
+  '@braceml/html@0.8.1':
+    dependencies:
+      '@braceml/core': 0.8.1
+
+  '@braceml/react@0.8.1(react@19.3.1)':
+    dependencies:
+      '@babel/parser': 7.29.21
+      '@braceml/core': 0.8.1
+      react: 19.3.1
+
+  '@braceml/svelte@0.8.1(svelte@5.61.1)':
+    dependencies:
+      '@braceml/core': 0.8.1
+    optionalDependencies:
+      svelte: 5.61.1
 
   '@braceml/vue@0.8.1(vue@3.5.48(typescript@5.9.3))':
     dependencies:
       '@braceml/core': 0.8.1
     optionalDependencies:
       vue: 3.5.48(typescript@5.9.3)
+
+  '@braceml/vue@0.8.1(vue@3.5.48(typescript@6.0.3))':
+    dependencies:
+      '@braceml/core': 0.8.1
+    optionalDependencies:
+      vue: 3.5.48(typescript@6.0.3)
 
   '@bufbuild/protobuf@2.17.0': {}
 
@@ -7022,6 +7190,28 @@ snapshots:
       supports-color: 10.2.2
 
   '@poppinss/exception@1.2.3': {}
+
+  '@re-runes/angular@file:../../../small/re-runes/packages/angular(@angular/build@22.3.2(a59dc7ab452154729b583c702e4ad0f4))(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2)(zone.js@0.16.4))(typescript@6.0.3)':
+    dependencies:
+      '@angular/build': 22.3.2(a59dc7ab452154729b583c702e4ad0f4)
+      '@angular/core': 22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2)(zone.js@0.16.4)
+      '@re-runes/core': file:../../../small/re-runes/packages/core
+      '@re-runes/transform': file:../../../small/re-runes/packages/transform
+      typescript: 6.0.3
+    transitivePeerDependencies:
+      - supports-color
+
+  '@re-runes/core@file:../../../small/re-runes/packages/core': {}
+
+  '@re-runes/transform@file:../../../small/re-runes/packages/transform':
+    dependencies:
+      '@babel/code-frame': 7.29.20
+      '@babel/parser': 7.29.21
+      '@babel/traverse': 7.29.20
+      '@babel/types': 7.29.20
+      magic-string: 0.30.21
+    transitivePeerDependencies:
+      - supports-color
 
   '@rolldown/binding-android-arm-eabi@1.2.19':
     optional: true
@@ -8272,6 +8462,8 @@ snapshots:
 
   encodeurl@2.0.3: {}
 
+  entities@6.0.1: {}
+
   entities@7.0.1: {}
 
   entities@8.1.0: {}
@@ -9396,6 +9588,10 @@ snapshots:
     dependencies:
       parse5: 8.1.1
 
+  parse5@7.3.0:
+    dependencies:
+      entities: 6.0.1
+
   parse5@8.1.1:
     dependencies:
       entities: 9.0.0
@@ -10072,6 +10268,20 @@ snapshots:
     transitivePeerDependencies:
       - picomatch
 
+  svelte-check@4.8.1(picomatch@4.0.7)(svelte@5.61.1)(typescript@6.0.3):
+    dependencies:
+      '@jridgewell/trace-mapping': 0.3.31
+      '@sveltejs/load-config': 0.2.4
+      chokidar: 4.0.3
+      fdir: 6.5.0(picomatch@4.0.7)
+      picocolors: 1.1.1
+      sade: 1.8.1
+      svelte: 5.61.1
+      typescript: 6.0.3
+    transitivePeerDependencies:
+      - picomatch
+    optional: true
+
   svelte@5.61.1:
     dependencies:
       '@jridgewell/remapping': 2.3.5
@@ -10570,6 +10780,17 @@ snapshots:
       '@vue/shared': 3.5.48
     optionalDependencies:
       typescript: 5.9.3
+
+  vue@3.5.48(typescript@6.0.3):
+    dependencies:
+      '@vue/compiler-dom': 3.5.48
+      '@vue/compiler-sfc': 3.5.48
+      '@vue/runtime-dom': 3.5.48
+      '@vue/server-renderer': 3.5.48
+      '@vue/shared': 3.5.48
+    optionalDependencies:
+      typescript: 6.0.3
+    optional: true
 
   weak-lru-cache@1.2.3:
     optional: true

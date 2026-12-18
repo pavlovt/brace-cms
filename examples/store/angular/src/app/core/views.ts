@@ -1,6 +1,7 @@
 // What each page needs, read from the CMS by the router before the page is drawn (a "resolver"). The same function
 // sets the page's <head>, and says "404" to the server when there is nothing at the address.
 import { inject } from '@angular/core';
+import { type ResourceDehydrated, resource } from '@re-runes/angular/reactivity';
 import type { ActivatedRouteSnapshot, ResolveFn } from '@angular/router';
 import {
 	defaultLocale,
@@ -8,7 +9,6 @@ import {
 	type Faq,
 	href,
 	isLocale,
-	isSort,
 	locales,
 	type Locale,
 	messages,
@@ -18,8 +18,8 @@ import {
 	type Product,
 	type Settings,
 	type Slugs,
-	type Sort,
 } from '@store/shared';
+import { readBlog, readShop, shopQuery } from './lists';
 import { Seo, sameIn } from './seo';
 import { type ShellData, Store } from './store';
 
@@ -56,10 +56,6 @@ function view<T>(run: (context: Context) => Promise<T>): ResolveFn<T> {
 }
 
 const first = (value: unknown) => (Array.isArray(value) ? value[0] : value);
-const pageNumber = (value: unknown) => {
-	const n = Number(first(value));
-	return Number.isInteger(n) && n >= 1 && n <= 1000 ? n : 1;
-};
 /** A page whose address has a different slug in each language. */
 const slugged = (slugs: Slugs | null, fallback: Record<Locale, string>, ...section: string[]) =>
 	slugs ? (Object.fromEntries(locales.map((l) => [l, href(l, ...section, slugs[l])])) as Record<Locale, string>) : fallback;
@@ -89,31 +85,24 @@ export const homeView = view(async ({ locale, store, seo, settings }): Promise<H
 	return { settings, featured: featured.docs, posts: posts.docs };
 });
 
-/** The query string of the shop for a choice of category, sort and page; what is the default is left out. */
-export function shopQuery(category: string | undefined, sort: Sort, page: number): Record<string, string> {
-	return {
-		...(category ? { category } : {}),
-		...(sort !== 'title' ? { sort } : {}),
-		...(page > 1 ? { page: String(page) } : {}),
-	};
-}
 export interface ShopView {
 	categories: Category[];
-	category?: string;
-	sort: Sort;
-	products: List<Product>;
+	/** The first list, fetched on the server, for the page's resource to start from. */
+	hydrate: ResourceDehydrated<List<Product>>;
 }
 export const shopView = view(async ({ route, locale, store, seo, settings, t }): Promise<ShopView> => {
 	const categories = await store.categories(locale);
-	// each value of the query is checked against what the shop has; anything else is the default
-	const category = categories.find((c) => c.id === first(route.queryParams['category']))?.id;
-	const asked = first(route.queryParams['sort']);
-	const sort: Sort = isSort(asked) ? asked : 'title';
-	const page = pageNumber(route.queryParams['page']);
-	const products = await store.cached(`shop:${locale}:${category}:${sort}:${page}`, () =>
-		store.api.products(locale, { category, sort, page }),
-	);
-	const search = new URLSearchParams(shopQuery(category, sort, page)).toString();
+	const query = readShop(route.queryParams, categories);
+	// The resource is made for this request: its first list is fetched here, and sent to the browser with the page.
+	const hydrate = await store.cached(`shop:${locale}:${JSON.stringify(query)}`, async () => {
+		const initial = resource(
+			() => query,
+			(params) => store.api.products(locale, params),
+		);
+		await initial.load();
+		return initial.dehydrate()!;
+	});
+	const search = new URLSearchParams(shopQuery(query.category, query.sort, query.page)).toString();
 	seo.set({
 		locale,
 		siteName: settings.siteName,
@@ -121,7 +110,7 @@ export const shopView = view(async ({ route, locale, store, seo, settings, t }):
 		section: 'shop',
 		title: t.shop.title,
 	});
-	return { categories, category, sort, products };
+	return { categories, hydrate };
 });
 
 export interface ProductView {
@@ -151,13 +140,20 @@ export const productView = view(async (c): Promise<ProductView | null> => {
 });
 
 export interface BlogView {
-	posts: List<Post>;
+	hydrate: ResourceDehydrated<List<Post>>;
 }
 export const blogView = view(async ({ route, locale, store, seo, settings, t }): Promise<BlogView> => {
-	const page = pageNumber(route.queryParams['page']);
-	const posts = await store.cached(`blog:${locale}:${page}`, () => store.api.posts(locale, { page, limit: 9 }));
+	const page = readBlog(route.queryParams);
+	const hydrate = await store.cached(`blog:${locale}:${page}`, async () => {
+		const initial = resource(
+			() => page,
+			(n) => store.api.posts(locale, { page: n, limit: 9 }),
+		);
+		await initial.load();
+		return initial.dehydrate()!;
+	});
 	seo.set({ locale, siteName: settings.siteName, alternates: sameIn('blog'), section: 'blog', title: t.blog.title });
-	return { posts };
+	return { hydrate };
 });
 
 export interface PostView {

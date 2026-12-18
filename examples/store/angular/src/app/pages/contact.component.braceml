@@ -1,0 +1,5 @@
+.page.container.narrow {
+	h1 '{t.contact.title}'
+	p.lead '{t.contact.intro}'
+	app-contact-form locale={locale()}
+}

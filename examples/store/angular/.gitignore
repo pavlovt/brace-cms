@@ -2,3 +2,5 @@ node_modules/
 dist/
 .angular/
 out-tsc/
+# written by `braceml build` from the .braceml files
+*.component.html

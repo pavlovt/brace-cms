@@ -1,0 +1,32 @@
+if view(); as v {
+	.page.container {
+		nav.breadcrumb aria-label=Breadcrumb > a routerLink={path('shop')} '{t.shop.back}'
+		.product {
+			if image {
+				img.product__image src={image} alt={v.product.title} width=800 height=800
+			}
+			div {
+				h1 '{v.product.title}'
+				if v.product.category {
+					p.card__meta '{v.product.category.name}'
+				}
+				p.product__price data-testid=price '{price}'
+				p.lead '{v.product.summary}'
+				app-add-to-cart product={v.product} locale={locale()}
+				app-prose value={v.product.description}
+			}
+		}
+		if v.posts.length {
+			section.section {
+				h2 '{t.shop.related}'
+				ul.grid.posts data-testid=posts {
+					each v.posts as post (post.id) {
+						li app-post-card post={post} locale={locale()}
+					}
+				}
+			}
+		}
+	}
+} else {
+	app-not-found locale={locale()}
+}

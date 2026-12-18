@@ -1,0 +1,13 @@
+.page.container {
+	h1 '{t.blog.title}'
+	if posts.current?.docs?.length {
+		ul.grid.posts data-testid=posts {
+			each posts.current!.docs as post (post.id) {
+				li app-post-card post={post} locale={locale()}
+			}
+		}
+		app-pager locale={locale()} path={path('blog')} page={posts.current!.page} total={posts.current!.total} limit={posts.current!.limit}
+	} else if posts.current {
+		p '{t.blog.none}'
+	}
+}

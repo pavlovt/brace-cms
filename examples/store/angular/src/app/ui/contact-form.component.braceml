@@ -1,0 +1,21 @@
+form (submit)="send($event)" {
+	.field {
+		label for=name '{t.contact.name}'
+		input#name name=name autocomplete=name required maxlength=100 value={form.name} (input)="set('name', $event)"
+	}
+	.field {
+		label for=email '{t.contact.email}'
+		input#email name=email type=email autocomplete=email required value={form.email} (input)="set('email', $event)"
+	}
+	.field {
+		label for=message '{t.contact.message}'
+		textarea#message name=message required maxlength=4000 value={form.message} (input)="set('message', $event)"
+	}
+	button.btn type=submit disabled={status === 'sending'} '{status === "sending" ? t.contact.sending : t.contact.send}'
+	if status === 'sent' {
+		p.notice.notice--ok role=status '{t.contact.sent}'
+	}
+	if status === 'failed' {
+		p.notice.notice--error role=alert '{t.contact.error}'
+	}
+}

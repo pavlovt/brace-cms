@@ -1,0 +1,18 @@
+if view(); as v {
+	.page.container.narrow {
+		h1 '{v.page.title}'
+		app-prose value={v.page.body}
+		if v.faqs.length {
+			.faq {
+				each v.faqs as faq (faq.id) {
+					details {
+						summary '{faq.question}'
+						p '{faq.answer}'
+					}
+				}
+			}
+		}
+	}
+} else {
+	app-not-found locale={locale()}
+}

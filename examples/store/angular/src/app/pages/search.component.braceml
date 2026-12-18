@@ -1,0 +1,31 @@
+.page.container {
+	h1 '{t.search.title}'
+	form.search method=get action={path('search')} role=search {
+		label.visually-hidden for=q '{t.search.label}'
+		input#q name=q type=search value={view().q} placeholder={t.search.placeholder}
+		button.btn type=submit '{t.search.button}'
+	}
+	if view().q {
+		if found === 0 {
+			p.notice '{none}'
+		} else {
+			p.lead '{results}'
+			if view().products.length {
+				h2 '{t.search.products}'
+				ul.grid data-testid=products {
+					each view().products as product (product.id) {
+						li app-product-card product={product} locale={locale()}
+					}
+				}
+			}
+			if view().posts.length {
+				h2 '{t.search.posts}'
+				ul.grid.posts data-testid=posts {
+					each view().posts as post (post.id) {
+						li app-post-card post={post} locale={locale()}
+					}
+				}
+			}
+		}
+	}
+}

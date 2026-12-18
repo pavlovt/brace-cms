@@ -1,0 +1,51 @@
+if cart.lines.length === 0 {
+	p '{t.cart.empty}'
+	p > a.btn routerLink={shop} '{t.cart.continue}'
+} else {
+	form (submit)="pay($event)" {
+		table.cart {
+			thead > tr {
+				th '{t.cart.product}'
+				th '{t.cart.price}'
+				th '{t.cart.quantity}'
+				th
+			}
+			tbody {
+				each cart.lines as line (line.product + (line.variant ?? '')) {
+					tr {
+						td > .cart__item {
+							if line.image {
+								img src={line.image} alt='' width=64 height=64
+							}
+							span {
+								a routerLink={productLink(line)} '{line.title}'
+								if line.variant {
+									br
+									span.card__meta '{line.variant}'
+								}
+							}
+						}
+						td.price '{money(line.unit)}'
+						td > input type=number min=1 max=99 aria-label={t.cart.quantity} value={line.quantity} (input)="typed(line, $event)" (blur)="reset($event, line)"
+						td > button.btn.btn--ghost.btn--small type=button (click)="cart.set(line, 0)" '{t.cart.remove}'
+					}
+				}
+			}
+		}
+		p.cart__total {
+			'{t.cart.total}: '
+			span data-testid=cart-total '{total}'
+		}
+		.cart__actions {
+			.field {
+				label for=email '{t.cart.email}'
+				input#email type=email autocomplete=email (input)="email = $any($event.target).value"
+				span.card__meta '{t.cart.note}'
+			}
+			button.btn type=submit disabled={busy} '{busy ? t.cart.working : t.cart.checkout}'
+		}
+		if problem {
+			p.notice.notice--error role=alert '{problem}'
+		}
+	}
+}

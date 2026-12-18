@@ -1,0 +1,27 @@
+section.hero > .container {
+	h1 '{view().settings.tagline}'
+	p '{view().settings.shippingNote}'
+	a.btn routerLink={path('shop')} '{t.home.shopAll}'
+}
+section.section.container {
+	.section__head {
+		h2 '{t.home.featured}'
+		a routerLink={path('shop')} '{t.home.shopAll}'
+	}
+	ul.grid data-testid=products {
+		each view().featured as product (product.id) {
+			li app-product-card product={product} locale={locale()}
+		}
+	}
+}
+section.section.container {
+	.section__head {
+		h2 '{t.home.latest}'
+		a routerLink={path('blog')} '{t.home.readAll}'
+	}
+	ul.grid.posts data-testid=posts {
+		each view().posts as post (post.id) {
+			li app-post-card post={post} locale={locale()}
+		}
+	}
+}
