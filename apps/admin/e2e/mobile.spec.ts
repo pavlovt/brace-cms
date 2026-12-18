@@ -21,11 +21,9 @@ test('the menu is behind its button, which opens it, and a link in it leads to a
 	await expect(page.getByRole('heading', { level: 1, name: 'Posts' })).toBeVisible();
 });
 
-// Found by these two tests, which are expected to fail until it is fixed (then delete their `test.fail` line):
-// the menu stays open over the page after a link in it was used; and the top bar (languages, theme, account, log
-// out) is 16 px wider than a 375 px screen on every page, so the log out button is cut off and the page scrolls sideways.
+// Two faults these tests found, now fixed: the menu stayed open over the page after a link in it was used, and the top bar
+// (languages, theme, account, log out) was 16 px wider than a 375 px screen, so log out was cut off and the page scrolled sideways.
 test('the menu closes when a link in it is used', async ({ page }) => {
-	test.fail();
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Toggle sidebar' }).click();
 	await page.getByRole('dialog').getByRole('link', { name: 'Posts' }).click();
@@ -34,7 +32,6 @@ test('the menu closes when a link in it is used', async ({ page }) => {
 });
 
 test('the dashboard, a list and an entry fit the screen', async ({ page, api }) => {
-	test.fail();
 	const { id } = await api<{ id: string }>('POST', '/api/posts', { title: unique('Phone') });
 	for (const path of ['/', '/posts', `/posts/${id}`]) {
 		await page.goto(path);

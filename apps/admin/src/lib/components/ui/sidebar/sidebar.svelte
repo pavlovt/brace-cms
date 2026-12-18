@@ -1,6 +1,7 @@
 <script lang="ts">
 	import * as Sheet from "#lib/components/ui/sheet/index.js";
 	import { cn, type WithElementRef } from "#lib/utils.js";
+	import { afterNavigate } from "$app/navigation";
 	import { SIDEBAR_WIDTH_MOBILE } from "./constants.js";
 	import { useSidebar } from "./context.svelte.js";
 	import type { HTMLAttributes } from "svelte/elements";
@@ -21,6 +22,8 @@
 	} = $props();
 
 	const sidebar = useSidebar();
+	// the menu of a phone covers the page, so it closes once a link in it has been followed
+	afterNavigate(() => sidebar.setOpenMobile(false));
 </script>
 
 {#if collapsible === "none"}

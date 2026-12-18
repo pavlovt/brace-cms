@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.43.4
+
+### Patch Changes
+
+- The admin fits a phone: the top bar no longer reaches past the screen, and the menu closes once a link in it is used.
+
 ## 0.43.3
 
 ### Patch Changes

@@ -82,7 +82,7 @@
 					hreflang={locale}
 					lang={locale}
 					data-sveltekit-reload
-					class="rounded px-2 py-1 text-muted-foreground hover:text-foreground aria-[current=true]:bg-muted aria-[current=true]:text-foreground"
+					class="rounded px-1.5 py-1 text-muted-foreground hover:text-foreground md:px-2 aria-[current=true]:bg-muted aria-[current=true]:text-foreground"
 					aria-current={locale === getLocale()}
 				) '{languageNames[locale]}'
 			}
@@ -298,7 +298,7 @@
 			}
 
 			SidebarInset {
-				header class="flex h-12 items-center gap-2 border-b px-4" {
+				header class="flex min-h-12 flex-wrap items-center gap-x-1 border-b px-2 py-1 md:gap-x-2 md:px-4" {
 					SidebarTrigger aria-label={m.toggle_sidebar()}
 					if data.sites.length > 1 {
 						form method=POST action={resolve('/site')} class="flex items-center gap-1" aria-label={m.site_switcher()} {

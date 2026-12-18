@@ -73,6 +73,7 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- On a phone the admin's top bar was 16 px wider than a 375 px screen on every page, so Log out was cut off and the page scrolled sideways, and the menu stayed open over the page after a link in it was used. The bar now fits and wraps, and the menu closes after each link. (admin)
 - The list of a collection no longer shows, or sorts by, a field the role can't read: no column, no choice in Columns, and `?sort=` naming one falls back to the default order instead of an error page. (admin)
 - The account page lists a user's passkeys again, with their Remove button: the admin's passkey relay turned the list into an object. (admin)
 - A variable declared in `env` whose name looks like a secret (`key`, `secret`, `token`, `password`) is treated as secret unless it says `secret: false`, so forgetting the flag doesn't show it to admins. (API)
@@ -124,7 +125,7 @@ versions has a git tag or a GitHub release.
 
 ### Infrastructure
 
-- More end-to-end tests of the admin: passkeys (with a virtual authenticator), field access, the author role, the other field types of a page, Preview and Live preview, the leave question on keys, webhooks, users, redirects, automations and the content model editor, the flag switch over a newer draft, the AI page after a session ended, a visitor's two-factor login, variant prices and the SKU rule, four more pages in the smoke list, a save from the old page after someone took the entry over, the `emailFrom` and `siteUrl` settings in the mail, a visitor deleted who has an order, and the admin on a 375 px screen (two tests that expect two known faults: the top bar is too wide and the menu stays open after a link in it is used). (admin e2e)
+- More end-to-end tests of the admin: passkeys (with a virtual authenticator), field access, the author role, the other field types of a page, Preview and Live preview, the leave question on keys, webhooks, users, redirects, automations and the content model editor, the flag switch over a newer draft, the AI page after a session ended, a visitor's two-factor login, variant prices and the SKU rule, four more pages in the smoke list, a save from the old page after someone took the entry over, the `emailFrom` and `siteUrl` settings in the mail, a visitor deleted who has an order, and the admin on a 375 px screen. (admin e2e)
 - `pnpm check` of the admin compiles the translations first, so it passes on a clean checkout, where CI failed on the missing `src/lib/paraglide`. (admin)
 - The admin `sessions` table has indexes on `user_id` and `expires_at`, so removing a user and sweeping expired sessions don't scan it. (API)
 - Linting and formatting with [Biome](https://biomejs.dev) (`biome.json`, one root dev dependency): `pnpm lint` runs in CI and `pnpm format` / `pnpm format:check` cover TypeScript, JavaScript and JSON (not `.svelte`, Markdown or generated files). Two names that shadowed globals were renamed (`escape` in the rich-text HTML, `valueOf` in a test).
