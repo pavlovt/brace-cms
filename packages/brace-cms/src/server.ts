@@ -22,6 +22,8 @@ export type CmsOptions = {
 	schemaFile?: string;
 	/** Loads the admin's request handler. Default: the admin next to this package; a single-file build bundles its own. */
 	loadAdmin?: () => Promise<{ handler: Cms['handler'] }>;
+	/** The brace-cms version the environment status shows. Default: none. The `brace-cms` command passes its own. */
+	version?: string;
 };
 
 export type Cms = {
@@ -57,11 +59,12 @@ export async function createCms({
 	apiUrl,
 	schemaFile,
 	loadAdmin,
+	version,
 }: CmsOptions): Promise<Cms> {
 	const checked = defineConfig(config);
 	const path = file || fromEnv('CMS_DB') || 'data/cms.db';
 	const db = openDb(path === ':memory:' ? path : resolve(path), checked.database);
-	const app = createApp({ config: checked, db, uploadsDir, schemaFile });
+	const app = createApp({ config: checked, db, uploadsDir, schemaFile, version });
 	const api = getRequestListener(app.fetch);
 
 	let pages: ((req: IncomingMessage, res: ServerResponse) => void) | undefined;

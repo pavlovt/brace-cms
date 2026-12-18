@@ -33,6 +33,9 @@ describe('outbound requests', () => {
 		// `brace-cms doctor`: HEAD to the stored webhooks through the injected `safeFetch` (the config's allowPrivate),
 		// and one harmless read of the operator-set purge target (`purgeCheckRequest`, allowPrivate true, never a purge)
 		'packages/brace-cms/src/doctor.ts',
+		// `brace-cms config diff`: reads the status of the two servers the operator typed, through the injected
+		// `safeFetch` (allowPrivate true, redirects refused, 10 s, size capped)
+		'packages/brace-cms/src/diff.ts',
 	];
 
 	it('are made only from the files that were reviewed for it', () => {
@@ -60,6 +63,16 @@ describe('brace-cms doctor', () => {
 		const source = readFileSync(join(root, 'packages/brace-cms/src/doctor.ts'), 'utf8');
 		expect(source).toMatch(/import \{[^}]*\bsafeFetch\b[^}]*\} from '@brace-cms\/api'/);
 		expect(source).toMatch(/options\.fetch \?\? safeFetch/);
+		expect(source).not.toMatch(/globalThis\.fetch|=\s*fetch\b/);
+	});
+});
+
+describe('brace-cms config diff', () => {
+	it('reads the two servers only through safeFetch, without following a redirect', () => {
+		const source = readFileSync(join(root, 'packages/brace-cms/src/diff.ts'), 'utf8');
+		expect(source).toMatch(/import \{[^}]*\bsafeFetch\b[^}]*\} from '@brace-cms\/api'/);
+		expect(source).toMatch(/fetch = safeFetch/);
+		expect(source).toMatch(/redirect: 'error'/);
 		expect(source).not.toMatch(/globalThis\.fetch|=\s*fetch\b/);
 	});
 });

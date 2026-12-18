@@ -110,7 +110,7 @@ export async function run({ config, assets, loadAdmin, version }: RunOptions) {
 	}
 	const db = resolve(values.db || fromEnv('CMS_DB') || 'data/cms.db');
 	const host = values.host || fromEnv('HOST');
-	const cms = await createCms({ config, db, apiUrl: apiUrlOf(fromEnv('CMS_API_URL'), port), loadAdmin });
+	const cms = await createCms({ config, db, apiUrl: apiUrlOf(fromEnv('CMS_API_URL'), port), loadAdmin, version });
 	const files = assetsHandler(assets);
 	const server = createServer((req, res) => {
 		if (!files(req, res)) cms.handler(req, res);

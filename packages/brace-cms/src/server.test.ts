@@ -28,6 +28,25 @@ describe('the admin and the API in one process', () => {
 		expect(global[key]).toBeUndefined();
 	});
 
+	it('passes its version to the environment status, and none when it has none', async () => {
+		const versionOf = async (version?: string) => {
+			const cms = await createCms({ config, db: ':memory:', admin: false, version });
+			const setup = await cms.app.request('/api/auth/setup', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ email: 'admin@example.com', password: 'correct horse' }),
+			});
+			const { token } = (await setup.json()) as { token: string };
+			const res = await cms.app.request('/api/configuration/environment', {
+				headers: { authorization: `Bearer ${token}` },
+			});
+			cms.close();
+			return ((await res.json()) as { version: string | null }).version;
+		};
+		expect(await versionOf('1.2.3')).toBe('1.2.3');
+		expect(await versionOf()).toBeNull();
+	});
+
 	it('leaves it out when the admin is off', async () => {
 		const cms = await createCms({ config, db: ':memory:', admin: false });
 		expect(global[key]).toBeUndefined();

@@ -31,6 +31,7 @@ versions has a git tag or a GitHub release.
 - Typed flags (schema client, CLI): `brace-cms types` writes a `flags` member into the generated schema type and leaves system collections out; the client gets `readFlags({ site, locale })`, typed from it.
 - Flags in the admin's data (API): `GET /api/configuration/flags` lists every flag (config default, entry, effective value, last change, last read, stale after 30 days without a read, a warning when a value looks like a secret) and `GET /api/configuration/flags/export` downloads them as JSON. Reads of `GET /api/flags` are tracked in memory and saved once a minute.
 - Environment status over the API: `GET /api/configuration/environment` returns the declared variables (a value only for set, non-secret ones), the config values that must be set and the flags, for admins and for API keys made with the new `environment` option (`POST /api/keys { environment: true }`, admins only). The key opens nothing else. The response carries the brace-cms version. (API)
+- `brace-cms config diff <url-a> <url-b>` (CLI): compares the environment status of two deployments (variables only on one side, set or missing, differing non-secret values, config values, flags); tokens come from `CMS_TOKEN_A` and `CMS_TOKEN_B`, secrets are never printed, exit 0 equal, 1 different, 2 error; `--ignore NAME` skips variables. The server and the single-file build now pass their version to the environment route. (CLI)
 
 ### Changed
 

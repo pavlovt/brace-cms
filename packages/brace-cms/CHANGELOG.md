@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.28.0
+
+### Minor Changes
+
+- `brace-cms config diff` compares two deployments.
+
 ## 0.27.0
 
 ### Minor Changes

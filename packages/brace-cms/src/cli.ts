@@ -24,6 +24,7 @@ import {
 	resetTwoFactor,
 	sendSmtp,
 } from '@brace-cms/api';
+import { DiffError, formatDiff, runDiff } from './diff.ts';
 import { formatDoctor, runDoctor } from './doctor.ts';
 import { apiUrlOf, fromEnv, portOf } from './env.ts';
 import { createCms } from './server.ts';
@@ -42,6 +43,7 @@ const help = `Usage: brace-cms [start] [options]
        brace-cms reset-two-factor <email> [--db <file>]
        brace-cms send-test-email <address>
        brace-cms doctor [--json] [--config <file>] [--db <file>]
+       brace-cms config diff <url-a> <url-b> [--ignore <NAME>]... [--json]
 
 Commands:
   start          Serve the content API (/api) and the admin UI on one port (the default)
@@ -67,6 +69,12 @@ Commands:
   doctor         Check before a deploy that the environment, database, file storage, mail server, webhooks and
                  cache purge target work, without changing anything. Exit code 0 when every check passes, 1 when
                  one fails, 2 when it could not run (no content model, a wrong argument).
+  config diff <url-a> <url-b>
+                 Compare the environment of two running servers: variables set or missing, valid or not, the
+                 values of those that aren't secret, config paths and flags. Secrets are compared by whether
+                 they are set, never printed. The addresses are the servers' own (with or without /api). The tokens
+                 (an admin session token, or an API key made with "environment") come from $CMS_TOKEN_A and
+                 $CMS_TOKEN_B. Exit code 0 when they are the same, 1 when they differ, 2 when it could not run.
 
 Options:
   -c, --config <file>  Content model (default: cms.config.ts, .mts, .js or .mjs)
@@ -75,7 +83,8 @@ Options:
       --db <file>      SQLite database (default: $CMS_DB or data/cms.db)
   -o, --out <file>     Where the types command writes (default: cms-types.ts)
       --binary         build: make an executable instead of app.mjs (default name: brace-cms-app)
-      --json           doctor: print the results as JSON
+      --json           doctor, config diff: print the results as JSON
+      --ignore <name>  config diff: leave a variable out, such as PORT or CMS_DB (repeatable)
       --dry-run        Say what import would do, without writing
       --from <system>  What import reads: wordpress
       --map <file>     The mapping for --from, as JSON
@@ -91,7 +100,7 @@ function fail(message: string, code = 1): never {
 }
 
 /** doctor's exit code is 1 when a check fails, so what stops it from running is 2. */
-const unusable = process.argv.slice(2).includes('doctor') ? 2 : 1;
+const unusable = ['doctor', 'config'].includes(process.argv.slice(2).find((a) => !a.startsWith('-')) ?? '') ? 2 : 1;
 
 /** The databases the command opened. The commands leave with process.exit, so they are closed when it runs. */
 const opened: ReturnType<typeof openDb>[] = [];
@@ -122,6 +131,7 @@ const { values, positionals } = (() => {
 				map: { type: 'string' },
 				yes: { type: 'boolean', short: 'y' },
 			json: { type: 'boolean' },
+				ignore: { type: 'string', multiple: true },
 			},
 		});
 	} catch (e) {
@@ -168,6 +178,27 @@ if (command === 'reset-two-factor' && positionals.length === 2) {
 	console.log(`Turned off two-factor login for ${email}. They can log in with their password and set it up again.`);
 	process.exit(0);
 }
+if (command === 'config') {
+	if (positionals[1] !== 'diff' || positionals.length !== 4)
+		fail(`usage: brace-cms config diff <url-a> <url-b>\n\n${help}`, 2);
+	const [tokenA, tokenB] = [process.env.CMS_TOKEN_A, process.env.CMS_TOKEN_B];
+	if (!tokenA) fail('set the token of the first server in CMS_TOKEN_A', 2);
+	if (!tokenB) fail('set the token of the second server in CMS_TOKEN_B', 2);
+	try {
+		const result = await runDiff({
+			urlA: positionals[2],
+			urlB: positionals[3],
+			tokenA,
+			tokenB,
+			ignore: values.ignore,
+		});
+		console.log(values.json ? JSON.stringify(result, null, '\t') : formatDiff(result));
+		process.exit(result.differences.length ? 1 : 0);
+	} catch (e) {
+		if (e instanceof DiffError) fail(e.message, 2);
+		throw e;
+	}
+}
 /** The commands that need the content model, and how many arguments each takes at most. */
 const withConfig: Record<string, number> = {
 	start: 0,
@@ -187,7 +218,8 @@ if (
 	((command === 'import' || command === 'send-test-email') && !positionals[1])
 )
 	fail(`unknown command "${positionals.join(' ')}"\n\n${help}`, unusable);
-if (values.json && command !== 'doctor') fail('--json goes with doctor');
+if (values.json && command !== 'doctor') fail('--json goes with doctor and config diff');
+if (values.ignore) fail('--ignore goes with config diff');
 
 const configPath = values.config
 	? resolve(values.config)
@@ -420,6 +452,13 @@ const cms = await createCms({
 	db: dbPath,
 	apiUrl: apiUrlOf(fromEnv('CMS_API_URL'), port),
 	schemaFile: development ? schemaFile : undefined,
+	version: (() => {
+		try {
+			return JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+		} catch {
+			return undefined; // a copy of the command bundled without its package.json
+		}
+	})(),
 });
 
 const server = createServer(cms.handler)
