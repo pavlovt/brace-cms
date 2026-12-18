@@ -28,6 +28,7 @@ import {
 	withSystemCollections,
 	flagsSlug,
 	aiKeyEnv,
+	shopSecretKeyEnv,
 	aiLimitBounds,
 	defaultAiRoles,
 	type AccessArgs,
@@ -87,6 +88,7 @@ import type { WebAuthn } from './passkeys.ts';
 import { createTokens } from './tokens.ts';
 import { createVisitors, visitorPrefix, visitorRealm, type Visitor } from './visitors.ts';
 import { createForms } from './forms.ts';
+import { createShop } from './shop.ts';
 import {
 	jsonPath,
 	singleId,
@@ -237,6 +239,7 @@ export function createApp({
 	translateFetch,
 	storageFetch,
 	aiFetch,
+	stripeFetch,
 	env = process.env,
 	now = Date.now,
 	version,
@@ -265,9 +268,14 @@ export function createApp({
 	storageFetch?: typeof fetch;
 	/** How the AI provider of `ai` is called; for tests. Default: `safeFetch`. */
 	aiFetch?: AiFetch;
+	/** How Stripe is called, when `shop` is set; for tests. Default: `fetch`, to Stripe's fixed address. */
+	stripeFetch?: typeof fetch;
 	/** The environment the declared variables are checked in. Default: `process.env`. */
 	env?: ProcessEnv;
-	/** The clock of the record of when flags were read, which decides which are stale, and of the AI limits; for tests. */
+	/**
+	 * The clock of the record of when flags were read, which decides which are stale, of the AI limits, and of the
+	 * shop's checkouts and reservations; for tests.
+	 */
 	now?: () => number;
 	/** The brace-cms version the environment page shows. Default: none. */
 	version?: string;
@@ -2186,6 +2194,34 @@ export function createApp({
 	});
 	app.use('/api/forms/*', formReaders);
 	app.route('/api/forms', forms.routes);
+	// the shop's checkout, open to anyone who may read the products; before /api/:collection, as `shop` is reserved
+	if (config.shop) {
+		const products = bySlug.get(config.shop.products)!;
+		const secretKeyEnv = shopSecretKeyEnv(config.shop);
+		const shop = createShop(db, {
+			shop: config.shop,
+			products,
+			defaultLocale: loc?.defaultLocale ?? null,
+			secretKey: () => env[secretKeyEnv],
+			now,
+			addressOf: audit.addressOf,
+			// as withCollection decides a published read
+			mayRead: async (c) => {
+				const p = c.get('principal') as Principal;
+				if (perSite(products) && p.type === 'user' && !roles.mayUseSite(p.user.role, p.site)) return false;
+				return canRead(p, products);
+			},
+			// as findDoc and inThisSite find an entry for the published view
+			published: (id, site) => {
+				const row = getRow.get(products.slug, id) as Row | undefined;
+				if (!row || row.published === null || (perSite(products) && row.site !== site)) return undefined;
+				return toDoc(row, 'published');
+			},
+			visible: (c, doc) => hideFields(c.get('principal') as Principal, products, doc),
+			stripeFetch,
+		});
+		app.route('/api/shop', shop.routes);
+	}
 	// anyone who may change an entry may start a manual automation on it; the rest is for admins
 	const automationUsers = createMiddleware<Env>(async (c, next) => {
 		const manual =

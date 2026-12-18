@@ -309,6 +309,38 @@ export function openDb(
 			created_at TEXT NOT NULL
 		);
 		CREATE INDEX IF NOT EXISTS submissions_form ON submissions (form, site, created_at);
+		-- the shop's checkouts: one per Stripe Checkout session opened, with its lines priced from the database. Its id
+		-- is Stripe's client_reference_id, metadata.checkout and Idempotency-Key; session is Stripe's cs_ id, once it
+		-- answered. ip is kept only while it is pending, for the cap of open checkouts per address
+		CREATE TABLE IF NOT EXISTS checkouts (
+			id TEXT PRIMARY KEY,
+			session TEXT UNIQUE,
+			status TEXT NOT NULL CHECK (status IN ('pending', 'completed', 'expired', 'failed')),
+			site TEXT,
+			email TEXT,
+			visitor_id TEXT,
+			ip TEXT,
+			lines TEXT NOT NULL CHECK (json_valid(lines)),
+			total INTEGER NOT NULL,
+			currency TEXT NOT NULL,
+			payment_intent TEXT,
+			order_id TEXT,
+			created_at TEXT NOT NULL,
+			expires_at TEXT NOT NULL,
+			completed_at TEXT
+		);
+		CREATE INDEX IF NOT EXISTS checkouts_status ON checkouts (status, expires_at);
+		CREATE INDEX IF NOT EXISTS checkouts_ip ON checkouts (ip) WHERE ip IS NOT NULL;
+		-- stock held by a pending checkout until expires_at; variant is the id of the variant's row, '' for the product
+		CREATE TABLE IF NOT EXISTS reservations (
+			checkout_id TEXT NOT NULL REFERENCES checkouts (id) ON DELETE CASCADE,
+			product TEXT NOT NULL,
+			variant TEXT NOT NULL DEFAULT '',
+			quantity INTEGER NOT NULL CHECK (quantity > 0),
+			expires_at TEXT NOT NULL,
+			PRIMARY KEY (checkout_id, product, variant)
+		);
+		CREATE INDEX IF NOT EXISTS reservations_product ON reservations (product, variant);
 		CREATE TABLE IF NOT EXISTS views (
 			id TEXT PRIMARY KEY,
 			collection TEXT NOT NULL,

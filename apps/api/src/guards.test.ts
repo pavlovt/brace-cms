@@ -28,6 +28,7 @@ describe('outbound requests', () => {
 		'apps/api/src/forms.ts', // the captcha provider's verify URL
 		'apps/api/src/hooks.ts', // `ctx.fetch` for the config's code, and for modules limited to the hosts they declare
 		'apps/api/src/safe-fetch.ts', // the helper itself
+		'apps/api/src/shop.ts', // Stripe's fixed API address, never one from the config, stored data or a request (below)
 		'apps/api/src/storage.ts', // the S3 endpoint from the config
 		'apps/api/src/translate.ts', // the translation provider
 		// `brace-cms doctor`: HEAD to the stored webhooks through the injected `safeFetch` (the config's allowPrivate),
@@ -61,6 +62,16 @@ describe('outbound requests', () => {
 					!/import \{[^}]*\bsafeFetch\b[^}]*\} from '\.\/safe-fetch\.ts'/.test(readFileSync(join(root, file), 'utf8')),
 			),
 		).toEqual([]);
+	});
+});
+
+describe('the shop', () => {
+	it('calls Stripe only at its fixed address', () => {
+		const source = readFileSync(join(root, 'apps/api/src/shop.ts'), 'utf8');
+		expect(source).toMatch(/const stripeSessions = 'https:\/\/api\.stripe\.com\/v1\/checkout\/sessions';/);
+		// every call names that constant, so no address from elsewhere can be put in
+		expect([...source.matchAll(/\bstripeFetch\(([^,]*),/g)].map((m) => m[1].trim())).toEqual(['stripeSessions']);
+		expect(source).not.toMatch(/globalThis\.fetch|(?<![.\w])fetch\(/);
 	});
 });
 

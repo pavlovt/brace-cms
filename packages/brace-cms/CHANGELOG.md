@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.36.0
+
+### Minor Changes
+
+- Add `POST /api/shop/checkout` with stock reservations.
+
 ## 0.35.0
 
 ### Minor Changes

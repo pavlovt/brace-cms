@@ -432,6 +432,14 @@ See [forms](forms.md).
 | `GET /api/forms/:slug/submissions` | With `where`, `sort`, `page`, `limit`, or `format=csv`. |
 | `GET` or `DELETE /api/forms/:slug/submissions/:id` | One submission. |
 
+## Shop
+
+With `shop` in the config. See [shop](shop.md#checkout).
+
+| Request | Does |
+|---|---|
+| `POST /api/shop/checkout` | `{ items: [{ product, variant?, quantity }], email? }`: prices the lines from the published products, holds the stock and answers `201 { id, url }`, the Stripe Checkout page. Anyone who may read the products. |
+
 ## Automations
 
 See [automations](automations.md#api).

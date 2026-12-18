@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { defineConfig } from '@brace-cms/schema';
+import { defineConfig, ordersCollection, productFields } from '@brace-cms/schema';
 import { createApp } from './app.ts';
 import { openDb } from './db.ts';
 
@@ -447,6 +447,72 @@ describe('a field with access.read and the AI model', () => {
 		for (const body of sent) expect(body).not.toContain(SECRET);
 		// POST /api/media/:id/ai/alt sends an image only, never entry data; its site scoping is in ai-alt.test.ts
 		aiApp.close();
+	});
+});
+
+describe('a field with access.read in a checkout', () => {
+	// POST /api/shop/checkout reads a product's title and price and sends them to Stripe: a caller who may not read
+	// them can't buy the product, nor learn them from the answer or the Stripe page
+	it.each(['title', 'price'])('keeps the %s from a caller who fails the rule', async (ruled) => {
+		const bodies: string[] = [];
+		const stripeFetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+			bodies.push(decodeURIComponent(String(init?.body)));
+			return Response.json({ id: 'cs_test_1', url: 'https://checkout.stripe.com/c/pay/cs_test_1' });
+		}) as typeof fetch;
+		const rule = { read: ({ user }: { user: unknown }) => user !== null };
+		const fields = [
+			{ name: 'title', type: 'text', required: true } as const,
+			...productFields({ currency: 'EUR' }),
+		].map((f) => (f.name === ruled ? { ...f, access: rule } : f));
+		const shopApp = createApp({
+			config: defineConfig({
+				collections: [
+					{ slug: 'products', useAsTitle: 'title', access: { read: 'public' }, fields },
+					ordersCollection({ currency: 'EUR' }),
+				],
+				shop: {
+					products: 'products',
+					orders: 'orders',
+					currency: 'EUR',
+					successUrl: 'https://example.com/thanks',
+					cancelUrl: 'https://example.com/cart',
+				},
+			}),
+			db: openDb(':memory:'),
+			env: { STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: 'whsec_x' },
+			stripeFetch,
+		});
+		const call = (path: string, body: unknown, as?: string) =>
+			shopApp.request(path, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', ...(as ? { authorization: `Bearer ${as}` } : {}) },
+				body: JSON.stringify(body),
+			});
+		const admin = (
+			(await (await call('/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).json()) as {
+				token: string;
+			}
+		).token;
+		const made = await call(
+			'/api/products?publish=1',
+			{ title: SECRET, price: { amount: BUDGET, currency: 'EUR' } },
+			admin,
+		);
+		const { id } = (await made.json()) as { id: string };
+		const items = [{ product: id, quantity: 1 }];
+
+		const res = await call('/api/shop/checkout', { items });
+		const body = await res.text();
+		expect(res.status, body).toBe(404);
+		expect(body).not.toContain(SECRET);
+		expect(body).not.toContain(String(BUDGET));
+		expect(bodies).toEqual([]);
+		// a reader who passes the rule buys it, with the title and the price sent
+		expect((await call('/api/shop/checkout', { items }, admin)).status).toBe(201);
+		expect(bodies).toHaveLength(1);
+		expect(bodies[0]).toContain(SECRET);
+		expect(bodies[0]).toContain(String(BUDGET));
+		shopApp.close();
 	});
 });
 
