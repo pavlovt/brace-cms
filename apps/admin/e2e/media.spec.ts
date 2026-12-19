@@ -141,3 +141,78 @@ test('an entry picks a file from the library, but not an image without alt text'
 	await expect(toast(page, 'Saved')).toBeVisible();
 	expect((await api('GET', `/api/posts/${post.id}?draft=1&depth=0`)).cover).toBe(good.id);
 });
+
+test('a file marked private shows a lock, and its address becomes a signed link', async ({ page, api }) => {
+	const file = await upload(fileName('ledger'), 'image/png', png(), 'A ledger');
+	await page.goto('/media');
+	await page.getByRole('button', { name: new RegExp(file.filename) }).click();
+	const details = page.getByRole('dialog', { name: file.filename });
+	const address = details.getByLabel('Address');
+	await expect(address).toHaveValue(new RegExp(`/uploads/${file.id}/${file.filename}$`));
+
+	await details.getByLabel('Private').check();
+	await details.getByRole('button', { name: 'Save' }).click();
+	await expect(toast(page, 'Saved')).toBeVisible();
+	await expect(address).toHaveValue(/\?expires=\d+&sig=[\w-]+$/);
+	await expect(details.getByText('it stops working within two hours')).toBeVisible();
+	expect(await api('GET', `/api/media/${file.id}`)).toMatchObject({ private: true });
+	// the plain address is closed, and the signed one opens
+	expect((await page.request.get(file.url)).status()).toBe(404);
+	expect((await page.request.get(await address.inputValue())).status()).toBe(200);
+
+	await page.keyboard.press('Escape');
+	const inLibrary = page.getByRole('button', { name: new RegExp(`${file.filename} Private`) });
+	await expect(inLibrary).toBeVisible();
+	// its picture is still shown, through a signed address of its own
+	await expect(inLibrary.locator('img')).toHaveAttribute('src', /\?expires=\d+&sig=[\w-]+&w=400$/);
+	await expect(inLibrary.locator('img')).toHaveJSProperty('complete', true);
+	expect(await inLibrary.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+
+	// and it is public again once the box is cleared
+	await inLibrary.click();
+	await details.getByLabel('Private').uncheck();
+	await details.getByRole('button', { name: 'Save' }).click();
+	await expect(address).toHaveValue(new RegExp(`/uploads/${file.id}/${file.filename}$`));
+	expect((await page.request.get(file.url)).status()).toBe(200);
+});
+
+test('files can be uploaded as private ones', async ({ page, api }) => {
+	const name = `${fileName('contract')}.txt`;
+	await page.goto('/media');
+	await page.getByLabel('Upload as private files').check();
+	await page.getByLabel('choose files').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from('terms') });
+	await expect(page.getByText(`Uploaded ${name}`)).toBeVisible();
+	const { docs } = await api('GET', `/api/media?q=${encodeURIComponent(name)}`);
+	expect(docs).toHaveLength(1);
+	expect(docs[0]).toMatchObject({ filename: name, private: true });
+	await expect(page.getByRole('button', { name: `${name} Private`, exact: true })).toBeVisible();
+});
+
+test('a field for private files offers private files only, and uploads into it are private', async ({ page, api }) => {
+	const word = unique('handout').split(' ')[1];
+	const open = await upload(`${word}-open.txt`, 'text/plain', Buffer.from('open'));
+	const entry = await api('POST', '/api/pages?locale=all', { title: { en: unique('Handout') } });
+	await page.goto(`/pages/${entry.id}`);
+
+	await page.getByRole('button', { name: 'Handout' }).click();
+	const picker = page.getByRole('dialog', { name: 'Choose a file' });
+	await expect(picker.getByText('Files uploaded here are private.')).toBeVisible();
+	const secret = `${word}-secret.txt`;
+	await picker
+		.locator('input[type=file]')
+		.setInputFiles({ name: secret, mimeType: 'text/plain', buffer: Buffer.from('secret') });
+	// one file: the upload is picked, and the picker closes
+	await expect(picker).toBeHidden();
+	await expect(page.getByRole('button', { name: `Remove: ${secret}` })).toBeVisible();
+	await page.getByRole('button', { name: 'Save draft' }).click();
+	await expect(toast(page, 'Saved')).toBeVisible();
+	const saved = await api('GET', `/api/pages/${entry.id}?draft=1&depth=0`);
+	expect(await api('GET', `/api/media/${saved.handout}`)).toMatchObject({ filename: secret, private: true });
+
+	await page.getByRole('button', { name: 'Handout' }).click();
+	await picker.getByRole('searchbox').fill(word);
+	await expect(picker.getByRole('button', { name: new RegExp(secret) })).toBeVisible();
+	await expect(picker.getByRole('button', { name: new RegExp(open.filename) })).toHaveCount(0);
+	// and the API refuses a public file there
+	await expect(api('PATCH', `/api/pages/${entry.id}`, { handout: open.id })).rejects.toThrow(/400/);
+});

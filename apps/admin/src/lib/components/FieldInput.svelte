@@ -25,7 +25,7 @@
 	import FieldInput from './FieldInput.svelte';
 	import MediaPicker from './MediaPicker.svelte';
 	import RichTextEditor from './RichTextEditor.svelte';
-	import { isImage, listMedia, type MediaItem } from '#lib/media.js';
+	import { isImage, listMedia, variantUrl, type MediaItem } from '#lib/media.js';
 	import { entryAi, type EntryAi } from '#lib/ai.js';
 	import { blankValue, jsonDrafts } from '#lib/fields.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -576,7 +576,7 @@
 								li class="relative w-28" {
 									div class="flex aspect-square items-center justify-center overflow-hidden rounded-md border bg-muted" {
 										if item && isImage(item) {
-											img src="{item.url}?w=400" alt={item.alt ?? ''} class="size-full object-cover"
+											img src={variantUrl(item.url, 'w=400')} alt={item.alt ?? ''} class="size-full object-cover"
 										} else {
 											FileIcon class="size-6 text-muted-foreground"
 										}
@@ -607,7 +607,7 @@
 							aria-describedby={invalid ? errorId : undefined}
 						) '{fileIds.length && !field.many ? m.replace_file() : m.choose()}'
 					}
-					MediaPicker bind:open={picking} mimeTypes={field.mimeTypes} many={field.many} selected={fileIds} onpick={pickFile}
+					MediaPicker bind:open={picking} mimeTypes={field.mimeTypes} many={field.many} selected={fileIds} onpick={pickFile} privacy={field.private ? 'private' : undefined}
 				} else if field.type === 'money' {
 					div class="flex flex-wrap items-center gap-2 sm:max-w-md" {
 						Input(

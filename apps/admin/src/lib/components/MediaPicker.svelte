@@ -1,11 +1,12 @@
 <script lang="ts">
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import FileIcon from '@lucide/svelte/icons/file';
+	import LockIcon from '@lucide/svelte/icons/lock';
 	import UploadDrop from '#lib/components/UploadDrop.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetFooter } from '#lib/components/ui/sheet/index.js';
-	import { isImage, listMedia, type MediaItem } from '#lib/media.js';
+	import { isImage, listMedia, variantUrl, type MediaItem } from '#lib/media.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** A side panel to pick files from the media library, or upload new ones. */
@@ -15,6 +16,7 @@
 		many = false,
 		selected,
 		onpick,
+		privacy,
 	}: {
 		open?: boolean;
 		/** Like `['image/*']`; files of other types aren't offered. */
@@ -23,6 +25,8 @@
 		selected: string[];
 		/** Called for each file clicked; for a single file the panel then closes. */
 		onpick: (item: MediaItem) => void;
+		/** Only public files, or only private ones, are offered, and new files are made so. Without it, all are. */
+		privacy?: 'public' | 'private';
 	} = $props();
 
 	let q = $state('');
@@ -39,6 +43,7 @@
 		const params: Record<string, string> = { limit: '60' };
 		if (q) params.q = q;
 		if (mimeTypes?.length === 1) params.type = mimeTypes[0];
+		if (privacy) params.private = privacy === 'private' ? '1' : '0';
 		return listMedia(params).then((result) => result.docs.filter(allowed));
 	});
 
@@ -55,6 +60,7 @@
 			div class="grid gap-4 px-4" {
 				UploadDrop(
 					accept={mimeTypes?.join(',')}
+					private={privacy && privacy === 'private'}
 					onuploaded={(item) => {
 						version++;
 						if (allowed(item) && !(isImage(item) && !item.alt)) pick(item);
@@ -81,7 +87,7 @@
 										) {
 											div class="flex aspect-square items-center justify-center overflow-hidden rounded-md border bg-muted group-aria-pressed:ring-2 group-aria-pressed:ring-primary" {
 												if isImage(item) {
-													img src="{item.url}?w=400" alt={item.alt ?? ''} loading=lazy class="size-full object-cover"
+													img src={variantUrl(item.url, 'w=400')} alt={item.alt ?? ''} loading=lazy class="size-full object-cover"
 												} else {
 													FileIcon class="size-8 text-muted-foreground"
 												}
@@ -90,6 +96,12 @@
 												span class="absolute end-1 top-1 rounded-full bg-primary p-0.5 text-primary-foreground" > CheckIcon class="size-3"
 											}
 											span class="truncate text-xs" dir=ltr '{item.filename}'
+											if item.private {
+												span class="flex items-center gap-1 text-xs text-muted-foreground" {
+													LockIcon class="size-3"
+													'{m.media_private()}'
+												}
+											}
 										}
 									}
 								}

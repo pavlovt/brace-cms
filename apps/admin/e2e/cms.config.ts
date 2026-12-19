@@ -194,6 +194,7 @@ export default defineConfig({
 				{ name: 'notes', type: 'json', localized: true },
 				{ name: 'rows', type: 'array', fields: [{ name: 'payload', type: 'json' }] },
 				{ name: 'gallery', type: 'upload', many: true },
+				{ name: 'handout', type: 'upload', private: true },
 				{ name: 'related', type: 'relation', to: 'posts', many: true },
 				{ name: 'video', type: 'embed' },
 			],

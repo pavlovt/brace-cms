@@ -44,6 +44,8 @@ export const actions: Actions = {
 				focalY: fraction(form.get('focalY')),
 				folder: String(form.get('folder') ?? ''),
 				tags: String(form.get('tags') ?? '').split(','),
+				// an unticked box sends nothing, so the box is always there for those who may save
+				private: form.get('private') === 'on',
 				// the checkbox only appears for files that are still the site's own
 				...(form.get('shared') === 'on' ? { shared: true } : {}),
 			},

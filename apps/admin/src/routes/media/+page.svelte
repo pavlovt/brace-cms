@@ -7,6 +7,7 @@
 	import { toast } from 'svelte-sonner';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import FileIcon from '@lucide/svelte/icons/file';
+	import LockIcon from '@lucide/svelte/icons/lock';
 	import SparklesIcon from '@lucide/svelte/icons/sparkles';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import { askAi } from '#lib/ai.js';
@@ -15,7 +16,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '#lib/components/ui/sheet/index.js';
-	import { formatSize, isImage, type MediaItem } from '#lib/media.js';
+	import { formatSize, isImage, variantUrl, type MediaItem } from '#lib/media.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
 	import { getLocale, localizeHref } from '#lib/paraglide/runtime.js';
@@ -38,7 +39,8 @@
 	// the language of the suggestion, for a site with several; the default one to start with
 	let altLocale = $derived(data.contentLocales.defaultLocale ?? '');
 	// the help takes pictures, not SVG, which is a document
-	const describable = (item: MediaItem) => isImage(item) && !item.mimeType.startsWith('image/svg');
+	// nor a private file, which stays on the server
+	const describable = (item: MediaItem) => isImage(item) && !item.mimeType.startsWith('image/svg') && !item.private;
 	let altLocales = $derived(data.contentLocales.locales);
 	async function suggestAlt(item: MediaItem) {
 		if (describing) return;
@@ -143,7 +145,7 @@
 					button type=button onclick={() => open(item)} class="group grid w-full gap-1 rounded-md text-start focus-visible:outline-2" {
 						div class="flex aspect-square items-center justify-center overflow-hidden rounded-md border bg-muted" {
 							if isImage(item) {
-								img src="{item.url}?w=400" alt={item.alt ?? ''} loading=lazy class="size-full object-cover transition-transform group-hover:scale-105"
+								img src={variantUrl(item.url, 'w=400')} alt={item.alt ?? ''} loading=lazy class="size-full object-cover transition-transform group-hover:scale-105"
 							} else {
 								FileIcon class="size-8 text-muted-foreground"
 							}
@@ -151,6 +153,12 @@
 						span class="truncate text-sm" dir=ltr '{item.filename}'
 						if item.site === null && data.sites.length > 1 {
 							span class="w-fit rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground" '{m.shared_badge()}'
+						}
+						if item.private {
+							span class="flex w-fit items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground" {
+								LockIcon class="size-3"
+								'{m.media_private()}'
+							}
 						}
 						if isImage(item) && !item.alt {
 							span class="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400" {
@@ -266,6 +274,17 @@
 								p id="{id}-tags-hint" class="text-xs text-muted-foreground" '{m.media_tags_hint()}'
 							}
 						}
+						if data.permissions?.media {
+							key selected.id {
+								div class="grid gap-1" {
+									label class="flex items-center gap-2 text-sm" {
+										input type=checkbox name=private checked={selected.private}
+										'{m.media_private()}'
+									}
+									p class="text-xs text-muted-foreground" '{m.media_private_hint()}'
+								}
+							}
+						}
 						if data.sites.length > 1 {
 							if selected.site === null {
 								p class="text-sm text-muted-foreground" '{m.shared_file_note()}'
@@ -292,10 +311,13 @@
 					div class="grid gap-2" {
 						Label for="{id}-url" '{m.file_url()}'
 						div class="flex gap-2" {
-							Input id="{id}-url" readonly value={fullUrl(selected)} dir=ltr class="font-mono text-xs" onfocus={(e) => e.currentTarget.select()}
+							Input id="{id}-url" readonly value={fullUrl(selected)} dir=ltr class="font-mono text-xs" aria-describedby={selected.private ? `${id}-url-hint` : undefined} onfocus={(e) => e.currentTarget.select()}
 							Button variant=outline size=icon onclick={() => copy(fullUrl(selected!))} aria-label={m.copy()} {
 								CopyIcon class="size-4"
 							}
+						}
+						if selected.private {
+							p id="{id}-url-hint" class="text-xs text-muted-foreground" '{m.file_url_private_hint()}'
 						}
 					}
 

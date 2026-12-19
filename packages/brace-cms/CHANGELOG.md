@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.47.1
+
+### Patch Changes
+
+- Admin: mark files private in the media library, upload private files, and pick only private files in an upload field with `private: true`.
+
 ## 0.47.0
 
 ### Minor Changes

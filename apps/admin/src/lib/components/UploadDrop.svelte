@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import LockIcon from '@lucide/svelte/icons/lock';
 	import UploadIcon from '@lucide/svelte/icons/upload';
 	import { uploadFile, type MediaItem } from '#lib/media.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -9,25 +10,29 @@
 		accept,
 		onuploaded,
 		folder = '',
+		private: fixedPrivate,
 	}: {
 		/** The folder new files go into. */
 		folder?: string;
 		/** For the file input, like `image/*`. */
 		accept?: string;
 		onuploaded?: (item: MediaItem) => void;
+		/** Whether new files are private. Without it, a checkbox asks. */
+		private?: boolean;
 	} = $props();
 
 	const id = $props.id();
 	let dragging = $state(false);
 	// with several sites, a file belongs to the site being edited unless it is shared
 	let shared = $state(false);
+	let asPrivate = $state(false);
 	let withSites = $derived(((page.data.sites as unknown[] | undefined)?.length ?? 0) > 1);
 	let uploads = $state<{ key: number; name: string; result: Promise<MediaItem> }[]>([]);
 	let next = 0;
 
 	function start(files: FileList | null) {
 		for (const file of files ?? []) {
-			const result = uploadFile(file, shared, folder).then((item) => {
+			const result = uploadFile(file, shared, folder, fixedPrivate ?? asPrivate).then((item) => {
 				onuploaded?.(item);
 				return item;
 			});
@@ -75,6 +80,17 @@
 			label class="flex items-center gap-2 text-foreground" {
 				input type=checkbox bind:checked={shared}
 				'{m.share_with_all_sites()}'
+			}
+		}
+		if fixedPrivate === undefined {
+			label class="flex items-center gap-2 text-foreground" {
+				input type=checkbox bind:checked={asPrivate}
+				'{m.media_upload_private()}'
+			}
+		} else if fixedPrivate {
+			p class="flex items-center gap-1 text-xs" {
+				LockIcon class="size-3"
+				'{m.media_upload_private_fixed()}'
 			}
 		}
 	}

@@ -6,7 +6,7 @@ import type { RequestHandler } from './$types';
 export const GET: RequestHandler = async ({ url, locals }) => {
 	if (!locals.user) error(401);
 	const query = new URLSearchParams();
-	for (const key of ['q', 'type', 'ids', 'page', 'limit']) {
+	for (const key of ['q', 'type', 'ids', 'private', 'page', 'limit']) {
 		const value = url.searchParams.get(key);
 		if (value) query.set(key, value);
 	}
