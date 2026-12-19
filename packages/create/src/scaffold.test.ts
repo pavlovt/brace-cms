@@ -60,6 +60,14 @@ describe('scaffold', () => {
 		expect(pages.some((e) => e.data.blocks?.length)).toBe(true);
 	});
 
+	it('gives pages and posts a field for files to download', async () => {
+		const config = await load(scaffold(base('site')), 'attachments');
+		for (const slug of ['pages', 'posts']) {
+			const fields = config.collections.find((c: { slug: string }) => c.slug === slug).fields;
+			expect(fields, slug).toContainEqual({ name: 'attachments', type: 'upload', many: true });
+		}
+	});
+
 	it('depends on the version it was given and names the project', () => {
 		const pkg = JSON.parse(scaffold(base('blank'))['package.json']);
 		expect(pkg.name).toBe('my-site');

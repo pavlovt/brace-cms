@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.50.0
+
+### Minor Changes
+
+- Attachments: upload fields for several files list them by name, size and type, files can be dropped onto an upload field, and new projects get an `attachments` field on pages and posts.
+
 ## 0.49.0
 
 ### Minor Changes

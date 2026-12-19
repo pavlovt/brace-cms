@@ -1,6 +1,6 @@
 # Media
 
-Uploads, alt text, focal points and resized images.
+Uploads, attachments, files in rich text, private files, alt text, focal points and resized images.
 
 ## The library
 
@@ -21,10 +21,113 @@ An `upload` field stores media ids:
 
 ```json
 { "id": "…", "filename": "sea.jpg", "mimeType": "image/jpeg", "size": 248113, "width": 1200, "height": 800,
-  "alt": "The sea at sunset", "focalX": 0.75, "focalY": 0.3, "url": "/uploads/…/sea.jpg", "createdAt": "…" }
+  "alt": "The sea at sunset", "focalX": 0.75, "focalY": 0.3, "url": "/uploads/…/sea.jpg", "createdAt": "…",
+  "private": false }
 ```
 
 `url` is relative to the brace-cms server.
+
+## Attachments
+
+A field for several files of any kind is a list of attachments:
+
+```ts
+{ name: 'attachments', type: 'upload', many: true },
+```
+
+`npm create @brace-cms` puts this field in the pages and posts it makes. In the admin the files are listed
+with their name, size and type. Choose them from the library, or drop files from your computer onto the
+field: each is uploaded to the library and attached. This works for every upload field; a field for one
+file takes the first one dropped. An image needs alt text before it can be attached, so a dropped image
+without any waits in the library.
+
+### A download list
+
+Ask for the entry with `depth=1`, and the field holds the files' details. `url` is relative to the
+brace-cms server, so put the server's address in front of it:
+
+```ts
+const CMS_URL = 'https://cms.example.com';
+const post = await fetch(`${CMS_URL}/api/posts/${id}?depth=1`).then((res) => res.json());
+
+const size = (bytes: number) =>
+	new Intl.NumberFormat('en', { style: 'unit', unit: 'kilobyte', maximumFractionDigits: 0 }).format(bytes / 1024);
+
+const html = `<ul>${post.attachments
+	// a file that was deleted, or a private one the caller isn't given, is null
+	.filter((file) => file)
+	.map((file) => `<li><a href="${new URL(file.url, CMS_URL)}" download>${file.filename}</a> (${size(file.size)})</li>`)
+	.join('')}</ul>`;
+```
+
+Files that aren't pictures, video or audio are always sent as downloads (`Content-Disposition: attachment`).
+
+## Files in rich text
+
+The rich text editor's toolbar has two tools for files:
+
+- **Image** picks an image from the library and asks for its alt text, which is kept with the text (the
+  library's own alt text is the suggestion). With an image selected, the tool changes its alt text.
+- **Link to a file** links the selected words to a file of the library, or puts the file's name in as a link.
+
+A file pasted or dropped into the text is uploaded to the library first: an image is put in once its alt text
+is given, and any other file becomes a link.
+
+An image is stored as a node of the [document tree](content-model.md#rich-text), and a link to a file is an
+ordinary link to its `/uploads/…` address:
+
+```json
+{ "type": "image", "attrs": { "media": "<id>", "src": "/uploads/<id>/sea.jpg", "alt": "The sea", "width": 1200, "height": 800 } }
+```
+
+The API takes only an image of the library that the site may see: `src` must be that file's own address, and
+alt text is required. `renderRichText` writes it as `<img src alt width height loading="lazy">`. On a site
+served from another address than brace-cms, give it the server's address, which goes in front of images and
+of links to files:
+
+```ts
+renderRichText(post.body, { uploads: 'https://cms.example.com' });
+```
+
+A file that a text shows or links to counts as used, so it [can't be deleted](#how-files-are-served) until
+the text lets go of it. Private files can't be shown in a text.
+
+## Private files
+
+A file can be private: for members, or for [what you sell](shop.md#digital-downloads). Tick **Private** in the
+file's details or when uploading, or send `private=1` with the upload, or `PATCH /api/media/:id` with
+`{ "private": true }`.
+
+- **A private file isn't served at its plain address.** `/uploads/<id>/<filename>` answers `404`. It opens
+  only through a signed link for that one file, `/uploads/<id>/<filename>?expires=<time>&sig=<signature>`,
+  which stops working between one and two hours after it was made. Resized copies (`&w=800`) need the same
+  signature. The answer is sent with `Cache-Control: private, no-store`.
+- **Only those who may change media see private files in the library** (`GET /api/media` and the rest),
+  with the signed link as `url`. `private=1` or `private=0` lists one kind alone. To everyone else the file
+  isn't there.
+- **`depth` gives a link to signed-in callers only**: a user, an API key, a signed-in
+  [visitor](visitors.md) or a hook, who may read the entry and the field the file is in. For an anonymous
+  request, and for a preview link, the file is `null`, as if it had been deleted, so a response that a CDN may
+  keep never holds a link. "For members only" therefore means: put the file in an entry or a field that only
+  members may read, and fetch the entry with the member's token.
+- **A site that renders without a key shows no private files.** Fetch with the visitor's token, or with a read
+  key on the server, and pass the links on only to those who should have them: a link works for anyone who
+  has it, until it expires.
+- **A field for private files only:** `{ name: 'handout', type: 'upload', private: true }` offers only private
+  files in the picker, makes the files uploaded from it private, and refuses a public file (`not_private`).
+  A field without `private` takes both kinds.
+- **A private image is never sent to an AI provider** for alt text (`409 private_file`), and private files
+  can't be shown in rich text.
+
+Three things to know:
+
+- **Making a file private doesn't take back copies** that browsers, CDNs or people already have: while it
+  was public it was sent with a year-long cache lifetime. Upload files that must stay private as private.
+- **Don't serve the `uploads` folder with a web server of your own** (an nginx `alias`, a static host):
+  that would hand out private files, and their resized copies, to anyone. Let brace-cms serve `/uploads/…`,
+  which is also how a [bucket](#object-storage) stays private.
+- **The links are signed with a secret kept in the database** (the `media_secret` setting), made on first
+  use. Deleting that row and restarting brace-cms ends every link made before.
 
 ## Alt text and focal points
 
@@ -37,9 +140,9 @@ Resized images use it.
 
 ## How files are served
 
-- **Anyone can read files and their details.** The ids are random, and websites need images
+- **Anyone can read public files and their details.** The ids are random, and websites need images
   without a key. Uploading, changing and deleting need a session, or a read-write key that may
-  use `media`.
+  use `media`. [Private files](#private-files) open only through signed links.
 - **The bytes decide what a file is.** PNG, JPEG, GIF, WebP and SVG are recognised from their
   content, whatever their name; a file that claims to be an image and isn't is refused.
 - **Files can't run scripts on your domain.** Images, video and audio are shown in the browser
@@ -49,7 +152,8 @@ Resized images use it.
   Everything else is sent as a download, and every file gets `X-Content-Type-Options: nosniff`.
 - **Size limit:** 20 MB by default; set `media: { maxSize }`, in bytes, in the config.
 - **A file that entries use can't be deleted.** `DELETE /api/media/:id` answers `409`
-  `{ error: 'referenced', total, docs }` and keeps the file. It looks at every `upload` field, at any depth
+  `{ error: 'referenced', total, docs }` and keeps the file. It looks at every `upload` field and every rich
+  text (the images in it and its links to files), at any depth
   (groups, lists, blocks) and in any locale, in drafts, published copies and entries in the trash (a restored
   entry would otherwise lose its image). `docs` lists the entries the caller may read (`collection`, `id`,
   `title`, `status`, and the `fields` that hold the file; `status` is `trashed` for the trash), and `total`

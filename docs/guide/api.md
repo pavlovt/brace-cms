@@ -380,15 +380,15 @@ For roles that may publish in every collection (admin, editor).
 
 | Request | Does |
 |---|---|
-| `GET /api/media` | A page of files, newest first (with `sites`: the current site's and the shared ones). `q` (name or alt text), `type` (`image/*` or an exact type), `ids` (comma-separated), `limit` (up to 100), `page`. |
-| `GET /api/media/:id` | One file's details. |
-| `POST /api/media` | Uploads `multipart/form-data` with a `file`, and optionally `alt`. `413` over the size limit. With `sites`, the file belongs to the current site, or to all with `shared=1`. |
-| `PATCH /api/media/:id` | Changes `alt`, `focalX` and `focalY` (0 to 1, or `null`), and with `sites` `shared: true` to share the file with all sites. |
+| `GET /api/media` | A page of files, newest first (with `sites`: the current site's and the shared ones). `q` (name or alt text), `type` (`image/*` or an exact type), `ids` (comma-separated), `limit` (up to 100), `page`. [Private files](media.md#private-files) are listed only for those who may change media, who may ask for `private=1` or `private=0`. |
+| `GET /api/media/:id` | One file's details. `404` for a private file, unless the caller may change media: then `url` is a signed link. |
+| `POST /api/media` | Uploads `multipart/form-data` with a `file`, and optionally `alt`, `folder` and `private=1`. `413` over the size limit. With `sites`, the file belongs to the current site, or to all with `shared=1`. |
+| `PATCH /api/media/:id` | Changes `alt`, `focalX` and `focalY` (0 to 1, or `null`), `folder`, `tags`, `private` (true or false), and with `sites` `shared: true` to share the file with all sites. |
 | `DELETE /api/media/:id` | Deletes the file. `409` `{ error: 'referenced', total, docs }` while entries use it (drafts, published copies and the trash); `docs` lists the ones the caller may read. See [media](media.md). |
-| `GET /uploads/:id/:filename` | The file. Takes `w`, `h`, `fit` and `format` for images; see [media](media.md#resized-images). |
+| `GET /uploads/:id/:filename` | The file. Takes `w`, `h`, `fit` and `format` for images; see [media](media.md#resized-images). A private file needs the `expires` and `sig` of a signed link (and `order`, for a [shop download](shop.md#digital-downloads)): `404` without them or once the link has expired, `410` `used_up` when an order's downloads are used up. |
 
-Reading needs no token; the rest needs a role with `media` (admin, editor, author) or a read-write key for
-every collection.
+Reading public files needs no token; the rest needs a role with `media` (admin, editor, author) or a read-write
+key for every collection.
 
 ## AI assistance
 

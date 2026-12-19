@@ -647,3 +647,44 @@ test.describe('files in rich text', () => {
 		]);
 	});
 });
+
+test('files dropped on a field of several files are uploaded and listed by name, size and type', async ({
+	page,
+	api,
+}) => {
+	const word = unique('attach').split(' ')[1];
+	const entry = await api('POST', '/api/pages?locale=all', { title: { en: unique('Attachments') } });
+	await page.goto(`/pages/${entry.id}`);
+	const gallery = field(page, 'Gallery');
+	await expect(page.getByText('or drop files here').first()).toBeVisible();
+
+	/** A drop of files on the field, as a browser sends it. */
+	const drop = (files: { name: string; type: string; bytes: number[] }[]) =>
+		gallery.evaluate((element, files) => {
+			const data = new DataTransfer();
+			for (const file of files) data.items.add(new File([new Uint8Array(file.bytes)], file.name, { type: file.type }));
+			element.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }));
+		}, files);
+
+	await drop([
+		{ name: `${word}-manual.pdf`, type: 'application/pdf', bytes: [...Buffer.from('%PDF-1.4 manual')] },
+		{ name: `${word}-prices.csv`, type: 'text/csv', bytes: [...Buffer.from('a,b')] },
+		// an image has no alt text yet: it goes to the library, and waits there
+		{ name: `${word}-photo.png`, type: 'image/png', bytes: [...png()] },
+	]);
+	const list = page.getByTestId('attachments');
+	await expect(list.getByRole('listitem')).toHaveCount(2);
+	await expect(list.getByRole('listitem').nth(0)).toContainText(`${word}-manual.pdf`);
+	await expect(list.getByRole('listitem').nth(0)).toContainText(/15 bytes · application\/pdf/);
+	await expect(list.getByRole('listitem').nth(1)).toContainText(/3 bytes · text\/csv/);
+	await expect(toast(page, "Images without alt text can't be picked. Add it in the media library.")).toBeVisible();
+
+	await page.getByRole('button', { name: `Remove: ${word}-prices.csv` }).click();
+	await expect(list.getByRole('listitem')).toHaveCount(1);
+	await page.getByRole('button', { name: 'Save draft' }).click();
+	await expect(toast(page, 'Saved')).toBeVisible();
+	const saved = await api('GET', `/api/pages/${entry.id}?draft=1&depth=1`);
+	expect(saved.gallery.map((file: { filename: string }) => file.filename)).toEqual([`${word}-manual.pdf`]);
+	const { docs } = await api('GET', `/api/media?q=${word}`);
+	expect(docs).toHaveLength(3);
+});

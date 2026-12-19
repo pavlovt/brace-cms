@@ -63,7 +63,7 @@ the API.
 | `color` | `#rrggbb` | |
 | `json` | any JSON value | |
 | `relation` | an entry id, or a list with `many: true` | `to: '<collection slug>'`, `many` |
-| `upload` | a media id, or a list with `many: true` | `many`, `mimeTypes` (like `['image/*']`). See [media](media.md). |
+| `upload` | a media id, or a list with `many: true` | `many`, `mimeTypes` (like `['image/*']`), `private` (private files only). See [media](media.md). |
 | `group` | an object of its own fields | `fields` |
 | `array` | a list of rows, each an object of its fields plus an `id` | `fields`, `minRows`, `maxRows` |
 | `blocks` | a list of typed blocks | `blocks`, `minRows`, `maxRows`; see [blocks](#blocks). |
@@ -369,7 +369,8 @@ A `richText` field is edited with a toolbar and stored as a document tree, in th
 ```
 
 It may hold paragraphs, headings 2 to 4, bulleted and numbered lists, quotes, code blocks,
-dividing lines and line breaks, with bold, italic, underline, strikethrough, code and links. The
+dividing lines and line breaks, with bold, italic, underline, strikethrough, code and links, and
+[images of the media library](media.md#files-in-rich-text). The
 API refuses anything else, and links that don't go to `http(s):`, `mailto:`, `tel:` or a path;
 other attributes are dropped.
 

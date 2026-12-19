@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { getContext, untrack } from 'svelte';
+	import { toast } from 'svelte-sonner';
 	import type { SvelteMap } from 'svelte/reactivity';
 	import { flip } from 'svelte/animate';
 	import {
@@ -17,6 +18,7 @@
 	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
 	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
 	import FileIcon from '@lucide/svelte/icons/file';
+	import LockIcon from '@lucide/svelte/icons/lock';
 	import GripVerticalIcon from '@lucide/svelte/icons/grip-vertical';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
@@ -25,7 +27,7 @@
 	import FieldInput from './FieldInput.svelte';
 	import MediaPicker from './MediaPicker.svelte';
 	import RichTextEditor from './RichTextEditor.svelte';
-	import { isImage, listMedia, variantUrl, type MediaItem } from '#lib/media.js';
+	import { formatSize, isImage, listMedia, uploadFile, variantUrl, type MediaItem } from '#lib/media.js';
 	import { entryAi, type EntryAi } from '#lib/ai.js';
 	import { blankValue, jsonDrafts } from '#lib/fields.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -184,6 +186,32 @@
 	}
 	function removeFile(fileId: string) {
 		value = field.type === 'upload' && field.many ? fileIds.filter((x) => x !== fileId) : null;
+	}
+	// several files of any kind are attachments, listed by name; pictures stay a grid
+	let asList = $derived(
+		field.type === 'upload' && !!field.many && !field.mimeTypes?.every((type) => type.startsWith('image/')),
+	);
+	let droppingFiles = $state(false);
+	/** Files dropped on the field: each is uploaded to the library and attached, if the field takes it. */
+	async function dropFiles(files: File[]) {
+		if (field.type !== 'upload' || disabled) return;
+		const types = field.mimeTypes;
+		for (const file of field.many ? files : files.slice(0, 1)) {
+			const note = toast.loading(m.uploading({ name: file.name }));
+			try {
+				const item = await uploadFile(file, false, '', !!field.private);
+				const fits = !types || types.some((p) => (p.endsWith('/*') ? item.mimeType.startsWith(p.slice(0, -1)) : item.mimeType === p));
+				// the file is in the library either way; an image waits there for its alt text
+				if (!fits) toast.error(m.issue_file_type({ filename: item.filename, types: types!.join(', ') }), { id: note });
+				else if (isImage(item) && !item.alt) toast.error(m.missing_alt_pick(), { id: note });
+				else {
+					toast.success(m.uploaded({ name: item.filename }), { id: note });
+					if (!fileIds.includes(item.id)) pickFile(item);
+				}
+			} catch (e) {
+				toast.error(`${file.name}: ${(e as { status?: number }).status === 413 ? m.file_too_large() : (e as Error).message}`, { id: note });
+			}
+		}
 	}
 
 	function moveRow(from: number, to: number) {
@@ -569,43 +597,103 @@
 				} else if field.type === 'richText' {
 					RichTextEditor bind:value id={inputId} label={fieldLabel(field)} invalid={invalid} describedby={invalid ? errorId : undefined} disabled={disabled}
 				} else if field.type === 'upload' {
-					if fileIds.length {
-						ul class="flex flex-wrap gap-3" {
-							each fileIds as fileId (fileId) {
-								@const item = known[fileId]
-								li class="relative w-28" {
-									div class="flex aspect-square items-center justify-center overflow-hidden rounded-md border bg-muted" {
-										if item && isImage(item) {
-											img src={variantUrl(item.url, 'w=400')} alt={item.alt ?? ''} class="size-full object-cover"
-										} else {
-											FileIcon class="size-6 text-muted-foreground"
+					// files dragged from the desktop land here; the Choose button is the way in for the keyboard. A group
+					// without a name of its own: the label names the button
+					div(
+						role=group
+						class="grid gap-2 rounded-md outline-2 outline-offset-4 outline-transparent transition-colors data-[dragging=true]:outline-dashed data-[dragging=true]:outline-primary"
+						data-dragging={droppingFiles}
+						ondragover={(e) => {
+							if (disabled || !e.dataTransfer?.types.includes('Files')) return;
+							e.preventDefault();
+							droppingFiles = true;
+						}}
+						ondragleave={() => (droppingFiles = false)}
+						ondrop={(e) => {
+							const files = [...(e.dataTransfer?.files ?? [])];
+							droppingFiles = false;
+							if (disabled || !files.length) return;
+							e.preventDefault();
+							void dropFiles(files);
+						}}
+					) {
+						if fileIds.length && asList {
+							ul class="grid gap-1 sm:max-w-md" data-testid=attachments {
+								each fileIds as fileId (fileId) {
+									@const item = known[fileId]
+									li class="flex items-center gap-3 rounded-md border p-2" {
+										div class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded bg-muted" {
+											if item && isImage(item) {
+												img src={variantUrl(item.url, 'w=80')} alt={item.alt ?? ''} class="size-full object-cover"
+											} else {
+												FileIcon class="size-5 text-muted-foreground"
+											}
+										}
+										div class="grid min-w-0 grow" {
+											span class="truncate text-sm" dir=ltr '{item?.filename ?? fileId}'
+											if item {
+												span class="flex items-center gap-1 text-xs text-muted-foreground" {
+													if item.private {
+														LockIcon class="size-3" aria-label={m.media_private()}
+													}
+													'{formatSize(item.size, getLocale())} · {item.mimeType}'
+												}
+											}
+										}
+										Button(
+											type=button
+											variant=ghost
+											size=icon
+											class="size-7 shrink-0"
+											onclick={() => removeFile(fileId)}
+											aria-label="{m.remove()}: {item?.filename ?? fileId}"
+										) {
+											XIcon class="size-4"
 										}
 									}
-									span class="mt-1 block truncate text-xs" dir=ltr '{item?.filename ?? fileId}'
-									Button(
-										type=button
-										variant=secondary
-										size=icon
-										class="absolute end-1 top-1 size-6"
-										onclick={() => removeFile(fileId)}
-										aria-label="{m.remove()}: {item?.filename ?? fileId}"
-									) {
-										XIcon class="size-3"
+								}
+							}
+						} else if fileIds.length {
+							ul class="flex flex-wrap gap-3" {
+								each fileIds as fileId (fileId) {
+									@const item = known[fileId]
+									li class="relative w-28" {
+										div class="flex aspect-square items-center justify-center overflow-hidden rounded-md border bg-muted" {
+											if item && isImage(item) {
+												img src={variantUrl(item.url, 'w=400')} alt={item.alt ?? ''} class="size-full object-cover"
+											} else {
+												FileIcon class="size-6 text-muted-foreground"
+											}
+										}
+										span class="mt-1 block truncate text-xs" dir=ltr '{item?.filename ?? fileId}'
+										Button(
+											type=button
+											variant=secondary
+											size=icon
+											class="absolute end-1 top-1 size-6"
+											onclick={() => removeFile(fileId)}
+											aria-label="{m.remove()}: {item?.filename ?? fileId}"
+										) {
+											XIcon class="size-3"
+										}
 									}
 								}
 							}
 						}
-					}
-					div {
-						Button(
-							id={inputId}
-							type=button
-							variant=outline
-							size=sm
-							onclick={() => (picking = true)}
-							aria-invalid={invalid || undefined}
-							aria-describedby={invalid ? errorId : undefined}
-						) '{fileIds.length && !field.many ? m.replace_file() : m.choose()}'
+						div class="flex flex-wrap items-center gap-2" {
+							Button(
+								id={inputId}
+								type=button
+								variant=outline
+								size=sm
+								onclick={() => (picking = true)}
+								aria-invalid={invalid || undefined}
+								aria-describedby={invalid ? errorId : undefined}
+							) '{fileIds.length && !field.many ? m.replace_file() : m.choose()}'
+							if !disabled {
+								span class="text-xs text-muted-foreground" '{field.many ? m.upload_field_drop_many() : m.upload_field_drop()}'
+							}
+						}
 					}
 					MediaPicker bind:open={picking} mimeTypes={field.mimeTypes} many={field.many} selected={fileIds} onpick={pickFile} privacy={field.private ? 'private' : undefined}
 				} else if field.type === 'money' {

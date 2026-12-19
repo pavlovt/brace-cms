@@ -124,6 +124,8 @@
 	"delete_file_description": "سيُحذف \"{name}\" نهائيًا. لا يمكن حذف ملف ما زالت إدخالات تستخدمه.",
 	"choose": "اختيار",
 	"replace_file": "استبدال",
+	"upload_field_drop": "أو أفلت ملفًا هنا",
+	"upload_field_drop_many": "أو أفلت ملفات هنا",
 	"choose_file": "اختر ملفًا",
 	"choose_files_title": "اختر ملفات",
 	"remove": "إزالة",

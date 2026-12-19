@@ -84,6 +84,8 @@ const collectionSource: Record<string, string> = {
 				{ name: 'slug', type: 'slug' },
 				{ name: 'summary', type: 'textarea' },
 				{ name: 'body', type: 'richText' },
+				// files to download, of any kind: picked from the media library, or dropped onto the field
+				{ name: 'attachments', type: 'upload', many: true },
 				// sections the editor can add, move and remove, shown after the body
 				{
 					name: 'blocks',
@@ -130,6 +132,8 @@ const collectionSource: Record<string, string> = {
 				},
 				{ name: 'excerpt', type: 'textarea' },
 				{ name: 'body', type: 'richText' },
+				// files to download, of any kind: picked from the media library, or dropped onto the field
+				{ name: 'attachments', type: 'upload', many: true },
 				{ name: 'publishedOn', label: 'Published on', type: 'date' },
 				{ name: 'readingTime', label: 'Reading time (min)', type: 'number', min: 0 },
 				{ name: 'featured', type: 'boolean' },

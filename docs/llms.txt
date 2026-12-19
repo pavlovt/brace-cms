@@ -32,7 +32,7 @@ export default defineConfig({
 ```
 
 - Field types: text, textarea, richText, number, money (currency, min, max), boolean, date, datetime, select, slug, email,
-  url, color, json, relation (to, many), upload (many, mimeTypes), group (fields), array (fields,
+  url, color, json, relation (to, many), upload (many, mimeTypes, private), group (fields), array (fields,
   minRows, maxRows), blocks (blocks: [{ slug, label, fields }]).
 - Every field: name, label, required, unique, validate(value, doc) => true | message,
   condition: { field, equals } | { field, in } | { field }; top-level fields also
@@ -96,7 +96,14 @@ export default defineConfig({
   list `sites`. Webhook payloads gain `site`.
 - Rich text is a Tiptap/ProseMirror JSON tree; render it with
   `import { renderRichText } from '@brace-cms/cms'` (escaped, safe HTML) or `richTextToText`.
-- Media: upload fields hold ids; with depth=1 they become `{ url, alt, width, height, focalX, focalY, … }`.
+- Media: upload fields hold ids; with depth=1 they become `{ url, alt, width, height, focalX, focalY, private, … }`.
+  `url` is relative to the brace-cms server. A list of attachments is `{ name: 'attachments', type: 'upload', many: true }`.
+- Private files (`private: true` on the file; an upload field with `private: true` takes only those) are not served
+  at their plain address: `url` is then a signed link that expires within two hours, and depth gives it only to a
+  signed-in caller (user, API key, visitor); anonymous requests get `null` for the file. Never build such a link yourself.
+- Rich text may hold `{ type: 'image', attrs: { media, src, alt, width?, height? } }`: a public image of the media
+  library, `src` being that file's `url`, with alt text. `renderRichText(doc, { uploads: 'https://cms.example.com' })`
+  puts the server's address in front of images and of links to `/uploads/…`.
   Resized images: `<url>?w=800&h=600&format=webp` when sharp is installed.
 
 ## Writing content

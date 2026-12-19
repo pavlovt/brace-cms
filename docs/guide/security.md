@@ -1,6 +1,7 @@
 # Security
 
-What two reviews of brace-cms checked: [sign-in](#sign-in), and [the shop](#the-shop), which takes money. For
+What two reviews of brace-cms checked: [sign-in](#sign-in), and [the shop](#the-shop), which takes money; and the
+rules [private files](#private-files) keep. For
 the rules every way of reading and writing entries follows, see [access](access.md).
 
 ## Sign-in
@@ -140,3 +141,26 @@ its checkout is open, and is never in the audit log.
 **Not covered.** Fraud checks beyond Stripe's own (Radar). Several servers: the caps per address are counted in each
 process, though open checkouts and stock are counted in the database. A refund that fails after Stripe said it was
 pending is not taken off the order.
+
+## Private files
+
+A [private file](media.md#private-files) is one that only some people may have. These are the rules it keeps;
+they are tested in `media-private.test.ts` and `field-access.test.ts`.
+
+**A link opens one file, for a while.** The link is `/uploads/<id>/<filename>?expires=…&sig=…`, where `sig` is an
+HMAC-SHA256 of the file's id and the expiry (and the order, for a shop download) with a secret that is made for
+the database and never leaves it. It is compared in constant time. A link for one file opens no other, and a
+changed expiry opens nothing. A missing, wrong or expired signature answers `404`, the same as a file that isn't
+there. Resized copies are behind the same check.
+
+**Nobody is told of a private file who may not have it.** The library lists private files only for those who may
+change media. `depth` fills one in only for a signed-in caller who passes the entry's and the field's read rules;
+anonymous requests and preview links get `null`, so no response that a cache may keep holds a link. A private
+image is never sent to an AI provider, and can't be put into rich text, whose addresses don't expire.
+
+**No cache keeps one.** A private file is sent with `Cache-Control: private, no-store` and `X-Robots-Tag: noindex`.
+Every answer has `Referrer-Policy: same-origin`, so the link in the address isn't told to another site.
+
+**What it doesn't do.** A link works for anyone who has it until it expires, so it can be passed on. Links are in
+the access logs of your proxy. A file that was public before keeps the copies made then. And the `uploads` folder
+must not be served by another web server, which would know nothing of all this.

@@ -124,6 +124,8 @@
 	"delete_file_description": "\"{name}\" will be deleted for good. A file that entries still use can't be deleted.",
 	"choose": "Choose",
 	"replace_file": "Replace",
+	"upload_field_drop": "or drop a file here",
+	"upload_field_drop_many": "or drop files here",
 	"choose_file": "Choose a file",
 	"choose_files_title": "Choose files",
 	"remove": "Remove",

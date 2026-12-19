@@ -124,6 +124,8 @@
 	"delete_file_description": "„{name}“ ще бъде изтрит завинаги. Файл, който все още се използва от записи, не може да се изтрие.",
 	"choose": "Избор",
 	"replace_file": "Замяна",
+	"upload_field_drop": "или пуснете файл тук",
+	"upload_field_drop_many": "или пуснете файлове тук",
 	"choose_file": "Изберете файл",
 	"choose_files_title": "Изберете файлове",
 	"remove": "Премахване",

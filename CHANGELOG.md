@@ -14,6 +14,7 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- Attachments (admin, CLI): an upload field for several files of any kind lists them by name, size and type, and files dropped onto any upload field are uploaded to the library and attached (an image without alt text waits in the library). `npm create @brace-cms` gives pages and posts an `attachments` field.
 - Files in the rich text editor (admin): the toolbar has an Image tool, which picks an image from the media library and asks for its alt text (with an image selected, it changes the alt text), and a Link to a file tool, which links the selected words, or the file's name, to a file of the library. A file pasted or dropped into the text is uploaded to the library and put in: an image after its alt text is given, any other file as a link.
 - Images and files in rich text (schema, API): a rich text document may hold an `image` node, `{ media, src, alt, width?, height? }`, which names a file of the media library by its id and its own address and needs alt text; anything else is refused, and so is a file that is missing, of another site, not an image or private (`no_file`, `file_type`, `private_file`). `renderRichText` writes it as `<img … loading="lazy">`, and its new `uploads` option puts the address of the brace-cms server in front of images and of links to files (`/uploads/…`). A file that a text shows or links to can't be deleted while the text holds it, like one in an upload field (the references index is rebuilt once on the next start). `richTextFiles(doc)` lists them.
 - Private files in the admin: the media library marks private files with a lock, a file's details have a Private box (its address then shows a signed link, with a note that it stops working), and files can be uploaded as private. An upload field with `private: true` offers private files only in the picker and makes the files uploaded there private.
@@ -127,6 +128,7 @@ versions has a git tag or a GitHub release.
 
 ### Docs
 
+- The media guide covers attachments and a download list for a site, images and links to files in rich text, and private files; the security guide lists the rules private files keep; the API reference and `llms.txt` have the new parameters.
 - A guide for working with AI assistants: the MCP tools, a client configuration, `llms.txt` and `brace-cms check`. (docs)
 - `examples/store`: a bilingual (English and Spanish) coffee shop with a blog, search, a contact form and content pages, built on one brace-cms backend with SvelteKit, Next.js, Nuxt and Angular (server-rendered), and one Playwright suite that all four pass. The React, Vue and Angular sites use re-runes (`persisted` cart, `resource` for the lists), and SvelteKit, Nuxt and Angular write their templates in BraceML. The shop guide links to it. (examples)
 - `AGENTS.md` has security rules for new read and write paths, request values used as object keys, scoped tokens, outbound requests, proxy headers and limits on what strangers can spend. (repo)
