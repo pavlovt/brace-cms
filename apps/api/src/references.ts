@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { eachFieldDeep, rowFields, type Config, type Field } from '@brace-cms/schema';
+import { eachFieldDeep, richTextFiles, rowFields, type Config, type Field } from '@brace-cms/schema';
 import { entriesStamp, type Row } from './db.ts';
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -7,7 +7,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 /**
  * Where a stored document points to one entry, as paths such as `author`, `credits.0.person` or,
- * for a localized field, `author.bg`.
+ * for a localized field, `author.bg`. A file is also pointed to by a rich text that shows or links to it.
  */
 export function pathsTo(fields: Field[], doc: Record<string, unknown>, to: string, id: string): string[] {
 	const found: string[] = [];
@@ -18,6 +18,8 @@ export function pathsTo(fields: Field[], doc: Record<string, unknown>, to: strin
 				(value === id || (Array.isArray(value) && value.includes(id)))
 			)
 				found.push(path);
+		} else if (field.type === 'richText') {
+			if (to === uploadTarget && richTextFiles(value).ids.includes(id)) found.push(path);
 		} else if (field.type === 'group') {
 			if (isObject(value)) visit(field.fields, value, `${path}.`);
 		} else if ((field.type === 'array' || field.type === 'blocks') && Array.isArray(value)) {
@@ -50,11 +52,21 @@ export function uploadsIn(fields: Field[], doc: Record<string, unknown>): string
 	return pointersIn(fields, doc, 'upload').map(([, id]) => id);
 }
 
-function pointersIn(fields: Field[], doc: Record<string, unknown>, type: 'relation' | 'upload'): [Field, string][] {
+/** Every file id the rich texts of a stored document show or link to, at any depth and in any locale. */
+export function textFilesIn(fields: Field[], doc: Record<string, unknown>): string[] {
+	return pointersIn(fields, doc, 'richText').map(([, id]) => id);
+}
+
+function pointersIn(
+	fields: Field[],
+	doc: Record<string, unknown>,
+	type: 'relation' | 'upload' | 'richText',
+): [Field, string][] {
 	const found: [Field, string][] = [];
 	const walk = (field: Field, value: unknown) => {
 		if (field.type === type) {
-			for (const id of Array.isArray(value) ? value : [value]) if (typeof id === 'string') found.push([field, id]);
+			const ids = type === 'richText' ? richTextFiles(value).ids : Array.isArray(value) ? value : [value];
+			for (const id of ids) if (typeof id === 'string') found.push([field, id]);
 		} else if (field.type === 'group') {
 			if (isObject(value)) visit(field.fields, value);
 		} else if ((field.type === 'array' || field.type === 'blocks') && Array.isArray(value)) {
@@ -107,14 +119,15 @@ export function syncReferences(db: DatabaseSync, config: Config) {
 			if (typeof copy !== 'string') continue;
 			const doc = JSON.parse(copy);
 			for (const [to, id] of relationsIn(collection.fields, doc)) seen.add(JSON.stringify([to, id]));
-			for (const id of uploadsIn(collection.fields, doc)) seen.add(JSON.stringify([uploadTarget, id]));
+			for (const id of [...uploadsIn(collection.fields, doc), ...textFilesIn(collection.fields, doc)])
+				seen.add(JSON.stringify([uploadTarget, id]));
 		}
 		return `[${[...seen].join(',')}]`;
 	});
 
 	const wanted = JSON.stringify(
 		// entries: so that what was written without the triggers is counted too
-		{ version: 2, entries: entriesStamp(db), collections: config.collections.map((c) => [c.slug, c.fields]) },
+		{ version: 3, entries: entriesStamp(db), collections: config.collections.map((c) => [c.slug, c.fields]) },
 		(_, value) => (typeof value === 'function' ? 'function' : value),
 	);
 	const insertFor = (row: 'new' | 'e') =>
@@ -228,8 +241,8 @@ export function createReferences(db: DatabaseSync, config: Config) {
 			return { entries: found };
 		},
 		/**
-		 * The entries that hold a file in an upload field, in their draft or published copy, and the ones in the
-		 * trash, which come back when restored. `fields` are the paths to it.
+		 * The entries that hold a file in an upload field or a rich text, in their draft or published copy, and the
+		 * ones in the trash, which come back when restored. `fields` are the paths to it.
 		 */
 		uploads(id: string): (Reference & { trashed: boolean })[] {
 			const found = (rows: unknown, trashed: boolean) =>

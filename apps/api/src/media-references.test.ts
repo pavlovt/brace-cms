@@ -191,7 +191,7 @@ describe('the table of references to files', () => {
 	});
 
 	it('is rebuilt once for a database made by a version that did not track files', () => {
-		db.exec(`UPDATE settings SET value = replace(value, '"version":2', '"version":1') WHERE key = 'references_index'`);
+		db.exec(`UPDATE settings SET value = replace(value, '"version":3', '"version":1') WHERE key = 'references_index'`);
 		db.prepare('INSERT INTO entries (id, collection, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run(
 			'old1',
 			'posts',

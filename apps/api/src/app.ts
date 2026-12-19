@@ -18,6 +18,7 @@ import {
 	localeInfo,
 	localize,
 	publishStage,
+	richTextFiles,
 	rowFields,
 	slugify,
 	siteInfo,
@@ -902,7 +903,7 @@ export function createApp({
 		return { '': [coded('Another entry already has this value', { code: 'not_unique' })] };
 	};
 
-	/** Adds an issue for every relation id, at any depth, that doesn't name an existing entry. */
+	/** Adds an issue for every relation id, file id and image in a text, at any depth, that doesn't name an existing entry or file. */
 	const checkRelations = (collection: Collection, data: Record<string, unknown>, site: string | null): Issues => {
 		const issues: Issues = {};
 		const check = (field: Field, value: unknown, path: string) => {
@@ -928,6 +929,29 @@ export function createApp({
 									: field.private && !file.private
 										? coded(`${file.filename} isn't private`, { code: 'not_private', filename: file.filename })
 										: undefined;
+					if (problem) (issues[path] ??= []).push(problem);
+				}
+			}
+			// an image in a text is a public image of the library, at the file's own address: a private file opens
+			// only through links that expire, which a stored text can't hold
+			if (field.type === 'richText') {
+				for (const image of richTextFiles(value).images) {
+					const file = media.find(image.media);
+					const problem =
+						!file || (file.site !== null && file.site !== site) || file.url !== image.src
+							? coded(`No file with id "${image.media}"`, { code: 'no_file', id: image.media })
+							: !file.mimeType.startsWith('image/')
+								? coded(`${file.filename} isn't one of: image/*`, {
+										code: 'file_type',
+										filename: file.filename,
+										types: 'image/*',
+									})
+								: file.private
+									? coded(`${file.filename} is private, and can't be shown in a text`, {
+											code: 'private_file',
+											filename: file.filename,
+										})
+									: undefined;
 					if (problem) (issues[path] ??= []).push(problem);
 				}
 			}

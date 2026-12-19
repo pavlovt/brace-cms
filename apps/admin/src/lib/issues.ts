@@ -50,6 +50,7 @@ const texts: Record<string, (p: Params) => string> = {
 	file_type: (p) => m.issue_file_type({ filename: p.filename, types: p.types }),
 	needs_alt: (p) => m.issue_needs_alt({ filename: p.filename }),
 	not_private: (p) => m.issue_not_private({ filename: p.filename }),
+	private_file: (p) => m.issue_private_file({ filename: p.filename }),
 	no_entry: (p) => m.issue_no_entry({ collection: p.collection, id: p.id }),
 };
 

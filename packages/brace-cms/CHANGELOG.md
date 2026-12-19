@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.48.0
+
+### Minor Changes
+
+- Rich text can hold images of the media library (an `image` node with alt text); `renderRichText` renders them and takes an `uploads` base address; files shown or linked in a text can't be deleted while it holds them.
+
 ## 0.47.1
 
 ### Patch Changes

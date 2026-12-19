@@ -28,6 +28,7 @@ const nodeTypes = new Set([
 	'hardBreak',
 	'text',
 	'embed',
+	'image',
 ]);
 const markTypes = ['link', 'bold', 'italic', 'underline', 'strike', 'code'] as const;
 export const headingLevels = [2, 3, 4];
@@ -41,6 +42,29 @@ export const isSafeHref = (href: unknown): href is string =>
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** An image in the text: a file of the media library, at its own address, with the alt text it has here. */
+export type RichTextImage = { media: string; src: string; alt: string; width?: number; height?: number };
+
+/** The address of a file of the media library, as an image's `src` or a link's `href` holds it: the file's id. */
+const uploadId = (address: unknown) =>
+	typeof address === 'string' ? /^\/uploads\/([\w-]{1,100})\/[\w.%~-]{1,900}$/.exec(address)?.[1] : undefined;
+
+/**
+ * An image as it is kept, or the problem with it. It names a file of the media library by id and by the file's
+ * own address, so nothing from another server is shown; whether there is such a file is for the server to check.
+ */
+function cleanImage(attrs: unknown): RichTextImage | string {
+	if (!isObject(attrs) || typeof attrs.media !== 'string' || uploadId(attrs.src) !== attrs.media) {
+		return 'An image must be a file of the media library';
+	}
+	const alt = typeof attrs.alt === 'string' ? attrs.alt.trim() : '';
+	if (!alt) return 'An image needs alt text';
+	if (alt.length > 500) return 'Alt text is at most 500 characters';
+	const size = (value: unknown) => (Number.isInteger(value) && (value as number) > 0 ? (value as number) : undefined);
+	const [width, height] = [size(attrs.width), size(attrs.height)];
+	return { media: attrs.media, src: attrs.src as string, alt, ...(width && height ? { width, height } : {}) };
+}
 
 /**
  * Checks a rich text document and returns a copy with only the known parts, or the first
@@ -93,6 +117,12 @@ export function cleanRichText(value: unknown): { ok: true; value: RichTextNode }
 			return { type, attrs: embed as Embed };
 		}
 
+		if (type === 'image') {
+			const image = cleanImage(node.attrs);
+			if (typeof image === 'string') fail(image);
+			return { type, attrs: image };
+		}
+
 		const out: RichTextNode = { type };
 		const attrs = isObject(node.attrs) ? node.attrs : {};
 		if (type === 'heading') {
@@ -121,10 +151,10 @@ export function cleanRichText(value: unknown): { ok: true; value: RichTextNode }
 	}
 }
 
-/** Whether a document has nothing to show: no text and no rule. */
+/** Whether a document has nothing to show: no text, rule, embed or image. */
 export function isRichTextEmpty(doc: RichTextNode): boolean {
 	if (doc.type === 'text') return !doc.text;
-	if (doc.type === 'horizontalRule' || doc.type === 'embed') return false;
+	if (doc.type === 'horizontalRule' || doc.type === 'embed' || doc.type === 'image') return false;
 	return (doc.content ?? []).every(isRichTextEmpty);
 }
 
@@ -146,13 +176,18 @@ const markTags: Record<string, string> = { bold: 'strong', italic: 'em', underli
  * player, built by `embedFrame` from the stored link (never the provider's own code), or the link
  * when no player can be built for it. A Mastodon post is a frame only when its server is in
  * `mastodon` (the `embeds.mastodon` list of your config).
+ *
+ * An image, and a link to a file, has the file's address on the brace-cms server (`/uploads/…`). `uploads` is
+ * the address of that server, put in front of them when the page is served from somewhere else.
  */
 export function renderRichText(
 	doc: unknown,
-	{ embeds = false, mastodon = [] }: { embeds?: boolean; mastodon?: string[] } = {},
+	{ embeds = false, mastodon = [], uploads = '' }: { embeds?: boolean; mastodon?: string[]; uploads?: string } = {},
 ): string {
 	const checked = cleanRichText(doc);
 	if (!checked.ok) return '';
+	const base = uploads.replace(/\/+$/, '');
+	const address = (to: string) => escapeHtml(uploadId(to) ? base + to : to);
 	const render = (node: RichTextNode): string => {
 		const inner = () => (node.content ?? []).map(render).join('');
 		switch (node.type) {
@@ -187,6 +222,11 @@ export function renderRichText(
 					? `<div class="embed embed-${embed.provider}">${frame}</div>`
 					: `<p><a href="${escapeHtml(embed.url)}">${escapeHtml(embed.title || embed.url)}</a></p>`;
 			}
+			case 'image': {
+				const image = node.attrs as RichTextImage;
+				const size = image.width && image.height ? ` width="${image.width}" height="${image.height}"` : '';
+				return `<img src="${address(image.src)}" alt="${escapeHtml(image.alt)}"${size} loading="lazy">`;
+			}
 			case 'text': {
 				let html = escapeHtml(node.text ?? '');
 				// the link outermost, then the styles in a fixed order
@@ -195,7 +235,7 @@ export function renderRichText(
 				)) {
 					html =
 						mark.type === 'link'
-							? `<a href="${escapeHtml(String(mark.attrs!.href))}">${html}</a>`
+							? `<a href="${address(String(mark.attrs!.href))}">${html}</a>`
 							: `<${markTags[mark.type]}>${html}</${markTags[mark.type]}>`;
 				}
 				return html;
@@ -222,4 +262,31 @@ export function richTextToText(doc: unknown): string {
 	return walk(checked.value)
 		.replace(/\n{2,}/g, '\n')
 		.trim();
+}
+
+/**
+ * The files of the media library a document shows or links to: `images` as they are in the text, and `ids` of
+ * those and of every link to a file's address. Of any value: what isn't a document holds none.
+ */
+export function richTextFiles(doc: unknown): { images: RichTextImage[]; ids: string[] } {
+	const images: RichTextImage[] = [];
+	const ids = new Set<string>();
+	let count = 0;
+	const walk = (node: unknown, depth: number) => {
+		if (!isObject(node) || depth > maxDepth || ++count > maxNodes) return;
+		if (node.type === 'image') {
+			const image = cleanImage(node.attrs);
+			if (typeof image !== 'string') {
+				images.push(image);
+				ids.add(image.media);
+			}
+		}
+		for (const mark of Array.isArray(node.marks) ? node.marks : []) {
+			const id = isObject(mark) && mark.type === 'link' && isObject(mark.attrs) ? uploadId(mark.attrs.href) : undefined;
+			if (id) ids.add(id);
+		}
+		for (const child of Array.isArray(node.content) ? node.content : []) walk(child, depth + 1);
+	};
+	walk(doc, 0);
+	return { images, ids: [...ids] };
 }

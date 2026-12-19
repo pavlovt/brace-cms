@@ -627,6 +627,7 @@
 	"issue_file_type": "{filename} ليس من: {types}",
 	"issue_needs_alt": "{filename} يحتاج إلى نص بديل أولًا",
 	"issue_not_private": "{filename} ليس ملفًا خاصًا",
+	"issue_private_file": "{filename} ملف خاص ولا يمكن عرضه في نص",
 	"issue_no_entry": "لا يوجد مدخل في {collection} بالمعرّف \"{id}\"",
 	"nav_configuration": "التهيئة",
 	"configuration_title": "التهيئة",

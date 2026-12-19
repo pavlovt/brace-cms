@@ -11,6 +11,7 @@ import {
 	publishStage,
 	renderRichText,
 	richTextToText,
+	richTextFiles,
 	siteInfo,
 	slugify,
 	textDirection,
@@ -661,6 +662,84 @@ describe('rich text', () => {
 		);
 		expect(renderRichText({ type: 'doc', content: [{ type: 'script' }] })).toBe('');
 		expect(richTextToText(body)).toBe('<b>Hi</b> & bye\nGo here\nx\nthree\nlet a = 1 < 2;');
+	});
+
+	it('keeps an image of the media library, with alt text, and nothing from elsewhere', () => {
+		const image = (attrs: unknown) => doc({ type: 'image', attrs });
+		const good = { media: 'm-1', src: '/uploads/m-1/sea%20view.png', alt: ' The sea ', width: 800, height: 600 };
+		expect(validate(c, { body: image({ ...good, onerror: 'x', title: 't', class: 'big' }) })).toEqual({
+			ok: true,
+			data: { body: image({ ...good, alt: 'The sea' }) },
+		});
+		// an image alone is something to show, and a size that isn't whole is left out
+		expect(validate(c, { body: image({ ...good, width: 0.5, height: '600' }) })).toEqual({
+			ok: true,
+			data: { body: image({ media: 'm-1', src: good.src, alt: 'The sea' }) },
+		});
+		const problem = (attrs: unknown) => {
+			const result = validate(c, { body: image(attrs) });
+			return result.ok ? undefined : result.issues.body?.[0];
+		};
+		for (const src of [
+			'https://evil.example/x.png',
+			'//evil.example/uploads/m-1/x.png',
+			'/uploads/m-2/x.png',
+			'/uploads/m-1/x.png?expires=1&sig=a',
+			'/uploads/m-1/../../api/x',
+			'/uploads/m-1/x.png" onerror="alert(1)',
+			'data:image/png;base64,AAAA',
+			'javascript:alert(1)',
+			undefined,
+		]) {
+			expect(problem({ ...good, src }), String(src)).toBe('An image must be a file of the media library');
+		}
+		expect(problem({ ...good, media: '__proto__' })).toBe('An image must be a file of the media library');
+		expect(problem(undefined)).toBe('An image must be a file of the media library');
+		expect(problem({ ...good, alt: '  ' })).toBe('An image needs alt text');
+		expect(problem({ ...good, alt: undefined })).toBe('An image needs alt text');
+		expect(problem({ ...good, alt: 'a'.repeat(501) })).toBe('Alt text is at most 500 characters');
+	});
+
+	it('renders images and links to files, at the address of the server when one is given', () => {
+		const body = doc(
+			{
+				type: 'image',
+				attrs: { media: 'm-1', src: '/uploads/m-1/sea.png', alt: 'The "sea" <3', width: 800, height: 600 },
+			},
+			{ type: 'image', attrs: { media: 'm-2', src: '/uploads/m-2/hill.png', alt: 'A hill' } },
+			p(
+				text('the report', [{ type: 'link', attrs: { href: '/uploads/m-3/report.pdf' } }]),
+				text(' and '),
+				text('a page', [{ type: 'link', attrs: { href: '/about' } }]),
+			),
+		);
+		expect(renderRichText(body)).toBe(
+			'<img src="/uploads/m-1/sea.png" alt="The &quot;sea&quot; &lt;3" width="800" height="600" loading="lazy">' +
+				'<img src="/uploads/m-2/hill.png" alt="A hill" loading="lazy">' +
+				'<p><a href="/uploads/m-3/report.pdf">the report</a> and <a href="/about">a page</a></p>',
+		);
+		expect(renderRichText(body, { uploads: 'https://cms.example.com/' })).toBe(
+			'<img src="https://cms.example.com/uploads/m-1/sea.png" alt="The &quot;sea&quot; &lt;3" width="800" height="600" loading="lazy">' +
+				'<img src="https://cms.example.com/uploads/m-2/hill.png" alt="A hill" loading="lazy">' +
+				'<p><a href="https://cms.example.com/uploads/m-3/report.pdf">the report</a> and <a href="/about">a page</a></p>',
+		);
+		expect(richTextToText(body)).toBe('the report and a page');
+		expect(richTextFiles(body)).toEqual({
+			images: [
+				{ media: 'm-1', src: '/uploads/m-1/sea.png', alt: 'The "sea" <3', width: 800, height: 600 },
+				{ media: 'm-2', src: '/uploads/m-2/hill.png', alt: 'A hill' },
+			],
+			ids: ['m-1', 'm-2', 'm-3'],
+		});
+		for (const none of [
+			null,
+			'text',
+			3,
+			[],
+			{ type: 'doc', content: 'x' },
+			{ type: 'image', attrs: { media: 'constructor' } },
+		])
+			expect(richTextFiles(none)).toEqual({ images: [], ids: [] });
 	});
 });
 
