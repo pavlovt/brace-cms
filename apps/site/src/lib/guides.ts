@@ -25,6 +25,7 @@ const order = [
 	'ai',
 	'shop',
 	'api',
+	'mcp',
 	'types',
 	'performance',
 	'deployment',

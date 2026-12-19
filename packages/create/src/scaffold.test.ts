@@ -143,10 +143,19 @@ describe('scaffold', () => {
 		expect(result.status).toBe(0);
 	}, 60_000);
 
+	it('writes AGENTS.md for an AI assistant, with the commands of the package manager chosen', () => {
+		const files = scaffold(base('site', { pm: 'pnpm' }));
+		expect(files['AGENTS.md']).toContain('node_modules/@brace-cms/cms/dist/llms.txt');
+		expect(files['AGENTS.md']).toContain('`pnpm run check`');
+		expect(JSON.parse(files['package.json']).scripts.check).toBe('brace-cms check');
+		expect(scaffold(base('blank', { example: false, types: false }))['AGENTS.md']).not.toContain('cms-types.ts');
+	});
+
 	it('adds nothing for a feature that was not chosen', () => {
 		const files = scaffold(base('site'));
 		expect(Object.keys(files).sort()).toEqual([
 			'.gitignore',
+			'AGENTS.md',
 			'README.md',
 			'cms.config.ts',
 			'cms.seed.json',

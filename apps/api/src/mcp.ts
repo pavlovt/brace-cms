@@ -58,14 +58,35 @@ export function mcpTools(config: Config, { readable, writable }: Pick<McpCaller,
 	const draft = {
 		draft: { type: 'boolean', description: 'Read drafts rather than what is published. Needs a key that can write.' },
 	};
+	const shape = {
+		select: {
+			type: 'array',
+			items: string,
+			description: 'Only these fields (and the id). Leave it out for whole entries; naming fields saves tokens.',
+		},
+		depth: {
+			type: 'integer',
+			minimum: 1,
+			maximum: 3,
+			description: 'Fill in related entries and uploads, this many levels. Default: they stay ids.',
+		},
+	};
 	const lists = readable.filter((c) => !c.single);
 	const tools: Tool[] = [];
 	if (readable.length) {
-		tools.push({
-			name: 'get_entry',
-			description: 'Read one entry. Leave out the id for a collection that has a single entry.',
-			inputSchema: object({ collection: oneOf(readable), id: string, ...draft, ...locale }, ['collection']),
-		});
+		tools.push(
+			{
+				name: 'describe_collection',
+				description:
+					'The fields of a collection: name, type, required, select options and relation targets. Call it before list_entries or search_entries, to know what to filter, sort and select on. Leave out the collection for all of them. Fields the key may not read are left out.',
+				inputSchema: object({ collection: oneOf(readable) }, []),
+			},
+			{
+				name: 'get_entry',
+				description: 'Read one entry. Leave out the id for a collection that has a single entry.',
+				inputSchema: object({ collection: oneOf(readable), id: string, ...shape, ...draft, ...locale }, ['collection']),
+			},
+		);
 	}
 	if (lists.length) {
 		tools.push(
@@ -84,8 +105,9 @@ export function mcpTools(config: Config, { readable, writable }: Pick<McpCaller,
 						where: {
 							type: 'object',
 							description:
-								'Filters as { field: { operator: value } }, with operators such as equals, contains, in, gt, lt and exists.',
+								'Filters as { field: { operator: value } }; a bare value means eq. Operators: eq, ne, in, nin (a list), lt, lte, gt, gte, contains, exists (true or false). Which apply depends on the field type; describe_collection lists the fields.',
 						},
+						...shape,
 						...draft,
 						...locale,
 					},
@@ -95,7 +117,18 @@ export function mcpTools(config: Config, { readable, writable }: Pick<McpCaller,
 			{
 				name: 'search_entries',
 				description: 'Full-text search in a collection, best matches first.',
-				inputSchema: object({ collection: oneOf(lists), query: string, ...draft, ...locale }, ['collection', 'query']),
+				inputSchema: object(
+					{
+						collection: oneOf(lists),
+						query: string,
+						limit: { type: 'integer', minimum: 1, maximum: 100 },
+						page: { type: 'integer', minimum: 1 },
+						...shape,
+						...draft,
+						...locale,
+					},
+					['collection', 'query'],
+				),
 			},
 		);
 	}
@@ -140,6 +173,31 @@ export function mcpTools(config: Config, { readable, writable }: Pick<McpCaller,
 		},
 	);
 	return tools;
+}
+
+/**
+ * What an assistant needs to build a query: the top-level fields, without those that have a read rule (a rule depends
+ * on the entry, so `where`, `sort` and `search` refuse them too). Every entry also has id, createdAt, updatedAt and
+ * publishedAt.
+ */
+function describe(collection: Collection) {
+	return {
+		slug: collection.slug,
+		single: collection.single || undefined,
+		useAsTitle: collection.useAsTitle,
+		fields: collection.fields
+			.filter((field) => !field.access?.read)
+			.map((field) => ({
+				name: field.name,
+				type: field.type,
+				required: field.required || undefined,
+				unique: field.unique || undefined,
+				localized: field.localized || undefined,
+				options: field.type === 'select' ? field.options.map((option) => option.value) : undefined,
+				to: field.type === 'relation' ? field.to : undefined,
+				many: field.type === 'relation' ? field.many || undefined : undefined,
+			})),
+	};
 }
 
 /** Static sub-routes under `/api/:collection/...` that must not be reached by passing them as an entry id. */
@@ -187,15 +245,16 @@ function requestFor(
 	const query = new URLSearchParams();
 	if (args.locale !== undefined) query.set('locale', String(args.locale));
 	if (args.draft === true) query.set('draft', '1');
+	for (const key of ['limit', 'page', 'sort', 'depth']) if (args[key] !== undefined) query.set(key, String(args[key]));
+	if (Array.isArray(args.select)) query.set('select', args.select.join(','));
 	const read = (path: string) => ({ method: 'GET', path: `${path}?${query}` });
 	switch (tool.name) {
 		case 'get_entry':
 			return read(entry);
 		case 'list_entries': {
-			for (const key of ['limit', 'page', 'sort']) if (args[key] !== undefined) query.set(key, String(args[key]));
 			if (isObject(args.where)) {
 				for (const [field, filter] of Object.entries(args.where)) {
-					for (const [operator, value] of Object.entries(isObject(filter) ? filter : { equals: filter })) {
+					for (const [operator, value] of Object.entries(isObject(filter) ? filter : { eq: filter })) {
 						query.append(`where[${field}][${operator}]`, Array.isArray(value) ? value.join(',') : String(value));
 					}
 				}
@@ -281,6 +340,15 @@ export async function handleMcp(
 		if (!tool) return fail(200, -32602, `Unknown tool: ${params.name}`);
 		const args = isObject(params.arguments) ? params.arguments : {};
 		const done = (text: string, isError: boolean) => answer({ content: [{ type: 'text', text }], isError });
+		if (tool.name === 'describe_collection') {
+			const unknown = Object.keys(args).filter((key) => key !== 'collection');
+			if (unknown.length) return done(`Unknown argument: ${unknown.join(', ')}`, true);
+			const slugs = caller.readable.map((c) => c.slug);
+			if (args.collection !== undefined && !slugs.includes(args.collection as string))
+				return done(`collection must be one of: ${slugs.join(', ')}`, true);
+			const listed = caller.readable.filter((c) => args.collection === undefined || c.slug === args.collection);
+			return done(JSON.stringify(listed.map(describe)), false);
+		}
 		const request = requestFor(tool, args, [...caller.readable, ...caller.writable]);
 		if (typeof request === 'string') return done(request, true);
 		const res = await caller.api(request.method, request.path, request.body);

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { defineConfig } from '@brace-cms/schema';
 import { createApp } from './app.ts';
 import { openDb } from './db.ts';
+import { handleMcp, mcpTools } from './mcp.ts';
 
 const config = defineConfig({
 	collections: [
@@ -120,9 +121,15 @@ describe('MCP', () => {
 
 	it('offers the tools the key allows', async () => {
 		const tools = async (token: string) => (await rpc(token, 'tools/list')).body.result.tools;
-		expect((await tools(reader)).map((t: any) => t.name)).toEqual(['get_entry', 'list_entries', 'search_entries']);
+		expect((await tools(reader)).map((t: any) => t.name)).toEqual([
+			'describe_collection',
+			'get_entry',
+			'list_entries',
+			'search_entries',
+		]);
 		const all = await tools(writer);
 		expect(all.map((t: any) => t.name)).toEqual([
+			'describe_collection',
 			'get_entry',
 			'list_entries',
 			'search_entries',
@@ -165,6 +172,85 @@ describe('MCP', () => {
 		);
 		const log = (await request('GET', '/api/audit?limit=100', admin)).body.docs;
 		expect(log.filter((r: any) => r.action.includes('mcp'))).toEqual([]);
+	});
+
+	it('filters with the operators of the API, and a bare value means eq', async () => {
+		await call(writer, 'create_draft', { collection: 'posts', data: { title: 'One' } });
+		await call(writer, 'create_draft', { collection: 'posts', data: { title: 'Two' } });
+		const total = async (where: object) =>
+			JSON.parse((await call(writer, 'list_entries', { collection: 'posts', draft: true, where })).value).total;
+		expect(await total({ title: { eq: 'One' } })).toBe(1);
+		expect(await total({ title: 'Two' })).toBe(1);
+		expect(await total({ title: { in: ['One', 'Two'] } })).toBe(2);
+		const tools = (await rpc(writer, 'tools/list')).body.result.tools;
+		const list = tools.find((t: any) => t.name === 'list_entries');
+		expect(list.inputSchema.properties.where.description).not.toContain('equals');
+	});
+
+	it('describes the collections the key may read, without fields that have read rules', async () => {
+		const { value, isError } = await call(reader, 'describe_collection', {});
+		expect(isError).toBe(false);
+		const described = JSON.parse(value);
+		expect(described.map((c: any) => c.slug)).toEqual(['posts', 'settings']);
+		expect(described[0].fields).toEqual([
+			{ name: 'title', type: 'text', required: true },
+			{ name: 'body', type: 'richText' },
+		]);
+		expect((await call(reader, 'describe_collection', { collection: 'secrets' })).isError).toBe(true);
+		expect((await call(reader, 'describe_collection', { collection: 'posts', extra: 1 })).isError).toBe(true);
+	});
+
+	it('leaves fields with read rules out of the description', async () => {
+		const guarded = defineConfig({
+			collections: [
+				{
+					slug: 'posts',
+					fields: [
+						{ name: 'title', type: 'text' },
+						{ name: 'note', type: 'text', access: { read: () => false } },
+						{ name: 'kind', type: 'select', options: [{ value: 'a' }, { value: 'b' }] },
+					],
+				},
+			],
+		});
+		const names = mcpTools(guarded, { readable: guarded.collections, writable: [] }).map((t) => t.name);
+		expect(names).toContain('describe_collection');
+		const reply = await handleMcp(
+			guarded,
+			{ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'describe_collection', arguments: {} } },
+			new Headers(),
+			{
+				readable: guarded.collections,
+				writable: [],
+				api: async () => new Response('{}'),
+			},
+		);
+		const text = (reply.body as any).result.content[0].text as string;
+		expect(text).not.toContain('note');
+		expect(JSON.parse(text)[0].fields[1]).toEqual({ name: 'kind', type: 'select', options: ['a', 'b'] });
+	});
+
+	it('passes select, depth and paging on', async () => {
+		await call(writer, 'create_draft', { collection: 'posts', data: { title: 'One', body: null } });
+		const listed = await call(writer, 'list_entries', {
+			collection: 'posts',
+			draft: true,
+			select: ['title'],
+			depth: 1,
+			limit: 1,
+		});
+		expect(listed.isError).toBe(false);
+		const doc = JSON.parse(listed.value).docs[0];
+		expect(Object.keys(doc).sort()).toEqual(['id', 'title']);
+		const found = await call(writer, 'search_entries', {
+			collection: 'posts',
+			query: 'One',
+			draft: true,
+			limit: 1,
+			page: 1,
+			select: ['title'],
+		});
+		expect(JSON.parse(found.value).total).toBe(1);
 	});
 
 	it('reports mistakes to the assistant', async () => {

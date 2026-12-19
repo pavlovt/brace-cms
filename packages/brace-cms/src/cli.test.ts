@@ -232,6 +232,26 @@ describe('arguments and exit codes', () => {
 		expect(existsSync(join(dir, 'my-types.ts'))).toBe(true);
 	});
 
+	it('checks the content model alone with check, and says what is wrong as JSON', () => {
+		const dir = project();
+		const ok = run(dir, ['check', '--json']);
+		expect(ok.status, ok.stderr).toBe(0);
+		expect(JSON.parse(ok.stdout)).toEqual({
+			ok: true,
+			config: join(dir, 'cms.config.mjs'),
+			collections: [{ slug: 'pages', single: false, fields: ['title'] }],
+		});
+		expect(run(dir, ['check']).stdout).toContain('1 collection');
+		const twice = project('export default { collections: [{ slug: "a", fields: [] }, { slug: "a", fields: [] }] };\n');
+		const bad = run(twice, ['check', '--json']);
+		expect(bad.status).toBe(1);
+		const report = JSON.parse(bad.stdout);
+		expect(report.ok).toBe(false);
+		expect(report.error).toContain('a');
+		expect(run(twice, ['check']).stderr).toContain('brace-cms:');
+		expect(run(mkdtempSync(join(tmpdir(), 'brace-empty-')), ['check', '--json']).status).toBe(2);
+	});
+
 	it('needs a database for backup, export, rename and reset-two-factor', () => {
 		const dir = project();
 		for (const args of [['backup'], ['export'], ['rename'], ['reset-two-factor', 'a@b.c']]) {

@@ -71,11 +71,18 @@ http://localhost:4000/api/posts.
 - [Access](https://pavlovt.github.io/brace-cms/docs/access/)
 - [Webhooks](https://pavlovt.github.io/brace-cms/docs/webhooks/)
 - [API reference](https://pavlovt.github.io/brace-cms/docs/api/)
+- [Working with AI assistants](https://pavlovt.github.io/brace-cms/docs/mcp/)
 - [Types and a typed client](https://pavlovt.github.io/brace-cms/docs/types/)
 - [Deployment](https://pavlovt.github.io/brace-cms/docs/deployment/)
 
 The same guides are in the repository's [`docs/guide`](https://github.com/pavlovt/brace-cms/tree/main/docs/guide)
 folder, and the changes in each version in the [changelog](CHANGELOG.md).
+## For AI assistants
+
+`node_modules/@brace-cms/cms/dist/llms.txt` is a dense reference for assistants (also at
+[pavlovt.github.io/brace-cms/llms.txt](https://pavlovt.github.io/brace-cms/llms.txt)). `npx brace-cms check --json`
+validates `cms.config.ts` alone, and `/api/mcp` is an MCP server that signs in with an API key.
+
 ## Content as JSON
 
 `brace-cms export`, `import` and `seed` move content in and out. `brace-cms --help` lists the options.

@@ -42,6 +42,7 @@ const help = `Usage: brace-cms [start] [options]
        brace-cms rename [--yes] [--db <file>]
        brace-cms reset-two-factor <email> [--db <file>]
        brace-cms send-test-email <address>
+       brace-cms check [--json] [--config <file>]
        brace-cms doctor [--json] [--config <file>] [--db <file>]
        brace-cms config diff <url-a> <url-b> [--ignore <NAME>]... [--json]
 
@@ -66,6 +67,9 @@ Commands:
                  Turn off two-factor login for a user who lost their phone and backup codes
   send-test-email <address>
                  Send one message with the email settings of the config, to check them
+  check          Load and validate the content model alone: no database, no environment. Prints the collections
+                 and their fields, or with --json { ok, config, collections } or { ok: false, error }. Exit code
+                 0 when it is valid, 1 when it is not, 2 when it could not run (no config file, a wrong argument).
   doctor         Check before a deploy that the environment, database, file storage, mail server, webhooks and
                  cache purge target work, without changing anything. Exit code 0 when every check passes, 1 when
                  one fails, 2 when it could not run (no content model, a wrong argument).
@@ -83,7 +87,7 @@ Options:
       --db <file>      SQLite database (default: $CMS_DB or data/cms.db)
   -o, --out <file>     Where the types command writes (default: cms-types.ts)
       --binary         build: make an executable instead of app.mjs (default name: brace-cms-app)
-      --json           doctor, config diff: print the results as JSON
+      --json           check, doctor, config diff: print the results as JSON
       --ignore <name>  config diff: leave a variable out, such as PORT or CMS_DB (repeatable)
       --dry-run        Say what import would do, without writing
       --from <system>  What import reads: wordpress
@@ -100,7 +104,9 @@ function fail(message: string, code = 1): never {
 }
 
 /** doctor's exit code is 1 when a check fails, so what stops it from running is 2. */
-const unusable = ['doctor', 'config'].includes(process.argv.slice(2).find((a) => !a.startsWith('-')) ?? '') ? 2 : 1;
+const unusable = ['check', 'doctor', 'config'].includes(process.argv.slice(2).find((a) => !a.startsWith('-')) ?? '')
+	? 2
+	: 1;
 
 /** The databases the command opened. The commands leave with process.exit, so they are closed when it runs. */
 const opened: ReturnType<typeof openDb>[] = [];
@@ -211,6 +217,7 @@ const withConfig: Record<string, number> = {
 	rename: 0,
 	'send-test-email': 1,
 	doctor: 0,
+	check: 0,
 };
 if (
 	!(command in withConfig) ||
@@ -218,7 +225,7 @@ if (
 	((command === 'import' || command === 'send-test-email') && !positionals[1])
 )
 	fail(`unknown command "${positionals.join(' ')}"\n\n${help}`, unusable);
-if (values.json && command !== 'doctor') fail('--json goes with doctor and config diff');
+if (values.json && command !== 'doctor' && command !== 'check') fail('--json goes with check, doctor and config diff');
 if (values.ignore) fail('--ignore goes with config diff');
 
 const configPath = values.config
@@ -307,6 +314,30 @@ if (command === 'build') {
 		fail((e as Error).message);
 	}
 	process.exit(0);
+}
+
+if (command === 'check') {
+	try {
+		const checked = defineConfig((await import(pathToFileURL(configPath).href)).default);
+		// what the types and the API are generated from must not throw either
+		generateTypes(checked);
+		const collections = checked.collections.map((c) => ({
+			slug: c.slug,
+			single: !!c.single,
+			fields: c.fields.map((f) => f.name),
+		}));
+		if (values.json) console.log(JSON.stringify({ ok: true, config: configPath, collections }, null, '\t'));
+		else {
+			console.log(`${configPath} is valid: ${collections.length} collection${collections.length === 1 ? '' : 's'}`);
+			for (const c of collections) console.log(`  ${c.slug}${c.single ? ' (single)' : ''}: ${c.fields.join(', ')}`);
+		}
+		process.exit(0);
+	} catch (e) {
+		if (values.json)
+			console.log(JSON.stringify({ ok: false, config: configPath, error: (e as Error).message }, null, '\t'));
+		else console.error(`brace-cms: ${configPath} is not valid: ${(e as Error).message}`);
+		process.exit(1);
+	}
 }
 
 // Node 24 runs a .ts config directly by stripping its types

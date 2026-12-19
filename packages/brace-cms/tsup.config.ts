@@ -1,4 +1,4 @@
-import { cpSync, rmSync } from 'node:fs';
+import { copyFileSync, cpSync, rmSync } from 'node:fs';
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
@@ -16,5 +16,7 @@ export default defineConfig({
 		// the admin is a built SvelteKit app (adapter-node) with its dependencies bundled
 		rmSync('dist/admin', { recursive: true, force: true });
 		cpSync('../../apps/admin/build', 'dist/admin', { recursive: true });
+		// the reference for AI assistants, at node_modules/@brace-cms/cms/dist/llms.txt
+		copyFileSync('../../docs/llms.txt', 'dist/llms.txt');
 	},
 });

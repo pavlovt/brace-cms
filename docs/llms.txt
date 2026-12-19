@@ -146,3 +146,16 @@ export default defineConfig({
 - POST JSON `{ event, collection, id, entry, occurredAt }`; header `X-Brace-Signature: sha256=<HMAC-SHA256 of the body with the secret>`.
   `entry` leaves out fields with an `access.read` rule, and is null for a collection whose `access.read` is a function
   and for the shop's orders.
+
+## Working with an assistant
+
+- `npx brace-cms check [--json]` loads and validates `cms.config.ts` alone (no database, no environment): `{ ok, config,
+  collections: [{ slug, single, fields }] }` or `{ ok: false, error }`; exit 0 valid, 1 invalid, 2 could not run. Run it after
+  every change to the config. `npx brace-cms doctor --json` checks the environment, database, storage and mail.
+- `/api/openapi.json` is the OpenAPI document of the content model; `/api/mcp` is an MCP server (Streamable HTTP) that
+  signs in with an API key: `Authorization: Bearer <key>`. A read-only key gets only the read tools.
+- MCP tools: `describe_collection` (the fields, types, select options and relation targets; start here), `get_entry`,
+  `list_entries { collection, where, sort, limit, page, select, depth, draft, locale }`, `search_entries { collection, query,
+  limit, page, select, depth }`; with a read-write key also `create_draft`, `update_draft` and `publish_entry`. `where` is
+  `{ field: { op: value } }`, a bare value means `eq`; the operators are those of `where[field][op]` above. A field with an
+  `access.read` rule is not in the description and cannot be filtered or sorted on.

@@ -152,6 +152,48 @@ describe('a field with access.read', () => {
 	});
 });
 
+describe('a field with access.read through the MCP server', () => {
+	it('reaches no assistant, in a tool call or in the description of the fields', async () => {
+		const made = await send(
+			'POST',
+			'/api/keys',
+			{ name: 'mcp', access: 'read', collections: ['vault', 'notes'] },
+			token,
+		);
+		const key = ((await made.json()) as { key: string }).key;
+		const call = async (name: string, args: object) => {
+			const res = await send(
+				'POST',
+				'/api/mcp',
+				{ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+				key,
+			);
+			return res.text();
+		};
+		const calls: [string, object][] = [
+			['describe_collection', {}],
+			['describe_collection', { collection: 'vault' }],
+			['get_entry', { collection: 'vault', id: vaultId }],
+			['list_entries', { collection: 'vault' }],
+			['list_entries', { collection: 'vault', select: ['name', 'secret'] }],
+			['list_entries', { collection: 'vault', where: { secret: SECRET } }],
+			['list_entries', { collection: 'vault', where: { secret: { contains: 'zq' } } }],
+			['list_entries', { collection: 'vault', sort: 'secret', limit: 1 }],
+			['list_entries', { collection: 'notes', depth: 3 }],
+			['search_entries', { collection: 'vault', query: SECRET }],
+		];
+		for (const [name, args] of calls) {
+			const text = await call(name, args);
+			expect(text, `${name} ${JSON.stringify(args)}`).not.toContain(SECRET);
+			expect(text, `${name} ${JSON.stringify(args)}`).not.toContain(String(BUDGET));
+		}
+		const described = await call('describe_collection', { collection: 'vault' });
+		expect(described).toContain('name');
+		expect(described).not.toContain('secret');
+		expect(described).not.toContain('budget');
+	});
+});
+
 describe('a money field with access.read', () => {
 	// the amount and the currency are filtered and sorted on as budget.amount and budget.currency: a refusal, never a match
 	const paths = [

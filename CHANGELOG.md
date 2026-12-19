@@ -14,6 +14,9 @@ versions has a git tag or a GitHub release.
 
 ### Added
 
+- `brace-cms check [--json]` (CLI): loads and validates the content model alone, with no database or environment, and prints the collections and their fields, or `{ ok: false, error }`. Exit 0 valid, 1 invalid, 2 could not run. Projects made with `npm create @brace-cms` get a `check` script. (CLI)
+- The MCP server (API): `describe_collection` lists the fields of the collections a key may read (names, types, select options, relation targets; fields with an `access.read` rule are left out), `list_entries` and `get_entry` take `select` and `depth`, and `search_entries` takes `limit`, `page`, `select` and `depth`. (API)
+- `llms.txt`, the reference for AI assistants, ships in the package (`dist/llms.txt`, also `@brace-cms/cms/llms.txt`) and is served at `/llms.txt` on the documentation site; `npm create @brace-cms` writes an `AGENTS.md` that points to it and lists the commands. (CLI, docs, create)
 - Shop in several languages: `POST /api/shop/checkout` takes a `locale` (one of `localization.locales`), and `{locale}` in `shop.successUrl` and `shop.cancelUrl` becomes it, or the default locale. The titles sent to Stripe are in that language, and so is Stripe's page where Stripe has the language. Orders still record the titles in the language of the checkout. (schema, API)
 - `cache.purge` config option: Cloudflare, Fastly or an address of your own (such as Varnish) to purge cache tags through, with tokens read from environment variables at send time; purges are sent, retried and logged through the webhooks' delivery queue. Nothing triggers a purge yet. (schema, API)
 - Public cached reads and anonymous `GET /api/redirects` carry `Cache-Tag` and `Surrogate-Key` headers (`collection:`, `list:`, `entry:`, `brace`) for purging a CDN by tag; an entry hidden by a rule leaves no tag. (API)
@@ -74,6 +77,7 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- The MCP server's `list_entries` told assistants to filter with `equals`, which the API refuses, and turned a bare value into `equals`; both are `eq` now, and the description lists every operator. (API)
 - On a phone the admin's top bar was 16 px wider than a 375 px screen on every page, so Log out was cut off and the page scrolled sideways, and the menu stayed open over the page after a link in it was used. The bar now fits and wraps, and the menu closes after each link. (admin)
 - The list of a collection no longer shows, or sorts by, a field the role can't read: no column, no choice in Columns, and `?sort=` naming one falls back to the default order instead of an error page. (admin)
 - The account page lists a user's passkeys again, with their Remove button: the admin's passkey relay turned the list into an object. (admin)
@@ -118,6 +122,7 @@ versions has a git tag or a GitHub release.
 
 ### Docs
 
+- A guide for working with AI assistants: the MCP tools, a client configuration, `llms.txt` and `brace-cms check`. (docs)
 - `examples/store`: a bilingual (English and Spanish) coffee shop with a blog, search, a contact form and content pages, built on one brace-cms backend with SvelteKit, Next.js, Nuxt and Angular (server-rendered), and one Playwright suite that all four pass. The React, Vue and Angular sites use re-runes (`persisted` cart, `resource` for the lists), and SvelteKit, Nuxt and Angular write their templates in BraceML. The shop guide links to it. (examples)
 - `AGENTS.md` has security rules for new read and write paths, request values used as object keys, scoped tokens, outbound requests, proxy headers and limits on what strangers can spend. (repo)
 - The roadmap plans three more features after 1.0: cache invalidation (tags and purging for a CDN in front of public collections), feature flags and non-secret settings, and environment checks (declared variables, a boot check, `brace-cms doctor`). Secrets stay out of the database. (roadmap)

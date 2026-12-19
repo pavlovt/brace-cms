@@ -1,5 +1,11 @@
 # @brace-cms/create
 
+## 0.45.0
+
+### Minor Changes
+
+- Easier for AI assistants: `brace-cms check [--json]` validates the content model alone; the MCP server has `describe_collection`, `select` and `depth`, and paging for `search_entries`, and filters with `eq` as the API does (it said `equals`, which was refused); `llms.txt` ships in the package; new projects get an `AGENTS.md` and a `check` script.
+
 ## 0.44.0
 
 No changes in this release.

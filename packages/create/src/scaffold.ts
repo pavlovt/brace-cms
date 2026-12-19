@@ -184,6 +184,7 @@ function packageJson(o: Options): string {
 	const scripts: Record<string, string> = { dev: 'brace-cms dev', start: 'brace-cms' };
 	if (o.example) scripts.seed = 'brace-cms seed';
 	if (o.types) scripts.types = 'brace-cms types';
+	scripts.check = 'brace-cms check';
 	scripts.backup = 'brace-cms backup';
 	if (has('single-file')) scripts.build = 'brace-cms build';
 	const dependencies: Record<string, string> = { '@brace-cms/cms': `^${o.version}` };
@@ -276,6 +277,49 @@ function readme(o: Options): string {
 	return out.join('\n');
 }
 
+/** Notes for an AI coding assistant (AGENTS.md is read by most of them): the commands, and where the reference is. */
+function agents(o: Options): string {
+	const has = (f: Feature) => o.features.includes(f);
+	const run = (script: string) => (o.pm === 'npm' ? `npm run ${script}` : `${o.pm} run ${script}`);
+	const out = [
+		`# ${o.name}`,
+		'',
+		'A [brace-cms](https://www.npmjs.com/package/@brace-cms/cms) project: a headless CMS in one Node process,',
+		'with the content model in `cms.config.ts` and the data in one SQLite file (`data/cms.db`).',
+		'',
+		'## Reference',
+		'',
+		'- `node_modules/@brace-cms/cms/dist/llms.txt` is a dense reference for assistants (config, fields, queries,',
+		'  hooks, webhooks, the typed client). Read it before changing the config or writing queries.',
+		'- Guides: https://pavlovt.github.io/brace-cms/docs/',
+		'',
+		'## Commands',
+		'',
+		`- \`${run('check')}\` validates \`cms.config.ts\` alone, with no database. \`npx brace-cms check --json\` prints`,
+		'  `{ ok, collections }` or `{ ok: false, error }`. Run it after every change to the config.',
+		`- \`${run('dev')}\` runs the CMS on http://localhost:4000 and restarts when the config changes.`,
+		'- `npx brace-cms doctor --json` checks the environment, database, storage and mail before a deploy.',
+	];
+	if (o.types) out.push(`- \`${run('types')}\` rewrites \`cms-types.ts\`; run it after the content model changes.`);
+	if (o.example) out.push('- Delete the `data` folder and run `seed` to start again from `cms.seed.json`.');
+	out.push(
+		'',
+		'## Rules',
+		'',
+		'- A collection or field is added in `cms.config.ts`; there are no migrations. A renamed field needs',
+		"  `renamedFrom: 'old'`, then `npx brace-cms rename`.",
+		'- Filter lists with `where[field][op]=value` (`eq`, `ne`, `in`, `nin`, `lt`, `lte`, `gt`, `gte`, `contains`,',
+		'  `exists`), and send `select=title,slug` to get less back.',
+		'- Writes make drafts; `?publish=1` or `POST /api/<slug>/<id>/publish` publishes.',
+		'- An API key sees only the collections it was made for. Never put a key in the repository.',
+		'- An assistant can also use the MCP server at `/api/mcp` with a read-only key: start with `describe_collection`.',
+	);
+	if (has('builder'))
+		out.push('- Collections made in the admin with `dev` are saved in `cms.schema.json`; do not edit it by hand.');
+	out.push('');
+	return out.join('\n');
+}
+
 /** Every file of the project, by path (with `/`), as text. Pure: nothing is written here. */
 export function scaffold(o: Options): Record<string, string> {
 	const has = (f: Feature) => o.features.includes(f);
@@ -303,6 +347,7 @@ export function scaffold(o: Options): Record<string, string> {
 			) + '\n',
 		'.gitignore': 'node_modules\ndata\ndist\napp.mjs\n.env\n.env.*\n',
 		'README.md': readme(o),
+		'AGENTS.md': agents(o),
 	};
 	if (has('builder')) files['cms.schema.json'] = '{ "collections": [] }\n';
 	if (o.example) files['cms.seed.json'] = seedSource(o);
