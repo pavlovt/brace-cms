@@ -621,6 +621,7 @@
 	"issue_no_file": "No file with id \"{id}\"",
 	"issue_file_type": "{filename} isn't one of: {types}",
 	"issue_needs_alt": "{filename} needs alt text first",
+	"issue_not_private": "{filename} isn't private",
 	"issue_no_entry": "No {collection} entry with id \"{id}\"",
 	"nav_configuration": "Configuration",
 	"configuration_title": "Configuration",

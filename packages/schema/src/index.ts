@@ -198,12 +198,18 @@ export interface DatetimeField extends BaseField {
 
 /**
  * Files from the media library, stored as media ids. `mimeTypes` limits what may be picked:
- * `['image/*']`, or exact types such as `application/pdf`. Images must have alt text.
+ * `['image/*']`, or exact types such as `application/pdf`. Images must have alt text. A field without `private`
+ * takes private files too; they are then filled in for signed-in callers only.
  */
 export interface UploadField extends BaseField {
 	type: 'upload';
 	many?: boolean;
 	mimeTypes?: string[];
+	/**
+	 * Takes private files only, and a file uploaded from the field is made private: for what is sold or for
+	 * members. A private file is served through signed links alone, which `depth` gives to signed-in callers.
+	 */
+	private?: boolean;
 }
 
 /**
@@ -1682,6 +1688,9 @@ function checkFields(where: string, fields: Field[], top: boolean, localization:
 		}
 		if (field.type === 'upload' && field.mimeTypes?.some((t) => !/^[\w.+-]+\/([\w.+-]+|\*)$/.test(t))) {
 			throw new Error(`${where}: upload field "${field.name}" has a bad mimeTypes entry`);
+		}
+		if (field.type === 'upload' && field.private !== undefined && typeof field.private !== 'boolean') {
+			throw new Error(`${where}: upload field "${field.name}": private must be true or false`);
 		}
 		if (field.type === 'money') {
 			const at = `${where}: money field "${field.name}"`;

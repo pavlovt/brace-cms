@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.47.0
+
+### Minor Changes
+
+- Private files in entries: `depth` gives a signed link to signed-in callers only, and an upload field with `private: true` takes private files only.
+
 ## 0.46.0
 
 ### Minor Changes

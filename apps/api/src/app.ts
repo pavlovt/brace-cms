@@ -925,7 +925,9 @@ export function createApp({
 									})
 								: file.mimeType.startsWith('image/') && !file.alt
 									? coded(`${file.filename} needs alt text first`, { code: 'needs_alt', filename: file.filename })
-									: undefined;
+									: field.private && !file.private
+										? coded(`${file.filename} isn't private`, { code: 'not_private', filename: file.filename })
+										: undefined;
 					if (problem) (issues[path] ??= []).push(problem);
 				}
 			}
@@ -1066,9 +1068,15 @@ export function createApp({
 			if (field.type === 'array' || field.type === 'blocks') {
 				return Promise.all((value as Record<string, unknown>[]).map((row) => fill(rowFields(field, row) ?? [], row)));
 			}
-			// files are public, so they are always filled in
+			// a public file is always filled in. A private one only for a signed-in caller, with a link that opens it
+			// for a while: to anyone else it isn't there, so no answer a cache may keep holds a link
 			if (field.type === 'upload') {
-				const file = (id: string) => (got.files.has(id) ? got.files.get(id) : media.find(id)) ?? null;
+				const signedIn = ['user', 'key', 'visitor', 'system'].includes(principal.type);
+				const file = (id: string) => {
+					const found = (got.files.has(id) ? got.files.get(id) : media.find(id)) ?? null;
+					if (!found?.private) return found;
+					return signedIn ? { ...found, url: media.link(found) } : null;
+				};
 				return field.many ? (value as string[]).map(file) : file(value as string);
 			}
 			if (field.type !== 'relation' || !(await canRead(principal, bySlug.get(field.to)!))) return value;

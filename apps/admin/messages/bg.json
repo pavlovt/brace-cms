@@ -621,6 +621,7 @@
 	"issue_no_file": "Няма файл с идентификатор „{id}“",
 	"issue_file_type": "{filename} не е от позволените: {types}",
 	"issue_needs_alt": "{filename} първо се нуждае от алтернативен текст",
+	"issue_not_private": "{filename} не е личен файл",
 	"issue_no_entry": "Няма запис в {collection} с идентификатор „{id}“",
 	"nav_configuration": "Конфигурация",
 	"configuration_title": "Конфигурация",

@@ -427,6 +427,16 @@ describe('defineConfig for the new options', () => {
 		).toThrow(/unknown field "nope"/);
 	});
 
+	it('takes true or false for an upload field of private files', () => {
+		const withPrivate = (value: unknown) =>
+			defineConfig({
+				collections: [{ slug: 'a', fields: [{ name: 'f', type: 'upload', private: value as boolean }] }],
+			});
+		expect(() => withPrivate(true)).not.toThrow();
+		expect(() => withPrivate(false)).not.toThrow();
+		expect(() => withPrivate('yes')).toThrow(/private must be true or false/);
+	});
+
 	it('allows unique only where values compare', () => {
 		expect(() =>
 			defineConfig({ collections: [{ slug: 'a', fields: [{ name: 'b', type: 'boolean', unique: true }] }] }),

@@ -852,3 +852,132 @@ describe('a flag that is not public', () => {
 		flagged.close();
 	});
 });
+
+describe('a private file in an entry', () => {
+	// A private file opens only through a signed link, and `depth` is how a reader gets one: only a signed-in caller
+	// who may read the entry and the field. To anyone else the file is not there, and no response holds a link.
+	it('gives a link to signed-in readers only, and never past a field rule', async () => {
+		const dir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
+		const sent: string[] = [];
+		const filesApp = createApp({
+			config: defineConfig({
+				email: { from: 'site@example.test', smtp: { host: 'smtp.example.test', port: 587 } },
+				visitors: { links: { verify: 'https://e.test/v?t={token}', reset: 'https://e.test/r?t={token}' } },
+				collections: [
+					{
+						slug: 'files',
+						useAsTitle: 'title',
+						access: { read: 'public' },
+						fields: [
+							{ name: 'title', type: 'text', required: true },
+							{ name: 'doc', type: 'upload' },
+							{ name: 'more', type: 'upload', many: true },
+							{ name: 'locked', type: 'upload', access: { read: ({ user }) => user !== null } },
+							{ name: 'paid', type: 'upload', private: true },
+						],
+					},
+				],
+			}),
+			db: openDb(':memory:'),
+			uploadsDir: dir,
+			sendEmail: async (_smtp, message) => void sent.push(message.text),
+		});
+		const call = async (method: string, path: string, body?: unknown, as?: string) =>
+			filesApp.request(path, {
+				method,
+				headers: { 'content-type': 'application/json', ...(as ? { authorization: `Bearer ${as}` } : {}) },
+				body: body === undefined ? undefined : JSON.stringify(body),
+			});
+		const json = async (res: Response) => (await res.json()) as Record<string, any>;
+		const admin = (
+			await json(await call('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' }))
+		).token as string;
+		await call('POST', '/api/visitors/signup', { email: 'v@example.test', password: 'visitor-pass-1', profile: {} });
+		await new Promise((resolve) => setImmediate(resolve));
+		await call('POST', '/api/visitors/verify/confirm', {
+			token: decodeURIComponent(sent.at(-1)?.match(/t=([\w%-]+)/)?.[1] ?? ''),
+		});
+		const visitor = (
+			await json(await call('POST', '/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' }))
+		).token as string;
+		const key = (await json(await call('POST', '/api/keys', { name: 'site', access: 'read' }, admin))).key as string;
+		const upload = async (name: string, isPrivate: boolean) => {
+			const form = new FormData();
+			form.set('file', new File([`the text of ${name}`], name, { type: 'text/plain' }));
+			if (isPrivate) form.set('private', '1');
+			const res = await filesApp.request('/api/media', {
+				method: 'POST',
+				body: form,
+				headers: { authorization: `Bearer ${admin}` },
+			});
+			return (await res.json()) as { id: string; url: string };
+		};
+		const secret = await upload('secret.txt', true);
+		const open = await upload('open.txt', false);
+
+		// a field for private files takes no public one
+		const refused = await call('POST', '/api/files', { title: 'x', paid: open.id }, admin);
+		expect(refused.status).toBe(400);
+		expect((await json(refused)).details.paid[0]).toMatchObject({ code: 'not_private' });
+
+		const made = await json(
+			await call(
+				'POST',
+				'/api/files?publish=1',
+				{ title: 'f', doc: secret.id, more: [open.id, secret.id], locked: secret.id, paid: secret.id },
+				admin,
+			),
+		);
+		const { token: preview } = await json(await call('POST', `/api/files/${made.id}/preview`, undefined, admin));
+		const paths = [
+			`/api/files/${made.id}?depth=1`,
+			`/api/files/${made.id}?depth=3&draft=1`,
+			'/api/files?depth=1',
+			'/api/files?depth=2&select=title,doc,more,locked,paid',
+		];
+		const signed = /\/uploads\/[\w-]+\/secret\.txt\?expires=\d+&sig=[\w-]+/;
+		for (const path of paths) {
+			for (const as of [undefined, preview]) {
+				const res = await call('GET', path, undefined, as);
+				const body = await res.text();
+				expect(body, `${path} (${res.status})`).not.toContain('sig=');
+				if (res.status !== 200) continue;
+				const doc = JSON.parse(body).docs?.[0] ?? JSON.parse(body);
+				// not there, like a file that was deleted; the public file next to it is
+				expect(doc.doc, path).toBeNull();
+				expect(doc.paid, path).toBeNull();
+				expect(doc.more, path).toEqual([expect.objectContaining({ id: open.id, url: open.url }), null]);
+				expect(doc, path).not.toHaveProperty('locked');
+			}
+			for (const as of [visitor, key]) {
+				const res = await call('GET', path, undefined, as);
+				if (path.includes('draft=1') && res.status !== 200) continue;
+				const body = await json(res);
+				const doc = body.docs?.[0] ?? body;
+				expect(doc.doc.url, path).toMatch(signed);
+				expect(doc.paid.url, path).toMatch(signed);
+				expect(doc.more[1].url, path).toMatch(signed);
+				// the link works, and the field's own rule still hides the field it is on
+				expect((await filesApp.request(doc.doc.url)).status).toBe(200);
+				expect(doc, path).not.toHaveProperty('locked');
+			}
+		}
+		// an assistant with a key is signed in
+		const tool = await call(
+			'POST',
+			'/api/mcp',
+			{
+				jsonrpc: '2.0',
+				id: 1,
+				method: 'tools/call',
+				params: { name: 'get_entry', arguments: { collection: 'files', id: made.id, depth: 1 } },
+			},
+			key,
+		);
+		expect(await tool.text()).toMatch(/expires=\d+&sig=/);
+		// without depth nobody is given a link
+		expect(await (await call('GET', `/api/files/${made.id}`, undefined, visitor)).text()).not.toContain('sig=');
+		filesApp.close();
+		rmSync(dir, { recursive: true, force: true });
+	});
+});
