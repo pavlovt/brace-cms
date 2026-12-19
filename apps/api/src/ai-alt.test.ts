@@ -157,6 +157,14 @@ describe('who may ask for alt text', () => {
 });
 
 describe('which files', () => {
+	it('never a private file, which does not leave the server', async () => {
+		const { send, admin, upload, alt, calls } = await start();
+		const id = await upload(png(), 'contract.png', 'image/png');
+		expect((await send('PATCH', `/api/media/${id}`, { private: true }, admin)).status).toBe(200);
+		expect(await alt(id, admin)).toMatchObject({ status: 409, body: { error: 'private_file' } });
+		expect(calls).toHaveLength(0);
+	});
+
 	it('refuses an SVG, a file that is not an image, a large one without sharp, and an unknown id', async () => {
 		const { admin, upload, alt, calls } = await start();
 		const svg = await upload(

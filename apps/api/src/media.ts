@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -28,6 +28,7 @@ type MediaRow = {
 	site: string | null;
 	folder: string | null;
 	tags: string | null;
+	private: number;
 };
 
 export const defaultMaxSize = 20 * 1024 * 1024;
@@ -54,6 +55,7 @@ const toMedia = (row: MediaRow): Media => ({
 	site: row.site,
 	folder: row.folder,
 	tags: row.tags ? (JSON.parse(row.tags) as string[]) : [],
+	private: row.private === 1,
 });
 
 /** Types a browser may show in place. Everything else is sent as a download. */
@@ -159,6 +161,8 @@ const changes = v.strictObject({
 	focalY: v.optional(v.nullable(v.pipe(v.number('Must be a number'), v.minValue(0), v.maxValue(1)))),
 	/** true shares the file with all sites; false makes a file of this site that was shared its own is refused. */
 	shared: v.optional(v.boolean('Must be true or false')),
+	/** true takes the file off its public address: it is then served only through signed links. */
+	private: v.optional(v.boolean('Must be true or false')),
 });
 
 /**
@@ -174,6 +178,9 @@ export function createMedia(
 		storage: storageConfig,
 		storageFetch,
 		usedBy,
+		mayManage,
+		now = Date.now,
+		grant,
 	}: {
 		uploadsDir?: string;
 		maxSize?: number;
@@ -182,6 +189,14 @@ export function createMedia(
 		storageFetch?: typeof fetch;
 		/** The entries that hold the file, as far as the caller may see them, and how many hold it in all. A file in use isn't deleted. */
 		usedBy?: (c: Context, id: string) => Promise<{ docs: unknown[]; total: number }>;
+		/** Whether the caller may change media. Only they see private files in the library. */
+		mayManage: (c: Context) => boolean;
+		now?: () => number;
+		/**
+		 * Whether a link made for an order still opens the file: `gone` when the order doesn't give it (any more),
+		 * `used_up` past the limit. `count` is false for a request that sends no file. Without it no such link works.
+		 */
+		grant?: (order: string, mediaId: string, count: boolean) => 'ok' | 'gone' | 'used_up';
 	},
 ) {
 	const dir = uploadsDir ?? (db.location() ? join(dirname(db.location()!), 'uploads') : undefined);
@@ -195,7 +210,7 @@ export function createMedia(
 	const keyOf = (media: { id: string; filename: string }) => `${media.id}/${media.filename}`;
 	const getRow = db.prepare('SELECT * FROM media WHERE id = ?');
 	const insertRow = db.prepare(
-		'INSERT INTO media (id, filename, mime_type, size, width, height, alt, created_at, site, folder) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+		'INSERT INTO media (id, filename, mime_type, size, width, height, alt, created_at, site, folder, private) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
 	);
 	const deleteRow = db.prepare('DELETE FROM media WHERE id = ?');
 
@@ -217,6 +232,29 @@ export function createMedia(
 		}
 		return found;
 	};
+
+	// one secret per database, made on first use: it signs the links of private files, and without its row no link
+	// made before works
+	db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('media_secret', ?)").run(
+		randomBytes(32).toString('base64url'),
+	);
+	const secret = (db.prepare("SELECT value FROM settings WHERE key = 'media_secret'").get() as { value: string }).value;
+	const signature = (id: string, expires: number | string, order = '') =>
+		createHmac('sha256', secret).update(`${id}\n${expires}\n${order}`).digest('base64url');
+
+	/**
+	 * The address a file opens at. A public file's own; for a private file a signed one for that file alone, which
+	 * stops working at `expires` (seconds): by default between one and two hours from now, the same link for an hour.
+	 * With `order`, the link also asks `grant` each time, so the order can take the file back.
+	 */
+	const link = (media: Media, { order, expires }: { order?: string; expires?: number } = {}) => {
+		if (!media.private) return media.url;
+		const until = expires ?? (Math.floor(now() / 3_600_000) + 2) * 3600;
+		const forOrder = order ? `&order=${encodeURIComponent(order)}` : '';
+		return `${media.url}?expires=${until}&sig=${signature(media.id, until, order)}${forOrder}`;
+	};
+	/** The file as those who may change media get it: a private one with an address that opens. */
+	const withLink = (media: Media): Media => (media.private ? { ...media, url: link(media) } : media);
 
 	const routes = new Hono();
 
@@ -265,6 +303,10 @@ export function createMedia(
 			where.push(`id IN (${ids.map(() => '?').join(', ')})`);
 			params.push(...ids);
 		}
+		// a private file is in the library only for those who may change media; they may ask for one kind alone
+		const privacy = c.req.query('private');
+		if (!mayManage(c)) where.push('private = 0');
+		else if (privacy === '1' || privacy === '0') where.push(`private = ${privacy}`);
 		const type = c.req.query('type');
 		if (type) {
 			// image/* or image/png
@@ -276,7 +318,7 @@ export function createMedia(
 		const rows = db
 			.prepare(`SELECT * FROM media ${whereSql} ORDER BY created_at DESC, id LIMIT ? OFFSET ?`)
 			.all(...params, limit, (page - 1) * limit) as unknown as MediaRow[];
-		return c.json({ docs: rows.map(toMedia), total, page, limit });
+		return c.json({ docs: rows.map((row) => withLink(toMedia(row))), total, page, limit });
 	});
 
 	/** The folders and the tags in use, with how many of the site's files have each. */
@@ -284,9 +326,10 @@ export function createMedia(
 		c.json(
 			db
 				.prepare(
-					'SELECT folder AS name, count(*) AS count FROM media WHERE folder IS NOT NULL AND (site IS NULL OR site = ?) GROUP BY folder ORDER BY folder',
+					`SELECT folder AS name, count(*) AS count FROM media
+					 WHERE folder IS NOT NULL AND (site IS NULL OR site = ?) AND private <= ? GROUP BY folder ORDER BY folder`,
 				)
-				.all(siteOf(c)),
+				.all(siteOf(c), mayManage(c) ? 1 : 0),
 		),
 	);
 	routes.get('/tags', (c) =>
@@ -294,15 +337,16 @@ export function createMedia(
 			db
 				.prepare(
 					`SELECT tag.value AS name, count(*) AS count FROM media, json_each(media.tags) AS tag
-					 WHERE site IS NULL OR site = ? GROUP BY tag.value ORDER BY tag.value`,
+					 WHERE (site IS NULL OR site = ?) AND private <= ? GROUP BY tag.value ORDER BY tag.value`,
 				)
-				.all(siteOf(c)),
+				.all(siteOf(c), mayManage(c) ? 1 : 0),
 		),
 	);
 
 	routes.get('/:id', (c) => {
 		const media = visible(c, c.req.param('id'));
-		return media ? c.json(media) : c.json({ error: 'not_found' }, 404);
+		if (!media || (media.private && !mayManage(c))) return c.json({ error: 'not_found' }, 404);
+		return c.json(withLink(media));
 	});
 
 	routes.post(
@@ -358,9 +402,10 @@ export function createMedia(
 				// a file belongs to the site it is uploaded in, unless it is shared
 				body.shared === '1' || body.shared === 'true' ? null : siteOf(c),
 				into.output || null,
+				body.private === '1' || body.private === 'true' ? 1 : 0,
 			);
 			note(c, { action: 'media.upload', collection: 'media', entryId: id, details: { filename } });
-			return c.json(find(id), 201);
+			return c.json(withLink(find(id)!), 201);
 		},
 	);
 
@@ -375,13 +420,16 @@ export function createMedia(
 		}
 		const { shared, ...rest } = parsed.output;
 		const next = { ...media, ...rest };
-		db.prepare('UPDATE media SET alt = ?, focal_x = ?, focal_y = ?, site = ?, folder = ?, tags = ? WHERE id = ?').run(
+		db.prepare(
+			'UPDATE media SET alt = ?, focal_x = ?, focal_y = ?, site = ?, folder = ?, tags = ?, private = ? WHERE id = ?',
+		).run(
 			next.alt || null,
 			next.focalX ?? null,
 			next.focalY ?? null,
 			shared === true ? null : media.site,
 			next.folder || null,
 			next.tags.length ? JSON.stringify(next.tags) : null,
+			next.private ? 1 : 0,
 			media.id,
 		);
 		note(c, {
@@ -390,7 +438,7 @@ export function createMedia(
 			entryId: media.id,
 			details: { filename: media.filename, fields: Object.keys(parsed.output) },
 		});
-		return c.json(find(media.id));
+		return c.json(withLink(find(media.id)!));
 	});
 
 	routes.delete('/:id', async (c) => {
@@ -454,10 +502,15 @@ export function createMedia(
 		id: string,
 	): Promise<
 		| { media: Media; mimeType: string; bytes: Uint8Array }
-		| { error: 'not_found' | 'ai_image_unsupported' | 'too_large' | 'storage_failed'; message?: string }
+		| {
+				error: 'not_found' | 'ai_image_unsupported' | 'too_large' | 'storage_failed' | 'private_file';
+				message?: string;
+		  }
 	> => {
 		const media = (dir || storage.remote) && visible(c, id);
 		if (!media) return { error: 'not_found' };
+		// a private file stays on this server
+		if (media.private) return { error: 'private_file', message: 'A private file is not sent to the AI provider' };
 		const unsupported = (message: string) => ({ error: 'ai_image_unsupported' as const, message });
 		if (!aiImageTypes.has(media.mimeType) && !resizable.has(media.mimeType))
 			return unsupported('Only PNG, JPEG, GIF, WebP and AVIF images can be described');
@@ -498,12 +551,35 @@ export function createMedia(
 		}
 	};
 
-	/** Serves a file at `/uploads/:id/:filename`, to anyone. */
+	/**
+	 * Serves a file at `/uploads/:id/:filename`: a public one to anyone, a private one to a request with the
+	 * `expires` and `sig` of a link made for it (and `order`, when the link was made for one).
+	 */
 	const serve = new Hono();
 	serve.get('/:id/:filename', async (c) => {
 		const media = find(c.req.param('id'));
 		if ((!dir && !storage.remote) || !media || media.filename !== c.req.param('filename'))
 			return c.json({ error: 'not_found' }, 404);
+		if (media.private) {
+			// before anything is read or resized: a variant needs the signature as much as the file does
+			const expires = c.req.query('expires') ?? '';
+			const sig = Buffer.from(c.req.query('sig')?.slice(0, 64) ?? '');
+			const order = c.req.query('order');
+			const wanted = Buffer.from(signature(media.id, expires, order));
+			const signed =
+				/^\d{1,12}$/.test(expires) &&
+				Number(expires) * 1000 > now() &&
+				(order === undefined || (order.length > 0 && order.length <= 100)) &&
+				sig.length === wanted.length &&
+				timingSafeEqual(sig, wanted);
+			if (!signed) return c.json({ error: 'not_found' }, 404);
+			if (order !== undefined) {
+				// a HEAD sends no file, so it uses up nothing
+				const granted = grant ? grant(order, media.id, c.req.method === 'GET') : 'gone';
+				if (granted === 'used_up') return c.json({ error: 'used_up' }, 410);
+				if (granted !== 'ok') return c.json({ error: 'not_found' }, 404);
+			}
+		}
 		// an SVG is a document that can hold scripts: inline only for an <img> (or CSS) asking for it,
 		// a download when it is opened on its own
 		const svg = media.mimeType === 'image/svg+xml';
@@ -516,8 +592,11 @@ export function createMedia(
 			// an SVG opened on its own can't run scripts on this origin
 			'content-security-policy':
 				"default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; media-src 'self'; sandbox",
-			// a file and its variants never change under their id and query
-			'cache-control': 'public, max-age=31536000, immutable',
+			...(media.private
+				? // a private file is kept by no cache or search engine (and every answer is `referrer-policy: same-origin`)
+					{ 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex' }
+				: // a file and its variants never change under their id and query
+					{ 'cache-control': 'public, max-age=31536000, immutable' }),
 		});
 
 		// ?w=&h=&fit=&format= on an image sharp can work with, when sharp is installed
@@ -554,5 +633,5 @@ export function createMedia(
 		}
 	});
 
-	return { routes, serve, find, findMany, imageForAi };
+	return { routes, serve, find, findMany, imageForAi, link };
 }

@@ -296,6 +296,11 @@ export function createApp({
 	const isObject = (value: unknown): value is Record<string, unknown> =>
 		typeof value === 'object' && value !== null && !Array.isArray(value);
 	const roles = createRoles(config);
+	/** Who may change media, and so see the private files: a role with media in this site, or a write key for every collection. */
+	const mayManageMedia = (p: Principal) =>
+		p.type === 'user'
+			? roles.of(p.user.role).media && roles.mayUseSite(p.user.role, p.site)
+			: p.type === 'key' && p.key.access === 'write' && !p.key.collections;
 	const loc = localeInfo(config);
 	const sites = siteInfo(config);
 	const perSite = (collection: Collection) => isPerSite(config, collection);
@@ -490,6 +495,8 @@ export function createApp({
 		storageFetch,
 		siteOf: (c) => (c as unknown as Context<Env>).get('principal').site,
 		usedBy: (c, id) => filesUsedIn(c as unknown as Context<Env>, id),
+		mayManage: (c) => mayManageMedia((c as unknown as Context<Env>).get('principal')),
+		now,
 	});
 	const versions = createVersions(db, config.versions);
 	versions.purge();
@@ -2407,14 +2414,11 @@ export function createApp({
 	app.use('/api/backups/*', adminsOnly);
 	app.route('/api/backups', createBackups(db, config.backups).routes);
 
-	// files are public to read; writing them takes a role with media, or a write key for every collection
+	// public files are public to read; writing them, and seeing the private ones, takes a role with media, or a
+	// write key for every collection
 	app.use('/api/media/*', async (c, next) => {
 		const p = c.get('principal');
-		const allowed =
-			c.req.method === 'GET' ||
-			(p.type === 'user'
-				? roles.of(p.user.role).media
-				: p.type === 'key' && p.key.access === 'write' && !p.key.collections);
+		const allowed = c.req.method === 'GET' || mayManageMedia(p);
 		if (!allowed || (p.type === 'user' && !roles.mayUseSite(p.user.role, p.site))) return deny(p);
 		await next();
 	});
@@ -4029,7 +4033,13 @@ export function createApp({
 		if ('invalid' in language) return c.json({ error: 'invalid', issues: { locale: [language.invalid] } }, 400);
 		const image = await media.imageForAi(c, id);
 		if ('error' in image) {
-			const status = { not_found: 404, ai_image_unsupported: 422, too_large: 413, storage_failed: 502 } as const;
+			const status = {
+				not_found: 404,
+				ai_image_unsupported: 422,
+				too_large: 413,
+				storage_failed: 502,
+				private_file: 409,
+			} as const;
 			return c.json({ error: image.error, message: image.message }, status[image.error]);
 		}
 		const about = { action: 'ai.alt', collection: 'media', entryId: image.media.id };

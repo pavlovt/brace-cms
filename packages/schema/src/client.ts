@@ -25,6 +25,11 @@ export type Media = {
 	/** A label such as `blog/2026`, which doesn't change the file's URL; null for none. */
 	folder: string | null;
 	tags: string[];
+	/**
+	 * A private file is not served at its plain address: `url` then carries a signature that stops working after an
+	 * hour or two, and only signed-in callers are given one.
+	 */
+	private: boolean;
 };
 
 export type Depth = 0 | 1 | 2 | 3;

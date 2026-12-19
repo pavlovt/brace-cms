@@ -74,6 +74,27 @@ describe('import and export', () => {
 		expect(importData(to, config, file)).toEqual({ created: 0, updated: 3, problems: [] });
 	});
 
+	it('keeps a private file private, and a file of an older export public', () => {
+		const from = openDb(':memory:');
+		const add = from.prepare(
+			"INSERT INTO media (id, filename, mime_type, size, created_at, private) VALUES (?, ?, 'text/plain', 3, '', ?)",
+		);
+		add.run('m1', 'secret.txt', 1);
+		add.run('m2', 'open.txt', 0);
+		const file = JSON.parse(JSON.stringify(exportData(from, config)));
+		// an export made before there were private files
+		file.media.push({ id: 'm3', filename: 'old.txt', mime_type: 'text/plain', size: 3 });
+		const to = openDb(':memory:');
+		expect(importData(to, config, file).problems).toEqual([]);
+		expect(to.prepare('SELECT id, private FROM media ORDER BY id').all()).toEqual([
+			{ id: 'm1', private: 1 },
+			{ id: 'm2', private: 0 },
+			{ id: 'm3', private: 0 },
+		]);
+		file.media[0].private = 'yes';
+		expect(importData(openDb(':memory:'), config, file).problems.join('\n')).toMatch(/media 0: .*private/);
+	});
+
 	it('writes nothing on a dry run or when something is wrong', () => {
 		const db = openDb(':memory:');
 		expect(importData(db, config, seed, { dryRun: true })).toEqual({ created: 3, updated: 0, problems: [] });

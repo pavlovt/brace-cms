@@ -55,6 +55,8 @@ type MediaRow = {
 	folder?: string | null;
 	/** A JSON list, as it is stored. */
 	tags?: string | null;
+	/** 1 for a private file. Missing from exports made before there were private files. */
+	private?: number | null;
 };
 
 export type ExportFile = {
@@ -81,6 +83,7 @@ const mediaColumns = [
 	'site',
 	'folder',
 	'tags',
+	'private',
 ] as const;
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -172,7 +175,8 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 			problem(`media ${i}`, `unknown site "${row.site}"`);
 		else if ((row.folder != null && typeof row.folder !== 'string') || (row.tags != null && !isTagList(row.tags))) {
 			problem(`media ${i}`, 'has a folder or tags that can’t be read');
-		}
+		} else if (row.private != null && row.private !== 0 && row.private !== 1)
+			problem(`media ${i}`, 'private must be 0 or 1');
 	}
 
 	/** The entries to write, with their collection and site settled. */
@@ -312,7 +316,8 @@ export function importData(db: DatabaseSync, config: Config, file: unknown, { dr
 	db.exec('BEGIN');
 	try {
 		if (!result.problems.length) {
-			for (const row of media) upsertMedia.run(...mediaColumns.map((c) => row[c] ?? (c === 'created_at' ? now : null)));
+			for (const row of media)
+				upsertMedia.run(...mediaColumns.map((c) => row[c] ?? (c === 'created_at' ? now : c === 'private' ? 0 : null)));
 		}
 		for (const { where, collection, entry } of wanted) {
 			const existing = find.get(entry.id) as Row | undefined;

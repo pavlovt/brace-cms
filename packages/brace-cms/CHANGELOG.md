@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.46.0
+
+### Minor Changes
+
+- Private files: a file of the media library can be marked private, and is then served only through a signed link for that one file, which expires.
+
 ## 0.45.0
 
 ### Minor Changes

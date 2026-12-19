@@ -238,7 +238,8 @@ export function openDb(
 			created_at TEXT NOT NULL,
 			site TEXT,
 			folder TEXT,
-			tags TEXT CHECK (tags IS NULL OR json_valid(tags))
+			tags TEXT CHECK (tags IS NULL OR json_valid(tags)),
+			private INTEGER NOT NULL DEFAULT 0
 		);
 		CREATE TABLE IF NOT EXISTS versions (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -586,6 +587,9 @@ function migrate(db: DatabaseSync) {
 	if (!mediaColumns.some((c) => c.name === 'folder')) db.exec('ALTER TABLE media ADD COLUMN folder TEXT');
 	if (!mediaColumns.some((c) => c.name === 'tags'))
 		db.exec('ALTER TABLE media ADD COLUMN tags TEXT CHECK (tags IS NULL OR json_valid(tags))');
+	// 0.45 and before had no private files
+	if (!mediaColumns.some((c) => c.name === 'private'))
+		db.exec('ALTER TABLE media ADD COLUMN private INTEGER NOT NULL DEFAULT 0');
 	const itemColumns = db.prepare(`SELECT name FROM pragma_table_info('release_items')`).all() as { name: string }[];
 	if (!itemColumns.some((c) => c.name === 'skipped')) {
 		db.exec('ALTER TABLE release_items ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0');
