@@ -219,7 +219,7 @@ Make it read-only and limit it to one small collection; the option doesn't depen
 ```
 
 Anyone can read the published entries of a public collection without a key. Writing, and reading
-drafts, still need one. With `depth`, relations to collections the caller can't read stay ids.
+drafts, still need one. With `depth`, relations to collections the caller can't read stay ids. With `?draft=1`, a related entry is filled in as a draft only when you may read that collection's drafts; otherwise you get its published copy, or `null` if it was never published.
 
 ## Access rules
 

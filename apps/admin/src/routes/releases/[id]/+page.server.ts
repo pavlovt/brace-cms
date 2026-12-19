@@ -17,7 +17,8 @@ export type ReleaseDetail = {
 		action: 'publish' | 'unpublish';
 		/** Left unpublished when the release ran, because a workflow hadn't approved the entry. */
 		skipped: boolean;
-		entry: { title: string; status: string; ready: boolean } | null;
+		/** `status` is null when the caller may not read the entry. */
+		entry: { title: string; status: string | null; ready: boolean } | null;
 	}[];
 };
 

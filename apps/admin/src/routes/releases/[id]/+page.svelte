@@ -68,7 +68,9 @@
 					if item.entry {
 						a href={entryHref(item.collection, item.entryId)} class="font-medium hover:underline" '{item.entry.title}'
 						span class="text-sm text-muted-foreground" '{collectionName(item.collection)}'
-						StatusBadge status={item.entry.status}
+						if item.entry.status !== null {
+							StatusBadge status={item.entry.status}
+						}
 						if item.action === 'publish' && isOpen && !item.entry.ready {
 							span class="text-sm text-amber-700 dark:text-amber-400" '{m.release_not_ready()}'
 						}

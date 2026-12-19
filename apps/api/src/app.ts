@@ -484,14 +484,13 @@ export function createApp({
 	/**
 	 * The view an entry reached through a relation is read in. A draft is for those who may read the drafts of its
 	 * collection, as `withCollection` asks for `?draft=1`, whatever the collection's read rule: everyone else gets the
-	 * published copy, which a public collection shows to all.
+	 * published copy, which a public collection shows to all. Callers check `canRead` first, which applies the read rule.
 	 */
-	const viewOf = async (p: Principal, collection: Collection, view: View): Promise<View> =>
+	const viewOf = (p: Principal, collection: Collection, view: View): View =>
 		view === 'draft' &&
 		(p.type === 'system' ||
 			(p.type === 'user' && userMay(p.user, collection.slug, 'read')) ||
-			keyCanWrite(p, collection)) &&
-		(await readRule(p, collection))
+			keyCanWrite(p, collection))
 			? 'draft'
 			: 'published';
 	// first: the others would take a renamed field for a new one
@@ -697,7 +696,7 @@ export function createApp({
 		},
 	);
 
-	/** An entry's title for lists outside its collection, such as a release. */
+	/** An entry's title for lists outside its collection, such as a release. Pass the document through `hideFields` first. */
 	const titleOf = (collection: Collection, doc: Doc) => {
 		const field = collection.useAsTitle ?? collection.fields.find((f) => f.type === 'text')?.name;
 		let value = field ? doc[field] : undefined;
@@ -725,13 +724,15 @@ export function createApp({
 		},
 		entry: (collection, id) => {
 			const row = releasable(collection) ? (getRow.get(collection, id) as Row | undefined) : undefined;
-			if (!row) return undefined;
-			const doc = toDoc(row, 'draft');
-			return {
-				title: titleOf(bySlug.get(collection)!, doc),
-				status: String(doc.status),
-				ready: notReady(row) === null,
-			};
+			return row ? { ready: notReady(row) === null } : undefined;
+		},
+		shown: async (c, collection, id) => {
+			const p = (c as unknown as C).get('principal');
+			const target = bySlug.get(collection)!;
+			const row = getRow.get(collection, id) as Row | undefined;
+			// an entry the caller may not read is listed by its id, with no status
+			if (!row || !(await canRead(p, target))) return { title: id, status: null };
+			return { title: titleOf(target, await hideFields(p, target, toDoc(row, 'draft'))), status: statusOf(row) };
 		},
 		notReady: (collection, id) => {
 			const row = getRow.get(collection, id) as Row | undefined;
@@ -1077,7 +1078,7 @@ export function createApp({
 						if (rows.has(`${to}\n${id}`) || !bySlug.has(to)) continue;
 						if (!readable.has(to)) {
 							const target = bySlug.get(to)!;
-							readable.set(to, (await canRead(principal, target)) ? await viewOf(principal, target, view) : null);
+							readable.set(to, (await canRead(principal, target)) ? viewOf(principal, target, view) : null);
 						}
 						if (readable.get(to)) wanted.set(to, (wanted.get(to) ?? new Set()).add(id));
 					}
@@ -1130,7 +1131,7 @@ export function createApp({
 			// an entry of another site isn't related to this one
 			if (row && perSite(target) && row.site !== principal.site) return null;
 			// a draft only for a caller who may read the drafts of the target
-			const shown = await viewOf(principal, target, view);
+			const shown = viewOf(principal, target, view);
 			if (!row || (shown === 'published' && row.published === null)) return null;
 			// hidden fields go first, so what they point to is never looked up
 			const visible = got.visible.get(key) ?? (await hideFields(principal, target, toDoc(row, shown)));
@@ -2740,6 +2741,7 @@ export function createApp({
 		await next();
 	});
 	app.get('/api/trash', signedIn, async (c) => {
+		const p = c.get('principal');
 		const entries = [];
 		for (const row of trash.all()) {
 			const found = await trashed(c, row);
@@ -2747,7 +2749,9 @@ export function createApp({
 			entries.push({
 				collection: row.collection,
 				id: row.id,
-				title: titleOf(found.collection, toDoc(row, 'draft')),
+				title: (await canRead(p, found.collection))
+					? titleOf(found.collection, await hideFields(p, found.collection, toDoc(row, 'draft')))
+					: row.id,
 				deletedAt: row.deleted_at,
 				deletedBy: row.deleted_by,
 				expiresAt: new Date(Date.parse(row.deleted_at) + trash.days * 86_400_000).toISOString(),

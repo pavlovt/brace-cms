@@ -38,9 +38,9 @@ const toRelease = (row: ReleaseRow) => ({
 type Refused = { saved: boolean; status: 400 | 404 | 409 | 412 | 422 | 500; body: Record<string, unknown> };
 
 /**
- * Releases: changes to several entries that go live together, now or at a set time. `entry`
- * describes an item for the list (its title and status), and `apply` publishes or unpublishes
- * one entry; the app supplies both.
+ * Releases: changes to several entries that go live together, now or at a set time. `entry` tells
+ * whether an item's entry exists, `shown` describes it for the list (its title and status) to the
+ * caller reading it, and `apply` publishes or unpublishes one entry; the app supplies all three.
  */
 export function createReleases(
 	db: DatabaseSync,
@@ -48,6 +48,7 @@ export function createReleases(
 		collectionExists,
 		mayPublish,
 		entry,
+		shown,
 		notReady,
 		apply,
 		onPublished,
@@ -57,7 +58,9 @@ export function createReleases(
 		collectionExists: (slug: string) => boolean;
 		/** Whether the collection's publish rule lets the caller publish or unpublish the entry. */
 		mayPublish: (c: Context, collection: string, id: string) => Promise<boolean>;
-		entry: (collection: string, id: string) => { title: string; status: string; ready: boolean } | undefined;
+		entry: (collection: string, id: string) => { ready: boolean } | undefined;
+		/** The title and status of an entry as the caller may see them: a stand-in title and no status when it can't read it. */
+		shown: (c: Context, collection: string, id: string) => Promise<{ title: string; status: string | null }>;
 		/** The stage an entry must reach before it can be published, or null when it may be published now. */
 		notReady: (collection: string, id: string) => string | null;
 		/** Publishes and unpublishes the items; undefined when it all went through. */
@@ -183,13 +186,16 @@ export function createReleases(
 		return c.json(toRelease(find(id)!), 201);
 	});
 
-	routes.get('/:id', (c) => {
+	routes.get('/:id', async (c) => {
 		const row = find(c.req.param('id'));
 		if (!row) return c.json({ error: 'not_found' }, 404);
-		return c.json({
-			...toRelease(row),
-			items: items(row.id).map((item) => ({ ...item, entry: entry(item.collection, item.entryId) ?? null })),
-		});
+		const listed = await Promise.all(
+			items(row.id).map(async (item) => {
+				const found = entry(item.collection, item.entryId);
+				return { ...item, entry: found ? { ...(await shown(c, item.collection, item.entryId)), ...found } : null };
+			}),
+		);
+		return c.json({ ...toRelease(row), items: listed });
 	});
 
 	routes.patch('/:id', async (c) => {

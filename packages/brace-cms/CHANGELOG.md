@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.51.2
+
+### Patch Changes
+
+- Fix a leak in the API: the trash and a release listed the title (and, in a release, the status) of an entry that the caller may not read, or took the title from a field the caller may not read. Such an entry is now listed by its id.
+
 ## 0.51.1
 
 ### Patch Changes

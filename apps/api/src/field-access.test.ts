@@ -1243,10 +1243,17 @@ describe('a draft of a public collection, reached through a relation', () => {
 	});
 
 	it('is not part of what anyone gets without ?draft=1', async () => {
-		for (const as of [undefined, callers.blogger, callers.scopedKey, admin]) {
+		// the posts are not public: no token gets a refusal, the others the entry
+		const expected: [string | undefined, number][] = [
+			[undefined, 401],
+			[callers.blogger, 200],
+			[callers.scopedKey, 200],
+			[admin, 200],
+		];
+		for (const [as, status] of expected) {
 			const res = await call('GET', `/api/posts/${withEdited}?depth=1`, undefined, as);
-			if (res.status !== 200) continue;
 			const body = await res.text();
+			expect(res.status, body).toBe(status);
 			expect(body).not.toContain(DRAFT);
 			expect(body).not.toContain(EDIT);
 		}
@@ -1315,5 +1322,149 @@ describe('the entries that point to a shared entry, for a role limited to a site
 		expect(own.docs.map((d: { id: string }) => d.id)).toEqual([onA]);
 		const all = await (await call('GET', `/api/authors/${author}/references?site=b`, undefined, admin)).json();
 		expect(all.docs.map((d: { id: string }) => d.id)).toEqual([onB]);
+	});
+});
+
+describe('the title of an entry in the trash and in a release', () => {
+	// A title is read from the entry, so it follows the rules of reading it: the read rule of the collection, and the
+	// one of the title field. An editor may delete and publish entries it can't read, and sees them listed by id.
+	const HR = 'zq-hr-secret-name';
+	const STAFF = 'zq-staff-secret-name';
+	const OPEN = 'zq-open-title';
+	const isAdmin = ({ user }: { user: { role: string } | null }) => user?.role === 'admin';
+	const titles = defineConfig({
+		collections: [
+			{
+				slug: 'hr',
+				useAsTitle: 'name',
+				access: { read: isAdmin },
+				fields: [{ name: 'name', type: 'text', required: true }],
+			},
+			{
+				slug: 'staff',
+				useAsTitle: 'name',
+				fields: [{ name: 'name', type: 'text', required: true, access: { read: isAdmin } }],
+			},
+			{
+				slug: 'pages',
+				useAsTitle: 'title',
+				fields: [{ name: 'title', type: 'text', required: true }],
+			},
+		],
+	});
+	const titleApp = createApp({ config: titles, db: openDb(':memory:') });
+	const call = (method: string, path: string, body?: unknown, as?: string) =>
+		titleApp.request(path, {
+			method,
+			headers: {
+				...(body === undefined ? {} : { 'content-type': 'application/json' }),
+				...(as ? { authorization: `Bearer ${as}` } : {}),
+			},
+			body: body === undefined ? undefined : JSON.stringify(body),
+		});
+	const json = async (res: Response) => {
+		const text = await res.text();
+		expect(res.status, text).toBeLessThan(300);
+		return JSON.parse(text);
+	};
+
+	let admin: string;
+	let editor: string;
+	let ids: Record<string, string>; // in the release
+	let trashed: Record<string, string>;
+	let releaseId: string;
+
+	beforeAll(async () => {
+		admin = (
+			await json(await call('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' }))
+		).token;
+		const invite = await json(
+			await call('POST', '/api/users/invites', { email: 'editor@example.com', role: 'editor' }, admin),
+		);
+		editor = (await json(await call('POST', `/api/auth/invite/${invite.token}`, { password: 'long enough' }))).token;
+		const make = async (slug: string, body: unknown) =>
+			(await json(await call('POST', `/api/${slug}`, body, admin))).id as string;
+		// one set of entries in a release, another in the trash
+		const slugs = ['hr', 'staff', 'pages'];
+		const body = (slug: string) => ({
+			[slug === 'pages' ? 'title' : 'name']: { hr: HR, staff: STAFF, pages: OPEN }[slug],
+		});
+		ids = {};
+		trashed = {};
+		for (const slug of slugs) {
+			ids[slug] = await make(slug, body(slug));
+			trashed[slug] = await make(slug, body(slug));
+		}
+		releaseId = (await json(await call('POST', '/api/releases', { name: 'Autumn' }, admin))).id;
+		for (const slug of slugs) {
+			const item = { collection: slug, id: ids[slug], action: 'publish' };
+			await json(await call('POST', `/api/releases/${releaseId}/items`, item, admin));
+			expect((await call('DELETE', `/api/${slug}/${trashed[slug]}`, undefined, admin)).status).toBe(204);
+		}
+		// the editor can't read what these rules close, but may delete and publish it
+		expect((await call('GET', `/api/hr/${ids.hr}?draft=1`, undefined, editor)).status).toBe(403);
+		const own = await call('GET', `/api/staff/${ids.staff}?draft=1`, undefined, editor);
+		expect(own.status).toBe(200);
+		expect(await own.text()).not.toContain(STAFF);
+	});
+
+	const trashOf = async (as: string) => {
+		const list = (await json(await call('GET', '/api/trash', undefined, as))) as {
+			collection: string;
+			id: string;
+			title: string;
+		}[];
+		return new Map(list.map((entry) => [entry.collection, entry]));
+	};
+	const itemsOf = async (as: string) => {
+		const release = await json(await call('GET', `/api/releases/${releaseId}`, undefined, as));
+		return new Map(
+			(release.items as { collection: string; entryId: string; entry: { title: string; status: string | null } }[]).map(
+				(item) => [item.collection, item],
+			),
+		);
+	};
+
+	it('is not in the trash for an editor who may not read the entry or its title, and still is for an admin', async () => {
+		const theirs = await trashOf(editor);
+		const all = JSON.stringify([...theirs.values()]);
+		expect(all).not.toContain(HR);
+		expect(all).not.toContain(STAFF);
+		// the entries stay listed, by their id, so that they can still be restored
+		expect(theirs.get('hr')).toMatchObject({ id: trashed.hr, title: trashed.hr });
+		expect(theirs.get('staff')).toMatchObject({ id: trashed.staff, title: trashed.staff });
+		const mine = await trashOf(admin);
+		expect(mine.get('hr')?.title).toBe(HR);
+		expect(mine.get('staff')?.title).toBe(STAFF);
+	});
+
+	it('is shown in the trash for an editor who may read it', async () => {
+		expect((await trashOf(editor)).get('pages')?.title).toBe(OPEN);
+	});
+
+	it('can still be restored by an editor who may delete the entry', async () => {
+		// its own entry, so that the other tests don't depend on when this one runs
+		const own = (await json(await call('POST', '/api/hr', { name: HR }, admin))).id as string;
+		expect((await call('DELETE', `/api/hr/${own}`, undefined, admin)).status).toBe(204);
+		expect((await call('POST', `/api/trash/hr/${own}/restore`, undefined, editor)).status).toBe(200);
+		expect((await call('GET', `/api/hr/${own}?draft=1`, undefined, admin)).status).toBe(200);
+	});
+
+	it('is not in a release for an editor who may not read the entry or its title, and still is for an admin', async () => {
+		const theirs = await itemsOf(editor);
+		const all = JSON.stringify([...theirs.values()]);
+		expect(all).not.toContain(HR);
+		expect(all).not.toContain(STAFF);
+		// listed, by id, and without the status of what they may not read
+		expect(theirs.get('hr')?.entry).toMatchObject({ title: ids.hr, status: null });
+		// the entry itself is readable, so its status is not hidden, only the title that its field would give
+		expect(theirs.get('staff')?.entry).toMatchObject({ title: ids.staff, status: 'draft' });
+		const mine = await itemsOf(admin);
+		expect(mine.get('hr')?.entry).toMatchObject({ title: HR, status: 'draft' });
+		expect(mine.get('staff')?.entry.title).toBe(STAFF);
+	});
+
+	it('is shown in a release for an editor who may read it', async () => {
+		expect((await itemsOf(editor)).get('pages')?.entry).toMatchObject({ title: OPEN, status: 'draft' });
 	});
 });

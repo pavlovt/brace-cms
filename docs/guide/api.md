@@ -52,7 +52,7 @@ Reading takes these queries:
 |---|---|
 | `draft=1` | Drafts instead of published entries, each with a `status` and `createdBy`, and a `stage` in a collection with a workflow. Needs a session whose role reads the collection, a read-write key or a preview token. |
 | `stage` | With `draft=1`, only the entries at that workflow stage. |
-| `depth` | `1` to `3`: fills in relations and uploads, wherever they are in the entry. `2` also fills in those of the related entries, `3` one level more. Relations to collections the caller can't read stay ids. Default `0`. |
+| `depth` | `1` to `3`: fills in relations and uploads, wherever they are in the entry. `2` also fills in those of the related entries, `3` one level more. Relations to collections the caller can't read stay ids. With `draft=1`, a related entry is filled in as a draft only when the caller may read that collection's drafts; otherwise it is the published copy, or `null` if it was never published. Default `0`. |
 | `select` | Only these fields, comma-separated: `select=title,slug`. `id` is always there. Related entries come whole. |
 | `where[field][op]` | On lists, only the entries that match; see [filtering](#filtering). |
 | `locale`, `fallback` | The language to read, and the one to use where it has no value; see [languages](#languages). |
@@ -366,7 +366,7 @@ For roles that may publish in every collection (admin, editor).
 |---|---|
 | `GET /api/releases` | The releases, with `itemCount`. |
 | `POST /api/releases` | `{ name }` creates an open release. |
-| `GET /api/releases/:id` | A release with its `items`, each with the entry's `title` and `status`. |
+| `GET /api/releases/:id` | A release with its `items`, each with the entry's `title` and `status`. The `title` is the entry's id when the caller may not read the entry or its title field, and the `status` is `null` when it may not read the entry. |
 | `PATCH /api/releases/:id` | `{ name }` renames it. |
 | `DELETE /api/releases/:id` | Deletes an open release; a published one is kept. |
 | `POST /api/releases/:id/items` | `{ collection, id, action }` adds an entry, or changes its action. |
