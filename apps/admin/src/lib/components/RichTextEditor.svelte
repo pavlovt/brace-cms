@@ -6,6 +6,8 @@
 	import CodeIcon from '@lucide/svelte/icons/code';
 	import CodeXmlIcon from '@lucide/svelte/icons/code-xml';
 	import SquarePlayIcon from '@lucide/svelte/icons/square-play';
+	import ImageIcon from '@lucide/svelte/icons/image';
+	import PaperclipIcon from '@lucide/svelte/icons/paperclip';
 	import Heading2Icon from '@lucide/svelte/icons/heading-2';
 	import Heading3Icon from '@lucide/svelte/icons/heading-3';
 	import Heading4Icon from '@lucide/svelte/icons/heading-4';
@@ -32,6 +34,8 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
+	import MediaPicker from '#lib/components/MediaPicker.svelte';
+	import { isImage, uploadFile, type MediaItem } from '#lib/media.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** A Tiptap editor for a rich text field. The value is the document tree, or null when empty. */
@@ -83,13 +87,89 @@
 		],
 	});
 
-	// A link or an embed asks for its address in a dialog; the selection stays in the editor meanwhile.
-	let asking = $state<{ kind: 'link' | 'embed'; address: string } | null>(null);
+	/**
+	 * An image of the media library, at the file's own address. Only an image the editor made is read from pasted
+	 * HTML (`data-media`), so nothing from another site is shown; the server checks the file when the entry is saved.
+	 */
+	const ImageNode = Node.create({
+		name: 'image',
+		group: 'block',
+		atom: true,
+		draggable: true,
+		addAttributes: () =>
+			Object.fromEntries(['media', 'src', 'alt', 'width', 'height'].map((key) => [key, { default: null, rendered: false }])),
+		parseHTML: () => [
+			{
+				tag: 'img[data-media]',
+				getAttrs: (element) => ({
+					media: element.getAttribute('data-media'),
+					src: element.getAttribute('src'),
+					alt: element.getAttribute('alt'),
+					width: Number(element.getAttribute('width')) || null,
+					height: Number(element.getAttribute('height')) || null,
+				}),
+			},
+		],
+		renderHTML: ({ node }) => [
+			'img',
+			{
+				src: node.attrs.src,
+				alt: node.attrs.alt ?? '',
+				'data-media': node.attrs.media,
+				...(node.attrs.width && node.attrs.height ? { width: node.attrs.width, height: node.attrs.height } : {}),
+			},
+		],
+	});
+
+	// A link, an embed or an image's alt text is asked for in a dialog; the selection stays in the editor meanwhile.
+	// `image` is the file whose alt text is asked for; without it, the alt text is that of the image selected.
+	type Asking = { kind: 'link' | 'embed' | 'alt'; address: string; image?: MediaItem };
+	let asking = $state<Asking | null>(null);
 	// what the dialog still shows while it fades out
-	let askingKind = $state<'link' | 'embed'>('link');
+	let askingKind = $state<Asking['kind']>('link');
 	$effect(() => {
 		if (asking) askingKind = asking.kind;
 	});
+
+	// the media library, to pick an image or a file to link to
+	let picking = $state<'image' | 'file' | null>(null);
+	// the images waiting for their alt text, when several were pasted or dropped at once
+	let waiting: MediaItem[] = [];
+	function askAlt(image: MediaItem) {
+		if (asking) waiting.push(image);
+		else asking = { kind: 'alt', address: image.alt ?? '', image };
+	}
+
+	function linkFile(item: MediaItem) {
+		if (!editor) return;
+		const link = { type: 'link', attrs: { href: item.url } };
+		// the words selected become the link; with none, the file's name does
+		if (editor.state.selection.empty) {
+			editor.chain().focus().insertContent([{ type: 'text', text: item.filename, marks: [link] }, { type: 'text', text: ' ' }]).run();
+		} else editor.chain().focus().extendMarkRange('link').setLink(link.attrs).run();
+	}
+
+	function picked(item: MediaItem) {
+		const kind = picking;
+		picking = null;
+		if (kind === 'image') askAlt(item);
+		else linkFile(item);
+	}
+
+	/** Files pasted or dropped into the text: each is uploaded, then an image is shown and any other file linked. */
+	async function addFiles(files: File[]) {
+		for (const file of files) {
+			const note = toast.loading(m.uploading({ name: file.name }));
+			try {
+				const item = await uploadFile(file);
+				toast.success(m.uploaded({ name: item.filename }), { id: note });
+				if (isImage(item)) askAlt(item);
+				else linkFile(item);
+			} catch (e) {
+				toast.error(`${file.name}: ${(e as { status?: number }).status === 413 ? m.file_too_large() : (e as Error).message}`, { id: note });
+			}
+		}
+	}
 
 	function addEmbed() {
 		asking = { kind: 'embed', address: '' };
@@ -97,9 +177,21 @@
 
 	function answer() {
 		const given = asking;
-		asking = null;
+		const next = waiting.shift();
+		asking = next ? { kind: 'alt', address: next.alt ?? '', image: next } : null;
 		if (!given || !editor) return;
 		const address = given.address.trim();
+		if (given.kind === 'alt') {
+			// an image is not shown without alt text
+			if (!address) return void toast.error(m.rt_image_needs_alt());
+			const { image } = given;
+			if (!image) editor.chain().focus().updateAttributes('image', { alt: address }).run();
+			else {
+				const attrs = { media: image.id, src: image.url, alt: address, width: image.width, height: image.height };
+				editor.chain().focus().insertContent({ type: 'image', attrs }).run();
+			}
+			return;
+		}
 		if (given.kind === 'embed') {
 			if (!address) return;
 			if (embedProvider(address, [new URL(address, 'https://x.invalid').hostname])) editor.chain().focus().insertContent({ type: 'embed', attrs: { url: address } }).run();
@@ -115,7 +207,7 @@
 	function mount(element: HTMLElement) {
 		const instance = new Editor({
 			element,
-			extensions: [StarterKit.configure({ heading: { levels: headingLevels as (1 | 2 | 3 | 4 | 5 | 6)[] }, link: { openOnClick: false } }), EmbedNode],
+			extensions: [StarterKit.configure({ heading: { levels: headingLevels as (1 | 2 | 3 | 4 | 5 | 6)[] }, link: { openOnClick: false } }), EmbedNode, ImageNode],
 			content: (initial() as object | null) ?? '',
 			editorProps: {
 				attributes: {
@@ -127,6 +219,23 @@
 					...(describedby ? { 'aria-describedby': describedby } : {}),
 					dir: 'auto',
 					class: 'rich-text min-h-40 px-3 py-2 outline-none',
+				},
+				// files from the clipboard or dragged in are uploaded to the media library and put in the text
+				handlePaste: (_view, event) => {
+					const files = [...(event.clipboardData?.files ?? [])];
+					if (!files.length || disabled) return false;
+					event.preventDefault();
+					void addFiles(files);
+					return true;
+				},
+				handleDrop: (view, event, _slice, moved) => {
+					const files = [...(event.dataTransfer?.files ?? [])];
+					if (moved || !files.length || disabled) return false;
+					event.preventDefault();
+					const at = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+					if (at !== undefined) instance.commands.setTextSelection(at);
+					void addFiles(files);
+					return true;
 				},
 			},
 			onTransaction: () => version++,
@@ -150,6 +259,13 @@
 		version;
 		return editor?.isActive(name, attrs) ?? false;
 	};
+
+	// with an image selected, its alt text is changed; otherwise an image is picked
+	function editImage() {
+		if (!editor) return;
+		if (editor.isActive('image')) asking = { kind: 'alt', address: editor.getAttributes('image').alt ?? '' };
+		else picking = 'image';
+	}
 
 	function editLink() {
 		if (editor) asking = { kind: 'link', address: editor.getAttributes('link').href ?? '' };
@@ -197,6 +313,8 @@
 						{ label: m.rt_code_block(), icon: CodeXmlIcon, active: () => active('codeBlock'), run: () => editor!.chain().focus().toggleCodeBlock().run() },
 						{ label: m.rt_rule(), icon: MinusIcon, run: () => editor!.chain().focus().setHorizontalRule().run() },
 						{ label: m.rt_embed(), icon: SquarePlayIcon, run: addEmbed },
+						{ label: m.rt_image(), icon: ImageIcon, active: () => active('image'), run: editImage },
+						{ label: m.rt_file(), icon: PaperclipIcon, run: () => (picking = 'file') },
 					],
 					[
 						{ label: m.rt_undo(), icon: Undo2Icon, run: () => editor!.chain().focus().undo().run() },
@@ -235,20 +353,37 @@
 		// an action, since BraceML has no {@attach} yet (BUGS.md)
 		div use:mount
 
-		AlertDialog open={asking !== null} onOpenChange={(open) => { if (!open) asking = null; }} {
+		MediaPicker(
+			bind:open={() => picking !== null, (isOpen) => { if (!isOpen) picking = null; }}
+			mimeTypes={picking === 'image' ? ['image/*'] : undefined}
+			privacy=public
+			needAlt={false}
+			selected={[]}
+			onpick={picked}
+		)
+
+		AlertDialog open={asking !== null} onOpenChange={(open) => { if (!open) { asking = null; waiting = []; } }} {
 			AlertDialogContent {
 				AlertDialogHeader {
-					AlertDialogTitle '{askingKind === "embed" ? m.rt_embed() : m.rt_link()}'
+					AlertDialogTitle '{askingKind === "embed" ? m.rt_embed() : askingKind === "alt" ? m.rt_image() : m.rt_link()}'
 				}
 				div class="grid gap-2" {
-					Label for="{id}-address" '{askingKind === "embed" ? m.embed_prompt() : m.link_prompt()}'
+					if askingKind === 'alt' && asking?.image {
+						p class="truncate text-sm text-muted-foreground" dir=ltr '{asking.image.filename}'
+					}
+					Label for="{id}-address" '{askingKind === "embed" ? m.embed_prompt() : askingKind === "alt" ? m.alt_text() : m.link_prompt()}'
 					Input(
 						id="{id}-address"
-						dir=ltr
+						dir={askingKind === 'alt' ? 'auto' : 'ltr'}
+						maxlength={askingKind === 'alt' ? 500 : undefined}
+						aria-describedby={askingKind === 'alt' ? `${id}-address-hint` : undefined}
 						value={asking?.address ?? ''}
 						oninput={(e) => { if (asking) asking.address = e.currentTarget.value; }}
 						onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); answer(); } }}
 					)
+					if askingKind === 'alt' {
+						p id="{id}-address-hint" class="text-xs text-muted-foreground" '{m.rt_image_alt_hint()}'
+					}
 				}
 				AlertDialogFooter {
 					AlertDialogCancel type=button '{m.cancel()}'
@@ -314,6 +449,15 @@
 		padding: 0.75em 1em;
 		color: var(--muted-foreground);
 		overflow-wrap: anywhere;
+	}
+	:global(.rich-text img) {
+		max-width: 100%;
+		height: auto;
+		border-radius: 0.375rem;
+	}
+	:global(.rich-text img.ProseMirror-selectednode) {
+		outline: 2px solid var(--ring);
+		outline-offset: 2px;
 	}
 	:global(.rich-text hr) {
 		border-color: var(--border);

@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.49.0
+
+### Minor Changes
+
+- Admin: the rich text editor inserts images and links to files from the media library, and uploads files pasted or dropped into the text.
+
 ## 0.48.0
 
 ### Minor Changes

@@ -17,6 +17,7 @@
 		selected,
 		onpick,
 		privacy,
+		needAlt = true,
 	}: {
 		open?: boolean;
 		/** Like `['image/*']`; files of other types aren't offered. */
@@ -27,6 +28,8 @@
 		onpick: (item: MediaItem) => void;
 		/** Only public files, or only private ones, are offered, and new files are made so. Without it, all are. */
 		privacy?: 'public' | 'private';
+		/** Whether an image without alt text can't be picked. False where the alt text is asked for on picking. */
+		needAlt?: boolean;
 	} = $props();
 
 	let q = $state('');
@@ -63,7 +66,7 @@
 					private={privacy && privacy === 'private'}
 					onuploaded={(item) => {
 						version++;
-						if (allowed(item) && !(isImage(item) && !item.alt)) pick(item);
+						if (allowed(item) && !(needAlt && isImage(item) && !item.alt)) pick(item);
 					}}
 				)
 				Input type=search bind:value={q} placeholder={m.search_files()} aria-label={m.search()}
@@ -75,7 +78,7 @@
 							ul class="grid grid-cols-3 gap-3 sm:grid-cols-4" {
 								each items as item (item.id) {
 									@const chosen = selected.includes(item.id)
-									@const needsAlt = isImage(item) && !item.alt
+									@const needsAlt = needAlt && isImage(item) && !item.alt
 									li {
 										button(
 											type=button
@@ -113,7 +116,9 @@
 						p class="text-sm text-destructive" '{m.load_failed()}'
 					}
 				}
-				p class="text-xs text-muted-foreground" '{m.missing_alt_pick()}'
+				if needAlt {
+					p class="text-xs text-muted-foreground" '{m.missing_alt_pick()}'
+				}
 			}
 			if many {
 				SheetFooter > Button onclick={() => (open = false)} '{m.done()}'

@@ -1,6 +1,6 @@
 // The entry page: every kind of field, saving, publishing, checks, the unsaved-changes question,
 // history, schedules, comments, references, the review workflow and localized fields.
-import { createUser, expect, field, pageWithToken, test, toast, unique, upload, type Api } from './fixtures.ts';
+import { createUser, expect, field, pageWithToken, png, test, toast, unique, upload, type Api } from './fixtures.ts';
 import type { Page } from '@playwright/test';
 
 /** Picks an option of a select field, or of a relation to one entry. */
@@ -498,4 +498,152 @@ test('live preview shows the page beside the form and sends it each change', asy
 	// pressing it again closes the page
 	await page.getByRole('button', { name: 'Live preview' }).click();
 	await expect(page.locator('iframe')).toHaveCount(0);
+});
+
+test.describe('files in rich text', () => {
+	test('an image of the library is put in the text with its alt text, which can be changed', async ({ page, api }) => {
+		const word = unique('view').split(' ')[1];
+		// an image without alt text in the library can be picked here: the text asks for its own
+		const picture = await upload(`${word}-bay.png`);
+		const { id } = await newPost(api);
+		await page.goto(`/posts/${id}`);
+		const body = page.getByRole('textbox', { name: 'Body' });
+		await body.click();
+		await body.pressSequentially('Before the picture.');
+		const toolbar = page.getByRole('toolbar', { name: /Body/ });
+
+		await toolbar.getByRole('button', { name: 'Image' }).click();
+		const picker = page.getByRole('dialog', { name: 'Choose a file' });
+		await picker.getByRole('searchbox').fill(word);
+		await picker.getByRole('button', { name: picture.filename }).click();
+		await expect(picker).toBeHidden();
+		const asked = page.getByRole('alertdialog', { name: 'Image' });
+		// without alt text nothing is put in
+		await asked.getByRole('button', { name: 'Apply' }).click();
+		await expect(toast(page, 'An image needs alt text')).toBeVisible();
+		await expect(body.locator('img')).toHaveCount(0);
+
+		await toolbar.getByRole('button', { name: 'Image' }).click();
+		await picker.getByRole('searchbox').fill(word);
+		await picker.getByRole('button', { name: picture.filename }).click();
+		await asked.getByLabel('Alt text').fill('A quiet bay');
+		await asked.getByRole('button', { name: 'Apply' }).click();
+		const shown = body.getByRole('img', { name: 'A quiet bay' });
+		await expect(shown).toBeVisible();
+		expect(await shown.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+
+		// with the image selected, the same tool changes its alt text
+		await shown.click();
+		await expect(toolbar.getByRole('button', { name: 'Image' })).toHaveAttribute('aria-pressed', 'true');
+		await toolbar.getByRole('button', { name: 'Image' }).click();
+		await expect(asked.getByLabel('Alt text')).toHaveValue('A quiet bay');
+		await asked.getByLabel('Alt text').fill('A quiet bay at dawn');
+		await asked.getByLabel('Alt text').press('Enter');
+		await expect(body.getByRole('img', { name: 'A quiet bay at dawn' })).toBeVisible();
+
+		await page.getByRole('button', { name: 'Save draft' }).click();
+		await expect(toast(page, 'Saved')).toBeVisible();
+		const doc = await api('GET', `/api/posts/${id}?draft=1`);
+		expect(doc.body.content).toContainEqual({
+			type: 'image',
+			attrs: { media: picture.id, src: picture.url, alt: 'A quiet bay at dawn', width: 40, height: 30 },
+		});
+		// the file is now in use
+		await expect(api('DELETE', `/api/media/${picture.id}`)).rejects.toThrow(/409/);
+		await page.reload();
+		await expect(
+			page.getByRole('textbox', { name: 'Body' }).getByRole('img', { name: 'A quiet bay at dawn' }),
+		).toBeVisible();
+	});
+
+	test('a file of the library is linked from the words selected, or by its name', async ({ page, api }) => {
+		const word = unique('terms').split(' ')[1];
+		const file = await upload(`${word}-terms.txt`, 'text/plain', Buffer.from('terms'));
+		const { id } = await newPost(api);
+		await page.goto(`/posts/${id}`);
+		const body = page.getByRole('textbox', { name: 'Body' });
+		const toolbar = page.getByRole('toolbar', { name: /Body/ });
+		await body.click();
+		await body.pressSequentially('Read the terms');
+		await page.keyboard.press('Shift+Home');
+
+		await toolbar.getByRole('button', { name: 'Link to a file' }).click();
+		const picker = page.getByRole('dialog', { name: 'Choose a file' });
+		await picker.getByRole('searchbox').fill(word);
+		await picker.getByRole('button', { name: file.filename }).click();
+		await expect(body.getByRole('link', { name: 'Read the terms' })).toHaveAttribute('href', file.url);
+
+		await page.keyboard.press('End');
+		await page.keyboard.press('Enter');
+		await toolbar.getByRole('button', { name: 'Link to a file' }).click();
+		await picker.getByRole('searchbox').fill(word);
+		await picker.getByRole('button', { name: file.filename }).click();
+		await expect(body.getByRole('link', { name: file.filename })).toHaveAttribute('href', file.url);
+
+		await page.getByRole('button', { name: 'Save draft' }).click();
+		await expect(toast(page, 'Saved')).toBeVisible();
+		const doc = await api('GET', `/api/posts/${id}?draft=1`);
+		expect(JSON.stringify(doc.body)).toContain(`"href":"${file.url}"`);
+		await expect(api('DELETE', `/api/media/${file.id}`)).rejects.toThrow(/409/);
+	});
+
+	test('files dropped or pasted into the text are uploaded and put in', async ({ page, api }) => {
+		const word = unique('drop').split(' ')[1];
+		const { id } = await newPost(api);
+		await page.goto(`/posts/${id}`);
+		const body = page.getByRole('textbox', { name: 'Body' });
+		await body.click();
+		await body.pressSequentially('Notes.');
+
+		/** A drop or a paste of files on the editor, as a browser sends it. */
+		const give = (how: 'drop' | 'paste', files: { name: string; type: string; bytes: number[] }[]) =>
+			body.evaluate(
+				(element, { how, files }) => {
+					const data = new DataTransfer();
+					for (const file of files)
+						data.items.add(new File([new Uint8Array(file.bytes)], file.name, { type: file.type }));
+					const box = element.getBoundingClientRect();
+					const at = { clientX: box.left + 20, clientY: box.top + 20, bubbles: true, cancelable: true };
+					element.dispatchEvent(
+						how === 'drop'
+							? new DragEvent('drop', { ...at, dataTransfer: data })
+							: new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }),
+					);
+				},
+				{ how, files },
+			);
+
+		await give('drop', [
+			{ name: `${word}-photo.png`, type: 'image/png', bytes: [...png()] },
+			{ name: `${word}-notes.txt`, type: 'text/plain', bytes: [...Buffer.from('notes')] },
+		]);
+		const asked = page.getByRole('alertdialog', { name: 'Image' });
+		await expect(asked.getByText(`${word}-photo.png`)).toBeVisible();
+		await asked.getByLabel('Alt text').fill('A dropped photo');
+		await asked.getByRole('button', { name: 'Apply' }).click();
+		await expect(body.getByRole('img', { name: 'A dropped photo' })).toBeVisible();
+		await expect(body.getByRole('link', { name: `${word}-notes.txt` })).toBeVisible();
+
+		await give('paste', [{ name: `${word}-pasted.png`, type: 'image/png', bytes: [...png()] }]);
+		await expect(asked.getByText(`${word}-pasted.png`)).toBeVisible();
+		await asked.getByLabel('Alt text').fill('A pasted photo');
+		await asked.getByRole('button', { name: 'Apply' }).click();
+		await expect(body.getByRole('img', { name: 'A pasted photo' })).toBeVisible();
+
+		await page.getByRole('button', { name: 'Save draft' }).click();
+		await expect(toast(page, 'Saved')).toBeVisible();
+		const doc = await api('GET', `/api/posts/${id}?draft=1`);
+		const images = doc.body.content.filter((node: { type: string }) => node.type === 'image');
+		expect(images.map((node: { attrs: { alt: string } }) => node.attrs.alt).sort()).toEqual([
+			'A dropped photo',
+			'A pasted photo',
+		]);
+		// the three files are in the library, public
+		const { docs } = await api('GET', `/api/media?q=${word}`);
+		expect(docs.map((d: { filename: string; private: boolean }) => [d.filename, d.private]).sort()).toEqual([
+			[`${word}-notes.txt`, false],
+			[`${word}-pasted.png`, false],
+			[`${word}-photo.png`, false],
+		]);
+	});
 });
