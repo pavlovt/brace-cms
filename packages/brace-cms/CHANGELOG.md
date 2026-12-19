@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.51.1
+
+### Patch Changes
+
+- Fix two leaks in the API: `depth` filled in the draft of a public collection's entry for a caller who may not read its drafts, and the references of a shared entry listed the entries of sites the caller's role may not use.
+
 ## 0.51.0
 
 ### Minor Changes

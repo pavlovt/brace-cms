@@ -480,6 +480,20 @@ export function createApp({
 		p.type === 'key' &&
 		p.key.access === 'write' &&
 		(p.key.collections?.includes(collection.slug) ?? coveredByAll(collection));
+
+	/**
+	 * The view an entry reached through a relation is read in. A draft is for those who may read the drafts of its
+	 * collection, as `withCollection` asks for `?draft=1`, whatever the collection's read rule: everyone else gets the
+	 * published copy, which a public collection shows to all.
+	 */
+	const viewOf = async (p: Principal, collection: Collection, view: View): Promise<View> =>
+		view === 'draft' &&
+		(p.type === 'system' ||
+			(p.type === 'user' && userMay(p.user, collection.slug, 'read')) ||
+			keyCanWrite(p, collection)) &&
+		(await readRule(p, collection))
+			? 'draft'
+			: 'published';
 	// first: the others would take a renamed field for a new one
 	checkRenames(db, config);
 	syncSites(db, config);
@@ -1046,7 +1060,8 @@ export function createApp({
 		const rows: Fetched['rows'] = new Map();
 		const visible: Fetched['visible'] = new Map();
 		const wantedFiles = new Set<string>();
-		const readable = new Map<string, boolean>();
+		// the view each collection is shown in, null for one the caller can't read
+		const readable = new Map<string, View | null>();
 		let level = [
 			{
 				fields: select ? collection.fields.filter((f) => select.has(f.name)) : collection.fields,
@@ -1060,7 +1075,10 @@ export function createApp({
 					for (const id of uploadsIn(fields, doc)) wantedFiles.add(id);
 					for (const [to, id] of relationsIn(fields, doc)) {
 						if (rows.has(`${to}\n${id}`) || !bySlug.has(to)) continue;
-						if (!readable.has(to)) readable.set(to, await canRead(principal, bySlug.get(to)!));
+						if (!readable.has(to)) {
+							const target = bySlug.get(to)!;
+							readable.set(to, (await canRead(principal, target)) ? await viewOf(principal, target, view) : null);
+						}
 						if (readable.get(to)) wanted.set(to, (wanted.get(to) ?? new Set()).add(id));
 					}
 				}
@@ -1068,18 +1086,19 @@ export function createApp({
 			level = [];
 			for (const [to, ids] of wanted) {
 				const target = bySlug.get(to)!;
+				const shown = readable.get(to)!;
 				for (const id of ids) rows.set(`${to}\n${id}`, null);
 				for (const row of rowsByIds.all(to, JSON.stringify([...ids])) as unknown as Row[]) {
 					rows.set(`${to}\n${row.id}`, row);
 					// what `populate` goes on with: an entry of this site, in this view
 					if (
 						(perSite(target) && row.site !== principal.site) ||
-						(view === 'published' ? row.published : row.data) === null
+						(shown === 'published' ? row.published : row.data) === null
 					)
 						continue;
-					const shown = await hideFields(principal, target, toDoc(row, view));
-					visible.set(`${to}\n${row.id}`, shown);
-					level.push({ fields: target.fields, docs: [shown] });
+					const doc = await hideFields(principal, target, toDoc(row, shown));
+					visible.set(`${to}\n${row.id}`, doc);
+					level.push({ fields: target.fields, docs: [doc] });
 				}
 			}
 		}
@@ -1110,9 +1129,11 @@ export function createApp({
 			const row = got.rows.has(key) ? got.rows.get(key) : (getRow.get(to, id) as Row | undefined);
 			// an entry of another site isn't related to this one
 			if (row && perSite(target) && row.site !== principal.site) return null;
-			if (!row || (view === 'published' && row.published === null)) return null;
+			// a draft only for a caller who may read the drafts of the target
+			const shown = await viewOf(principal, target, view);
+			if (!row || (shown === 'published' && row.published === null)) return null;
 			// hidden fields go first, so what they point to is never looked up
-			const visible = got.visible.get(key) ?? (await hideFields(principal, target, toDoc(row, view)));
+			const visible = got.visible.get(key) ?? (await hideFields(principal, target, toDoc(row, shown)));
 			// the tag of an entry that is in the body, so a relation left out leaves none
 			seen?.add(entryTag(to, row.id));
 			return flatten(
@@ -3409,7 +3430,13 @@ export function createApp({
 		for (const reference of all) {
 			if (docs.length === maxLimit) break;
 			const source = bySlug.get(reference.collection)!;
-			if (perSite(source) && reference.row.site !== p.site) continue;
+			// the site comes from the request, and a shared collection doesn't check it: a role limited to some sites
+			// may not list what is in the others
+			if (
+				perSite(source) &&
+				(reference.row.site !== p.site || (p.type === 'user' && !roles.mayUseSite(p.user.role, p.site)))
+			)
+				continue;
 			const readable =
 				p.type === 'system' ||
 				(p.type === 'user' && userMay(p.user, source.slug, 'read', reference.row)) ||

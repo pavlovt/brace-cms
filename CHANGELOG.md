@@ -126,6 +126,8 @@ versions has a git tag or a GitHub release.
 - **Schema, API:** a request body with a key that every object has (`constructor`, `toString`) crashed the validation with a 500. It is now refused as an unknown field with a 400.
 - **API:** shop fixes from the review. A stock write that kept conflicting no longer makes the order without taking the stock; Stripe tries again. Delayed payments (SEPA and similar) keep their stock for up to 14 days instead of 35 minutes. A paid session whose id was not saved is found by its own checkout id, and a refund that arrives before its order is retried. A stock change no longer moves a product's `publishedAt` or adds a publish version, a guest's address and browser are not kept in the audit log, and a variant that was deleted before payment is noted on the order.
 - **API:** a visitor's data export no longer includes an order whose published copy names another visitor.
+- **API:** `depth` no longer fills in the draft of an entry in a public collection for a caller who may not read that collection's drafts (a role or write key that can read the posts but not the authors, with `?draft=1`). The caller gets the published copy, or nothing for an entry never published. It applies to single entries, lists and the MCP tools that use them.
+- **API:** `GET /api/:collection/:id/references` of a shared entry no longer lists the entries of a site that the caller's role may not use, which `?site=` could ask for.
 
 ### Docs
 

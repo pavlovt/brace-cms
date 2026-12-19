@@ -1123,3 +1123,197 @@ describe("a product's files to download", () => {
 		rmSync(dir, { recursive: true, force: true });
 	});
 });
+
+describe('a draft of a public collection, reached through a relation', () => {
+	// `depth` fills in the entries a relation points to, in the view of the request. A draft is for those who may
+	// read the drafts of that collection, so a caller who can't read them there gets the published copy, or nothing.
+	const DRAFT = 'zq-draft-only-name';
+	const EDIT = 'zq-edited-draft-name';
+	const drafts = defineConfig({
+		roles: {
+			blogger: { collections: { posts: ['read', 'update'] } },
+			curator: { collections: { posts: ['read'], authors: ['read'] } },
+		},
+		collections: [
+			{
+				slug: 'authors',
+				useAsTitle: 'name',
+				access: { read: 'public' },
+				fields: [{ name: 'name', type: 'text', required: true }],
+			},
+			{
+				slug: 'posts',
+				useAsTitle: 'title',
+				fields: [
+					{ name: 'title', type: 'text', required: true },
+					{ name: 'author', type: 'relation', to: 'authors' },
+				],
+			},
+		],
+	});
+	const draftApp = createApp({ config: drafts, db: openDb(':memory:') });
+	const call = (method: string, path: string, body?: unknown, as?: string) =>
+		draftApp.request(path, {
+			method,
+			headers: {
+				...(body === undefined ? {} : { 'content-type': 'application/json' }),
+				...(as ? { authorization: `Bearer ${as}` } : {}),
+			},
+			body: body === undefined ? undefined : JSON.stringify(body),
+		});
+	const json = async (res: Response) => {
+		const text = await res.text();
+		expect(res.status, text).toBeLessThan(300);
+		return JSON.parse(text);
+	};
+	const joined = async (admin: string, role: string) => {
+		const invite = await json(await call('POST', '/api/users/invites', { email: `${role}@example.com`, role }, admin));
+		return (await json(await call('POST', `/api/auth/invite/${invite.token}`, { password: 'long enough' })))
+			.token as string;
+	};
+	const keyFor = async (admin: string, collections: string[]) =>
+		(await json(await call('POST', '/api/keys', { name: collections.join('-'), access: 'write', collections }, admin)))
+			.key;
+
+	let admin: string;
+	let unpublished: string; // an author that was never published
+	let edited: string; // an author whose published copy differs from the draft
+	let withUnpublished: string; // posts that point to them
+	let withEdited: string;
+	let callers: Record<string, string>;
+
+	beforeAll(async () => {
+		admin = (
+			await json(await call('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' }))
+		).token;
+		const make = async (slug: string, body: unknown, publish = false) =>
+			(await json(await call('POST', `/api/${slug}${publish ? '?publish=1' : ''}`, body, admin))).id as string;
+		unpublished = await make('authors', { name: DRAFT });
+		edited = await make('authors', { name: 'Published name' }, true);
+		await json(await call('PATCH', `/api/authors/${edited}`, { name: EDIT }, admin));
+		withUnpublished = await make('posts', { title: 'one', author: unpublished }, true);
+		withEdited = await make('posts', { title: 'two', author: edited }, true);
+		callers = {
+			blogger: await joined(admin, 'blogger'),
+			scopedKey: await keyFor(admin, ['posts']),
+		};
+	});
+
+	// the one thing that must not reach a caller without draft rights on the authors
+	const paths = [
+		(id: string) => `/api/posts/${id}?draft=1&depth=1`,
+		(id: string) => `/api/posts/${id}?draft=1&depth=3`,
+		() => '/api/posts?draft=1&depth=1',
+		() => '/api/posts?draft=1&depth=2&limit=1',
+	];
+
+	it.each(['blogger', 'scopedKey'])(
+		'is not returned to %s, who may read the posts but not the drafts of the authors',
+		async (who) => {
+			// the draft itself is refused to them
+			expect((await call('GET', `/api/authors/${unpublished}?draft=1`, undefined, callers[who])).status).toBe(403);
+			for (const path of paths) {
+				for (const id of [withUnpublished, withEdited]) {
+					const res = await call('GET', path(id), undefined, callers[who]);
+					const body = await res.text();
+					expect(res.status, body).toBe(200);
+					expect(body, path(id)).not.toContain(DRAFT);
+					expect(body, path(id)).not.toContain(EDIT);
+				}
+			}
+			// what is live of an author is still filled in, and an author never published is not there
+			const one = await json(await call('GET', `/api/posts/${withEdited}?draft=1&depth=1`, undefined, callers[who]));
+			expect(one.author).toMatchObject({ id: edited, name: 'Published name' });
+			const none = await json(
+				await call('GET', `/api/posts/${withUnpublished}?draft=1&depth=1`, undefined, callers[who]),
+			);
+			expect(none.author).toBeNull();
+		},
+	);
+
+	it('is still returned to a caller who may read the drafts of the authors', async () => {
+		const curator = await joined(admin, 'curator');
+		const both = await keyFor(admin, ['posts', 'authors']);
+		for (const as of [admin, curator, both]) {
+			const res = await json(await call('GET', `/api/posts/${withUnpublished}?draft=1&depth=1`, undefined, as));
+			expect(res.author).toMatchObject({ id: unpublished, name: DRAFT });
+			const list = await json(await call('GET', '/api/posts?draft=1&depth=1', undefined, as));
+			expect(JSON.stringify(list)).toContain(EDIT);
+		}
+	});
+
+	it('is not part of what anyone gets without ?draft=1', async () => {
+		for (const as of [undefined, callers.blogger, callers.scopedKey, admin]) {
+			const res = await call('GET', `/api/posts/${withEdited}?depth=1`, undefined, as);
+			if (res.status !== 200) continue;
+			const body = await res.text();
+			expect(body).not.toContain(DRAFT);
+			expect(body).not.toContain(EDIT);
+		}
+	});
+});
+
+describe('the entries that point to a shared entry, for a role limited to a site', () => {
+	const TITLE = 'zq-site-b-title';
+	const sited = defineConfig({
+		sites: [{ name: 'a' }, { name: 'b' }],
+		roles: { 'only-a': { collections: { pages: ['read'], authors: ['read'] }, sites: ['a'] } },
+		collections: [
+			{ slug: 'authors', shared: true, useAsTitle: 'name', fields: [{ name: 'name', type: 'text' }] },
+			{
+				slug: 'pages',
+				useAsTitle: 'title',
+				fields: [
+					{ name: 'title', type: 'text' },
+					{ name: 'author', type: 'relation', to: 'authors' },
+				],
+			},
+		],
+	});
+	const siteApp = createApp({ config: sited, db: openDb(':memory:') });
+	const call = (method: string, path: string, body?: unknown, as?: string) =>
+		siteApp.request(path, {
+			method,
+			headers: {
+				...(body === undefined ? {} : { 'content-type': 'application/json' }),
+				...(as ? { authorization: `Bearer ${as}` } : {}),
+			},
+			body: body === undefined ? undefined : JSON.stringify(body),
+		});
+
+	it('lists nothing of a site the role may not use, and the entries of one it may', async () => {
+		const admin = (
+			(await (
+				await call('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })
+			).json()) as {
+				token: string;
+			}
+		).token;
+		const made = async (path: string, body: unknown) =>
+			((await (await call('POST', path, body, admin)).json()) as { id: string }).id;
+		const author = await made('/api/authors', { name: 'Ana' });
+		const onA = await made('/api/pages?site=a', { title: 'on a', author });
+		const onB = await made('/api/pages?site=b', { title: TITLE, author });
+		const invite = (await (
+			await call('POST', '/api/users/invites', { email: 'a@example.com', role: 'only-a' }, admin)
+		).json()) as {
+			token: string;
+		};
+		const joined = await call('POST', `/api/auth/invite/${invite.token}`, { password: 'long enough' });
+		const sam = ((await joined.json()) as { token: string }).token;
+
+		// the page of site b is refused to this role, and so are the titles of the pages that point to the author
+		expect((await call('GET', `/api/pages/${onB}?site=b`, undefined, sam)).status).toBe(403);
+		const res = await call('GET', `/api/authors/${author}/references?site=b`, undefined, sam);
+		const body = await res.text();
+		expect(body).not.toContain(TITLE);
+		expect(body).not.toContain(onB);
+		expect(res.status === 403 || JSON.parse(body).docs.length === 0).toBe(true);
+
+		// its own site is listed, and an admin, who may use every site, sees site b
+		const own = await (await call('GET', `/api/authors/${author}/references?site=a`, undefined, sam)).json();
+		expect(own.docs.map((d: { id: string }) => d.id)).toEqual([onA]);
+		const all = await (await call('GET', `/api/authors/${author}/references?site=b`, undefined, admin)).json();
+		expect(all.docs.map((d: { id: string }) => d.id)).toEqual([onB]);
+	});
+});
