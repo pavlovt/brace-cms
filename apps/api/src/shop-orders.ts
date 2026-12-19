@@ -174,6 +174,7 @@ export function createShopOrders(
 		mayRestock,
 		siteOf,
 		visible,
+		downloads,
 		stripeFetch = fetch,
 	}: {
 		products: Collection;
@@ -193,6 +194,11 @@ export function createShopOrders(
 		siteOf: (c: Context) => string | null;
 		/** The order without the fields the caller may not read, by the orders collection's field rules. */
 		visible: (c: Context, doc: Doc) => Promise<Doc>;
+		/**
+		 * For a shop whose products have files to download: the files the order gives its buyer now, with links that
+		 * open them for a while; none once it is refunded or cancelled.
+		 */
+		downloads?: (order: string) => unknown[];
 		/** How Stripe is called; for tests. */
 		stripeFetch?: typeof fetch;
 	},
@@ -705,8 +711,12 @@ export function createShopOrders(
 		const docs = [];
 		for (const row of shown) {
 			const doc: Doc = { ...(JSON.parse(row.published) as Doc), id: row.id, createdAt: row.created_at };
-			// a field an owner ruled out for visitors stays out of this list too
-			docs.push(forVisitor(doc, await visible(c, doc), row.id, row.created_at));
+			// a field an owner ruled out for visitors stays out of this list too. The files of what they bought are
+			// theirs whatever the products' own rules say: the purchase decides
+			docs.push({
+				...forVisitor(doc, await visible(c, doc), row.id, row.created_at),
+				...(downloads ? { downloads: downloads(row.id) } : {}),
+			});
 		}
 		const last = shown.at(-1);
 		const next =

@@ -20,6 +20,9 @@ import type { AccessArgs, Collection, CollectionAccess, Config, Field } from './
  * - `shipping`: ask for a shipping address, in these countries (two capital letters, such as `DE`).
  * - `maxPerCustomer`: how many of one product or variant whose stock is counted one customer (an address, or a
  *   signed-in visitor) may hold in their open checkouts at once. Default: 10.
+ * - `downloads`: for products with files to download (`productFields({ downloads: true })`): `days`, how long the
+ *   links in the confirmation email work (default 7), and `times`, how often an order may download each file
+ *   (default 10).
  */
 export interface ShopConfig {
 	products: string;
@@ -33,7 +36,11 @@ export interface ShopConfig {
 	tax?: boolean;
 	shipping?: { countries: string[] };
 	maxPerCustomer?: number;
+	downloads?: { days?: number; times?: number };
 }
+
+/** How long an emailed download link works, and how often an order may download each file, unless `shop.downloads` says. */
+export const shopDownloadDefaults = { days: 7, times: 10 };
 
 /** The states of an order, in the order they usually come. */
 export const orderStates = ['paid', 'fulfilled', 'refunded', 'cancelled'] as const;
@@ -62,10 +69,24 @@ const wholeNumber = (value: unknown) =>
  * - `stock`: a whole number, 0 or more. Empty means not counted, as many as you like.
  * - `variants`: rows of `name`, `sku`, `price` (empty: the product's price) and `stock` (empty: not counted), such as
  *   sizes or colours.
+ * - `downloads`, with `downloads: true`: the files a buyer gets, private ones. Only signed-in users read the field
+ *   (anyone else would be given the files without paying); an order that is paid or fulfilled gives links to them.
  * `currency` fixes the currency of the prices, so the admin asks for the amount only.
  */
-export function productFields(options: { currency?: string } = {}): Field[] {
+export function productFields(options: { currency?: string; downloads?: boolean } = {}): Field[] {
 	const currency = options.currency === undefined ? {} : { currency: options.currency };
+	const downloads: Field[] = options.downloads
+		? [
+				{
+					name: 'downloads',
+					label: 'Downloads',
+					type: 'upload',
+					many: true,
+					private: true,
+					access: { read: ({ user }) => user !== null },
+				},
+			]
+		: [];
 	return [
 		{ name: 'price', label: 'Price', type: 'money', required: true, min: 0, ...currency },
 		{ name: 'sku', label: 'SKU', type: 'text', unique: true, maxLength: 100 },
@@ -82,6 +103,7 @@ export function productFields(options: { currency?: string } = {}): Field[] {
 				{ name: 'stock', label: 'Stock', type: 'number', min: 0, validate: wholeNumber },
 			],
 		},
+		...downloads,
 	];
 }
 
@@ -187,6 +209,7 @@ export function checkShop(config: Pick<Config, 'shop' | 'collections' | 'email' 
 		'tax',
 		'shipping',
 		'maxPerCustomer',
+		'downloads',
 	];
 	for (const key of Object.keys(shop)) {
 		if (!known.includes(key)) throw new Error(`shop: unknown option "${key}"; use ${known.join(', ')}`);
@@ -332,6 +355,33 @@ export function checkShop(config: Pick<Config, 'shop' | 'collections' | 'email' 
 				throw new Error(
 					`shop: products collection "${products.slug}", field "variants": "price" is in ${inRow.currency}, but shop.currency is ${currency}`,
 				);
+		}
+	}
+
+	// the files a buyer gets: private, and read by staff alone, or `depth` would give them to every signed-in reader
+	const downloads = field(products, 'downloads');
+	if (downloads) {
+		const at = `shop: products collection "${products.slug}", field "downloads"`;
+		if (downloads.type !== 'upload' || !downloads.many || downloads.private !== true)
+			throw new Error(`${at} must be an upload field with many: true and private: true`);
+		if (downloads.localized) throw new Error(`${at} can't be localized`);
+		if (typeof downloads.access?.read !== 'function')
+			throw new Error(
+				`${at} needs an access.read rule, such as ({ user }) => user !== null: without one, everyone who is signed in and reads a product is given its files`,
+			);
+	}
+	if (shop.downloads !== undefined) {
+		if (!isPlain(shop.downloads)) throw new Error('shop.downloads must be an object, such as { days: 7, times: 10 }');
+		if (!downloads)
+			throw new Error(
+				`shop.downloads: products collection "${products.slug}" has no "downloads" field; use productFields({ downloads: true })`,
+			);
+		for (const [key, value] of Object.entries(shop.downloads)) {
+			const most = key === 'days' ? 365 : 1000;
+			if (key !== 'days' && key !== 'times')
+				throw new Error(`shop.downloads: unknown option "${key}"; use days and times`);
+			if (value !== undefined && (!Number.isInteger(value) || (value as number) < 1 || (value as number) > most))
+				throw new Error(`shop.downloads.${key} must be a whole number from 1 to ${most}`);
 		}
 	}
 

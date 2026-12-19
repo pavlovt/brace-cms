@@ -93,6 +93,7 @@ import { createTokens } from './tokens.ts';
 import { createVisitors, visitorPrefix, visitorRealm, type Visitor } from './visitors.ts';
 import { createForms } from './forms.ts';
 import { createShop } from './shop.ts';
+import { createDownloads } from './downloads.ts';
 import { createShopOrders } from './shop-orders.ts';
 import { createShopPrivacy } from './shop-privacy.ts';
 import { createShopWebhook, type ShopEntries } from './shop-webhook.ts';
@@ -489,6 +490,14 @@ export function createApp({
 	// after the migrations above, which rewrite entries; a change they make also changes what is indexed
 	syncSearch(db, config);
 	syncReferences(db, config);
+	// the shop's digital downloads: which files an order gives, and how often
+	const downloads = config.shop
+		? createDownloads(db, {
+				shop: config.shop,
+				products: bySlug.get(config.shop.products)!,
+				orders: bySlug.get(config.shop.orders)!,
+			})
+		: undefined;
 	const media = createMedia(db, {
 		uploadsDir,
 		maxSize: config.media?.maxSize,
@@ -498,7 +507,32 @@ export function createApp({
 		usedBy: (c, id) => filesUsedIn(c as unknown as Context<Env>, id),
 		mayManage: (c) => mayManageMedia((c as unknown as Context<Env>).get('principal')),
 		now,
+		grant: downloads?.grant,
 	});
+	/**
+	 * The files an order gives its buyer now, each with a link that asks the order again when it is opened. The
+	 * link stops working at `expires` (seconds), or within two hours.
+	 */
+	const orderFiles = (order: string, expires?: number) => {
+		const ids = downloads?.filesOf(order) ?? [];
+		const found = media.findMany(ids);
+		return ids.flatMap((id) => {
+			const file = found.get(id);
+			if (!file) return [];
+			const url = media.link(file, { order, expires });
+			const until = Number(new URLSearchParams(url.split('?')[1] ?? '').get('expires'));
+			return [
+				{
+					filename: file.filename,
+					mimeType: file.mimeType,
+					size: file.size,
+					url,
+					expiresAt: until ? new Date(until * 1000).toISOString() : null,
+					remaining: downloads!.left(order, id),
+				},
+			];
+		});
+	};
 	const versions = createVersions(db, config.versions);
 	versions.purge();
 	const webhooks = createWebhooks(db, {
@@ -2384,6 +2418,13 @@ export function createApp({
 			now,
 			mail,
 			entries: shopEntries,
+			// the links in the confirmation: absolute, so they need the server's public address, and good for days
+			downloads: (order) => {
+				const base = (settingOf?.('siteUrl') ?? config.url)?.replace(/\/+$/, '');
+				if (!base || !downloads) return [];
+				const until = Math.floor(now() / 1000) + downloads.days * 86_400;
+				return orderFiles(order, until).map((file) => ({ ...file, url: base + file.url }));
+			},
 		});
 		app.route('/api/shop', webhook.routes);
 		// an admin's refund and cancel, and a visitor's own orders
@@ -2419,6 +2460,7 @@ export function createApp({
 			},
 			siteOf: (c) => (perSite(orders) ? (c.get('principal') as Principal).site : null),
 			visible: (c, doc) => hideFields(c.get('principal') as Principal, orders, doc),
+			downloads: downloads?.sells ? (order) => orderFiles(order) : undefined,
 			stripeFetch,
 		});
 		app.route('/api/shop', shopOrders.routes);

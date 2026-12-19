@@ -79,6 +79,7 @@ export default defineConfig({
 | `confirmation` | Email the customer a confirmation. Default: yes when `email` is in the config. `true` needs `email`. |
 | `tax` | Let Stripe Tax add tax. Default: false. |
 | `shipping` | `{ countries: ['DE', 'FR'] }`: ask for a shipping address in these countries (two capital letters). |
+| `downloads` | `{ days, times }` for products with files to download: how long the emailed links work (7 days) and how often an order may download each file (10). See [Digital downloads](#digital-downloads). |
 | `maxPerCustomer` | How many of one product or variant whose stock is counted one customer may hold in their open checkouts at once: a whole number from 1 to 10000. Default: 10. See [Limits on strangers](#answers). |
 
 `defineConfig` stops with a message that names the problem when the shop does not fit: the collections do not
@@ -112,6 +113,8 @@ config diff`: whether they are set, never their value.
 | `variants` | rows of `name`, `sku`, `price`, `stock` | Sizes or colours. A variant without a `price` costs the product's price, and one without `stock` is not counted. |
 
 `productFields({ currency: 'EUR' })` fixes the currency of every price, so the admin asks for the amount only.
+`productFields({ downloads: true })` adds `downloads`, the files a buyer gets: see
+[Digital downloads](#digital-downloads).
 The shop checks that `price` is a required `money` field, in `shop.currency` when it has a fixed one, that `sku`
 is text, that `stock` is a number with `min: 0`, and that `variants`, when there, is an array with a text `name`.
 Prices are read from the database when the customer pays, never from the request. A price of 0 or less can't be
@@ -313,7 +316,70 @@ next page.
 Never the email, name, address, payment, checkout, visitor or note. This passes the orders collection's read rule,
 which is for admins, on purpose; a field rule (`access.read`) you put on one of these fields still applies, and a
 field it keeps from the visitor is left out. Without a token it is `401`; users and API keys get `403`, as they read
-orders through `/api/<orders>` by its rules.
+orders through `/api/<orders>` by its rules. When the products have files to download, each order also has
+`downloads`, the links to its files, see [Digital downloads](#digital-downloads); it is empty for an order that
+gives none.
+
+## Digital downloads
+
+A product can come with files: an e-book, a preset pack, a licence. The buyer gets links to them once the order is
+paid, and nobody else does.
+
+```ts
+fields: [
+	{ name: 'title', type: 'text', required: true },
+	...productFields({ currency: 'EUR', downloads: true }),
+],
+```
+
+`downloads: true` adds a `downloads` field to the product: several [private files](media.md#private-files), picked
+or dropped in the admin like any attachment. That is all the setup there is. The limits can be changed in `shop`:
+
+| `shop.downloads` | | Default |
+|---|---|---|
+| `days` | How long the links in the confirmation email work. 1 to 365. | 7 |
+| `times` | How often one order may download each file. 1 to 1000. | 10 |
+
+**Where the buyer gets the links.**
+
+- [`GET /api/shop/orders`](#a-visitors-orders) lists `downloads` with each order of a signed-in visitor:
+  `{ filename, mimeType, size, url, expiresAt, remaining }`. The `url` is a path on the CMS's own address and works
+  for one to two hours; ask for the list again for fresh ones. Show them on the customer's account page.
+- The [confirmation email](#emails) lists the files with full links that work for `days` days, when the server
+  knows its own address (`url` in the config). This is how a guest, who has no account, gets their files: without
+  `email` and `url` in the config a guest has no way to them.
+
+```js
+const { docs } = await cms.request('/api/shop/orders'); // with the visitor's token
+for (const file of docs[0].downloads) {
+	// <a href={CMS_URL + file.url} download>{file.filename}</a>, file.remaining downloads left
+}
+```
+
+**What a link opens.** A link is signed for one file and one order, and the order is asked every time it is
+opened:
+
+- The order must be `paid` or `fulfilled`. A full refund or a cancel takes the files back at once, also from links
+  that were already sent: they answer `404`. A partial refund leaves them.
+- The file must be in the product's `downloads` now. The files are the product's current ones, not copies made at
+  the sale: publish a corrected edition and past buyers get it; take a file out and past buyers lose it. A product
+  that is no longer published still gives its files to those who bought it, and a file that a product gives can't
+  be deleted from the library.
+- Each download is counted for the order and the file. After `times` downloads the answer is `410` with
+  `{ "error": "used_up" }`. A `HEAD` request is not counted.
+
+**Who else can read the field.** Nobody but your users. `downloads` has a read rule (`({ user }) => user !== null`),
+so the public product API, visitors and API keys never see it, with or without `depth`. `defineConfig` refuses a
+`downloads` field that isn't private, isn't a list (`many`), is localized or has no read rule of its own, since
+without one every signed-in reader of a product would be given its files.
+
+**Good to know.**
+
+- A link works for whoever has it, so a buyer can pass it on; `times` is what limits that.
+- Some mail servers open every link in a mail to scan it, which uses up a download. Keep `times` above 1.
+- The download count is kept for the order, not for the buyer, and there is no page for it in the admin yet. To
+  give a buyer more downloads, raise `times`.
+- Files are sent whole, from the CMS: fine for documents, archives and music, not for many gigabytes.
 
 ## Checkout
 
@@ -534,7 +600,8 @@ fails and undoes the order, the checkout is put back as it was and the answer is
 With `email` in the config, every new order sends:
 
 - **A confirmation to the customer**, unless `shop.confirmation` is `false`: the lines with their amounts, shipping,
-  tax and the total. Nothing the customer typed (a name, an address) goes into it.
+  tax and the total, and the links to the order's [downloads](#digital-downloads) when it has any and `url` is in
+  the config. Nothing the customer typed (a name, an address) goes into it.
 - **A notice to `shop.notify`**: the order's id, the customer's email (as `Reply-To`) and name, where to ship, the
   lines, the total, and anything the order needs a look for.
 

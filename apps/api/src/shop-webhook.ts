@@ -178,6 +178,7 @@ export function createShopWebhook(
 		now,
 		entries,
 		mail,
+		downloads,
 	}: {
 		shop: ShopConfig;
 		products: Collection;
@@ -190,6 +191,8 @@ export function createShopWebhook(
 		entries: ShopEntries;
 		/** Sends an email when `email` is in the config, and does nothing otherwise. */
 		mail: (message: Omit<Message, 'from'>, about: string) => void;
+		/** The files a paid order gives its buyer, with full links for the confirmation; none without a public address. */
+		downloads?: (order: string) => { filename: string; url: string; expiresAt: string | null }[];
 	},
 ) {
 	const iso = (ms: number) => new Date(ms).toISOString();
@@ -514,15 +517,21 @@ export function createShopWebhook(
 			`Total: ${amount(built.data.total)}`,
 		].join('\n');
 		// nothing the customer typed goes into it, so the shop's mail can't carry a stranger's words to anyone
-		if (shop.confirmation !== false && built.email)
+		if (shop.confirmation !== false && built.email) {
+			const files = downloads?.(order.id) ?? [];
+			const until = files[0]?.expiresAt?.slice(0, 10);
+			const links = files.length
+				? `\n\nYour downloads${until ? ` (the links work until ${until})` : ''}:\n${files.map((file) => `${file.filename}: ${file.url}`).join('\n')}`
+				: '';
 			mail(
 				{
 					to: [built.email],
 					subject: 'Your order',
-					text: `Thank you for your order.\n\n${summary}\n\nOrder ${order.id}\n`,
+					text: `Thank you for your order.\n\n${summary}${links}\n\nOrder ${order.id}\n`,
 				},
 				'shop',
 			);
+		}
 		if (shop.notify?.length) {
 			const address = isObject(built.data.shippingAddress) ? built.data.shippingAddress : undefined;
 			const where = address

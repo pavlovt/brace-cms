@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.51.0
+
+### Minor Changes
+
+- Shop: digital downloads. `productFields({ downloads: true })` adds private files to a product; a paid order gives its buyer links to them in `GET /api/shop/orders` and in the confirmation email, a refund or cancel takes them back, and `shop.downloads` sets how long emailed links work (`days`) and how often an order may download a file (`times`).
+
 ## 0.50.0
 
 ### Minor Changes

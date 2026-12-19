@@ -981,3 +981,145 @@ describe('a private file in an entry', () => {
 		rmSync(dir, { recursive: true, force: true });
 	});
 });
+
+describe("a product's files to download", () => {
+	// The shop gives the files in a product's `downloads` to the orders that bought it, through GET /api/shop/orders.
+	// The field is read by staff alone, so no reader of the products is given a link, and an order gives links only to
+	// the visitor it belongs to.
+	it('reach the buyer through their order, and nobody through the products or an order of someone else', async () => {
+		const dir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
+		const sent: string[] = [];
+		const shopApp = createApp({
+			config: defineConfig({
+				email: { from: 'shop@example.test', smtp: { host: 'smtp.example.test', port: 587 } },
+				visitors: { links: { verify: 'https://e.test/v?t={token}', reset: 'https://e.test/r?t={token}' } },
+				collections: [
+					{
+						slug: 'products',
+						useAsTitle: 'title',
+						access: { read: 'public' },
+						fields: [
+							{ name: 'title', type: 'text', required: true },
+							...productFields({ currency: 'EUR', downloads: true }),
+						],
+					},
+					ordersCollection({ currency: 'EUR' }),
+				],
+				shop: {
+					products: 'products',
+					orders: 'orders',
+					currency: 'EUR',
+					successUrl: 'https://example.com/thanks',
+					cancelUrl: 'https://example.com/cart',
+				},
+			}),
+			db: openDb(':memory:'),
+			uploadsDir: dir,
+			env: { STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: 'whsec_x' },
+			sendEmail: async (_smtp, message) => void sent.push(message.text),
+		});
+		const call = async (method: string, path: string, body?: unknown, as?: string) =>
+			shopApp.request(path, {
+				method,
+				headers: { 'content-type': 'application/json', ...(as ? { authorization: `Bearer ${as}` } : {}) },
+				body: body === undefined ? undefined : JSON.stringify(body),
+			});
+		const json = async (res: Response) => (await res.json()) as Record<string, any>;
+		const admin = (
+			await json(await call('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' }))
+		).token as string;
+		const visitor = async (email: string) => {
+			await call('POST', '/api/visitors/signup', { email, password: 'visitor-pass-1', profile: {} });
+			await new Promise((resolve) => setImmediate(resolve));
+			await call('POST', '/api/visitors/verify/confirm', {
+				token: decodeURIComponent(sent.at(-1)?.match(/t=([\w%-]+)/)?.[1] ?? ''),
+			});
+			const { token } = await json(await call('POST', '/api/visitors/login', { email, password: 'visitor-pass-1' }));
+			return { token: token as string, id: (await json(await call('GET', '/api/visitors/me', undefined, token))).id };
+		};
+		const buyer = await visitor('buyer@example.test');
+		const stranger = await visitor('stranger@example.test');
+		const key = (await json(await call('POST', '/api/keys', { name: 'site', access: 'read' }, admin))).key as string;
+		const form = new FormData();
+		form.set('file', new File([SECRET], 'book.txt', { type: 'text/plain' }));
+		form.set('private', '1');
+		const file = await json(
+			await shopApp.request('/api/media', {
+				method: 'POST',
+				body: form,
+				headers: { authorization: `Bearer ${admin}` },
+			}),
+		);
+		const eur = (amount: number) => ({ amount, currency: 'EUR' });
+		const product = await json(
+			await call('POST', '/api/products?publish=1', { title: 'E-book', price: eur(900), downloads: [file.id] }, admin),
+		);
+		const orderOf = async (visitorId: string, checkout: string) => {
+			const res = await call(
+				'POST',
+				'/api/orders?publish=1',
+				{
+					state: 'paid',
+					checkout,
+					email: 'someone@example.test',
+					visitor: visitorId,
+					lines: [{ product: product.id, title: 'E-book', quantity: 1, unit: eur(900), total: eur(900) }],
+					total: eur(900),
+					refunded: eur(0),
+				},
+				admin,
+			);
+			expect(res.status).toBe(201);
+			return (await json(res)).id as string;
+		};
+		const bought = await orderOf(buyer.id, 'cs_test_1');
+
+		// the products: the field is not there for anyone who is not staff, whatever they ask for
+		for (const as of [undefined, buyer.token, stranger.token, key]) {
+			for (const path of [
+				`/api/products/${product.id}`,
+				`/api/products/${product.id}?depth=2`,
+				'/api/products?depth=1',
+				'/api/products?select=downloads&depth=1',
+				`/api/products?where[downloads][eq]=${file.id}`,
+				'/api/products?sort=downloads',
+				`/api/products/${product.id}/versions`,
+			]) {
+				const body = await (await call('GET', path, undefined, as)).text();
+				expect(body, path).not.toContain('sig=');
+				expect(body, path).not.toContain(file.id);
+			}
+		}
+
+		// the orders: the buyer's own holds the link, and it opens the file
+		const mine = await json(await call('GET', '/api/shop/orders', undefined, buyer.token));
+		expect(mine.docs.map((d: { id: string }) => d.id)).toEqual([bought]);
+		const [link] = mine.docs[0].downloads;
+		expect(link.url).toContain(`&order=${bought}`);
+		const served = await shopApp.request(link.url);
+		expect(served.status).toBe(200);
+		expect(await served.text()).toBe(SECRET);
+		// someone else's list holds no order and no link, and neither does a caller who is not a visitor
+		const theirs = await (await call('GET', '/api/shop/orders', undefined, stranger.token)).text();
+		expect(JSON.parse(theirs).docs).toEqual([]);
+		for (const as of [undefined, key, admin]) {
+			const res = await call('GET', '/api/shop/orders', undefined, as);
+			expect(res.status).not.toBe(200);
+			expect(await res.text()).not.toContain('sig=');
+		}
+		// the link is of the buyer's order: the same file under the order of another, or under no order, is refused
+		const other = await orderOf(stranger.id, 'cs_test_2');
+		await call('PATCH', `/api/orders/${other}?publish=1`, { state: 'cancelled' }, admin);
+		expect(JSON.stringify(await json(await call('GET', '/api/shop/orders', undefined, stranger.token)))).not.toContain(
+			'sig=',
+		);
+		expect((await shopApp.request(link.url.replace(bought, other))).status).toBe(404);
+		expect((await shopApp.request(link.url.replace(/&order=.*$/, ''))).status).toBe(404);
+		// the buyer's data export describes the order, and holds no link
+		const exported = await (await call('GET', '/api/visitors/me/export', undefined, buyer.token)).text();
+		expect(exported).toContain(bought);
+		expect(exported).not.toContain('sig=');
+		shopApp.close();
+		rmSync(dir, { recursive: true, force: true });
+	});
+});

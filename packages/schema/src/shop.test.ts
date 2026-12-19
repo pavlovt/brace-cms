@@ -389,3 +389,64 @@ describe('shop in the config', () => {
 		});
 	});
 });
+
+describe('digital downloads', () => {
+	const sold = (change: (f: Field) => Field = (f) => f) =>
+		products(productFields({ downloads: true }).map((f) => (f.name === 'downloads' ? change(f) : f)));
+	const withDownloads = (fields: Collection, downloads?: unknown) =>
+		defineConfig({
+			collections: [fields, ordersCollection()],
+			shop: shop(downloads === undefined ? {} : { downloads }),
+		});
+
+	it('adds a field of private files that only signed-in users read', () => {
+		expect(productFields().map((f) => f.name)).not.toContain('downloads');
+		const field = productFields({ downloads: true }).at(-1);
+		expect(field).toMatchObject({ name: 'downloads', type: 'upload', many: true, private: true });
+		const read = field?.access?.read;
+		expect(typeof read).toBe('function');
+		if (typeof read !== 'function') return;
+		expect(read({ user: null } as never)).toBe(false);
+		expect(read({ user: { id: 'u1', role: 'editor' } } as never)).toBe(true);
+	});
+
+	it('takes days and times, within limits, only with the field', () => {
+		expect(() => withDownloads(sold())).not.toThrow();
+		expect(() => withDownloads(sold(), { days: 30, times: 3 })).not.toThrow();
+		expect(() => withDownloads(sold(), {})).not.toThrow();
+		expect(() => withDownloads(products(), { days: 30 })).toThrow('has no "downloads" field');
+		expect(() => withDownloads(sold(), 7)).toThrow('shop.downloads must be an object');
+		expect(() => withDownloads(sold(), { hours: 2 })).toThrow('unknown option "hours"');
+		for (const days of [0, -1, 1.5, 366, '7', null])
+			expect(() => withDownloads(sold(), { days }), String(days)).toThrow(
+				'shop.downloads.days must be a whole number from 1 to 365',
+			);
+		for (const times of [0, 2.5, 1001, Number.POSITIVE_INFINITY])
+			expect(() => withDownloads(sold(), { times }), String(times)).toThrow(
+				'shop.downloads.times must be a whole number from 1 to 1000',
+			);
+	});
+
+	it('refuses a downloads field that would give the files away', () => {
+		const at = 'field "downloads"';
+		expect(() => withDownloads(sold((f) => ({ ...f, private: undefined }) as Field))).toThrow(
+			`${at} must be an upload field with many: true and private: true`,
+		);
+		expect(() => withDownloads(sold((f) => ({ ...f, many: false }) as Field))).toThrow(`${at} must be an upload field`);
+		expect(() => withDownloads(sold(() => ({ name: 'downloads', type: 'text' })))).toThrow(
+			`${at} must be an upload field`,
+		);
+		expect(() =>
+			defineConfig({
+				localization: { locales: ['en', 'bg'] },
+				collections: [sold((f) => ({ ...f, localized: true })), ordersCollection()],
+				shop: shop(),
+			}),
+		).toThrow(`${at} can't be localized`);
+		// without a rule of its own, `depth` would hand the files to every signed-in reader of a product
+		expect(() => withDownloads(sold((f) => ({ ...f, access: undefined })))).toThrow(`${at} needs an access.read rule`);
+		expect(() => withDownloads(sold((f) => ({ ...f, access: { update: () => true } })))).toThrow(
+			`${at} needs an access.read rule`,
+		);
+	});
+});

@@ -576,6 +576,15 @@ function migrate(db: DatabaseSync) {
 	if (!entryColumns.some((c) => c.name === 'site')) db.exec('ALTER TABLE entries ADD COLUMN site TEXT');
 	// the place of an entry in an orderable collection
 	if (!entryColumns.some((c) => c.name === 'sort_order')) db.exec('ALTER TABLE entries ADD COLUMN sort_order INTEGER');
+	// how often an order has downloaded each file of its products (the shop's digital downloads)
+	db.exec(
+		`CREATE TABLE IF NOT EXISTS downloads (
+			order_id TEXT NOT NULL,
+			media_id TEXT NOT NULL,
+			count INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (order_id, media_id)
+		) WITHOUT ROWID`,
+	);
 	const mediaColumns = db.prepare(`SELECT name FROM pragma_table_info('media')`).all() as { name: string }[];
 	if (!mediaColumns.some((c) => c.name === 'site')) db.exec('ALTER TABLE media ADD COLUMN site TEXT');
 	// 1.0 and before had no visitor accounts: the visitor who sent a submission, for their data export

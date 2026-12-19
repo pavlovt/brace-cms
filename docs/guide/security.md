@@ -161,6 +161,12 @@ image is never sent to an AI provider, and can't be put into rich text, whose ad
 **No cache keeps one.** A private file is sent with `Cache-Control: private, no-store` and `X-Robots-Tag: noindex`.
 Every answer has `Referrer-Policy: same-origin`, so the link in the address isn't told to another site.
 
+**A shop download asks the order each time.** A link to a file of a [paid order](shop.md#digital-downloads) is
+signed for that file and that order. Opening it checks that the order is still paid or fulfilled and that its
+product still gives the file, and counts the download against `shop.downloads.times`; a refunded or cancelled
+order answers `404`, a used-up one `410`. The product's `downloads` field is read by users only, so no product
+response gives a visitor, a key or a stranger a link. Tested in `shop-downloads.test.ts`.
+
 **What it doesn't do.** A link works for anyone who has it until it expires, so it can be passed on. Links are in
 the access logs of your proxy. A file that was public before keeps the copies made then. And the `uploads` folder
 must not be served by another web server, which would know nothing of all this.
