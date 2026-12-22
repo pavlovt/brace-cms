@@ -464,9 +464,6 @@ const cms = await createCms({ config, db: 'data/cms.db', apiUrl: 'http://127.0.0
 createServer(cms.handler).listen(3000);
 ```
 
-With Express, add `app.use(cms.handler)` after your own routes. With Hono, `app.route('/', cms.app)`
-mounts the API; the admin is only a Node handler.
-
-- The paths are `/api`, `/uploads` and, for the admin, the root. None can be moved under a prefix.
-- The admin calls the API's handler in the same process, with no HTTP between them. `apiUrl` is only the address its links are built from. `admin: false` leaves the admin out.
-- One admin can run in a process.
+The API is under `/api` and `/uploads` and the admin at the root, none of which moves under a prefix.
+[Adding it to an app or a site](integration.md#inside-a-node-app) has the options of `createCms`, Express and Hono,
+and what to watch for.

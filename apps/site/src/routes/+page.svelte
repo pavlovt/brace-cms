@@ -93,7 +93,10 @@ export default defineConfig({
 		div class="mx-auto grid max-w-7xl gap-4 px-4 py-12 md:grid-cols-2" {
 			div {
 				h2 class="text-xl font-semibold tracking-tight" '{m.fit_title()}'
-				p class="mt-2 text-muted-foreground" '{m.fit_text()}'
+				p class="mt-2 text-muted-foreground" {
+					'{m.fit_text()} '
+					a href={localizeHref(resolve('/docs/[[slug]]', { slug: 'integration' }))} class="underline underline-offset-4" '{m.fit_link()}'
+				}
 			}
 			div {
 				h2 class="text-xl font-semibold tracking-tight" '{m.braceml_title()}'

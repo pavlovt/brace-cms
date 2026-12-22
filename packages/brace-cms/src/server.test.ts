@@ -1,6 +1,9 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { getRequestListener } from '@hono/node-server';
+import { Hono } from 'hono';
 import { afterEach, describe, expect, it } from 'vitest';
 import { defineConfig } from '@brace-cms/schema';
+import { createClient } from './client.ts';
 import { createCms } from './server.ts';
 
 const key = Symbol.for('brace-cms.api');
@@ -158,5 +161,97 @@ describe('the admin and the API in one process', () => {
 		expect(await run(true, '198.51.100.1, 203.0.113.9')).toBe('203.0.113.9');
 		// trustProxy: 2 uses 2nd hop from right
 		expect(await run(2, '198.51.100.1, 203.0.113.9, 10.0.0.1')).toBe('203.0.113.9');
+	});
+});
+
+// what docs/guide/integration.md shows, so the guide and the code can't drift apart
+describe('inside an app of your own', () => {
+	const posts = defineConfig({
+		collections: [{ slug: 'posts', access: { read: 'public' }, fields: [{ name: 'title', type: 'text' }] }],
+	});
+	const empty = { docs: [], total: 0 };
+
+	const serve = async (listener: (req: IncomingMessage, res: ServerResponse) => void) => {
+		const server = createServer(listener);
+		await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+		const { port } = server.address() as { port: number };
+		return {
+			base: `http://127.0.0.1:${port}`,
+			stop: () => new Promise<void>((resolve) => server.close(() => resolve())),
+		};
+	};
+
+	it('with node:http, serves the API under /api and the admin everywhere else', async () => {
+		const cms = await createCms({ config: posts, db: ':memory:', loadAdmin });
+		const { base, stop } = await serve(cms.handler);
+		try {
+			expect(await (await fetch(`${base}/api/posts`)).json()).toMatchObject(empty);
+			expect((await fetch(`${base}/uploads/none/none.jpg`)).status).toBe(404);
+			expect(await (await fetch(`${base}/`)).text()).toBe('admin');
+			expect(await (await fetch(`${base}/anything/else`)).text()).toBe('admin');
+		} finally {
+			await stop();
+			cms.close();
+		}
+	});
+
+	it('without the admin, hands every other path to the app (the `next` of Express)', async () => {
+		const cms = await createCms({ config: posts, db: ':memory:', admin: false });
+		const { base, stop } = await serve((req, res) => cms.handler(req, res, () => res.end('the app')));
+		const alone = await serve(cms.handler);
+		try {
+			expect(await (await fetch(`${base}/api/posts`)).json()).toMatchObject(empty);
+			expect(await (await fetch(`${base}/about`)).text()).toBe('the app');
+			// a path that only starts like the API's is the app's
+			expect(await (await fetch(`${base}/apiary`)).text()).toBe('the app');
+			expect((await fetch(`${alone.base}/about`)).status).toBe(404);
+		} finally {
+			await stop();
+			await alone.stop();
+			cms.close();
+		}
+	});
+
+	it('with Hono, mounts the API next to the routes of the app', async () => {
+		const cms = await createCms({ config: posts, db: ':memory:', admin: false });
+		const app = new Hono();
+		app.get('/hello', (c) => c.text('hello'));
+		app.route('/', cms.app);
+		try {
+			expect(await (await app.request('/hello')).text()).toBe('hello');
+			expect(await (await app.request('/api/posts')).json()).toMatchObject(empty);
+			expect((await app.request('/about')).status).toBe(404);
+		} finally {
+			cms.close();
+		}
+	});
+
+	it('with Hono and the admin, sends the paths of the app to Hono and the rest to the handler', async () => {
+		const cms = await createCms({ config: posts, db: ':memory:', loadAdmin });
+		const app = new Hono();
+		app.get('/hello', (c) => c.text('hello'));
+		const mine = getRequestListener(app.fetch);
+		const { base, stop } = await serve((req, res) => (req.url === '/hello' ? mine(req, res) : cms.handler(req, res)));
+		try {
+			expect(await (await fetch(`${base}/hello`)).text()).toBe('hello');
+			expect(await (await fetch(`${base}/api/posts`)).json()).toMatchObject(empty);
+			expect(await (await fetch(`${base}/posts`)).text()).toBe('admin');
+		} finally {
+			await stop();
+			cms.close();
+		}
+	});
+
+	it('reads content in the same process, with the typed client and no HTTP', async () => {
+		const cms = await createCms({ config: posts, db: ':memory:', admin: false });
+		const client = createClient({
+			url: 'http://cms.internal',
+			fetch: async (url, init) => cms.app.request(url, init),
+		}) as unknown as { posts: { list: () => Promise<{ docs: unknown[]; total: number }> } };
+		try {
+			expect(await client.posts.list()).toMatchObject(empty);
+		} finally {
+			cms.close();
+		}
 	});
 });

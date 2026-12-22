@@ -482,7 +482,7 @@ Not planned: the company's own components or scripts inside the admin (Payload's
 Strapi's admin plugins). They would tie every site to the admin's internals and make each release of the
 admin a breaking one.
 
-## After 1.0: Integration guide (planned)
+## After 1.0: Integration guide (done)
 
 **Goal:** someone who already has an app or a site finds on one page how brace-cms fits into it. Today the
 answer is spread over the last section of the deployment guide ("Inside your own app", about twenty lines),
@@ -500,7 +500,7 @@ any of it.
 | On the documentation site | `integration` joins the guides' reading order in `apps/site/src/lib/guides.ts`, after getting started, so the page is at `/docs/integration/` with its place in the menu and the sitemap, and the home page links to it. |
 
 Not part of this: mounting the API and the admin under a prefix, and more than one admin in a process. The guide
-states both limits as they are.
+states both limits as they are. See the [guide](docs/guide/integration.md).
 
 ## Bugs found by the end-to-end tests
 

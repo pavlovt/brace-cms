@@ -18,7 +18,9 @@ loads the example content. Run `npm run dev` in the new folder and open http://l
 has a flag, and `--yes` takes the defaults, for scripts and CI: `npm create @brace-cms@latest my-site -- --template blog --yes`.
 `npm create @brace-cms@latest -- --help` lists them.
 
-The rest of this guide builds the same thing by hand, which is also how you add brace-cms to a project you already have.
+The rest of this guide builds the same thing by hand, which is also how you add brace-cms to a project you already
+have. [Adding it to an app or a site](integration.md) has the rest of that: running it inside your app or beside it,
+reading content from your site's framework, and sign-in next to your app's own.
 
 ## Install
 
@@ -119,6 +121,8 @@ const html = renderRichText(post.body); // escaped, safe to insert
 
 ## Next
 
+- [Adding it to an app or a site](integration.md): inside a Node app or beside one, and reading from SvelteKit,
+  Next.js, Nuxt or Angular.
 - [The content model](content-model.md): fields, groups, arrays, blocks, singletons.
 - [Publishing](publishing.md): history, scheduling, releases, preview.
 - [Media](media.md): uploads and resized images.

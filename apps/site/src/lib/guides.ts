@@ -10,6 +10,7 @@ const files = import.meta.glob('../../../../docs/guide/*.md', {
 /** The guides in reading order. */
 const order = [
 	'getting-started',
+	'integration',
 	'content-model',
 	'builder',
 	'publishing',

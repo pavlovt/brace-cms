@@ -28,6 +28,7 @@
 	"read_more": "Read more",
 	"fit_title": "Where it fits",
 	"fit_text": "A site or an app that wants a typed content model and an admin, with nothing to run but one Node process and one SQLite file, under a permissive license.",
+	"fit_link": "Adding it to an app or a site",
 	"braceml_title": "Written in BraceML",
 	"braceml_text": "The admin and this site are written in BraceML, a brace-based template language, which makes brace-cms a large test of it.",
 	"braceml_link": "BraceML's site",

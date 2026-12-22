@@ -65,6 +65,7 @@ http://localhost:4000/api/posts.
 ## Guides
 
 - [Getting started](https://pavlovt.github.io/brace-cms/docs/getting-started/)
+- [Adding it to an app or a site](https://pavlovt.github.io/brace-cms/docs/integration/)
 - [The content model](https://pavlovt.github.io/brace-cms/docs/content-model/)
 - [Publishing](https://pavlovt.github.io/brace-cms/docs/publishing/)
 - [Media](https://pavlovt.github.io/brace-cms/docs/media/)
@@ -89,6 +90,7 @@ validates `cms.config.ts` alone, and `/api/mcp` is an MCP server that signs in w
 
 ## In your own app
 
-`createCms` from `@brace-cms/cms/server` gives the API and the admin as a Node request handler. See the
-[deployment guide](https://github.com/pavlovt/brace-cms/blob/main/docs/guide/deployment.md#inside-your-own-app).
+`createCms` from `@brace-cms/cms/server` gives the API and the admin as a Node request handler.
+[Adding it to an app or a site](https://pavlovt.github.io/brace-cms/docs/integration/) covers that, running
+brace-cms beside an app instead, and reading content from SvelteKit, Next.js, Nuxt and Angular.
 
