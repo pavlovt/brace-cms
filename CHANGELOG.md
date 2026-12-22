@@ -143,6 +143,7 @@ versions has a git tag or a GitHub release.
 - The docs site has a `sitemap.xml`, a canonical link on every page and, for each guide, a description taken from its intro, so search engines index it. The packages' `homepage` is the docs site. (site)
 - The guide says the entry lock is enforced only in the admin's browser, so `If-Match` is the only protection against overwriting. (API, admin)
 - **Docs:** a Security guide section on the shop, a step-by-step shop setup, and the roadmap's shop section marked done.
+- The roadmap plans an integration guide, in `docs/guide` and on the documentation site: how to add brace-cms to an app or a site that already exists (inside a Node app with `createCms`, beside an app, or read from a site on another host), with a recipe for SvelteKit, Next.js, Nuxt and Angular. (roadmap)
 
 ### Infrastructure
 

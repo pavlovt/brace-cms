@@ -482,6 +482,26 @@ Not planned: the company's own components or scripts inside the admin (Payload's
 Strapi's admin plugins). They would tie every site to the admin's internals and make each release of the
 admin a breaking one.
 
+## After 1.0: Integration guide (planned)
+
+**Goal:** someone who already has an app or a site finds on one page how brace-cms fits into it. Today the
+answer is spread over the last section of the deployment guide ("Inside your own app", about twenty lines),
+getting started, the types guide, the CORS section and the store example, and getting started does not point to
+any of it.
+
+| Item | Notes |
+|---|---|
+| Which way to choose | The three ways to add brace-cms to something that exists: its own process beside the app, inside a Node app with `createCms`, or a separate server that a site on another host only reads. When each fits and what each costs. |
+| Inside a Node app | `createCms` from `@brace-cms/cms/server` and its options, with a complete example each for `node:http`, Express and Hono. What the host app must leave to it: `/api`, `/uploads` and the root for the admin, none of which moves under a prefix. With Hono only the API mounts, the admin is a Node handler, and one admin runs in a process. Starting and stopping with the host app. |
+| Beside an app | Its own port or host name, what a proxy must send to it, and `trustProxy`, `url` and `cors.origins` for that setup. |
+| Reading content from a site | A recipe each for SvelteKit, Next.js, Nuxt and Angular, taken from `examples/store`: the typed client, public reads and API keys, `depth`, rich text with `renderRichText`, images, preview links and a rebuild on a webhook. |
+| Sign-in next to the app's own | How the admin's session and a visitor's sign-in sit beside the host app's sessions and cookies, and where outside logins (`auth.resolveUser`) join the two. |
+| In the repository | `docs/guide/integration.md`. Getting started, the package README's "In your own app" and the deployment guide link to it, and the deployment guide's section becomes a short pointer. `llms.txt` gets the same facts. |
+| On the documentation site | `integration` joins the guides' reading order in `apps/site/src/lib/guides.ts`, after getting started, so the page is at `/docs/integration/` with its place in the menu and the sitemap, and the home page links to it. |
+
+Not part of this: mounting the API and the admin under a prefix, and more than one admin in a process. The guide
+states both limits as they are.
+
 ## Bugs found by the end-to-end tests
 
 The Playwright tests of the admin (`apps/admin/e2e`, run with `pnpm build` then `pnpm e2e`) found five
