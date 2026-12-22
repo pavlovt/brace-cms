@@ -454,6 +454,34 @@ Not in the first version: bulk "fill what is missing" (alt text, SEO, translatio
 at the review stage, spam scoring for form submissions, translation drafts, a chat panel in the
 admin built on the MCP tools, and search by meaning (embeddings).
 
+## After 1.0: Your own screens beside the admin (planned)
+
+**Goal:** a company that uses brace-cms and also has APIs and admin screens of its own keeps them in its
+own app, and its people still move between the two as one tool. The admin links to the company's screens,
+and later frames them, but never runs the company's code.
+
+The company's code stays outside for three reasons. The `ctx` of a hook or endpoint skips roles and access
+rules, so every route added there has to apply them by hand. A module shares the process and can't have
+tables or transactions of its own, which is why the shop went into core. And an API for screens would make
+the admin's components a public contract before they have settled.
+
+Most of this works already: `createCms` runs brace-cms
+[inside the company's app](docs/guide/deployment.md#inside-your-own-app), with its routes next to `/api` on
+one origin and a database of its own; its screens ask `GET /api/auth/me` with the session cookie who is
+signed in; OIDC and outside logins (`auth.resolveUser`) share the company's login; API keys, the typed
+client and webhooks reach the content. Hooks, modules and custom endpoints stay the place for code that
+runs because content changed. What is missing is a way from the admin to those screens.
+
+| Feature | Taken from | Notes |
+|---|---|---|
+| Links in the admin's navigation | Directus module bar links, WordPress `add_menu_page` | `admin.links` in the config: a label (per locale), an address, the roles that see it and whether it opens in a new tab. The address is a path on the same origin or an `https:` URL; `defineConfig` refuses anything else, such as `javascript:`. brace-cms never calls the address. Hiding a link from a role protects nothing: the company's app checks the caller itself. |
+| A framed page | Contentful apps, Storyblok tool plugins | Only if links prove too thin. A link with `frame: true` opens under the admin's header and navigation, in a sandboxed `<iframe>` whose origin is listed in the config (and in `frame-src`). The frame gets a token that lasts minutes and is scoped to that link, the user and the site, which the company's server exchanges for who the user is and nothing else. It can't read or write content; that takes an API key. |
+| Pages described as data | EmDash plugin admin pages | A list, a table or a form described as JSON, drawn by the admin's own components and fed by a custom endpoint. Comes with the plugin API (see "Not planned" below), not before it. |
+
+Not planned: the company's own components or scripts inside the admin (Payload's custom components,
+Strapi's admin plugins). They would tie every site to the admin's internals and make each release of the
+admin a breaking one.
+
 ## Bugs found by the end-to-end tests
 
 The Playwright tests of the admin (`apps/admin/e2e`, run with `pnpm build` then `pnpm e2e`) found five
