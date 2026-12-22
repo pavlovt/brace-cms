@@ -147,6 +147,7 @@ versions has a git tag or a GitHub release.
 
 ### Infrastructure
 
+- The release workflow no longer fails when there is a changeset: Changesets ran `@biomejs/biome` as a command to format the changelogs, which Biome doesn't format anyway, so its formatting is off. (release)
 - More end-to-end tests of the admin: passkeys (with a virtual authenticator), field access, the author role, the other field types of a page, Preview and Live preview, the leave question on keys, webhooks, users, redirects, automations and the content model editor, the flag switch over a newer draft, the AI page after a session ended, a visitor's two-factor login, variant prices and the SKU rule, four more pages in the smoke list, a save from the old page after someone took the entry over, the `emailFrom` and `siteUrl` settings in the mail, a visitor deleted who has an order, and the admin on a 375 px screen. (admin e2e)
 - `pnpm check` of the admin compiles the translations first, so it passes on a clean checkout, where CI failed on the missing `src/lib/paraglide`. (admin)
 - The admin `sessions` table has indexes on `user_id` and `expires_at`, so removing a user and sweeping expired sessions don't scan it. (API)
