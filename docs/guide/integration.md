@@ -448,3 +448,38 @@ It gets the request's headers, not its body, and has five seconds. Someone with 
 admin is that user, with the role set there; anyone else needs a `role`. Return a person only when your app has
 checked who they are, and read [outside logins](access.md#outside-logins) first: it says what may be trusted
 behind a proxy.
+
+## Links from the admin to your screens
+
+If your app has admin screens of its own, link to them from the admin's navigation, so your people move between
+the two as one tool:
+
+```ts
+admin: {
+	links: [
+		{ label: { en: 'Orders', bg: 'Поръчки' }, url: '/ops/orders', roles: ['admin', 'editor'] },
+		{ label: 'Help', url: 'https://help.example.com/cms', newTab: true },
+	],
+},
+```
+
+The links are listed in this order under **Links**.
+
+| Option | |
+|---|---|
+| `label` | A text, or one per language of the admin (`en`, `bg`, `ar`). A language without one gets the English text, or else the first. |
+| `url` | A path on the admin's host, such as `/ops/orders`, or an `https:` URL. |
+| `roles` | The roles that see the link, your own included; `admin` sees it only if listed. Default: everyone signed in. |
+| `newTab` | Open in a new tab. Default: `false`, which leaves the admin. |
+
+The server does not start with any other address: `http:`, `javascript:`, `//host`, a path without the leading
+`/`, one with backslashes or spaces (write `%20`), or a URL with a user name in it.
+
+A path is on the admin's host. [Inside a Node app](#inside-a-node-app), answer it before the request reaches
+brace-cms, and keep it clear of your collections' slugs and of [the paths the admin uses](#the-paths-it-needs).
+[Beside an app](#beside-an-app), where the admin has a host of its own, give your app's full URL, or have the
+proxy send that path to your app.
+
+brace-cms never requests the address, and `roles` only hides the link: **your screen must check who is asking**.
+On the same host, its server can read the admin's `brace_session` cookie and ask `GET /api/auth/me` with
+`Authorization: Bearer <the cookie's value>`, which answers with the user and their role, or `401`.

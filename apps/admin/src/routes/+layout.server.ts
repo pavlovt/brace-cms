@@ -8,7 +8,8 @@ export type ContentLocales = { defaultLocale: string | null; locales: { code: st
 const noLocales: ContentLocales = { defaultLocale: null, locales: [] };
 
 export const load: LayoutServerLoad = async ({ locals }) => {
-	const { user, outside, permissions, apiError, sites, site, twoFactorSetup, builder, visitors, ai, shop } = locals;
+	const { user, outside, permissions, apiError, sites, site, twoFactorSetup, builder, visitors, ai, shop, links } =
+		locals;
 	// the API refuses these lists until two-factor login is set up
 	if (!user || apiError || twoFactorSetup)
 		return {
@@ -16,6 +17,7 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 			visitors,
 			ai,
 			shop,
+			links,
 			twoFactorSetup,
 			user,
 			outside,
@@ -37,6 +39,7 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 			visitors,
 			ai,
 			shop,
+			links,
 			twoFactorSetup,
 			user,
 			outside,
@@ -56,6 +59,7 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 				visitors,
 				ai,
 				shop,
+				links,
 				twoFactorSetup,
 				user,
 				outside,

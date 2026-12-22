@@ -454,7 +454,7 @@ Not in the first version: bulk "fill what is missing" (alt text, SEO, translatio
 at the review stage, spam scoring for form submissions, translation drafts, a chat panel in the
 admin built on the MCP tools, and search by meaning (embeddings).
 
-## After 1.0: Your own screens beside the admin (planned)
+## After 1.0: Your own screens beside the admin (links done, 0.52; the rest planned)
 
 **Goal:** a company that uses brace-cms and also has APIs and admin screens of its own keeps them in its
 own app, and its people still move between the two as one tool. The admin links to the company's screens,
@@ -470,11 +470,11 @@ Most of this works already: `createCms` runs brace-cms
 one origin and a database of its own; its screens ask `GET /api/auth/me` with the session cookie who is
 signed in; OIDC and outside logins (`auth.resolveUser`) share the company's login; API keys, the typed
 client and webhooks reach the content. Hooks, modules and custom endpoints stay the place for code that
-runs because content changed. What is missing is a way from the admin to those screens.
+runs because content changed. The way from the admin to those screens is [`admin.links`](docs/guide/integration.md#links-from-the-admin-to-your-screens).
 
 | Feature | Taken from | Notes |
 |---|---|---|
-| Links in the admin's navigation | Directus module bar links, WordPress `add_menu_page` | `admin.links` in the config: a label (per locale), an address, the roles that see it and whether it opens in a new tab. The address is a path on the same origin or an `https:` URL; `defineConfig` refuses anything else, such as `javascript:`. brace-cms never calls the address. Hiding a link from a role protects nothing: the company's app checks the caller itself. |
+| Links in the admin's navigation (done) | Directus module bar links, WordPress `add_menu_page` | `admin.links` in the config: a label (per locale), an address (`url`), the roles that see it and whether it opens in a new tab. The address is a path on the same origin or an `https:` URL; `defineConfig` refuses anything else, such as `javascript:`. brace-cms never calls the address. Hiding a link from a role protects nothing: the company's app checks the caller itself. |
 | A framed page | Contentful apps, Storyblok tool plugins | Only if links prove too thin. A link with `frame: true` opens under the admin's header and navigation, in a sandboxed `<iframe>` whose origin is listed in the config (and in `frame-src`). The frame gets a token that lasts minutes and is scoped to that link, the user and the site, which the company's server exchanges for who the user is and nothing else. It can't read or write content; that takes an API key. |
 | Pages described as data | EmDash plugin admin pages | A list, a table or a form described as JSON, drawn by the admin's own components and fed by a custom endpoint. Comes with the plugin API (see "Not planned" below), not before it. |
 

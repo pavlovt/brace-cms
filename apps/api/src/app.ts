@@ -51,6 +51,7 @@ import {
 	type WorkflowStage,
 	type AutomationEvent,
 	themeCss,
+	adminLinksFor,
 } from '@brace-cms/schema';
 import {
 	AiFailed,
@@ -2007,6 +2008,8 @@ export function createApp({
 		me: (user) => ({
 			permissions: roles.of(user.role),
 			sites: sitesOf(user.role),
+			// the admin's links of `admin.links` that this role sees
+			links: adminLinksFor(config.admin?.links, user.role),
 			...(schemaFile && roles.of(user.role).admin ? { builder: true } : {}),
 			...(config.visitors && roles.of(user.role).admin ? { visitors: true } : {}),
 			// the settings page: GET /api/configuration and the defaults under it

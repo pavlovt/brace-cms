@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.52.0
+
+### Minor Changes
+
+- Admin: `admin.links` in the config adds links to your own screens to the navigation, with a label per language, the roles that see each and whether it opens in a new tab. The address is a path on the same origin or an `https:` URL.
+
 ## 0.51.2
 
 ### Patch Changes

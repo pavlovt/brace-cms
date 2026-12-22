@@ -29,6 +29,8 @@ declare global {
 			 * orders (the API asks again); null without a shop.
 			 */
 			shop: { products: string; orders: string; currency: string; manage: boolean } | null;
+			/** The links of `admin.links` in the config that the user's role sees. */
+			links: import('@brace-cms/schema').ShownAdminLink[];
 		}
 		// interface PageData {}
 		// interface PageState {}

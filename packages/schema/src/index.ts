@@ -951,8 +951,8 @@ export interface Config {
 		 */
 		keep?: number | false;
 	};
-	/** How the admin looks. */
-	admin?: AdminTheme;
+	/** How the admin looks, and the links to your own screens in its navigation. */
+	admin?: AdminConfig;
 	audit?: {
 		/** How many days to keep rows of the audit log. Default: 365. */
 		days?: number;
@@ -995,6 +995,60 @@ export interface AdminTheme {
 	brandColor?: string;
 	/** The admin's CSS variables to replace, such as `{ '--radius': '0' }`, in light and in dark. */
 	cssVariables?: { light?: Record<string, string>; dark?: Record<string, string> };
+}
+
+/** See `admin` in the config. */
+export interface AdminConfig extends AdminTheme {
+	/** Links to screens of your own, shown in the admin's navigation in this order. */
+	links?: AdminLink[];
+}
+
+/**
+ * A link in the admin's navigation to a screen of your own. brace-cms never requests the address, and hiding a link
+ * from a role protects nothing: the screen has to check the caller itself.
+ */
+export interface AdminLink {
+	/** The text of the link: one for every language of the admin, or one for each, such as `{ en: 'Orders' }`. */
+	label: string | Record<string, string>;
+	/** A path on the admin's own origin, such as `/shop/orders`, or an `https:` URL. */
+	url: string;
+	/** The roles that see the link, admin among them only if listed. Default: everyone signed in to the admin. */
+	roles?: string[];
+	/** Open in a new tab. Default: false. */
+	newTab?: boolean;
+}
+
+/** A link as the admin gets it, for a user whose role sees it. */
+export type ShownAdminLink = Pick<AdminLink, 'label' | 'url' | 'newTab'>;
+
+/** The links a role sees, without the lists of roles. */
+export function adminLinksFor(links: AdminLink[] = [], role: string): ShownAdminLink[] {
+	return links
+		.filter((link) => !link.roles || link.roles.includes(role))
+		.map(({ label, url, newTab }) => ({ label, url, ...(newTab ? { newTab } : {}) }));
+}
+
+/** A link's label in a language: its own, the one without the region, English, or else the first. */
+export function linkLabel(label: AdminLink['label'], locale: string): string {
+	if (typeof label === 'string') return label;
+	const code = [locale, locale.split('-')[0], 'en'].find((c) => Object.hasOwn(label, c));
+	return code === undefined ? Object.values(label)[0] : label[code];
+}
+
+/**
+ * Whether an address is a path on the same origin or an `https:` URL, and can't be read as anything else.
+ * Browsers drop tabs and newlines from an address and read `\` as `/`, which would turn `/\host` into `//host`.
+ */
+export function isLinkAddress(url: string): boolean {
+	if (/[\s\p{Cc}\\]/u.test(url)) return false;
+	if (url.startsWith('/')) return !url.startsWith('//');
+	if (!/^https:\/\/[^/?#]/i.test(url)) return false;
+	try {
+		const { username, password } = new URL(url);
+		return !username && !password;
+	} catch {
+		return false;
+	}
 }
 
 /** Black or white, whichever reads better on a `#rrggbb` colour. */
@@ -1055,6 +1109,34 @@ function checkTheme({ brandColor, cssVariables }: AdminTheme) {
 				throw new Error(`admin.cssVariables: the value of ${name} can't have ; { } < or >`);
 		}
 	}
+}
+
+const isText = (value: unknown) => typeof value === 'string' && value.trim() !== '';
+
+function checkLinks(links: AdminLink[], roleNames: Set<string>) {
+	if (!Array.isArray(links)) throw new Error('admin.links must be a list');
+	links.forEach((link, i) => {
+		const where = `admin.links[${i}]`;
+		const { label, url, roles, newTab } = link;
+		const labels = typeof label === 'object' && label && !Array.isArray(label) ? Object.entries(label) : null;
+		if (labels ? !labels.length : !isText(label))
+			throw new Error(`${where}: label must be a text, or a text per language such as { en: 'Orders' }`);
+		for (const [locale, text] of labels ?? []) {
+			if (!localePattern.test(locale)) throw new Error(`${where}: "${locale}" in label is not a language code`);
+			if (!isText(text)) throw new Error(`${where}: the label for "${locale}" is empty`);
+		}
+		if (typeof url !== 'string' || !isLinkAddress(url)) {
+			const given = JSON.stringify(url);
+			throw new Error(`${where}: url must be a path on the same origin, such as /shop, or an https: URL, not ${given}`);
+		}
+		if (roles !== undefined) {
+			if (!Array.isArray(roles) || !roles.length)
+				throw new Error(`${where}: roles must list at least one role; leave it out to show the link to everyone`);
+			const unknown = roles.find((role) => !roleNames.has(role));
+			if (unknown !== undefined) throw new Error(`${where}: unknown role "${unknown}"`);
+		}
+		if (newTab !== undefined && typeof newTab !== 'boolean') throw new Error(`${where}: newTab must be true or false`);
+	});
 }
 
 /** Whether a collection has its own entries in each site. False without `sites`, and for shared collections. */
@@ -1625,6 +1707,7 @@ export function defineConfig(config: Config): Config {
 		});
 	}
 	const roleNames = new Set<string>([...builtInRoles, ...Object.keys(config.roles ?? {})]);
+	if (config.admin?.links !== undefined) checkLinks(config.admin.links, roleNames);
 	for (const collection of config.collections) {
 		const workflow = collection.workflow;
 		if (!workflow) continue;

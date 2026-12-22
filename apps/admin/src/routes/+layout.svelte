@@ -22,8 +22,10 @@
 	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import SlidersHorizontalIcon from '@lucide/svelte/icons/sliders-horizontal';
 	import LogOutIcon from '@lucide/svelte/icons/log-out';
+	import LinkIcon from '@lucide/svelte/icons/link';
+	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import UserRoundIcon from '@lucide/svelte/icons/user-round';
-	import { collectionLabel } from '@brace-cms/schema';
+	import { collectionLabel, linkLabel } from '@brace-cms/schema';
 	import { collectionPath } from '#lib/fields.js';
 	import { tabsFor } from '#lib/configuration.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -194,6 +196,37 @@
 											span '{collectionLabel(collection)}'
 											if collection.shared && data.sites.length > 1 {
 												span class="ms-auto rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground" '{m.shared_badge()}'
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+					if data.links.length {
+						SidebarGroup {
+							SidebarGroupLabel '{m.nav_links()}'
+							SidebarGroupContent > SidebarMenu {
+								each data.links as link (link) {
+									SidebarMenuItem > SidebarMenuButton {
+										snippet child({ props }) {
+											// the address is the company's, not a page of the admin: the router must not take it
+											a(
+												href={link.url}
+												target={link.newTab ? '_blank' : undefined}
+												rel={link.newTab ? 'noopener noreferrer' : undefined}
+												data-sveltekit-reload
+												{...props}
+											) {
+												if link.newTab {
+													ExternalLinkIcon
+												} else {
+													LinkIcon
+												}
+												span '{linkLabel(link.label, getLocale())}'
+												if link.newTab {
+													span class=sr-only '{m.opens_new_tab()}'
+												}
 											}
 										}
 									}

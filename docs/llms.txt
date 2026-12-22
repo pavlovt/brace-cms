@@ -28,6 +28,9 @@ export default defineConfig({
   trustProxy: false,                // optional: trust X-Forwarded-For from any address
   webhooks: { allowPrivate: false }, // optional: let webhooks, oEmbed and imports call private addresses
   cors: { origins: ['https://www.example.com'] }, // optional: other sites that may call the API
+  admin: {                          // optional: brandColor '#rrggbb', cssVariables { light, dark }, links
+    links: [{ label: { en: 'Orders' }, url: '/ops/orders', roles: ['admin'], newTab: false }],
+  },
 });
 ```
 
@@ -40,6 +43,10 @@ export default defineConfig({
 - Collection access: { read: 'public' | rule, create, update, delete, publish }. Rules get
   { user, key } (null when absent) plus data and/or doc, and only narrow what the role or key allows.
   Unreadable fields are left out of responses; values sent for fields that can't be changed are ignored.
+- `admin.links` adds links to your own screens to the admin's navigation. `label`: a text, or one per admin
+  language. `url`: a path on the same origin or an `https:` URL; anything else is refused. `roles`: who sees it
+  (default everyone signed in; admin only if listed). `newTab`: default false. brace-cms never requests the
+  address, and hiding a link protects nothing: the screen checks the caller itself.
 - Reserved field names: id, createdAt, updatedAt, publishedAt, status, createdBy, stage; in blocks also blockType;
   in arrays and blocks also id.
 - Reserved collection slugs: collections, auth, keys, login, setup, backups, media, uploads,

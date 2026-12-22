@@ -3,6 +3,8 @@
 	"app_name": "Brace CMS",
 	"nav_dashboard": "لوحة التحكم",
 	"nav_collections": "المجموعات",
+	"nav_links": "روابط",
+	"opens_new_tab": "(يفتح في علامة تبويب جديدة)",
 	"language": "اللغة",
 	"toggle_theme": "تبديل السمة",
 	"toggle_sidebar": "تبديل الشريط الجانبي",

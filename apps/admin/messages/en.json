@@ -3,6 +3,8 @@
 	"app_name": "Brace CMS",
 	"nav_dashboard": "Dashboard",
 	"nav_collections": "Collections",
+	"nav_links": "Links",
+	"opens_new_tab": "(opens in a new tab)",
 	"language": "Language",
 	"toggle_theme": "Toggle theme",
 	"toggle_sidebar": "Toggle sidebar",

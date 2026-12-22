@@ -382,6 +382,9 @@ admin: {
 The text on the brand colour is black or white, whichever reads better. `cssVariables` replaces any
 of the admin's CSS variables. Light and dark are switched in the admin as before.
 
+`admin.links` adds [links to screens of your own](integration.md#links-from-the-admin-to-your-screens) to
+the admin's navigation.
+
 ## Backups
 
 ```sh

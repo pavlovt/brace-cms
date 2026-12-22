@@ -3,6 +3,8 @@
 	"app_name": "Brace CMS",
 	"nav_dashboard": "Табло",
 	"nav_collections": "Колекции",
+	"nav_links": "Връзки",
+	"opens_new_tab": "(отваря се в нов раздел)",
 	"language": "Език",
 	"toggle_theme": "Смяна на темата",
 	"toggle_sidebar": "Показване на страничното меню",
