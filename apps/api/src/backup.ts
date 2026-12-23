@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { Worker } from 'node:worker_threads';
 import type { DatabaseSync } from 'node:sqlite';
-import { type Context, Hono, type MiddlewareHandler } from 'hono';
+import type { Context, MiddlewareHandler } from 'hono';
 import { note } from './audit.ts';
 
 /** Names the admin can make and download; anything else is refused, so a name can't leave the folder. */
@@ -85,14 +85,12 @@ export async function backupInWorker(db: DatabaseSync, file: string) {
 /** Making, listing, downloading and deleting backups; the caller only mounts these for admins. */
 export function createBackups(db: DatabaseSync, { keep = 14 }: { keep?: number | false } = {}) {
 	const dir = backupDir(db);
-	const routes = new Hono();
 
 	/** A database in memory has no file to copy. */
 	const available: MiddlewareHandler = async (c, next) => {
 		if (!dir) return c.json({ error: 'not_available', message: 'The database is in memory' }, 404);
 		await next();
 	};
-	routes.use('*', available);
 
 	const list = () =>
 		existsSync(dir!)
@@ -153,13 +151,9 @@ export function createBackups(db: DatabaseSync, { keep = 14 }: { keep?: number |
 		});
 	});
 
-	routes.get('/', getRoot);
-	routes.post('/', postRoot);
-	routes.delete('/:name', deleteName);
-	routes.get('/:name', getName);
 	const handlers = { getRoot, postRoot, deleteName, getName };
 
-	return { routes, handlers, available };
+	return { handlers, available };
 }
 
 export const BACKUPS = createToken<ReturnType<typeof createBackups>>('backups');

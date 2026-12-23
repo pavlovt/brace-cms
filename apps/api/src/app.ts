@@ -154,7 +154,7 @@ import {
 	lastController,
 } from './core.ts';
 import { ENTRIES, ENTRY_GATE, EntriesController, type EntryHandlers } from './entries.ts';
-import { ACCESS, bootHino, type Engine, engineOf, handles } from './engine.ts';
+import { ACCESS, bootHino, handles } from './engine.ts';
 import { createSettings } from './settings.ts';
 import { USERS, UsersController, createUsers } from './users.ts';
 import { createVersions, type VersionKind } from './versions.ts';
@@ -271,7 +271,6 @@ export async function createApp({
 	env = process.env,
 	now = Date.now,
 	version,
-	engine: askedEngine,
 }: {
 	config: Config;
 	db: DatabaseSync;
@@ -308,15 +307,7 @@ export async function createApp({
 	now?: () => number;
 	/** The brace-cms version the environment page shows. Default: none. */
 	version?: string;
-	/**
-	 * How the routes are wired: `hino`, controllers, or `hono`, plain routers. Default: $CMS_ENGINE, else `hino`.
-	 * `hono` is the way back for the time of the move to Hino: both answer the same.
-	 */
-	engine?: Engine;
 }) {
-	const engine = engineOf(askedEngine, env);
-	/** Plain Hono routers and middleware by path; with Hino, controllers and guards take their place. */
-	const legacy = engine === 'hono';
 	const controllers: Class[] = [];
 	const provided: Provider[] = [];
 	const mappers: ErrorMapper[] = [];
@@ -326,11 +317,8 @@ export async function createApp({
 		path: P,
 		handler: (c: Context<Env, P>) => Response | undefined | Promise<Response | undefined>,
 	) => handles<P, Env>(path, handler as (c: Context<Env, P>) => Response | Promise<Response>);
-	/** The routes of a module: its router as `mount` adds it with plain Hono, its controllers with Hino. */
-	// The middleware by path stays in front with both engines for now: it also covers the routes of this file
-	// that are under the same paths and are not controllers yet.
-	const wire = <T>(token: Token<T>, value: T, with_: Class[], mount: () => void) => {
-		if (legacy) return mount();
+	/** The routes of a module: what its controllers ask for, and the controllers. */
+	const wire = <T>(token: Token<T>, value: T, with_: Class[]) => {
 		provided.push({ provide: token, useValue: value });
 		controllers.push(...with_);
 	};
@@ -1885,11 +1873,7 @@ export async function createApp({
 			? Response.json({ error: 'unauthorized' }, { status: 401 })
 			: Response.json({ error: 'forbidden' }, { status: 403 });
 
-	app.onError((err, c) => {
-		if (err instanceof SyntaxError) return c.json({ error: 'invalid_json' }, 400);
-		console.error(err);
-		return c.json({ error: 'internal' }, 500);
-	});
+	// an error a handler throws is answered by Hino, as `mapError` of engine.ts says: `invalid_json` or `internal`
 
 	// who made a change, for the audit log
 	const actorOf = (p: Principal | undefined): Actor =>
@@ -2245,21 +2229,14 @@ export async function createApp({
 		await next();
 	});
 	app.use('/api/keys/*', adminsOnly);
-	wire(KEYS, keys, [KeysController], () => {
-		app.route('/api/keys', keys.routes);
-	});
-	if (legacy) {
-		app.route('/api/visitors', visitorOAuth);
-		app.route('/api/visitors', visitors.routes);
-	} else {
-		if (visitorOAuth.handlers) {
-			provided.push({ provide: VISITOR_OAUTH, useValue: visitorOAuth });
-			controllers.push(VisitorOAuthController);
-		}
-		if (visitors.enabled) {
-			provided.push({ provide: VISITORS, useValue: visitors });
-			controllers.push(VisitorsController);
-		}
+	wire(KEYS, keys, [KeysController]);
+	if (visitorOAuth.handlers) {
+		provided.push({ provide: VISITOR_OAUTH, useValue: visitorOAuth });
+		controllers.push(VisitorOAuthController);
+	}
+	if (visitors.enabled) {
+		provided.push({ provide: VISITORS, useValue: visitors });
+		controllers.push(VisitorsController);
 	}
 	const users = createUsers(db, {
 		roles,
@@ -2267,28 +2244,18 @@ export async function createApp({
 		userId: (c) => userIdOf((c as unknown as C).get('principal')),
 	});
 	app.use('/api/users/*', adminsOnly);
-	wire(USERS, users, [UsersController], () => {
-		app.route('/api/users', users.routes);
-	});
+	wire(USERS, users, [UsersController]);
 	app.use('/api/releases/*', publishers);
-	wire(RELEASES, releases, [ReleasesController], () => {
-		app.route('/api/releases', releases.routes);
-	});
+	wire(RELEASES, releases, [ReleasesController]);
 	core.getCollectionIdReleases = on('/api/:collection/:id/releases', (c) =>
 		c.json(releases.forEntry(c.req.param('collection'), c.req.param('id'))),
 	);
-	if (legacy) app.get('/api/:collection/:id/releases', publishers, core.getCollectionIdReleases);
 	app.use('/api/schedules', publishers);
 	core.getSchedules = on('/api/schedules', (c) => c.json(scheduler.all()));
-	if (legacy) app.get('/api/schedules', core.getSchedules);
 	app.use('/api/webhooks/*', adminsOnly);
-	wire(WEBHOOKS, webhooks, [WebhooksController], () => {
-		app.route('/api/webhooks', webhooks.routes);
-	});
+	wire(WEBHOOKS, webhooks, [WebhooksController]);
 	app.use('/api/audit/*', adminsOnly);
-	wire(AUDIT, audit, [AuditController], () => {
-		app.route('/api/audit', audit.routes);
-	});
+	wire(AUDIT, audit, [AuditController]);
 	// the flags as the caller may read them, set below when the config has `flags`
 	let flagsOf: ((p: Principal, locale: string | null) => Promise<Record<string, unknown>>) | undefined;
 	// no cache tags and never stored: it differs by caller and holds the state of the server
@@ -2305,7 +2272,6 @@ export async function createApp({
 			settings,
 		});
 	});
-	if (legacy) app.get('/api/configuration/environment', environmentReaders, core.getConfigurationEnvironment);
 	/** The AI part of the settings page: the config as admins may see it (the key's name, never its value) and the limits. */
 	const aiSettings = () => {
 		if (!config.ai) return null;
@@ -2331,7 +2297,6 @@ export async function createApp({
 		c.header('cache-control', 'private, no-store');
 		return c.json({ ai: aiSettings() });
 	});
-	if (legacy) app.get('/api/configuration', adminsOnly, core.getConfiguration);
 	// the AI limits for everyone without their own; what is left out (or null) comes from the config again
 	core.putConfigurationAi = on('/api/configuration/ai', async (c) => {
 		if (!config.ai) return c.json({ error: 'not_found' }, 404);
@@ -2342,7 +2307,6 @@ export async function createApp({
 		note(c, { action: 'configuration.ai', collection: 'configuration', details: { from, to: parsed.value } });
 		return c.json({ ai: aiSettings() });
 	});
-	if (legacy) app.put('/api/configuration/ai', adminsOnly, core.putConfigurationAi);
 	// `/api/configuration/*` holds the settings pages; this one is for roles with `cache`, users only
 	const cachers = usersWith((perms) => perms.cache);
 	core.getConfigurationCache = on('/api/configuration/cache', (c) =>
@@ -2352,7 +2316,6 @@ export async function createApp({
 			recent: webhooks.deliveriesOf('cache-purge', 50),
 		}),
 	);
-	if (legacy) app.get('/api/configuration/cache', cachers, core.getConfigurationCache);
 	core.postConfigurationCachePurge = on('/api/configuration/cache/purge', async (c) => {
 		if (!config.cache?.purge) return c.json({ error: 'cache_not_configured' }, 409);
 		const body = (await c.req.json().catch(() => ({}))) as { collection?: unknown } | null;
@@ -2368,13 +2331,11 @@ export async function createApp({
 		note(c, { action: 'cache.purge', collection: wanted ?? null, details: { tags } });
 		return c.json({ queued: tags.length }, 202);
 	});
-	if (legacy) app.post('/api/configuration/cache/purge', cachers, core.postConfigurationCachePurge);
 	core.postPreviewRotate = on('/api/preview/rotate', (c) => {
 		preview.rotate();
 		note(c, { action: 'preview.rotate', collection: 'preview' });
 		return c.json({ ok: true });
 	});
-	if (legacy) app.post('/api/preview/rotate', adminsOnly, core.postPreviewRotate);
 	// the server code of the config, for admins to see what each part may do
 	core.getModules = on('/api/modules', (c) => {
 		const listed = [null, ...(config.modules ?? [])].map((module) => {
@@ -2407,14 +2368,11 @@ export async function createApp({
 		// the config's own code is listed only when it has some
 		return c.json(listed.filter((m) => m.name !== null || m.hooks.length || m.endpoints.length));
 	});
-	if (legacy) app.get('/api/modules', adminsOnly, core.getModules);
 	if (schemaFile) {
 		const builder = createBuilder({ config: configAsWritten, db, schemaFile });
 		app.use('/api/builder/*', adminsOnly);
 		mappers.push(builder.mapError);
-		wire(BUILDER, builder, [BuilderController], () => {
-			app.route('/api/builder', builder.routes);
-		});
+		wire(BUILDER, builder, [BuilderController]);
 	}
 	const forms = createForms(db, {
 		config,
@@ -2429,7 +2387,6 @@ export async function createApp({
 		captchaFetch,
 	});
 	// anyone may send a form; the rest of these routes are for those who read submissions
-	if (legacy) app.route('/api/forms', forms.submit);
 	const formReaders = createMiddleware<Env>(async (c, next) => {
 		if (c.req.method === 'POST') return next();
 		const p = c.get('principal');
@@ -2438,9 +2395,7 @@ export async function createApp({
 		await next();
 	});
 	app.use('/api/forms/*', formReaders);
-	wire(FORMS, forms, [FormSubmitController, FormsController], () => {
-		app.route('/api/forms', forms.routes);
-	});
+	wire(FORMS, forms, [FormSubmitController, FormsController]);
 	// the shop's checkout, open to anyone who may read the products; before /api/:collection, as `shop` is reserved
 	if (config.shop) {
 		const products = bySlug.get(config.shop.products)!;
@@ -2468,7 +2423,7 @@ export async function createApp({
 			visible: (c, doc) => hideFields(c.get('principal') as Principal, products, doc),
 			stripeFetch,
 		});
-		wire(SHOP, shop, [ShopController], () => app.route('/api/shop', shop.routes));
+		wire(SHOP, shop, [ShopController]);
 		const orders = bySlug.get(config.shop.orders)!;
 		// how the shop's webhook and an admin's refund or cancel read and write entries: through `change`, as an
 		// editor's save does
@@ -2536,7 +2491,7 @@ export async function createApp({
 				return orderFiles(order, until).map((file) => ({ ...file, url: base + file.url }));
 			},
 		});
-		wire(SHOP_WEBHOOK, webhook, [ShopWebhookController], () => app.route('/api/shop', webhook.routes));
+		wire(SHOP_WEBHOOK, webhook, [ShopWebhookController]);
 		// an admin's refund and cancel, and a visitor's own orders
 		const shopOrders = createShopOrders(db, {
 			products,
@@ -2573,7 +2528,7 @@ export async function createApp({
 			downloads: downloads?.sells ? (order) => orderFiles(order) : undefined,
 			stripeFetch,
 		});
-		wire(SHOP_ORDERS, shopOrders, [ShopOrdersController], () => app.route('/api/shop', shopOrders.routes));
+		wire(SHOP_ORDERS, shopOrders, [ShopOrdersController]);
 		// a visitor's orders go into their data export, and deleting the account unlinks them; old checkouts lose the buyer
 		visitors.attachShop(
 			createShopPrivacy(db, {
@@ -2594,14 +2549,10 @@ export async function createApp({
 		await next();
 	});
 	app.use('/api/automations/*', automationUsers);
-	wire(AUTOMATIONS, automations, [AutomationsController], () => {
-		app.route('/api/automations', automations.routes);
-	});
+	wire(AUTOMATIONS, automations, [AutomationsController]);
 	const backups = createBackups(db, config.backups);
 	app.use('/api/backups/*', adminsOnly);
-	wire(BACKUPS, backups, [BackupsController], () => {
-		app.route('/api/backups', backups.routes);
-	});
+	wire(BACKUPS, backups, [BackupsController]);
 
 	// public files are public to read; writing them, and seeing the private ones, takes a role with media, or a
 	// write key for every collection
@@ -2612,10 +2563,7 @@ export async function createApp({
 		await next();
 	});
 	app.use('/api/media/*', mediaUsers);
-	wire(MEDIA, media, [MediaController, UploadsController], () => {
-		app.route('/api/media', media.routes);
-		app.route('/uploads', media.serve);
-	});
+	wire(MEDIA, media, [MediaController, UploadsController]);
 
 	// what a signed-in user finds on opening the admin, from the collections their role reads
 	core.getDashboard = on('/api/dashboard', async (c) => {
@@ -2690,7 +2638,6 @@ export async function createApp({
 			tasks: tasks.slice(0, 10),
 		});
 	});
-	if (legacy) app.get('/api/dashboard', core.getDashboard);
 
 	// the sites, for the admin's switcher and for sites that want to know their languages
 	core.getSites = on('/api/sites', (c) =>
@@ -2703,7 +2650,6 @@ export async function createApp({
 			})),
 		),
 	);
-	if (legacy) app.get('/api/sites', core.getSites);
 
 	/** The collections a caller may read, in the config's order. */
 	const readableCollections = async (p: Principal) => {
@@ -2722,7 +2668,6 @@ export async function createApp({
 	core.getOpenapi = on('/api/openapi.json', async (c) =>
 		c.json(generateOpenApi(config, await readableCollections(c.get('principal')))),
 	);
-	if (legacy) app.get('/api/openapi.json', core.getOpenapi);
 
 	core.getCollections = on('/api/collections', async (c) => {
 		const listed = await readableCollections(c.get('principal'));
@@ -2732,7 +2677,6 @@ export async function createApp({
 			listed.map((collection) => ({ ...collection, preview: collection.preview ? true : undefined, hooks: undefined })),
 		);
 	});
-	if (legacy) app.get('/api/collections', core.getCollections);
 
 	// the languages of the content, for the admin and for sites that build a language switcher
 	core.getLocales = on('/api/locales', (c) =>
@@ -2742,7 +2686,6 @@ export async function createApp({
 			locales: siteLocales(c.get('principal').site).map((code) => ({ code, dir: textDirection(code) })),
 		}),
 	);
-	if (legacy) app.get('/api/locales', core.getLocales);
 
 	/** What `close()` also stops: the flag reads are saved. */
 	const flagStops: (() => void)[] = [];
@@ -2777,9 +2720,8 @@ export async function createApp({
 			} else c.header('cache-control', 'private, no-cache');
 			return c.json(document);
 		});
-		if (legacy) app.get('/api/flags', core.getFlags);
-		// the admin's view of the flags and their export, for users who may read the flags collection
-		const flagReaders = usersWith(() => true);
+		// the admin's view of the flags and their export, for users who may read the flags collection: the
+		// controller lets any user in (`signedIn`), and `flagsFor` refuses one who may not read it
 		const flagsFor = async (p: Principal) => {
 			if (!(await canRead(p, flagsCollection))) return null;
 			return flags.document(p, loc?.defaultLocale ?? null);
@@ -2790,7 +2732,6 @@ export async function createApp({
 			c.header('cache-control', 'private, no-store');
 			return c.json(flagsAdmin.list(effective));
 		});
-		if (legacy) app.get('/api/configuration/flags', flagReaders, core.getConfigurationFlags);
 		core.getConfigurationFlagsExport = on('/api/configuration/flags/export', async (c) => {
 			const effective = await flagsFor(c.get('principal'));
 			if (!effective) return deny(c.get('principal'));
@@ -2801,7 +2742,6 @@ export async function createApp({
 			c.header('cache-control', 'private, no-store');
 			return c.json(out);
 		});
-		if (legacy) app.get('/api/configuration/flags/export', flagReaders, core.getConfigurationFlagsExport);
 	}
 
 	// open to all, as the site needs them to answer old addresses
@@ -2813,20 +2753,17 @@ export async function createApp({
 			for (const [name, value] of Object.entries(tagHeaders(new Set(['redirects'])))) c.header(name, value);
 		return c.json(redirects.list(p.site, locale, readable));
 	});
-	if (legacy) app.get('/api/redirects', core.getRedirects);
 	core.postRedirects = on('/api/redirects', async (c) => {
 		const p = c.get('principal');
 		const result = redirects.add(await c.req.json().catch(() => null), p.site, p.type === 'user' ? p.user.email : null);
 		if (!('issues' in result)) purgeLater(() => ['redirects']);
 		return 'issues' in result ? c.json({ error: 'invalid', issues: result.issues }, 400) : c.json(result.redirect, 201);
 	});
-	if (legacy) app.post('/api/redirects', publishers, core.postRedirects);
 	core.deleteRedirectsId = on('/api/redirects/:id', (c) => {
 		if (!redirects.remove(c.req.param('id'), c.get('principal').site)) return c.json({ error: 'not_found' }, 404);
 		purgeLater(() => ['redirects']);
 		return c.json({ ok: true });
 	});
-	if (legacy) app.delete('/api/redirects/:id', publishers, core.deleteRedirectsId);
 
 	/** The trashed entry when the caller may delete it, which is what it takes to see and restore it. */
 	const trashed = async (c: Context<Env>, row: TrashRow | undefined) => {
@@ -2866,7 +2803,6 @@ export async function createApp({
 		}
 		return c.json(entries);
 	});
-	if (legacy) app.get('/api/trash', signedIn, core.getTrash);
 	core.postTrashCollectionIdRestore = on('/api/trash/:collection/:id/restore', async (c) => {
 		const { collection: slug, id } = c.req.param();
 		const found = await trashed(c, trash.find(slug, id));
@@ -2897,7 +2833,6 @@ export async function createApp({
 		});
 		return c.json({ ok: true });
 	});
-	if (legacy) app.post('/api/trash/:collection/:id/restore', signedIn, core.postTrashCollectionIdRestore);
 	// for good: only an admin
 	core.deleteTrashCollectionId = on('/api/trash/:collection/:id', async (c) => {
 		const { collection: slug, id } = c.req.param();
@@ -2907,7 +2842,6 @@ export async function createApp({
 		note(c, { action: 'trash.delete', collection: slug, entryId: id, details: siteField(found.row), always: true });
 		return c.json({ ok: true });
 	});
-	if (legacy) app.delete('/api/trash/:collection/:id', adminsOnly, core.deleteTrashCollectionId);
 	core.deleteTrash = on('/api/trash', async (c) => {
 		let total = 0;
 		for (const row of trash.all()) {
@@ -2918,7 +2852,6 @@ export async function createApp({
 		note(c, { action: 'trash.empty', details: { total }, always: true });
 		return c.json({ total });
 	});
-	if (legacy) app.delete('/api/trash', adminsOnly, core.deleteTrash);
 
 	// saved views belong to people, so keys have none
 	const viewer = async (c: Context<Env>, slug: string) => {
@@ -2933,7 +2866,6 @@ export async function createApp({
 		const user = await viewer(c, slug);
 		return user ? c.json(views.list(slug, user.id)) : c.json({ error: 'not_found' }, 404);
 	});
-	if (legacy) app.get('/api/views', signedIn, core.getViews);
 	core.postViews = on('/api/views', async (c) => {
 		const body = await c.req.json().catch(() => null);
 		const input = isObject(body) ? body : {};
@@ -2945,7 +2877,6 @@ export async function createApp({
 		const result = views.add(input, slug, shared ? null : user.id);
 		return 'issues' in result ? c.json({ error: 'invalid', issues: result.issues }, 400) : c.json(result.view, 201);
 	});
-	if (legacy) app.post('/api/views', signedIn, core.postViews);
 	core.deleteViewsId = on('/api/views/:id', (c) => {
 		const p = c.get('principal');
 		const view = views.find(c.req.param('id'));
@@ -2956,7 +2887,6 @@ export async function createApp({
 		views.remove(view.id);
 		return c.json({ ok: true });
 	});
-	if (legacy) app.delete('/api/views/:id', signedIn, core.deleteViewsId);
 
 	core.allMcp = on('/api/mcp', async (c) => {
 		// a page of another site must not reach it through someone's browser
@@ -3000,7 +2930,6 @@ export async function createApp({
 		const reply = await handleMcp(config, message, c.req.raw.headers, { readable, writable, api });
 		return reply.body ? c.json(reply.body, reply.status) : c.body(null, 202);
 	});
-	if (legacy) app.all('/api/mcp', core.allMcp);
 
 	const api = new Hono<Env>();
 
@@ -3080,7 +3009,7 @@ export async function createApp({
 	// an entry of another site doesn't exist for this one, in any route that names it
 	// The part of the path after the collection's name, which is the id in a route that names an entry. Read
 	// from the path and not as the parameter `id`, since it also runs in front of routes such as
-	// /:collection/publish, and with Hino in front of each route under its own parameter names.
+	// /:collection/publish, and in front of every route of the controller, under each one's own parameter names.
 	const afterCollection = (c: C): string | undefined => {
 		const at = routePath(c).split('/').indexOf(':collection');
 		const part = at < 0 ? undefined : c.req.path.split('/')[at + 1];
@@ -3294,7 +3223,6 @@ export async function createApp({
 		const docs = await Promise.all(listed.map((doc) => presentVisible(c, doc, fetched, tree)));
 		return reading(c, { docs, total, page, limit, next }, true);
 	});
-	if (legacy) api.get('/:collection', entries.getEntries);
 
 	// The handlers below take the entry's id, so a singleton can use them with its slug.
 	type C = Context<Env>;
@@ -3972,19 +3900,16 @@ export async function createApp({
 		const existing = findDoc(collection.slug, id, 'draft');
 		return existing ? update(c, existing) : create(c, id);
 	});
-	if (legacy) api.patch('/:collection', entries.patchEntries);
 	entries.postEntriesPublish = on('/:collection/publish', (c) =>
 		c.get('collection').single
 			? setLive(c, singleIdOf(c.get('collection'), c.get('principal').site), true)
 			: c.json({ error: 'not_found' }, 404),
 	);
-	if (legacy) api.post('/:collection/publish', entries.postEntriesPublish);
 	entries.postEntriesUnpublish = on('/:collection/unpublish', (c) =>
 		c.get('collection').single
 			? setLive(c, singleIdOf(c.get('collection'), c.get('principal').site), false)
 			: c.json({ error: 'not_found' }, 404),
 	);
-	if (legacy) api.post('/:collection/unpublish', entries.postEntriesUnpublish);
 
 	/** Moves an entry to another stage of its collection's workflow. */
 	const moveStage = async (c: C, id: string) => {
@@ -4303,52 +4228,35 @@ export async function createApp({
 		return c.json({ alt });
 	};
 	core.postMediaIdAiAlt = on('/api/media/:id/ai/alt', (c) => describeImage(c, c.req.param('id')));
-	if (legacy) app.post('/api/media/:id/ai/alt', core.postMediaIdAiAlt);
 
 	const single = (handler: (c: C, id: string) => Response | Promise<Response>) => (c: C) =>
 		c.get('collection').single
 			? handler(c, singleIdOf(c.get('collection'), c.get('principal').site))
 			: c.json({ error: 'not_found' }, 404);
 	entries.postEntriesTranslate = on('/:collection/translate', single(translateEntry));
-	if (legacy) api.post('/:collection/translate', entries.postEntriesTranslate);
 	entries.postEntryTranslate = on('/:collection/:id/translate', (c) => translateEntry(c, c.req.param('id')));
-	if (legacy) api.post('/:collection/:id/translate', notSingle, entries.postEntryTranslate);
 	// for a new entry, or a singleton
 	entries.postEntriesAiSeo = on('/:collection/ai/seo', (c) =>
 		suggestSeo(c, c.get('collection').single ? singleIdOf(c.get('collection'), c.get('principal').site) : null),
 	);
-	if (legacy) api.post('/:collection/ai/seo', entries.postEntriesAiSeo);
 	entries.postEntryAiSeo = on('/:collection/:id/ai/seo', (c) => suggestSeo(c, c.req.param('id')));
-	if (legacy) api.post('/:collection/:id/ai/seo', notSingle, entries.postEntryAiSeo);
 	// a new entry, or a singleton's empty fields
 	entries.postEntriesAiDraft = on('/:collection/ai/draft', (c) =>
 		draftEntry(c, c.get('collection').single ? singleIdOf(c.get('collection'), c.get('principal').site) : null),
 	);
-	if (legacy) api.post('/:collection/ai/draft', entries.postEntriesAiDraft);
 	entries.postEntriesPreview = on('/:collection/preview', single(previewLink));
-	if (legacy) api.post('/:collection/preview', entries.postEntriesPreview);
 	entries.postEntryPreview = on('/:collection/:id/preview', (c) => previewLink(c, c.req.param('id')));
-	if (legacy) api.post('/:collection/:id/preview', notSingle, entries.postEntryPreview);
 	entries.getEntriesSchedule = on('/:collection/schedule', single(listSchedules));
-	if (legacy) api.get('/:collection/schedule', entries.getEntriesSchedule);
 	entries.postEntriesSchedule = on('/:collection/schedule', single(addSchedule));
-	if (legacy) api.post('/:collection/schedule', entries.postEntriesSchedule);
 	entries.deleteEntriesScheduleSchedule = on('/:collection/schedule/:schedule', single(removeSchedule));
-	if (legacy) api.delete('/:collection/schedule/:schedule', entries.deleteEntriesScheduleSchedule);
 	entries.getEntrySchedule = on('/:collection/:id/schedule', (c) => listSchedules(c, c.req.param('id')));
-	if (legacy) api.get('/:collection/:id/schedule', notSingle, entries.getEntrySchedule);
 	entries.postEntrySchedule = on('/:collection/:id/schedule', (c) => addSchedule(c, c.req.param('id')));
-	if (legacy) api.post('/:collection/:id/schedule', notSingle, entries.postEntrySchedule);
 	entries.deleteEntryScheduleSchedule = on('/:collection/:id/schedule/:schedule', (c) =>
 		removeSchedule(c, c.req.param('id')),
 	);
-	if (legacy) api.delete('/:collection/:id/schedule/:schedule', notSingle, entries.deleteEntryScheduleSchedule);
 	entries.getEntriesTranslations = on('/:collection/translations', single(translations));
-	if (legacy) api.get('/:collection/translations', entries.getEntriesTranslations);
 	entries.getEntryTranslations = on('/:collection/:id/translations', (c) => translations(c, c.req.param('id')));
-	if (legacy) api.get('/:collection/:id/translations', notSingle, entries.getEntryTranslations);
 	entries.getEntryReferences = on('/:collection/:id/references', (c) => usedIn(c, c.req.param('id')));
-	if (legacy) api.get('/:collection/:id/references', notSingle, entries.getEntryReferences);
 	/**
 	 * Up to 20 values a tags field already has in drafts, the most used first, to pick from.
 	 * Registered before the entry routes.
@@ -4374,30 +4282,20 @@ export async function createApp({
 			.all(...(own ? [collection.slug, p.site] : [collection.slug]), c.req.query('q') ?? '') as { tag: string }[];
 		return c.json(rows.map((row) => row.tag));
 	});
-	if (legacy) api.get('/:collection/tags/:field', entries.getEntriesTagsField);
 
 	entries.getEntriesEvents = on('/:collection/events', (c) => {
 		const collection = c.get('collection');
 		return events(c, collection.single ? singleIdOf(collection, c.get('principal').site) : null);
 	});
-	if (legacy) api.get('/:collection/events', entries.getEntriesEvents);
 	entries.getEntryEvents = on('/:collection/:id/events', (c) => events(c, c.req.param('id')));
-	if (legacy) api.get('/:collection/:id/events', notSingle, entries.getEntryEvents);
 	entries.getEntriesVersions = on('/:collection/versions', single(listVersions));
-	if (legacy) api.get('/:collection/versions', entries.getEntriesVersions);
 	entries.getEntriesVersionsVersion = on('/:collection/versions/:version', single(readVersion));
-	if (legacy) api.get('/:collection/versions/:version', entries.getEntriesVersionsVersion);
 	entries.postEntriesVersionsVersionRestore = on('/:collection/versions/:version/restore', single(restore));
-	if (legacy) api.post('/:collection/versions/:version/restore', entries.postEntriesVersionsVersionRestore);
 	entries.getEntryVersions = on('/:collection/:id/versions', (c) => listVersions(c, c.req.param('id')));
-	if (legacy) api.get('/:collection/:id/versions', notSingle, entries.getEntryVersions);
 	entries.getEntryVersionsVersion = on('/:collection/:id/versions/:version', (c) => readVersion(c, c.req.param('id')));
-	if (legacy) api.get('/:collection/:id/versions/:version', notSingle, entries.getEntryVersionsVersion);
 	entries.postEntryVersionsVersionRestore = on('/:collection/:id/versions/:version/restore', (c) =>
 		restore(c, c.req.param('id')),
 	);
-	if (legacy)
-		api.post('/:collection/:id/versions/:version/restore', notSingle, entries.postEntryVersionsVersionRestore);
 
 	/**
 	 * One action on up to 100 entries. Each goes through the request that does it to one entry, with
@@ -4457,21 +4355,16 @@ export async function createApp({
 		}
 		return c.json({ results });
 	});
-	if (legacy) api.post('/:collection/bulk', notSingle, entries.postEntriesBulk);
 
 	entries.postEntryMove = on('/:collection/:id/move', (c) => moveEntry(c, c.req.param('id')));
-	if (legacy) api.post('/:collection/:id/move', notSingle, entries.postEntryMove);
 	entries.postEntriesStage = on('/:collection/stage', single(moveStage));
-	if (legacy) api.post('/:collection/stage', entries.postEntriesStage);
 	entries.postEntryStage = on('/:collection/:id/stage', (c) => moveStage(c, c.req.param('id')));
-	if (legacy) api.post('/:collection/:id/stage', notSingle, entries.postEntryStage);
 	entries.getEntriesAccess = on('/:collection/access', (c) => {
 		const collection = c.get('collection');
 		// a singleton's one entry, or a new entry of a collection
 		const id = singleIdOf(collection, c.get('principal').site);
 		return accessOf(c, collection.single && rowOf(c, id) ? id : null);
 	});
-	if (legacy) api.get('/:collection/access', entries.getEntriesAccess);
 	/** The signed-in user and the entry, for its comments: for users who may read its drafts. */
 	const commenting = (c: C) => {
 		const p = c.get('principal');
@@ -4505,7 +4398,6 @@ export async function createApp({
 		if (found.refused) return found.refused;
 		return c.json({ lockedBy: locks.holder(found.row.collection, found.row.id) });
 	});
-	if (legacy) api.get('/:collection/:id/lock', entries.getEntryLock);
 	entries.postEntryLock = on('/:collection/:id/lock', (c) => {
 		const found = locking(c);
 		if (found.refused) return found.refused;
@@ -4513,21 +4405,18 @@ export async function createApp({
 		const took = locks.take(collection, id, found.user, c.req.query('takeover') === '1');
 		return c.json({ lockedBy: locks.holder(collection, id) }, took ? 200 : 409);
 	});
-	if (legacy) api.post('/:collection/:id/lock', entries.postEntryLock);
 	entries.deleteEntryLock = on('/:collection/:id/lock', (c) => {
 		const found = locking(c);
 		if (found.refused) return found.refused;
 		locks.release(found.row.collection, found.row.id, found.user.id);
 		return c.body(null, 204);
 	});
-	if (legacy) api.delete('/:collection/:id/lock', entries.deleteEntryLock);
 
 	entries.getEntryComments = on('/:collection/:id/comments', (c) => {
 		const found = commenting(c);
 		if (found.refused) return found.refused;
 		return c.json({ comments: comments.list(found.row.collection, found.row.id), people: peopleFor(c, found.row) });
 	});
-	if (legacy) api.get('/:collection/:id/comments', entries.getEntryComments);
 	entries.postEntryComments = on('/:collection/:id/comments', async (c) => {
 		const found = commenting(c);
 		if (found.refused) return found.refused;
@@ -4544,7 +4433,6 @@ export async function createApp({
 		});
 		return c.json(comment, 201);
 	});
-	if (legacy) api.post('/:collection/:id/comments', entries.postEntryComments);
 	entries.patchEntryCommentsComment = on('/:collection/:id/comments/:comment', async (c) => {
 		const found = commenting(c);
 		if (found.refused) return found.refused;
@@ -4573,7 +4461,6 @@ export async function createApp({
 		});
 		return c.json(comment);
 	});
-	if (legacy) api.patch('/:collection/:id/comments/:comment', entries.patchEntryCommentsComment);
 	entries.deleteEntryCommentsComment = on('/:collection/:id/comments/:comment', (c) => {
 		const found = commenting(c);
 		if (found.refused) return found.refused;
@@ -4584,23 +4471,16 @@ export async function createApp({
 		note(c, { action: 'comment.delete', collection: found.row.collection, entryId: found.row.id });
 		return c.body(null, 204);
 	});
-	if (legacy) api.delete('/:collection/:id/comments/:comment', entries.deleteEntryCommentsComment);
 
 	entries.getEntryAccess = on('/:collection/:id/access', (c) => accessOf(c, c.req.param('id')));
-	if (legacy) api.get('/:collection/:id/access', notSingle, entries.getEntryAccess);
 	entries.getEntry = on('/:collection/:id', (c) => readOne(c, c.req.param('id')));
-	if (legacy) api.get('/:collection/:id', notSingle, entries.getEntry);
 	entries.postEntries = on('/:collection', (c) => create(c, randomUUID()));
-	if (legacy) api.post('/:collection', notSingle, entries.postEntries);
 	entries.patchEntry = on('/:collection/:id', (c) => {
 		const existing = findDoc(c.get('collection').slug, c.req.param('id'), 'draft');
 		return existing ? update(c, existing) : c.json({ error: 'not_found' }, 404);
 	});
-	if (legacy) api.patch('/:collection/:id', notSingle, entries.patchEntry);
 	entries.postEntryPublish = on('/:collection/:id/publish', (c) => setLive(c, c.req.param('id'), true));
-	if (legacy) api.post('/:collection/:id/publish', notSingle, entries.postEntryPublish);
 	entries.postEntryUnpublish = on('/:collection/:id/unpublish', (c) => setLive(c, c.req.param('id'), false));
-	if (legacy) api.post('/:collection/:id/unpublish', notSingle, entries.postEntryUnpublish);
 	entries.deleteEntry = on('/:collection/:id', async (c) => {
 		const collection = c.get('collection');
 		const row = rowOf(c, c.req.param('id'));
@@ -4630,9 +4510,8 @@ export async function createApp({
 		});
 		return outcome.ok ? c.body(null, 204) : c.json(outcome.body, outcome.status);
 	});
-	if (legacy) api.delete('/:collection/:id', notSingle, entries.deleteEntry);
 
-	/** The endpoints of the config and its modules, which become a controller each with Hino. */
+	/** The endpoints of the config and its modules: a controller each. */
 	const endpointControllers: Class[] = [];
 	for (const { endpoint, module } of listEndpoints(config)) {
 		const run = on(`/api${endpoint.path}`, async (c) => {
@@ -4652,10 +4531,9 @@ export async function createApp({
 			});
 			return out instanceof Response ? out : out === undefined ? c.body(null, 204) : c.json(out);
 		});
-		if (legacy) app.on(endpoint.method, `/api${endpoint.path}`, run);
-		else endpointControllers.push(endpointController(endpoint.method, endpoint.path, run));
+		endpointControllers.push(endpointController(endpoint.method, endpoint.path, run));
 	}
-	// the controllers go here: behind the middleware above, and before the routes that take any collection's name
+	// the rules the controllers name in `allow()`
 	provided.push({
 		provide: ACCESS,
 		useValue: new Map<string, MiddlewareHandler<Env>>([
@@ -4671,31 +4549,28 @@ export async function createApp({
 			['notSingle', notSingle],
 		]),
 	});
-	if (!legacy) {
-		provided.push({ provide: CORE, useValue: core });
-		controllers.push(...coreControllers);
-		if (flagsOf) controllers.push(FlagsController);
-		// as with plain Hono: after the routes above, and before those of the collections
-		controllers.push(lastController, ...endpointControllers);
-		provided.push({ provide: ENTRIES, useValue: entries }, { provide: ENTRY_GATE, useValue: entryGate });
-		controllers.push(EntriesController);
-	}
-	const hino = legacy ? undefined : await bootHino(app, controllers, provided, mappers);
-	// With Hino the controller above has these routes, and what is mounted here is only the two checks in front
-	// of them: for a path under a collection that has no route, which they answer before it is found missing.
+	provided.push({ provide: CORE, useValue: core });
+	controllers.push(...coreControllers);
+	if (flagsOf) controllers.push(FlagsController);
+	// in this order: an endpoint is asked after the routes above, and before those of the collections
+	controllers.push(lastController, ...endpointControllers);
+	provided.push({ provide: ENTRIES, useValue: entries }, { provide: ENTRY_GATE, useValue: entryGate });
+	controllers.push(EntriesController);
+	// Hino registers the controllers here: behind the middleware above. It also answers an unknown path and a
+	// thrown error, in the shape the API has.
+	const hino = await bootHino(app, controllers, provided, mappers);
+	// The controller above has the routes of the collections. What is mounted here is only the two checks in
+	// front of them, for a path under a collection that has no route: they answer before it is found missing.
 	app.route('/api', api);
 	// last, as the actions are requests to the routes above
 	automations.start();
-	// Hino answers an unknown path itself, in the same shape
-	if (legacy) app.notFound((c) => c.json({ error: 'not_found' }, 404));
 	// what `close()` stops before the database is closed: the timers that would touch it
 	const onClose = [webhooks.stop, scheduler.stop, ...flagStops];
 	return Object.assign(app, {
-		engine,
 		/** The timers stop at once, so the database may be closed after the call; Hino's own closing can be awaited. */
 		close: (): Promise<void> => {
 			for (const stop of onClose) stop();
-			return hino?.close() ?? Promise.resolve();
+			return hino.close();
 		},
 	});
 }

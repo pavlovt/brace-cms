@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { type Context, Hono } from 'hono';
+import type { Context } from 'hono';
 import {
 	defineConfig,
 	fromSchema,
@@ -440,16 +440,9 @@ export function createBuilder({ config, db, schemaFile }: { config: Config; db: 
 		return { old, written, renames, removals, removedCollections, renaming };
 	}
 
-	const routes = new Hono();
-
 	/** What a change that is refused answers; any other error is not the builder's. */
 	const mapError = (e: unknown, c: Context): Response | undefined =>
 		e instanceof Refused ? c.json({ error: e.code, message: e.message, ...e.details }, e.status) : undefined;
-	routes.onError((e, c) => {
-		const answer = mapError(e, c);
-		if (answer) return answer;
-		throw e;
-	});
 
 	const getRoot = handles('/', (c) => {
 		const value = text();
@@ -520,12 +513,9 @@ export function createBuilder({ config, db, schemaFile }: { config: Config; db: 
 		return c.json({ current: hash(value) });
 	});
 
-	routes.get('/', getRoot);
-	routes.post('/preview', postPreview);
-	routes.put('/', putRoot);
 	const handlers = { getRoot, postPreview, putRoot };
 
-	return { routes, handlers, mapError };
+	return { handlers, mapError };
 }
 
 export const BUILDER = createToken<ReturnType<typeof createBuilder>>('builder');

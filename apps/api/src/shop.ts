@@ -6,7 +6,7 @@ import { Controller, createToken, inject, UseGuards, Post } from 'hino';
 import { randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
 import type { DatabaseSync } from 'node:sqlite';
-import { Hono, type Context } from 'hono';
+import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { Collection, Issues, ShopConfig } from '@brace-cms/schema';
 import { note } from './audit.ts';
@@ -458,7 +458,6 @@ export function createShop(
 		}
 	};
 
-	const routes = new Hono();
 	const postCheckout = chain(
 		bodyLimit({ maxSize: checkoutLimits.bodyBytes, onError: (c) => c.json({ error: 'too_large' }, 413) }),
 		handles('/checkout', async (c) => {
@@ -638,10 +637,9 @@ export function createShop(
 		}),
 	);
 
-	routes.post('/checkout', postCheckout);
 	const handlers = { postCheckout };
 
-	return { routes, handlers, sweep };
+	return { handlers, sweep };
 }
 
 export const SHOP = createToken<ReturnType<typeof createShop>>('shop');

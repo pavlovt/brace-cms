@@ -122,11 +122,7 @@ export async function createCms({
 			delete (globalThis as Record<symbol, unknown>)[apiHandler];
 			// the timers first, as they read the database; they stop at once
 			const closing = app.close();
-			// plain Hono has nothing more to close, so the database is closed when this returns, as it always was
-			if (app.engine === 'hono') {
-				db.close();
-				return closing;
-			}
+			// then what Hino closes, and the database last
 			return closing.finally(() => db.close());
 		},
 	};

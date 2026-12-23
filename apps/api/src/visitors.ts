@@ -5,7 +5,7 @@ import { Controller, createToken, inject, UseGuards, Delete, Get, Patch, Post } 
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { validate, type Collection, type Config, type Field } from '@brace-cms/schema';
-import { Hono, type Context } from 'hono';
+import type { Context } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
 import { bearer, emailSchema, hashPassword, hashToken, verifyPassword } from './auth.ts';
@@ -67,7 +67,6 @@ export function createVisitors(
 	},
 ) {
 	const settings = config.visitors;
-	const routes = new Hono();
 	const fields: Field[] = settings?.fields ?? [];
 	const asCollection = { slug: 'visitors', fields } as Collection;
 	const links = settings?.links;
@@ -339,7 +338,6 @@ export function createVisitors(
 
 	if (!settings)
 		return {
-			routes,
 			forToken,
 			enabled: false,
 			attachShop,
@@ -759,30 +757,6 @@ export function createVisitors(
 		return c.body(null, 204);
 	});
 
-	routes.post('/signup', postSignup);
-	routes.post('/verify/confirm', postVerifyConfirm);
-	routes.post('/login', postLogin);
-	routes.post('/login/code', postLoginCode);
-	routes.post('/logout', postLogout);
-	routes.get('/me', getMe);
-	routes.patch('/me', patchMe);
-	routes.post('/password', postPassword);
-	routes.post('/password-reset/confirm', postPasswordResetConfirm);
-	routes.post('/magic-link/confirm', postMagicLinkConfirm);
-	routes.get('/two-factor', getTwoFactor);
-	routes.post('/two-factor/setup', postTwoFactorSetup);
-	routes.get('/me/export', getMeExport);
-	routes.delete('/me', deleteMe);
-	routes.get('/:id/export', getIdExport);
-	routes.get('/', getRoot);
-	routes.patch('/:id', patchId);
-	routes.delete('/:id/two-factor', deleteIdTwoFactor);
-	routes.delete('/:id', deleteId);
-	routes.post('/password-reset', postPasswordReset);
-	routes.post('/magic-link', postMagicLink);
-	routes.post('/two-factor/enable', postTwoFactorEnable);
-	routes.post('/two-factor/backup-codes', postTwoFactorBackupCodes);
-	routes.post('/two-factor/disable', postTwoFactorDisable);
 	const handlers = {
 		postPasswordReset,
 		postMagicLink,
@@ -811,7 +785,6 @@ export function createVisitors(
 	};
 
 	return {
-		routes,
 		handlers,
 		forToken,
 		enabled: true,

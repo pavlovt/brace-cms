@@ -1,5 +1,5 @@
-// The routes of a collection and its entries, as a Hino controller. Each calls the handler that plain Hono
-// mounts at the same path. The order is the order of the routes: `/:collection/schedule` is asked before
+// The routes of a collection and its entries, as a Hino controller. Each calls the handler that app.ts
+// defines for the path. The order is the order of the routes: `/:collection/schedule` is asked before
 // `/:collection/:id`.
 import { Controller, createToken, Delete, Get, inject, Patch, Post, Use, UseGuards } from 'hino';
 import type { Context, MiddlewareHandler } from 'hono';

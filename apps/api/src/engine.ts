@@ -1,6 +1,6 @@
-// The two ways the API's routes are wired, for the time of the move from plain Hono to Hino (docs/hino-plan.md).
-// A module has one set of handlers. With `hono` its own small router is mounted, behind middleware by path; with
-// `hino` a controller calls the same handlers, behind guards. Hino registers onto the same Hono app.
+// How the API's routes are wired with Hino (docs/hino-plan.md). A module has a set of handlers, which take the
+// Hono context, and a controller that calls them behind guards. Hino registers the controllers onto the Hono app
+// of app.ts, behind its middleware.
 import type { Context, Env, Hono, MiddlewareHandler, Next } from 'hono';
 import type { BlankEnv } from 'hono/types';
 import { HTTPException } from 'hono/http-exception';
@@ -21,22 +21,11 @@ import {
 	ValidationException,
 } from 'hino';
 
-export type Engine = 'hono' | 'hino';
-
-const engines = new Set<string>(['hono', 'hino']);
-
-/** The engine asked for: the option, then $CMS_ENGINE, then Hino. An unknown name stops the boot. */
-export const engineOf = (asked: string | undefined, env: Record<string, string | undefined>): Engine => {
-	const name = asked ?? env.CMS_ENGINE ?? process.env.CMS_ENGINE ?? 'hino';
-	if (!engines.has(name)) throw new Error(`brace-cms: unknown engine "${name}". Use "hono" or "hino".`);
-	return name as Engine;
-};
-
-/** A handler as both engines call it: the Hono context in, the answer out. */
+/** A handler of a route: the Hono context in, the answer out. A controller calls it. */
 export type Handler = (c: Context<any>) => Response | Promise<Response>;
 
 /**
- * The access rules a controller may name, each the middleware that guards the same routes with plain Hono.
+ * The access rules a controller may name, each a middleware of app.ts that lets a request through or answers it.
  * A map, so that a name is never a key of a plain object.
  */
 export type AccessRules = Map<string, MiddlewareHandler<any>>;
@@ -45,7 +34,7 @@ export const ACCESS = createToken<AccessRules>('access');
 
 /**
  * A middleware that lets a request through or answers it, as a guard: the answer of a refusal is sent as it
- * is, so a rule reads the same with both engines.
+ * is, so a rule is written once, as middleware, and also guards the paths that app.ts puts it in front of.
  */
 export const guardOf = (rule: MiddlewareHandler<any>): GuardFunction => {
 	return async (context: ExecutionContext) => {
@@ -114,7 +103,7 @@ const renderProblem = (problem: { status: number }, c: Context, error: unknown):
 	return c.json(body, problem.status as 400);
 };
 
-/** What a thrown error becomes, as `app.onError` answers it with plain Hono. */
+/** What a thrown error becomes: the answer of the API to an error no handler caught. */
 const mapError = (error: unknown, c: Context): Response => {
 	if (error instanceof SyntaxError) return c.json({ error: 'invalid_json' }, 400);
 	console.error(error);
@@ -136,7 +125,7 @@ export const bootHino = (
 		hono,
 		controllers,
 		providers,
-		// what the API logs, it logs itself, as with plain Hono
+		// what the API logs, it logs itself
 		logger: false,
 		requireGuards: true,
 		// a handler answers with what it made; the API has no response schemas
@@ -146,7 +135,7 @@ export const bootHino = (
 	});
 
 /**
- * A handler of a route, named so that both engines can call it. The path is only for the types: it gives
+ * A handler of a route, named so that a controller can call it. The path is only for the types: it gives
  * `c.req.param()` the names the route has.
  */
 export const handles = <P extends string, E extends Env = BlankEnv>(

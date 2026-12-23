@@ -30,6 +30,12 @@ and see the tests that guard them.
   some other way must be added, with a reason, to the list in `apps/api/src/guards.test.ts`.
 - **Anything that trusts a header (`X-Forwarded-*`, `Host`, `Origin`) does so only when `trustProxy` is on.**
 - **Limit what a stranger can make the server spend**: pixels, bytes, rows, depth, time. Public routes get a cap.
+- **A new route is a method of a controller, behind a guard.** The routes are Hino controllers (`*Controller`
+  classes, wired in `apps/api/src/engine.ts`), and each names its rule with `@UseGuards(allow('admins'))`; the
+  rules are the map `ACCESS` at the end of `createApp`. A controller route without a guard or `@Public()` stops
+  the boot (`requireGuards`). Do not add a route with `app.get()` to go around this: a plain route is outside
+  that check. A new route also shows in the snapshot of `apps/api/src/routes.test.ts`, with what a caller
+  without credentials gets from it: read that line before you accept it.
 - **A new workspace package has a `check` script**, so `pnpm check` covers it (guarded in `guards.test.ts`).
 - **A fix for one of these starts with a test that fails**, and a guard test is changed only when the rule itself
   has changed.

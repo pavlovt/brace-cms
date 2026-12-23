@@ -4,7 +4,7 @@ import { allow, chain, handles } from './engine.ts';
 import { Controller, createToken, Delete, Get, inject, Post, UseGuards } from 'hino';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
-import { Hono, type Context } from 'hono';
+import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import {
 	fieldLabel,
@@ -178,7 +178,6 @@ export function createForms(
 		return Object.keys(issues).length ? { ok: false as const, issues } : result;
 	};
 
-	const submit = new Hono();
 	const postSlug = chain(
 		bodyLimit({ maxSize: maxBody, onError: (c) => c.json({ error: 'too_large' }, 413) }),
 		handles('/:slug', async (c) => {
@@ -301,7 +300,6 @@ export function createForms(
 		}),
 	);
 
-	submit.post('/:slug', postSlug);
 	const submitHandlers = { postSlug };
 
 	const toDoc = (row: SubmissionRow) => ({
@@ -311,8 +309,6 @@ export function createForms(
 		...(JSON.parse(row.data) as Record<string, unknown>),
 	});
 
-	/** Reading and deleting; the caller mounts this for those who may. */
-	const routes = new Hono();
 	const getRoot = handles('/', (c) =>
 		c.json(
 			[...forms.values()].map((form) => ({
@@ -391,13 +387,9 @@ export function createForms(
 		return c.body(null, 204);
 	});
 
-	routes.get('/', getRoot);
-	routes.get('/:slug/submissions', getSlugSubmissions);
-	routes.get('/:slug/submissions/:id', getSlugSubmissionsId);
-	routes.delete('/:slug/submissions/:id', deleteSlugSubmissionsId);
 	const handlers = { getRoot, getSlugSubmissions, getSlugSubmissionsId, deleteSlugSubmissionsId };
 
-	return { submit, submitHandlers, routes, handlers };
+	return { submitHandlers, handlers };
 }
 
 export const FORMS = createToken<ReturnType<typeof createForms>>('forms');

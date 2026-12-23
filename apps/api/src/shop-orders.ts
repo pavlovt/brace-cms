@@ -5,7 +5,7 @@ import { allow, handles, chain } from './engine.ts';
 import { Controller, createToken, inject, UseGuards, Get, Post } from 'hino';
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { Hono, type Context } from 'hono';
+import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { formatMoney, type Collection, type Issues } from '@brace-cms/schema';
@@ -645,7 +645,6 @@ export function createShopOrders(
 		}
 	};
 
-	const routes = new Hono();
 	const limit = bodyLimit({ maxSize: orderLimits.bodyBytes, onError: (c) => c.json({ error: 'too_large' }, 413) });
 
 	const postOrdersIdRefund = chain(
@@ -732,12 +731,9 @@ export function createShopOrders(
 		return c.json({ docs, next });
 	});
 
-	routes.post('/orders/:id/refund', postOrdersIdRefund);
-	routes.post('/orders/:id/cancel', postOrdersIdCancel);
-	routes.get('/orders', getOrders);
 	const handlers = { postOrdersIdRefund, postOrdersIdCancel, getOrders };
 
-	return { routes, handlers };
+	return { handlers };
 }
 
 export const SHOP_ORDERS = createToken<ReturnType<typeof createShopOrders>>('shop_orders');

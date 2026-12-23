@@ -3,7 +3,7 @@
 import { allow, handles, type Handler } from './engine.ts';
 import { Controller, createToken, inject, UseGuards, Get, Post } from 'hino';
 import type { Config } from '@brace-cms/schema';
-import { Hono, type Context } from 'hono';
+import type { Context } from 'hono';
 import { hashToken } from './auth.ts';
 import type { createOAuth } from 'brace-auth/hono';
 import { appleClientSecret, type Identity, type OAuthClient } from 'brace-auth';
@@ -27,7 +27,6 @@ export function createVisitorOAuth(
 	},
 ) {
 	const providers = config.auth?.providers ?? {};
-	const visitorRoutes = new Hono();
 	/** The handlers of the routes, when a provider for visitors is set. */
 	let made:
 		| Record<
@@ -129,14 +128,10 @@ export function createVisitorOAuth(
 			return session ? c.json(session) : c.json({ error: 'not_found' }, 404);
 		});
 
-		visitorRoutes.post('/oauth/:provider/start', postOauthProviderStart);
-		visitorRoutes.get('/oauth/:provider/callback', getOauthProviderCallback);
-		visitorRoutes.post('/oauth/:provider/callback', postOauthProviderCallback);
-		visitorRoutes.post('/oauth/exchange', postOauthExchange);
 		made = { postOauthProviderStart, getOauthProviderCallback, postOauthProviderCallback, postOauthExchange };
 	}
 
-	return Object.assign(visitorRoutes, { handlers: made });
+	return { handlers: made };
 }
 
 export const VISITOR_OAUTH = createToken<ReturnType<typeof createVisitorOAuth>>('visitor_oauth');

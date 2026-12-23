@@ -1,4 +1,5 @@
 // The `environment` option of API keys, and the guard that lets them in with admins.
+import { Hono } from 'hono';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -132,7 +133,7 @@ describe('the environment option of a key', () => {
 		const keys = createKeys(db, ['posts']);
 		const make = async (body: object) =>
 			(
-				await keys.routes.request('/', {
+				await new Hono().post('/', keys.handlers.create).request('/', {
 					method: 'POST',
 					headers: { 'content-type': 'application/json' },
 					body: JSON.stringify(body),

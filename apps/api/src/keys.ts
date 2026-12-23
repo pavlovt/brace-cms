@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { Controller, createToken, Delete, Get, inject, Post, UseGuards } from 'hino';
-import { type Context, Hono } from 'hono';
+import type { Context } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
 import { hashToken } from './auth.ts';
@@ -76,9 +76,6 @@ export function createKeys(db: DatabaseSync, collectionSlugs: string[]) {
 		return { id, name, access, collections, environment };
 	};
 
-	/** Managing keys; the caller only mounts these for logged-in users. */
-	const routes = new Hono();
-
 	const list = (c: Context) => c.json((listRows.all() as unknown as KeyRow[]).map(toKey));
 
 	const create = async (c: Context) => {
@@ -124,11 +121,7 @@ export function createKeys(db: DatabaseSync, collectionSlugs: string[]) {
 		return changes ? c.body(null, 204) : c.json({ error: 'not_found' }, 404);
 	};
 
-	routes.get('/', list);
-	routes.post('/', create);
-	routes.delete('/:id', revoke);
-
-	return { routes, keyForToken, handlers: { list, create, revoke } };
+	return { keyForToken, handlers: { list, create, revoke } };
 }
 
 export const KEYS = createToken<ReturnType<typeof createKeys>>('keys');

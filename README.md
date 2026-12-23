@@ -17,7 +17,7 @@ for how to use it. This file is about working on it.
 |---|---|
 | `cms.config.ts` | The content model: collections and their fields. |
 | `packages/schema` | `defineConfig`, the field types and validation (Valibot). |
-| `apps/api` | The content API: Hono on Node, SQLite through `node:sqlite`. |
+| `apps/api` | The content API: Hono on Node, its routes as [Hino](https://github.com/pavlovt/hino) controllers, SQLite through `node:sqlite`. |
 | `apps/admin` | The admin UI: SvelteKit, BraceML, Tailwind v4, shadcn-svelte, Paraglide (en, bg, ar). |
 | `apps/site` | The documentation site at https://pavlovt.github.io/brace-cms/: SvelteKit with adapter-static and BraceML, rendering the guides in `docs/guide`. `pnpm --filter @brace-cms/site dev` runs it. |
 | `docs/guide` | The guides, in markdown. |

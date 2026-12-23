@@ -54,8 +54,8 @@ and gives back:
 | | Is |
 |---|---|
 | `handler` | The API and the admin as `(req, res, next?)`, for `node:http`, Express and others that use Node's request and response. |
-| `app` | The API alone, as a [Hono](https://hono.dev) app with its routes under `/api` and `/uploads`. |
-| `close()` | Stops its timers and closes the database. Call it once, when the app stops. |
+| `app` | The API alone, as a [Hono](https://hono.dev) app with its routes under `/api` and `/uploads`. The routes are [Hino](https://github.com/pavlovt/hino) controllers registered on it. |
+| `close()` | Stops its timers and closes the database. Call it once, when the app stops, and wait for the promise it returns. |
 
 ### Express
 
@@ -144,8 +144,8 @@ Close the server first, so that no request is cut off halfway, then the CMS:
 const server = createServer(cms.handler).listen(3000);
 
 const stop = () =>
-	server.close(() => {
-		cms.close();
+	server.close(async () => {
+		await cms.close();
 		process.exit(0);
 	});
 process.on('SIGINT', stop);

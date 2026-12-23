@@ -2,7 +2,7 @@ import { allow, handles } from './engine.ts';
 import { Controller, createToken, inject, UseGuards, Delete, Get, Patch, Post } from 'hino';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { type Context, Hono } from 'hono';
+import type { Context } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
 import { batchSize, inBatches, transaction } from './db.ts';
@@ -287,9 +287,6 @@ export function createWebhooks(
 		}));
 	};
 
-	/** Managing webhooks and reading their deliveries; mounted for logged-in users only. */
-	const routes = new Hono();
-
 	const getRoot = handles('/', (c) => c.json((listRows.all() as unknown as WebhookRow[]).map(toWebhook)));
 
 	const postRoot = handles('/', async (c) => {
@@ -382,19 +379,12 @@ export function createWebhooks(
 		return c.json({ ok: true }, 202);
 	});
 
-	routes.get('/', getRoot);
-	routes.post('/', postRoot);
-	routes.patch('/:id', patchId);
-	routes.delete('/:id', deleteId);
-	routes.post('/:id/test', postIdTest);
-	routes.get('/:id/deliveries', getIdDeliveries);
-	routes.post('/deliveries/:delivery/resend', postDeliveriesDeliveryResend);
 	const handlers = { getRoot, postRoot, patchId, deleteId, postIdTest, getIdDeliveries, postDeliveriesDeliveryResend };
 
 	/** Stops the timer that sends what waits for a retry. */
 	const stop = () => clearInterval(timer);
 
-	return { routes, handlers, emit, enqueue, enqueueCustom, deliveriesOf, sendDue, purge, stop };
+	return { handlers, emit, enqueue, enqueueCustom, deliveriesOf, sendDue, purge, stop };
 }
 
 export const WEBHOOKS = createToken<ReturnType<typeof createWebhooks>>('webhooks');

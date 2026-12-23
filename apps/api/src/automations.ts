@@ -5,7 +5,7 @@ import { allow, handles } from './engine.ts';
 import { Controller, createToken, inject, UseGuards, Delete, Get, Patch, Post } from 'hino';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { Hono, type Context } from 'hono';
+import type { Context } from 'hono';
 import {
 	checkAutomation,
 	emailAllowed,
@@ -545,9 +545,6 @@ export function createAutomations(
 	}
 	const invalid = (c: Context, issues: string[]) => c.json({ error: 'invalid', issues: { '': issues } }, 400);
 
-	/** Managing automations, for admins, and running one by hand; app.ts checks who may. */
-	const routes = new Hono();
-
 	const getRoot = handles('/', (c) => c.json(all().map(view)));
 
 	/** The automations someone can start on an entry of this collection. */
@@ -724,18 +721,9 @@ export function createAutomations(
 		return c.json({ run: runId }, 202);
 	});
 
-	routes.get('/', getRoot);
-	routes.get('/manual', getManual);
-	routes.post('/', postRoot);
-	routes.post('/test', postTest);
-	routes.patch('/:id', patchId);
-	routes.delete('/:id', deleteId);
-	routes.get('/:id/export', getIdExport);
-	routes.get('/:id/runs', getIdRuns);
-	routes.post('/:id/run', postIdRun);
 	const handlers = { getRoot, getManual, postRoot, postTest, patchId, deleteId, getIdExport, getIdRuns, postIdRun };
 
-	return { routes, handlers, trigger, start, tick };
+	return { handlers, trigger, start, tick };
 }
 
 export const AUTOMATIONS = createToken<ReturnType<typeof createAutomations>>('automations');

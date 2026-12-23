@@ -4,7 +4,7 @@
 
 ### Minor Changes
 
-- API: the routes are [Hino](https://github.com/pavlovt/hino) controllers behind guards by default, on the same Hono app and with the same answers. `CMS_ENGINE=hono` is the way back to plain Hono routers for now. Hino is inside the package until it is on npm.
+- API: the routes are [Hino](https://github.com/pavlovt/hino) controllers behind guards, on the same Hono app and with the same paths and answers. The `engine` option and `CMS_ENGINE` of 0.53.0, which chose between plain Hono routers and Hino during the move, are gone. `close()` of `createCms` returns a promise. Hino is inside the package until it is on npm.
 
 ## 0.53.0
 

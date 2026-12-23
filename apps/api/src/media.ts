@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import type { Context, MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import * as v from 'valibot';
 import type { MediaStorage } from '@brace-cms/schema';
@@ -258,8 +258,6 @@ export function createMedia(
 	/** The file as those who may change media get it: a private one with an address that opens. */
 	const withLink = (media: Media): Media => (media.private ? { ...media, url: link(media) } : media);
 
-	const routes = new Hono();
-
 	/** The file, if the request's site may see it: its own files and the shared ones. */
 	const visible = (c: Context, id: string) => {
 		const media = find(id);
@@ -271,7 +269,6 @@ export function createMedia(
 		if (!dir) return c.json({ error: 'not_available', message: 'The database is in memory' }, 404);
 		await next();
 	};
-	routes.use('*', available);
 
 	const getRoot = handles('/', (c) => {
 		const limit = Math.min(Math.max(Number(c.req.query('limit')) || 40, 1), 100);
@@ -473,13 +470,6 @@ export function createMedia(
 		return c.body(null, 204);
 	});
 
-	routes.get('/', getRoot);
-	routes.get('/folders', getFolders);
-	routes.get('/tags', getTags);
-	routes.get('/:id', getId);
-	routes.post('/', postRoot);
-	routes.patch('/:id', patchId);
-	routes.delete('/:id', deleteId);
 	const handlers = { getRoot, getFolders, getTags, getId, postRoot, patchId, deleteId };
 
 	/** The original as a file on this machine, for resizing; null when there is none. */
@@ -567,7 +557,6 @@ export function createMedia(
 	 * Serves a file at `/uploads/:id/:filename`: a public one to anyone, a private one to a request with the
 	 * `expires` and `sig` of a link made for it (and `order`, when the link was made for one).
 	 */
-	const serve = new Hono();
 	const getIdFilename = handles('/:id/:filename', async (c) => {
 		const media = find(c.req.param('id'));
 		if ((!dir && !storage.remote) || !media || media.filename !== c.req.param('filename'))
@@ -645,10 +634,9 @@ export function createMedia(
 		}
 	});
 
-	serve.get('/:id/:filename', getIdFilename);
 	const serveHandlers = { getIdFilename };
 
-	return { routes, handlers, available, serve, serveHandlers, find, findMany, imageForAi, link };
+	return { handlers, available, serveHandlers, find, findMany, imageForAi, link };
 }
 
 export const MEDIA = createToken<ReturnType<typeof createMedia>>('media');

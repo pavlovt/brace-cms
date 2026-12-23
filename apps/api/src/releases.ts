@@ -2,7 +2,7 @@ import { allow, handles } from './engine.ts';
 import { Controller, createToken, inject, UseGuards, Delete, Get, Patch, Post } from 'hino';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { Hono, type Context } from 'hono';
+import type { Context } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
 import { transaction } from './db.ts';
@@ -162,9 +162,6 @@ export function createReleases(
 		issues: v.flatten(issues).nested,
 	});
 
-	/** Mounted for logged-in users only. */
-	const routes = new Hono();
-
 	const getRoot = handles('/', (c) => {
 		const rows = db
 			.prepare(
@@ -316,16 +313,6 @@ export function createReleases(
 		return c.json(toRelease(find(row.id)!));
 	});
 
-	routes.get('/', getRoot);
-	routes.post('/', postRoot);
-	routes.get('/:id', getId);
-	routes.patch('/:id', patchId);
-	routes.delete('/:id', deleteId);
-	routes.post('/:id/items', postIdItems);
-	routes.delete('/:id/items/:collection/:entry', deleteIdItemsCollectionEntry);
-	routes.post('/:id/publish', postIdPublish);
-	routes.post('/:id/schedule', postIdSchedule);
-	routes.delete('/:id/schedule', deleteIdSchedule);
 	const handlers = {
 		getRoot,
 		postRoot,
@@ -352,7 +339,7 @@ export function createReleases(
 	const removeEntry = (collection: string, entryId: string) =>
 		db.prepare('DELETE FROM release_items WHERE collection = ? AND entry_id = ?').run(collection, entryId);
 
-	return { routes, handlers, publish, forEntry, removeEntry };
+	return { handlers, publish, forEntry, removeEntry };
 }
 
 export const RELEASES = createToken<ReturnType<typeof createReleases>>('releases');

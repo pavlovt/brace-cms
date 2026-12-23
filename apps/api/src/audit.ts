@@ -2,7 +2,7 @@ import { allow, handles } from './engine.ts';
 import { Controller, createToken, inject, UseGuards, Get } from 'hino';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { getConnInfo } from '@hono/node-server/conninfo';
-import { Hono, type Context } from 'hono';
+import type { Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { batchSize, inBatches } from './db.ts';
 import { forwardedHop, trustedHops } from './proxy.ts';
@@ -173,8 +173,6 @@ export function createAudit(
 		);
 	});
 
-	/** Reading the log; the caller mounts this for admins only. */
-	const routes = new Hono();
 	const getRoot = handles('/', (c) => {
 		const where: string[] = [];
 		const params: SQLInputValue[] = [];
@@ -210,10 +208,9 @@ export function createAudit(
 		return c.json({ docs: rows.map(toEntry), total, page, limit });
 	});
 
-	routes.get('/', getRoot);
 	const handlers = { getRoot };
 
-	return { write, middleware, routes, handlers, addressOf };
+	return { write, middleware, handlers, addressOf };
 }
 
 export const AUDIT = createToken<ReturnType<typeof createAudit>>('audit');

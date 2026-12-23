@@ -1,6 +1,48 @@
 # Plan: moving the API from plain Hono to Hino
 
-Branch: `hino`. Written 2026-12-23. Nothing here is implemented yet.
+Branch: `hino`. Written 2026-12-23. **Status: done on the branch, except publishing Hino to npm.** The rest
+of this file is the plan as it was written; this section says what happened.
+
+## What was done
+
+- Hino got `renderProblem` (0.25.0, gap 1 below), so its own errors have the API's `{ "error": "code" }`.
+- Every route of the API is a method of a Hino controller behind a guard, except the routers of `brace-auth`
+  (`/api/auth`, passkeys), which run before the middleware that finds the caller and stay mounted as they are.
+- For three commits both ways existed, chosen by `engine` / `CMS_ENGINE`, and a test compared them: the same
+  routes, and the same answer on each to a caller without credentials and to paths without a route. It found
+  one real difference (a media route that answered 404 instead of 401), which was fixed. When they were equal
+  the plain Hono path was removed, and the comparison became the snapshot in `apps/api/src/routes.test.ts`.
+- Speed, in process, 3 rounds: list 101%, read 114%, keys 98% of plain Hono. No difference to speak of.
+
+## Where it differs from the plan
+
+- **Handlers stayed functions of the Hono context.** A module has its handlers, `(c) => Response`, and a
+  controller whose methods call them (`engine.ts`). So Hino's route schemas, `@Body()`-style input and
+  response validation are not used, and services are not `@Injectable()` classes: they are values given to
+  Hino under a token. This kept 1,030 tests passing at every step. Moving a module to schemas is now a change
+  inside that module.
+- **Access rules are still middleware**, used as guards through `allow('name')`. The middleware by path
+  (`app.use('/api/keys/*', adminsOnly)`) also stays, in front of the controllers, so a path is guarded twice.
+  Removing the path middleware is possible once nothing but controllers answers under those paths.
+- **Realtime keeps `streamSSE`** inside its handler and not `@Sse()`.
+- **Hino is bundled into `@brace-cms/cms`** from `vendor/hino-0.25.0.tgz`, as `brace-auth` is bundled, so the
+  package can be published before Hino is on npm. When it is on npm: depend on it, delete `vendor/`.
+
+## Still missing in Hino
+
+- **On npm** (gap 2). Not blocking any more, see above.
+- **Middleware of a controller that needs the route's path.** The two checks in front of the collection
+  routes (`withCollection`, `inThisSite`) had to read the entry's id from the path by position, since a
+  middleware given to `@Use()` on a class runs for every route under different parameter names. Middleware
+  for a group of routes of one controller, or by path, would be cleaner.
+- **A path with no route under a guarded prefix.** Plain Hono answered `401` for `PUT /api/posts` (the check
+  ran, then nothing matched); controllers answer `404` before any guard. To keep the answers, the checks are
+  also mounted as path middleware. A "guard this prefix" option would remove that.
+- **Routes from data** (gap 3) work: a class made in a function, with a decorator picked from a `Map`
+  (`endpointController` in `core.ts`). Hino now has a test for it; a guide page is still missing.
+- **Graceful shutdown for another server** (gap 4) is as it was: brace-cms keeps `shutdown.ts`.
+- **Plain routes are outside `requireGuards`** (gap 5): `brace-auth`'s routers, the admin's pages and the
+  path middleware are not seen by it. AGENTS.md has the rule instead.
 
 [Hino](https://github.com/pavlovt/hino) (0.24.0, not on npm yet) is an application layer on top of Hono:
 controllers, dependency injection, route schemas, guards, lifecycle. It does not replace Hono. An app made

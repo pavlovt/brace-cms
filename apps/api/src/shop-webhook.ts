@@ -6,7 +6,7 @@ import { allow, handles, chain } from './engine.ts';
 import { Controller, createToken, inject, UseGuards, Post } from 'hino';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { Hono, type Context } from 'hono';
+import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { formatMoney, type Collection, type ShopConfig } from '@brace-cms/schema';
 import { note } from './audit.ts';
@@ -716,7 +716,6 @@ export function createShopWebhook(
 	};
 
 	let warnedMode = false;
-	const routes = new Hono();
 	const postStripe = chain(
 		bodyLimit({ maxSize: webhookLimits.bodyBytes, onError: (c) => c.json({ error: 'too_large' }, 413) }),
 		handles('/stripe', async (c: Context) => {
@@ -777,10 +776,9 @@ export function createShopWebhook(
 		}),
 	);
 
-	routes.post('/stripe', postStripe);
 	const handlers = { postStripe };
 
-	return { routes, handlers };
+	return { handlers };
 }
 
 export const SHOP_WEBHOOK = createToken<ReturnType<typeof createShopWebhook>>('shop_webhook');

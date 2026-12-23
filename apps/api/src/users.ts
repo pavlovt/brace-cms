@@ -1,7 +1,7 @@
 import { allow, handles } from './engine.ts';
 import { Controller, createToken, inject, UseGuards, Delete, Get, Patch, Post, Put } from 'hino';
 import type { DatabaseSync } from 'node:sqlite';
-import { Hono, type Context } from 'hono';
+import type { Context } from 'hono';
 import * as v from 'valibot';
 import { parseLimits, storedLimits } from './ai.ts';
 import { note } from './audit.ts';
@@ -82,8 +82,6 @@ export function createUsers(
 		// the only time the token is returned
 		return c.json({ ...toInvite(invite), token }, 201);
 	};
-
-	const routes = new Hono();
 
 	const getRoot = handles('/', (c) => {
 		return c.json({
@@ -189,15 +187,6 @@ export function createUsers(
 		return c.body(null, 204);
 	});
 
-	routes.get('/', getRoot);
-	routes.put('/two-factor', putTwoFactor);
-	routes.delete('/:id/two-factor', deleteIdTwoFactor);
-	routes.post('/invites', postInvites);
-	routes.delete('/invites/:id', deleteInvitesId);
-	routes.patch('/:id', patchId);
-	routes.put('/:id/ai', putIdAi);
-	routes.post('/:id/reset', postIdReset);
-	routes.delete('/:id', deleteId);
 	const handlers = {
 		getRoot,
 		putTwoFactor,
@@ -210,7 +199,7 @@ export function createUsers(
 		deleteId,
 	};
 
-	return { routes, handlers };
+	return { handlers };
 }
 
 export const USERS = createToken<ReturnType<typeof createUsers>>('users');

@@ -546,7 +546,7 @@ describe('the purge action', () => {
 					c.set('principal' as never, { type: 'user', user: { id: 'u1', email: 'u@example.com', role } } as never);
 					await next();
 				});
-				api.route('/', automations.routes);
+				api.post('/', automations.handlers.postRoot);
 				const name = `by ${role}`;
 				const res = await api.request('/', {
 					method: 'POST',
