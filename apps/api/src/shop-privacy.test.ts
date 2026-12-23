@@ -119,7 +119,7 @@ async function start(config: Config = withShop()) {
 		await send('POST', '/api/visitors/signup', { email, password: PASSWORD, profile: {} });
 		await tick();
 		const token = decodeURIComponent(mails.at(-1)?.text.match(/t=([\w%-]+)/)?.[1] ?? '');
-		await send('POST', '/api/visitors/verify/confirm', { token });
+		await send('POST', '/api/visitors/verify/confirm', { token, password: PASSWORD });
 		const login = await send('POST', '/api/visitors/login', { email, password: PASSWORD });
 		const me = await send('GET', '/api/visitors/me', undefined, login.body.token);
 		return { token: login.body.token as string, id: me.body.id as string };

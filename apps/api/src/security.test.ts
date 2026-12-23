@@ -39,7 +39,7 @@ describe('the login limits count failures, not logins', () => {
 	it('lets a visitor sign in again and again, and stops guessing', async () => {
 		const { post, lastToken } = await setup();
 		await post('/api/visitors/signup', { email: 'v@example.test', password: 'visitor-pass-1' });
-		await post('/api/visitors/verify/confirm', { token: await lastToken() });
+		await post('/api/visitors/verify/confirm', { token: await lastToken(), password: 'visitor-pass-1' });
 		for (let i = 0; i < 12; i++)
 			expect((await post('/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' })).status).toBe(
 				200,

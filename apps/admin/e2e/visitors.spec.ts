@@ -12,7 +12,9 @@ async function signUp(verify = false) {
 		const token = linkIn(await mailTo(email))
 			.split('/')
 			.pop();
-		const confirmed = await site.post('/api/visitors/verify/confirm', { data: { token } });
+		const confirmed = await site.post('/api/visitors/verify/confirm', {
+			data: { token, password: 'visitor-password' },
+		});
 		expect(confirmed.ok(), await confirmed.text()).toBe(true);
 	}
 	await site.dispose();

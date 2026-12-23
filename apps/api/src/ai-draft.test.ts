@@ -111,7 +111,7 @@ async function start(config: Config = withAi(), answer: () => Response | Promise
 		await send('POST', '/api/visitors/signup', { email: 'v@example.test', password: 'visitor-pass-1', profile: {} });
 		await new Promise((resolve) => setImmediate(resolve));
 		const token = decodeURIComponent(sent.at(-1)?.text.match(/t=([\w%-]+)/)?.[1] ?? '');
-		await send('POST', '/api/visitors/verify/confirm', { token });
+		await send('POST', '/api/visitors/verify/confirm', { token, password: 'visitor-pass-1' });
 		return (await send('POST', '/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' })).body
 			.token as string;
 	};

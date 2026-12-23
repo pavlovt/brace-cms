@@ -39,7 +39,7 @@ async function setup() {
 		await post('/api/visitors/signup', { email, password });
 		await new Promise((resolve) => setImmediate(resolve));
 		const token = decodeURIComponent(sent.at(-1)!.match(/t=([\w%-]+)/)![1]);
-		await post('/api/visitors/verify/confirm', { token });
+		await post('/api/visitors/verify/confirm', { token, password });
 		const { token: session, visitor } = (await (await post('/api/visitors/login', { email, password })).json()) as {
 			token: string;
 			visitor: { id: string };

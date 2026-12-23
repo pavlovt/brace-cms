@@ -721,6 +721,7 @@ describe("a field with access.read in a visitor's orders", () => {
 			await new Promise((resolve) => setImmediate(resolve));
 			await call('POST', '/api/visitors/verify/confirm', {
 				token: decodeURIComponent(sent.at(-1)?.match(/t=([\w%-]+)/)?.[1] ?? ''),
+				password: 'visitor-pass-1',
 			});
 			const visitor = (
 				await json(await call('POST', '/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' }))
@@ -914,6 +915,7 @@ describe('a private file in an entry', () => {
 		await new Promise((resolve) => setImmediate(resolve));
 		await call('POST', '/api/visitors/verify/confirm', {
 			token: decodeURIComponent(sent.at(-1)?.match(/t=([\w%-]+)/)?.[1] ?? ''),
+			password: 'visitor-pass-1',
 		});
 		const visitor = (
 			await json(await call('POST', '/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' }))
@@ -1051,6 +1053,7 @@ describe("a product's files to download", () => {
 			await new Promise((resolve) => setImmediate(resolve));
 			await call('POST', '/api/visitors/verify/confirm', {
 				token: decodeURIComponent(sent.at(-1)?.match(/t=([\w%-]+)/)?.[1] ?? ''),
+				password: 'visitor-pass-1',
 			});
 			const { token } = await json(await call('POST', '/api/visitors/login', { email, password: 'visitor-pass-1' }));
 			return { token: token as string, id: (await json(await call('GET', '/api/visitors/me', undefined, token))).id };

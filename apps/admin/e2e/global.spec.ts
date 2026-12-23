@@ -160,7 +160,8 @@ test('two-factor login is required for everyone, by an admin who has it', async 
 	const checkbox = (p: Page) => p.getByRole('checkbox', { name: 'Require two-factor login for everyone' });
 	// an admin without it would lock themself out
 	await page.goto('/users');
-	await checkbox(page).check();
+	// a click, as the box goes back when the server refuses, at times before check() has seen it ticked
+	await checkbox(page).click();
 	await expect(toast(page, 'Turn on two-factor login for your own account first.')).toBeVisible();
 	await expect(checkbox(page)).not.toBeChecked();
 

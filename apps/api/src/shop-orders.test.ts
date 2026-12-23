@@ -140,7 +140,7 @@ async function start(config: Config = configWith()) {
 		await send('POST', '/api/visitors/signup', { email, password: 'visitor-pass-1', profile: {} });
 		await tick();
 		const token = decodeURIComponent(mails.at(-1)?.text.match(/t=([\w%-]+)/)?.[1] ?? '');
-		await send('POST', '/api/visitors/verify/confirm', { token });
+		await send('POST', '/api/visitors/verify/confirm', { token, password: 'visitor-pass-1' });
 		const login = await send('POST', '/api/visitors/login', { email, password: 'visitor-pass-1' });
 		const me = await send('GET', '/api/visitors/me', undefined, login.body.token);
 		return { token: login.body.token as string, id: me.body.id as string };

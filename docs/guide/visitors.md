@@ -39,7 +39,7 @@ Your site's server (or browser code) calls these; the token that comes back star
 | Request | |
 |---|---|
 | `POST /api/visitors/signup` `{ email, password, profile }` | Always answers `202`, for a new address and for one that has an account (which is emailed instead), so it tells nobody who has one. A new account is sent a link to confirm the email. |
-| `POST /api/visitors/verify/confirm` `{ token }` | Confirms the email. Login is refused until then. |
+| `POST /api/visitors/verify/confirm` `{ token, password }` | Confirms the email. Login is refused until then. `password` is the one chosen at sign-up; a wrong one answers `401` and leaves the link usable. |
 | `POST /api/visitors/login` `{ email, password }` | `{ token, visitor }`. Limited to 5 wrong tries per 15 minutes for an email. |
 | `POST /api/visitors/logout` | Ends the session. |
 | `GET` / `PATCH /api/visitors/me` | The visitor, and `{ profile }` to change it, checked against `fields`. |
@@ -50,6 +50,10 @@ Your site's server (or browser code) calls these; the token that comes back star
 Links are made from `links` in the config, with `{token}` replaced, and work once: 24 hours to confirm an email, 30
 minutes to reset a password, 15 to sign in. Only a hash of a token is stored. Have your page ask the visitor to press a
 button that sends the token to the API, so a mail scanner that opens links doesn't use it up.
+
+The page that confirms an email asks for the password too. Anyone can sign up with someone else's address, and without
+this the owner of the address would confirm the stranger's account, password and all. Someone who gets the email without
+having signed up can ignore it, or take the account with a password reset.
 
 Passwords are stored as scrypt hashes, as the admin's are.
 

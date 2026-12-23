@@ -770,7 +770,9 @@ describe('who may check out', () => {
 		await send('POST', '/api/visitors/signup', { email, password: 'visitor-pass-1', profile: {} });
 		await new Promise((resolve) => setImmediate(resolve));
 		const token = decodeURIComponent(mails.at(-1)?.text.match(/t=([\w%-]+)/)?.[1] ?? '');
-		expect((await send('POST', '/api/visitors/verify/confirm', { token })).status).toBe(200);
+		expect((await send('POST', '/api/visitors/verify/confirm', { token, password: 'visitor-pass-1' })).status).toBe(
+			200,
+		);
 		const login = await send('POST', '/api/visitors/login', { email, password: 'visitor-pass-1' });
 		const visitor = login.body.token as string;
 		const res = await checkout(one(mug), { token: visitor });

@@ -56,7 +56,7 @@ async function setup(options: { config?: typeof config } = {}) {
 	/** A verified visitor, signed in. */
 	const member = async (email = 'v@example.test') => {
 		const { token } = await signUp(email);
-		await post('/api/visitors/verify/confirm', { token });
+		await post('/api/visitors/verify/confirm', { token, password: 'visitor-pass-1' });
 		const login = (await (await post('/api/visitors/login', { email, password: 'visitor-pass-1' })).json()) as {
 			token: string;
 		};
@@ -114,11 +114,51 @@ describe('visitor accounts', () => {
 		expect((await post('/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' })).status).toBe(
 			403,
 		);
-		expect((await post('/api/visitors/verify/confirm', { token })).status).toBe(200);
-		expect((await post('/api/visitors/verify/confirm', { token })).status).toBe(404);
+		const confirm = { token, password: 'visitor-pass-1' };
+		expect((await post('/api/visitors/verify/confirm', confirm)).status).toBe(200);
+		expect((await post('/api/visitors/verify/confirm', confirm)).status).toBe(404);
 		expect((await post('/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' })).status).toBe(
 			200,
 		);
+	});
+
+	it('confirms an email only with the password of the sign-up, which a wrong try does not use up', async () => {
+		const { signUp, post } = await setup();
+		const { token } = await signUp();
+		const confirm = async (password?: string) =>
+			(await post('/api/visitors/verify/confirm', { token, password })).status;
+		expect(await confirm()).toBe(400);
+		expect(await confirm('wrong-password')).toBe(401);
+		expect((await post('/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' })).status).toBe(
+			403,
+		);
+		expect(await confirm('visitor-pass-1')).toBe(200);
+		expect((await post('/api/visitors/verify/confirm', { token: 'nope', password: 'visitor-pass-1' })).status).toBe(
+			404,
+		);
+	});
+
+	it('leaves an account that someone else made for an address unusable, until its owner resets it', async () => {
+		const { post, signUp, lastToken } = await setup();
+		// signed up by a stranger, with their own password; the owner gets the link
+		const { token } = await signUp('owner@example.test');
+		expect((await post('/api/visitors/verify/confirm', { token, password: 'a-guess-123' })).status).toBe(401);
+		const login = async (password: string) =>
+			(await post('/api/visitors/login', { email: 'owner@example.test', password })).status;
+		expect(await login('visitor-pass-1')).toBe(403);
+		await post('/api/visitors/password-reset', { email: 'owner@example.test' });
+		const reset = await lastToken();
+		await post('/api/visitors/password-reset/confirm', { token: reset, password: 'owners-own-pass' });
+		expect([await login('visitor-pass-1'), await login('owners-own-pass')]).toEqual([401, 200]);
+	});
+
+	it('limits the guesses at the password of a confirmation', async () => {
+		const { signUp, post } = await setup();
+		const { token } = await signUp();
+		const confirm = async (password: string) =>
+			(await post('/api/visitors/verify/confirm', { token, password })).status;
+		for (let i = 0; i < 5; i++) expect(await confirm('wrong-password')).toBe(401);
+		expect(await confirm('visitor-pass-1')).toBe(429);
 	});
 
 	it('lets a read rule name them, and keeps everyone else out', async () => {

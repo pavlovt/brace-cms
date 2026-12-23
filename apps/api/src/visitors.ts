@@ -398,9 +398,25 @@ export function createVisitors(
 	});
 
 	const postVerifyConfirm = handles('/verify/confirm', async (c) => {
-		const used = tokens.consume((await asked(c)).token, 'verify');
-		if (used?.subject !== 'visitor') return c.json({ error: 'not_found' }, 404);
-		verify.run(new Date().toISOString(), used.subject_id);
+		const body = await asked(c);
+		const found = tokens.find(body.token, 'verify');
+		const row = found?.subject === 'visitor' ? (byId.get(found.subject_id) as Row | undefined) : undefined;
+		if (!row) return c.json({ error: 'not_found' }, 404);
+		// Anyone can sign up with someone else's address and a password of their own. The link alone would hand them a
+		// confirmed account, so it takes the password of the sign-up too, which the owner of the address doesn't know.
+		if (!row.email_verified_at) {
+			if (typeof body.password !== 'string' || !body.password) return invalid(c, { password: ['Required'] });
+			const wait = failures.blocked(`email:${row.email}`);
+			if (wait) return tooMany(c, wait);
+			if (!(await verifyPassword(body.password, row.password_hash))) {
+				failures.hit(`email:${row.email}`);
+				return c.json({ error: 'invalid_credentials' }, 401);
+			}
+			failures.clear(`email:${row.email}`);
+		}
+		// used up only now, so a mistyped password doesn't cost the link
+		if (!tokens.consume(body.token, 'verify')) return c.json({ error: 'not_found' }, 404);
+		verify.run(new Date().toISOString(), row.id);
 		return c.json({ ok: true });
 	});
 

@@ -59,7 +59,10 @@ async function setup() {
 	await post('/api/auth/setup', { email: 'admin@example.test', password: 'password123' });
 	await post('/api/visitors/signup', { email: 'v@example.test', password: 'visitor-pass-1' });
 	await new Promise((resolve) => setImmediate(resolve));
-	await post('/api/visitors/verify/confirm', { token: decodeURIComponent(sent[0].match(/t=([\w%-]+)/)![1]) });
+	await post('/api/visitors/verify/confirm', {
+		token: decodeURIComponent(sent[0].match(/t=([\w%-]+)/)![1]),
+		password: 'visitor-pass-1',
+	});
 	const login = async () =>
 		(await (
 			await post('/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' })
