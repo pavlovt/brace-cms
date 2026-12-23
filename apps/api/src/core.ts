@@ -1,6 +1,6 @@
 // The routes that app.ts defines itself, as Hino controllers: one per part of the API. Each calls the handler
 // that plain Hono mounts at the same path, and names the rule that guards it there.
-import { All, Controller, createToken, Delete, Get, inject, Post, Put, UseGuards } from 'hino';
+import { All, Controller, createToken, Delete, Get, inject, Patch, Post, Put, UseGuards } from 'hino';
 import type { Context } from 'hono';
 import { allow, type Handler } from './engine.ts';
 
@@ -41,7 +41,7 @@ export type CoreHandlers = Record<
 export const CORE = createToken<CoreHandlers>('core');
 
 @Controller('api')
-class EntriesController {
+class EntryReleasesController {
 	private core = inject(CORE);
 
 	@Get(':collection/:id/releases')
@@ -313,4 +313,31 @@ export const coreControllers = [
 ];
 
 /** After every other controller: its path starts with a collection's name, which would also match theirs. */
-export { EntriesController as lastController };
+export { EntryReleasesController as lastController };
+
+const verbs = new Map([
+	['GET', Get],
+	['POST', Post],
+	['PUT', Put],
+	['PATCH', Patch],
+	['DELETE', Delete],
+]);
+
+/**
+ * A controller for an endpoint of the config: a route that comes from data, so the class is made here, with
+ * the decorator of its method. The handler decides who may call it, as `access` of the endpoint says.
+ */
+export const endpointController = (method: string, path: string, run: Handler) => {
+	const verb = verbs.get(method);
+	if (!verb) throw new Error(`brace-cms: an endpoint can't have the method "${method}"`);
+	const route = verb(path.replace(/^\//, ''));
+	@Controller('api')
+	class EndpointController {
+		@route
+		@UseGuards(allow('caller'))
+		handle(_: unknown, c: Context) {
+			return run(c);
+		}
+	}
+	return EndpointController;
+};

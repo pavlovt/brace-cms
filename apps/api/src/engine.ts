@@ -1,7 +1,7 @@
 // The two ways the API's routes are wired, for the time of the move from plain Hono to Hino (docs/hino-plan.md).
 // A module has one set of handlers. With `hono` its own small router is mounted, behind middleware by path; with
 // `hino` a controller calls the same handlers, behind guards. Hino registers onto the same Hono app.
-import type { Context, Env, Hono, MiddlewareHandler } from 'hono';
+import type { Context, Env, Hono, MiddlewareHandler, Next } from 'hono';
 import type { BlankEnv } from 'hono/types';
 import { HTTPException } from 'hono/http-exception';
 import {
@@ -15,6 +15,7 @@ import {
 	type GuardFunction,
 	Injectable,
 	inject,
+	type Middleware,
 	type Provider,
 	type Token,
 	ValidationException,
@@ -194,4 +195,24 @@ export const allowBy = <T>(token: Token<T>, pick: (module: T) => MiddlewareHandl
 		}
 	}
 	return ModuleGuard;
+};
+
+const passing = new Map<Token<MiddlewareHandler<any>>, Class<Middleware>>();
+
+/** A middleware of the app in front of a controller's routes, for `@Use()`: the controller names its token. */
+export const through = (token: Token<MiddlewareHandler<any>>): Class<Middleware> => {
+	let made = passing.get(token);
+	if (!made) {
+		@Injectable()
+		class Through implements Middleware {
+			private run = inject(token);
+
+			use(c: Context, next: Next) {
+				return this.run(c, next) as Promise<Response | undefined>;
+			}
+		}
+		made = Through;
+		passing.set(token, made);
+	}
+	return made;
 };
