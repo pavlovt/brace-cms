@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
 import { defineConfig } from '@brace-cms/schema';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from './app.ts';
 import { openDb } from './db.ts';
 import { createTrash } from './trash.ts';
@@ -9,7 +9,7 @@ const config = defineConfig({
 		{
 			slug: 'posts',
 			useAsTitle: 'title',
-			access: { read: 'public' },
+			access: { read: 'public', create: () => mayCreate },
 			path: (doc) => `/blog/${doc.slug}`,
 			fields: [
 				{ name: 'title', type: 'text' },
@@ -19,6 +19,7 @@ const config = defineConfig({
 	],
 });
 
+let mayCreate = true;
 let db: ReturnType<typeof openDb>;
 let app: Awaited<ReturnType<typeof createApp>>;
 let token: string;
@@ -34,6 +35,7 @@ const make = async () => (await send('POST', '/api/posts?publish=1', { title: 'O
 const count = (table: string) => (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
 
 beforeEach(async () => {
+	mayCreate = true;
 	db = openDb(':memory:');
 	app = await createApp({ config, db });
 	token = '';
@@ -50,6 +52,14 @@ describe('trash', () => {
 		expect(item).toMatchObject({ collection: 'posts', id: post.id, title: 'One', deletedBy: 'admin@example.com' });
 		expect(Date.parse(item.expiresAt) - Date.parse(item.deletedAt)).toBe(30 * 86_400_000);
 		expect((await send('GET', '/api/trash', undefined, false)).status).toBe(401);
+	});
+
+	it('is not restored by someone the create rule refuses', async () => {
+		const post = await make();
+		await send('DELETE', `/api/posts/${post.id}`);
+		mayCreate = false;
+		expect((await send('POST', `/api/trash/posts/${post.id}/restore`)).status).toBe(403);
+		expect((await send('GET', '/api/trash')).body).toHaveLength(1);
 	});
 
 	it('restores it as a draft with its history', async () => {

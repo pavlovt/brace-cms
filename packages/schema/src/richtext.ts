@@ -36,9 +36,19 @@ export const headingLevels = [2, 3, 4];
 const maxDepth = 40;
 const maxNodes = 50_000;
 
+const linkStart = /^(https?:\/\/|mailto:|tel:|\/|#|\?)/i;
+// as for `isLinkAddress`: browsers drop tabs and newlines and read `\` as `/`, so these lead to another site
+const otherHost = /^\/[\t\n\r]*[/\\]/;
+
 /** Links may go to web pages, email, phone numbers, or a path or anchor on the same site. */
 export const isSafeHref = (href: unknown): href is string =>
-	typeof href === 'string' && href.length <= 2000 && /^(https?:\/\/|mailto:|tel:|\/|#|\?)/i.test(href.trim());
+	typeof href === 'string' && href.length <= 2000 && linkStart.test(href.trim()) && !otherHost.test(href.trim());
+
+/** A name that was sent, as a message repeats it. */
+const shortName = (name: unknown) => {
+	const text = String(name);
+	return text.length > 50 ? `${text.slice(0, 50)}…` : text;
+};
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -68,9 +78,13 @@ function cleanImage(attrs: unknown): RichTextImage | string {
 
 /**
  * Checks a rich text document and returns a copy with only the known parts, or the first
- * problem found.
+ * problem found. With `stored`, for showing a text that was saved before, a `//host` link stays:
+ * it is refused when saving, but must not blank the text it is in.
  */
-export function cleanRichText(value: unknown): { ok: true; value: RichTextNode } | { ok: false; message: string } {
+export function cleanRichText(
+	value: unknown,
+	{ stored = false } = {},
+): { ok: true; value: RichTextNode } | { ok: false; message: string } {
 	let count = 0;
 	// a declaration, not an arrow, so TypeScript narrows after a call to it
 	function fail(message: string): never {
@@ -83,12 +97,13 @@ export function cleanRichText(value: unknown): { ok: true; value: RichTextNode }
 		const out: RichTextMark[] = [];
 		for (const mark of marks as unknown[]) {
 			if (!isObject(mark) || !markTypes.includes(mark.type as (typeof markTypes)[number])) {
-				fail(`Unknown text style "${isObject(mark) ? String(mark.type) : mark}"`);
+				fail(`Unknown text style "${shortName(isObject(mark) ? mark.type : mark)}"`);
 			}
 			const m = mark as RichTextMark;
 			if (m.type === 'link') {
 				const href = m.attrs?.href;
-				if (!isSafeHref(href)) fail(`A link must go to http(s), mailto: or tel:, or a path on the site`);
+				const kept = stored && typeof href === 'string' && href.length <= 2000 && linkStart.test(href.trim());
+				if (!kept && !isSafeHref(href)) fail(`A link must go to http(s), mailto: or tel:, or a path on the site`);
 				out.push({ type: 'link', attrs: { href: (href as string).trim() } });
 			} else out.push({ type: m.type });
 		}
@@ -100,7 +115,7 @@ export function cleanRichText(value: unknown): { ok: true; value: RichTextNode }
 		if (depth > maxDepth) fail('The text is nested too deeply');
 		if (!isObject(node) || typeof node.type !== 'string') fail('Every part of the text needs a type');
 		const { type } = node as RichTextNode;
-		if (!nodeTypes.has(type)) fail(`Unknown element "${type}"`);
+		if (!nodeTypes.has(type)) fail(`Unknown element "${shortName(type)}"`);
 		if (depth === 0 && type !== 'doc') fail('Rich text must be a document');
 		if (depth > 0 && type === 'doc') fail("A document can't contain another one");
 
@@ -184,7 +199,7 @@ export function renderRichText(
 	doc: unknown,
 	{ embeds = false, mastodon = [], uploads = '' }: { embeds?: boolean; mastodon?: string[]; uploads?: string } = {},
 ): string {
-	const checked = cleanRichText(doc);
+	const checked = cleanRichText(doc, { stored: true });
 	if (!checked.ok) return '';
 	const base = uploads.replace(/\/+$/, '');
 	const address = (to: string) => escapeHtml(uploadId(to) ? base + to : to);
@@ -249,7 +264,7 @@ export function renderRichText(
 
 /** The words of a document, with blocks on their own lines: for search, excerpts and lists. */
 export function richTextToText(doc: unknown): string {
-	const checked = cleanRichText(doc);
+	const checked = cleanRichText(doc, { stored: true });
 	if (!checked.ok) return '';
 	const blocks = new Set(['paragraph', 'heading', 'listItem', 'codeBlock', 'blockquote']);
 	const walk = (node: RichTextNode): string => {

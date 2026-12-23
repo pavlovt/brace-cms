@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { apiUrl, authHeaders, withSite, apiFetch } from '#lib/server/api.js';
+import { apiUrl, authHeaders, withSite, apiFetch, relay } from '#lib/server/api.js';
 import type { RequestHandler } from './$types';
 
 /** Passes an upload on to the API with the session token, without reading it into memory. */
@@ -28,5 +28,5 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		const tooLarge = /exceeds limit/.test(String((e as Error).cause ?? e));
 		return json({ error: tooLarge ? 'too_large' : 'upload_failed' }, { status: tooLarge ? 413 : 502 });
 	}
-	return json(await res.json(), { status: res.status });
+	return relay(res);
 };

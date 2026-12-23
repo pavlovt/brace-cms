@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { defineConfig, ordersCollection, productFields } from '@brace-cms/schema';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from './app.ts';
 import { openDb } from './db.ts';
 
@@ -312,21 +312,29 @@ describe('a field with access.read in a webhook payload', () => {
 			bodies.push(String(init.body));
 			return new Response(null, { status: 200 });
 		}) as unknown as typeof fetch;
+		const mails: string[] = [];
 		const hooked = await createApp({
 			config: defineConfig({
 				...config,
-				automationTargets: { hosts: ['example.com'] },
+				email: { from: 'cms@example.com', smtp: { host: 'mail.example.com' } },
+				automationTargets: { hosts: ['example.com'], emails: ['boss@example.com'] },
 				automations: [
 					{
 						name: 'tell',
 						as: 'editor',
 						on: { event: 'entry.published', collection: 'vault' },
-						do: [{ webhook: { url: 'https://example.com/auto' } }],
+						do: [
+							{ webhook: { url: 'https://example.com/auto' } },
+							{
+								email: { to: 'boss@example.com', subject: '{{entry.secret}}', text: '{{entry.name}} {{entry.secret}}' },
+							},
+						],
 					},
 				],
 			}),
 			db: openDb(':memory:'),
 			webhookFetch,
+			sendEmail: async (_, message) => void mails.push(`${message.subject}\n${message.text}`),
 		});
 		const call = (method: string, path: string, body?: unknown, bearer?: string) =>
 			hooked.request(path, {
@@ -357,6 +365,9 @@ describe('a field with access.read in a webhook payload', () => {
 		expect(bodies.some((b) => b.includes('"automation"'))).toBe(true);
 		expect(bodies.some((b) => b.includes('visible-name'))).toBe(true);
 		for (const body of bodies) expect(body).not.toContain(SECRET);
+		await vi.waitFor(() => expect(mails).toHaveLength(1));
+		expect(mails[0]).toContain('visible-name');
+		expect(mails[0]).not.toContain(SECRET);
 	});
 });
 
@@ -369,6 +380,7 @@ describe('a collection with access.read in a webhook payload', () => {
 			bodies.push(String(init.body));
 			return new Response(null, { status: 200 });
 		}) as unknown as typeof fetch;
+		const mails: string[] = [];
 		const openOrders = ordersCollection({ currency: 'EUR', access: { read: undefined } });
 		const hooked = await createApp({
 			config: defineConfig({
@@ -390,19 +402,24 @@ describe('a collection with access.read in a webhook payload', () => {
 					successUrl: 'https://shop.example/thanks',
 					cancelUrl: 'https://shop.example/cart',
 				},
-				automationTargets: { hosts: ['example.com'] },
+				email: { from: 'cms@example.com', smtp: { host: 'mail.example.com' } },
+				automationTargets: { hosts: ['example.com'], emails: ['boss@example.com'] },
 				automations: [
 					{
 						name: 'tell',
 						as: 'editor',
 						on: { event: 'entry.published', collection: 'diary' },
-						do: [{ webhook: { url: 'https://example.com/auto' } }],
+						do: [
+							{ webhook: { url: 'https://example.com/auto' } },
+							{ email: { to: 'boss@example.com', subject: 'diary', text: 'title={{entry.title}}' } },
+						],
 					},
 				],
 			}),
 			db: openDb(':memory:'),
 			env: { STRIPE_SECRET_KEY: 'sk_test_zq-field-access', STRIPE_WEBHOOK_SECRET: 'whsec_zq-field-access' },
 			webhookFetch,
+			sendEmail: async (_, message) => void mails.push(message.text),
 		});
 		const call = (method: string, path: string, body?: unknown, bearer?: string) =>
 			hooked.request(path, {
@@ -452,6 +469,7 @@ describe('a collection with access.read in a webhook payload', () => {
 			expect(body).not.toContain(SECRET);
 			expect(body).not.toContain(String(BUDGET));
 		}
+		await vi.waitFor(() => expect(mails).toEqual(['title=']));
 	});
 });
 

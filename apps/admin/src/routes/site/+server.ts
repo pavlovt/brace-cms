@@ -17,5 +17,6 @@ export const POST: RequestHandler = async ({ request, cookies, locals, url }) =>
 	}
 	// back to where the user was, on this origin only; the entry of another site may not exist, so go to its list
 	const back = String(form.get('back') ?? '/');
-	redirect(303, back.startsWith('/') && !back.startsWith('//') ? back : '/');
+	// a browser reads `\` as `/` and drops tabs and newlines, so those can name another origin too
+	redirect(303, back.startsWith('/') && !/^\/[/\\]|[\t\r\n]/.test(back) ? back : '/');
 };

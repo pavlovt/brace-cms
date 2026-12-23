@@ -1,6 +1,6 @@
 // Editing without losing work: a read-only entry has no editable rich text, a failed request keeps the
 // form, the autosave says what is wrong and tries again, and a locked entry is read only from the first paint.
-import { adminState, baseURL, createUser, expect, field, pageWithToken, test, toast, unique } from './fixtures.ts';
+import { adminState, baseURL, createUser, expect, field, pageWithToken, png, test, toast, unique } from './fixtures.ts';
 
 const newPost = (api: <T = any>(method: string, path: string, body?: unknown) => Promise<T>) =>
 	api<{ id: string }>('POST', '/api/posts', { title: unique('Post') });
@@ -338,4 +338,140 @@ test('the rows of a locked entry cannot be dragged', async ({ page, browser, api
 	await page.locator('span.cursor-grab').first().dragTo(page.locator('span.cursor-grab').last());
 	await expect(roles(page).first()).toHaveValue('Second');
 	await other.context().close();
+});
+
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** A client-side navigation, as a link in the admin makes, so that the page component stays. */
+const follow = (page: import('@playwright/test').Page, href: string) =>
+	page.evaluate((href) => {
+		const link = Object.assign(document.createElement('a'), { href, textContent: 'to the other entry' });
+		document.body.prepend(link);
+		link.click();
+		link.remove();
+	}, href);
+
+test('text typed while a refused save is in flight stays in the form', async ({ page, api }) => {
+	const email = `${unique('a').replace(' ', '-')}@example.com`;
+	await api('POST', '/api/authors?publish=1', { name: unique('First'), email });
+	const second = await api<{ id: string }>('POST', '/api/authors?publish=1', { name: unique('Second') });
+	await page.goto(`/authors/${second.id}`);
+	// no autosave in this one: only the Save button is under test
+	await page.route(/\/autosave$/, (route) => route.abort());
+	await page.route(/\?\/save/, async (route) => {
+		await delay(2000);
+		await route.continue();
+	});
+	await field(page, 'Email').fill(email); // taken, so the save is refused
+	const answered = page.waitForResponse((r) => r.url().includes('?/save'));
+	await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Saving…' })).toBeVisible();
+	await field(page, 'Bio').fill('typed while saving');
+	await answered;
+	await expect(field(page, 'Email')).toHaveAttribute('aria-invalid', 'true');
+	await expect(field(page, 'Bio')).toHaveValue('typed while saving');
+	// and it is stored once the save is accepted
+	await field(page, 'Email').fill(`new-${email}`);
+	await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+	await expect(toast(page, 'Saved')).toBeVisible();
+	expect((await api('GET', `/api/authors/${second.id}?draft=1`)).bio).toBe('typed while saving');
+});
+
+test('an autosave that lands after Back does not touch the entry shown now', async ({ page, api }) => {
+	const b = await api<{ id: string }>('POST', '/api/authors', { name: unique('Bee') });
+	const name = unique('Ay');
+	const a = await api<{ id: string }>('POST', '/api/authors', { name });
+	await page.goto(`/authors/${b.id}`);
+	await follow(page, `/authors/${a.id}`);
+	await expect(field(page, 'Name')).toHaveValue(name);
+	const sent: string[] = [];
+	await page.route(/\/autosave$/, async (route) => {
+		sent.push(new URL(route.request().url()).pathname);
+		await delay(5000);
+		await route.continue();
+	});
+	const answered = page.waitForResponse((r) => r.url().includes('/autosave'));
+	await field(page, 'Bio').fill('changed');
+	await expect.poll(() => sent.length, { timeout: 15_000 }).toBe(1);
+	// a second one waits behind the first
+	await field(page, 'Bio').fill('changed again');
+	await delay(2500);
+	await page.goBack();
+	await page
+		.getByRole('alertdialog', { name: 'Unsaved changes' })
+		.getByRole('button', { name: 'Leave without saving' })
+		.click();
+	await expect(page).toHaveURL(new RegExp(b.id));
+	await answered;
+	await delay(1000);
+	// what waited was for the other entry, so it is not sent to this one
+	expect(sent).toEqual([`/authors/${a.id}/autosave`]);
+	// nothing was typed here, so saving it must work
+	await field(page, 'Bio').fill('edit of the second entry');
+	await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+	await expect(toast(page, 'Saved')).toBeVisible();
+	expect((await api('GET', `/api/authors/${b.id}?draft=1`)).bio).toBe('edit of the second entry');
+});
+
+test('live preview closes when another entry is opened', async ({ page, api }) => {
+	await page.route(/localhost:5173/, (route) => route.fulfill({ contentType: 'text/html', body: '<p>site</p>' }));
+	const a = await newPost(api);
+	const b = await newPost(api);
+	await page.goto(`/posts/${a.id}`);
+	await page.getByRole('button', { name: 'Live preview' }).click();
+	await expect(page.locator('iframe')).toHaveCount(1);
+	await follow(page, `/posts/${b.id}`);
+	await expect(page).toHaveURL(new RegExp(b.id));
+	await expect(page.locator('iframe')).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Live preview' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('an address that is not one stays in the embed dialog', async ({ page, api }) => {
+	const { id } = await newPost(api);
+	await page.goto(`/posts/${id}`);
+	await page.getByRole('toolbar', { name: /Body/ }).getByRole('button', { name: 'Embed a link' }).click();
+	const dialog = page.getByRole('alertdialog', { name: 'Embed a link' });
+	const errors: Error[] = [];
+	page.on('pageerror', (error) => errors.push(error));
+	// the first is not a URL at all; the second has a space, which Chrome reads and other browsers don't
+	for (const address of ['https://', 'https://exa mple.com']) {
+		await dialog.getByRole('textbox').fill(address);
+		await dialog.getByRole('textbox').press('Enter');
+		await expect(toast(page, 'Paste a YouTube, Vimeo, Bluesky or Mastodon link').first()).toBeVisible();
+		await expect(dialog.getByRole('textbox')).toHaveValue(address);
+	}
+	expect(errors).toEqual([]);
+});
+
+test('a pasted image waits until it has its alt text', async ({ page, api }) => {
+	const word = unique('alt').split(' ')[1];
+	const { id } = await newPost(api);
+	await page.goto(`/posts/${id}`);
+	const body = page.getByRole('textbox', { name: 'Body' });
+	await body.click();
+	await body.evaluate(
+		(element, { word, bytes }) => {
+			const data = new DataTransfer();
+			for (const name of [`${word}-one.png`, `${word}-two.png`])
+				data.items.add(new File([new Uint8Array(bytes)], name, { type: 'image/png' }));
+			element.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }));
+		},
+		{ word, bytes: [...png()] },
+	);
+	const asked = page.getByRole('alertdialog', { name: 'Image' });
+	await expect(asked.getByText(`${word}-one.png`)).toBeVisible();
+	await expect(toast(page, `Uploaded ${word}-two.png`)).toBeVisible();
+	await asked.getByRole('button', { name: 'Apply' }).click();
+	await expect(toast(page, 'An image needs alt text')).toBeVisible();
+	// still the first one, and the second after it
+	await expect(asked.getByText(`${word}-one.png`)).toBeVisible();
+	await asked.getByLabel('Alt text').fill('First');
+	await asked.getByRole('button', { name: 'Apply' }).click();
+	await expect(body.getByRole('img', { name: 'First' })).toBeVisible();
+	await expect(asked.getByText(`${word}-two.png`)).toBeVisible();
+	await asked.getByLabel('Alt text').fill('Second');
+	await asked.getByRole('button', { name: 'Apply' }).click();
+	// the second goes after the first, not in its place
+	await expect(body.getByRole('img', { name: 'Second' })).toBeVisible();
+	await expect(body.getByRole('img', { name: 'First' })).toBeVisible();
 });

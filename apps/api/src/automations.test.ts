@@ -122,6 +122,18 @@ describe('conditions and placeholders', () => {
 });
 
 describe('automations', () => {
+	it('limited to a site runs for a form sent to that site', async () => {
+		await setup([mailOn('sent', { event: 'form.submitted', form: 'contact' }, { sites: ['shop'] })], {
+			sites: [{ name: 'main' }, { name: 'shop' }],
+		});
+		await send('POST', '/api/forms/contact?site=main', { name: 'Ann' }, '');
+		await settle();
+		expect(mails.length).toBe(0);
+		await send('POST', '/api/forms/contact?site=shop', { name: 'Bo' }, '');
+		await settle();
+		expect(mails.length).toBe(1);
+	});
+
 	it('start once for each thing that happens, and not for an autosave', async () => {
 		await setup([
 			mailOn('created', { event: 'entry.created', collection: 'posts' }),

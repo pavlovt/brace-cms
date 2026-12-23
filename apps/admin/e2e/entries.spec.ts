@@ -530,7 +530,8 @@ test.describe('files in rich text', () => {
 		await asked.getByRole('button', { name: 'Apply' }).click();
 		const shown = body.getByRole('img', { name: 'A quiet bay' });
 		await expect(shown).toBeVisible();
-		expect(await shown.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+		// the picture takes a moment to load
+		await expect.poll(() => shown.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
 
 		// with the image selected, the same tool changes its alt text
 		await shown.click();

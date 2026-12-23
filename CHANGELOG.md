@@ -86,6 +86,34 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- Text typed while a refused save was on its way is no longer lost, and a late or queued autosave no longer touches the entry opened meanwhile. (admin)
+- Only an ended session signs you out; a rate limit or a server error is shown and the session stays. The login page no longer says a link is on its way when the request was refused. (admin)
+- A save without a readable entry is refused instead of clearing every optional field, and a bulk change of a number to text no longer clears it. (admin)
+- A second pasted image or embed goes after the first instead of replacing it, and a pasted image waits for its alt text. An embed address that is not a URL stays in the dialog. (admin)
+- Live preview closes when another entry is opened, a refused new API key keeps the chosen access, an error page of a proxy is shown as an API error, the entry id is encoded in API calls, and the site switcher no longer errors on a backslash path. (admin)
+- Emails of automations no longer carry fields that have `access.read` rules; an entry of a collection with a rule, and a shop order, gives them no values at all. The webhook action already did this. (API)
+- Restoring an entry from the trash now needs what creating it needs: the role and `access.create`. (API)
+- The content type builder writes the new schema file before it changes the database, so a file that can't be written leaves both as they were. (API)
+- A field renamed with `renamedFrom` keeps a value already under its new name when the old name holds `null`, and such a `null` no longer stops the server. (API, CLI)
+- Comments, edit locks and automatic redirects of a singleton move with it when its collection becomes per site. (API)
+- An automation limited to sites now runs for a form sent to one of them. (API)
+- The WordPress import keeps text such as `&constructor;` and tags such as `<constructor>` from breaking the post. (CLI, API)
+- A moved focal point changes cropped copies of an image, on the server and, within a day, in browsers. (API)
+- Searching visitor accounts looks through all of them, not the newest 500. (API)
+- A huge `?page` gives an empty page instead of a server error. (API)
+- Redirects made by hand can't point to `/\host`, which browsers read as another site. (API)
+- A form with a field named `site` keeps both: the field, and the site it was sent to as `submissionSite`. (API)
+- `where[field][in]=` with no values matches nothing, not the empty text; the MCP server refuses a list value that holds a comma instead of reading it as two. (API)
+- The signed-in home page lists your open tasks even behind 100 newer ones you can't see. (API)
+- The docs no longer say AVIF images can be resized: AVIF files can't be uploaded. (Docs)
+- A date that doesn't exist, such as 31 February, is refused; so is a number too large to store, which was saved as empty. (schema)
+- Automatic slugs keep vowel signs and other marks (Hindi, Thai, Japanese, Korean), and titles with ー or 々 can be saved. Stored slugs don't change; new ones, and the ids of config automations named in such scripts, differ from before. (schema, API)
+- Rich text refuses links to `//host`, like other link fields. (schema)
+- A config with `min` above `max`, or `minRows` above `maxRows`, is refused at start. (schema)
+- A refused rich text value no longer leaves the names sent in it in the server's memory. (schema)
+- `import` and `seed` with `--dry-run` no longer create a database at a path that has none. (CLI)
+- `rename` says nothing was moved and exits 1 when its input ends without an answer. (CLI)
+- A port above 65535 is refused by `start`, `dev` and the single-file build. (CLI)
 - The MCP server's `list_entries` told assistants to filter with `equals`, which the API refuses, and turned a bare value into `equals`; both are `eq` now, and the description lists every operator. (API)
 - On a phone the admin's top bar was 16 px wider than a 375 px screen on every page, so Log out was cut off and the page scrolled sideways, and the menu stayed open over the page after a link in it was used. The bar now fits and wraps, and the menu closes after each link. (admin)
 - The list of a collection no longer shows, or sorts by, a field the role can't read: no column, no choice in Columns, and `?sort=` naming one falls back to the default order instead of an error page. (admin)
@@ -149,6 +177,7 @@ versions has a git tag or a GitHub release.
 
 ### Infrastructure
 
+- The tests of `create-brace-cms` load again. (create)
 - The release workflow no longer fails when there is a changeset: Changesets ran `@biomejs/biome` as a command to format the changelogs, which Biome doesn't format anyway, so its formatting is off. (release)
 - More end-to-end tests of the admin: passkeys (with a virtual authenticator), field access, the author role, the other field types of a page, Preview and Live preview, the leave question on keys, webhooks, users, redirects, automations and the content model editor, the flag switch over a newer draft, the AI page after a session ended, a visitor's two-factor login, variant prices and the SKU rule, four more pages in the smoke list, a save from the old page after someone took the entry over, the `emailFrom` and `siteUrl` settings in the mail, a visitor deleted who has an order, and the admin on a 375 px screen. (admin e2e)
 - `pnpm check` of the admin compiles the translations first, so it passes on a clean checkout, where CI failed on the missing `src/lib/paraglide`. (admin)

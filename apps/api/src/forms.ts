@@ -1,29 +1,30 @@
 // Forms that visitors of a site send, such as a contact form: checking, storing, notifying, and
 // reading what came in. Apart from entries, since a submission has no drafts, versions or publishing.
-import { allow, chain, handles } from './engine.ts';
-import { Controller, createToken, Delete, Get, inject, Post, UseGuards } from 'hino';
+
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
-import type { Context } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import {
-	fieldLabel,
-	fillRowIds,
-	isEmpty,
-	validate,
-	validateCustom,
 	type Collection,
 	type Config,
 	type Field,
 	type Form,
 	type FormHooks,
+	fieldLabel,
+	fillRowIds,
 	type Hook,
 	type HookContext,
+	isEmpty,
+	validate,
+	validateCustom,
 } from '@brace-cms/schema';
+import { Controller, createToken, Delete, Get, inject, Post, UseGuards } from 'hino';
+import type { Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { note } from './audit.ts';
 import type { createMailer } from './email.ts';
+import { allow, chain, handles } from './engine.ts';
 import { Cancel, runHook } from './hooks.ts';
-import { createSlidingLimiter } from './limits.ts';
+import { createSlidingLimiter, pageOf } from './limits.ts';
 import { filterSql, parseWhere } from './where.ts';
 
 const verifyUrls = {
@@ -83,7 +84,7 @@ export function createForms(
 	}: {
 		config: Config;
 		mail: ReturnType<typeof createMailer>;
-		emit: (data: Record<string, unknown>) => void;
+		emit: (data: Record<string, unknown>, site: string | null) => void;
 		addressOf: (c: Context) => string | null;
 		contextFor: (name: string, site: string | null, signal: AbortSignal) => HookContext;
 		captchaFetch?: typeof fetch;
@@ -295,17 +296,19 @@ export function createForms(
 			if (reply && typeof data[reply.field] === 'string' && data[reply.field]) {
 				mail({ to: [data[reply.field] as string], subject: reply.subject, text: reply.text }, form.slug);
 			}
-			emit({ form: form.slug, submission: { id, data, createdAt } });
+			emit({ form: form.slug, submission: { id, data, createdAt } }, siteOf(c));
 			return done(id);
 		}),
 	);
 
 	const submitHandlers = { postSlug };
 
+	/** Where the submission's site goes: under another name in a form that has a field called `site`. */
+	const siteKey = (form: Form | undefined) => (form?.fields.some((f) => f.name === 'site') ? 'submissionSite' : 'site');
 	const toDoc = (row: SubmissionRow) => ({
 		id: row.id,
 		createdAt: row.created_at,
-		...(config.sites ? { site: row.site } : {}),
+		...(config.sites ? { [siteKey(forms.get(row.form))]: row.site } : {}),
 		...(JSON.parse(row.data) as Record<string, unknown>),
 	});
 
@@ -346,7 +349,7 @@ export function createForms(
 		const select = `SELECT * FROM submissions WHERE ${where} ORDER BY ${expr(sortName)} ${sort.startsWith('-') ? 'DESC' : 'ASC'}, id`;
 
 		if (c.req.query('format') === 'csv') {
-			const columns = ['id', 'createdAt', ...(config.sites ? ['site'] : []), ...form.fields.map((f) => f.name)];
+			const columns = ['id', 'createdAt', ...(config.sites ? [siteKey(form)] : []), ...form.fields.map((f) => f.name)];
 			const rows = (db.prepare(select).all(...params) as unknown as SubmissionRow[]).map(toDoc) as Record<
 				string,
 				unknown
@@ -360,7 +363,7 @@ export function createForms(
 			});
 		}
 		const limit = Math.min(Math.max(Math.trunc(Number(c.req.query('limit'))) || 20, 1), maxLimit);
-		const page = Math.max(Math.trunc(Number(c.req.query('page'))) || 1, 1);
+		const page = pageOf(c.req.query('page'));
 		const { total } = db.prepare(`SELECT count(*) AS total FROM submissions WHERE ${where}`).get(...params) as {
 			total: number;
 		};

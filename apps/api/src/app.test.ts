@@ -2,16 +2,16 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { type Collection, defineConfig } from '@brace-cms/schema';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defineConfig, type Collection } from '@brace-cms/schema';
 import config from '../../../cms.config.ts';
 import { createApp } from './app.ts';
 import { base32, totp } from './auth.ts';
 import { backup } from './backup.ts';
+import { openDb } from './db.ts';
 import { imageInfo, safeFilename } from './media.ts';
 import { coverCrop, parseVariant } from './variants.ts';
 import { sign } from './webhooks.ts';
-import { openDb } from './db.ts';
 
 let app: Awaited<ReturnType<typeof createApp>>;
 let token: string | undefined;
@@ -243,6 +243,15 @@ describe('API keys and public access', () => {
 		// depth=1 doesn't reveal the author, which isn't public
 		const deep = await (await anon('GET', `/api/posts/${post.id}?depth=1`)).json();
 		expect(deep.author).toBe(author.id);
+	});
+});
+
+describe('a page number beyond any list', () => {
+	it.each(['1e20', '1e300', '1e400'])('page=%s is an empty page, not a server error', async (page) => {
+		for (const path of ['/api/posts', '/api/audit', '/api/media']) {
+			const res = await send('GET', `${path}?page=${page}`);
+			expect(res.status, path).toBeLessThan(500);
+		}
 	});
 });
 
@@ -2757,6 +2766,7 @@ describe('sites in a database', () => {
 			await create('posts', { title: 'Hello' });
 			await send('PATCH', '/api/settings', { tagline: 'Hi' });
 			await send('POST', '/api/settings/publish');
+			expect((await send('POST', '/api/settings/settings/comments', { body: 'check the tagline' })).status).toBe(201);
 			before.close();
 
 			const db = open();
@@ -2767,6 +2777,7 @@ describe('sites in a database', () => {
 			expect(db.prepare(`SELECT count(*) AS n FROM versions WHERE entry_id = 'settings:main'`).get()).toMatchObject({
 				n: 2,
 			});
+			expect(db.prepare('SELECT entry_id FROM comments').get()).toEqual({ entry_id: 'settings:main' });
 			await send('POST', '/api/posts?site=shop', { title: 'Other' });
 			db.close();
 
@@ -3082,6 +3093,8 @@ describe('filtering', () => {
 			[{ 'where[category][eq]': 'news' }, ['a']],
 			[{ 'where[category][ne]': 'news' }, ['b_1', 'c']],
 			[{ 'where[category][in]': 'news,guide' }, ['a', 'b_1']],
+			// a list of none matches none, not the entries whose value is the empty text
+			[{ 'where[id][in]': '' }, []],
 			[{ 'where[category][nin]': 'news' }, ['b_1', 'c']],
 			[{ 'where[readingTime][lt]': '8' }, ['a']],
 			[{ 'where[readingTime][gte]': '8' }, ['b_1']],

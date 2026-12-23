@@ -127,7 +127,8 @@ export function parseWhere(
 		} else if (op === 'contains' && !raw) fail('Must not be empty');
 		else {
 			const list = op === 'in' || op === 'nin';
-			const parts = list ? raw.split(',') : [raw];
+			// an empty list names no value, which is not the same as the empty text
+			const parts = !list ? [raw] : raw === '' ? [] : raw.split(',');
 			if (parts.length > maxValues) {
 				fail(`At most ${maxValues} values`);
 				continue;

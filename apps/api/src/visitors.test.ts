@@ -132,6 +132,19 @@ describe('visitor accounts', () => {
 		expect((await app.request('/api/posts', { headers: as })).status).toBe(200);
 	});
 
+	it('are searched among all accounts, not only the newest 500', async () => {
+		const { app, db, as } = await setup();
+		const add = db.prepare(
+			`INSERT INTO visitors (id, email, password_hash, profile, created_at) VALUES (?, ?, 'x', '{}', ?)`,
+		);
+		add.run('old', 'first@example.test', '2020-01-01T00:00:00.000Z');
+		for (let i = 0; i < 500; i++) add.run(`v${i}`, `v${i}@example.test`, '2025-01-01T00:00:00.000Z');
+		const found = async (query: string) =>
+			(await (await app.request(`/api/visitors${query}`, { headers: as })).json()) as { email: string }[];
+		expect((await found('?search=FIRST@')).map((v) => v.email)).toEqual(['first@example.test']);
+		expect(await found('')).toHaveLength(500);
+	});
+
 	it('is not a user: no admin routes, no writes, no admin session', async () => {
 		const { app, member, post } = await setup();
 		const { as } = await member();

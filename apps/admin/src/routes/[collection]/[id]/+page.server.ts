@@ -27,7 +27,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 			etag = found.etag;
 		} else if (found.status !== 404) error(found.status, `API error ${found.status}`);
 	} else if (!isNew) {
-		const found = await api<Doc>(`/api/${collection.slug}/${params.id}?draft=1&locale=all`);
+		const found = await api<Doc>(`/api/${collection.slug}/${encodeURIComponent(params.id)}?draft=1&locale=all`);
 		if (!found.ok && found.status === 401) redirect(303, localizeHref('/login'));
 		if (!found.ok) error(found.status, found.status === 404 ? m.not_found() : `API error ${found.status}`);
 		doc = found.data;
@@ -262,11 +262,13 @@ async function save(params: { collection: string; id: string }, form: FormData, 
 	const collections = await apiOrError<Collection[]>('/api/collections');
 	const collection = findCollection(collections, params.collection);
 	const values = formToDoc(collection, form);
+	if (!values) return fail(400, { values: null, issues: {} as Issues, message: m.something_wrong() });
 	// what the editor started from: the save is refused if the entry changed since
 	const version = String(form.get('_version') ?? '');
 	const isNew = !collection.single && params.id === 'new';
 	// a singleton is saved, created or not, with PATCH on the collection path
-	const path = isNew || collection.single ? `/api/${collection.slug}` : `/api/${collection.slug}/${params.id}`;
+	const path =
+		isNew || collection.single ? `/api/${collection.slug}` : `/api/${collection.slug}/${encodeURIComponent(params.id)}`;
 	// every locale is sent, as the form holds them
 	const result = await api<Doc>(publish ? `${path}?publish=1&locale=all` : `${path}?locale=all`, {
 		method: isNew ? 'POST' : 'PATCH',

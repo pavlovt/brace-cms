@@ -108,6 +108,7 @@ describe('redirects made by hand', () => {
 			{},
 			{ from: 'old', to: '/new' },
 			{ from: '/old', to: '//evil.example' },
+			{ from: '/old', to: '/\\evil.example' },
 			{ from: '/old', to: 'javascript:alert(1)' },
 			{ from: '/a', to: '/b', status: 307 },
 		]) {

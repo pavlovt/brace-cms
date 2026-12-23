@@ -57,6 +57,13 @@ beforeEach(async () => {
 });
 
 describe('MCP', () => {
+	it('refuses a list value with a comma, which the API would read as two', async () => {
+		const list = (values: string[]) =>
+			call(writer, 'list_entries', { collection: 'posts', where: { id: { in: values } } });
+		expect((await list(['a,b'])).isError).toBe(true);
+		expect((await list(['a', 'b'])).isError).toBe(false);
+	});
+
 	it('takes an API key and nothing else', async () => {
 		expect((await rpc('', 'tools/list')).status).toBe(401);
 		expect((await rpc(admin, 'tools/list')).status).toBe(401);

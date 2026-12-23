@@ -153,6 +153,9 @@ describe('a private file', () => {
 		expect(served.status).toBe(200);
 		expect(served.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
 		expect(served.headers.get('x-robots-tag')).toBeNull();
+		// both sizes and no fit is a cover copy, which a moved focal point changes
+		expect((await open(`${plain}?w=10&h=10`)).headers.get('cache-control')).toBe('public, max-age=86400');
+		expect((await open(`${plain}?w=10`)).headers.get('cache-control')).toContain('immutable');
 
 		expect((await send('PATCH', `/api/media/${file.id}`, { private: true }, readKey)).status).toBe(403);
 		expect((await send('PATCH', `/api/media/${file.id}`, { private: 'yes' }, admin)).status).toBe(400);

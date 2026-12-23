@@ -100,6 +100,14 @@ test.describe('without a session', () => {
 		await expect(page.getByRole('heading', { name: 'This link doesn’t work' })).toBeVisible();
 	});
 
+	test('an address the API refuses is not answered with "a link is on its way"', async ({ page }) => {
+		await page.goto('/login');
+		// the browser takes it, the API does not
+		await page.getByLabel('Your email').fill('ann@gmail');
+		await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
+		await expect(page.getByRole('status')).toHaveText('Must be an email address');
+	});
+
 	test('an unknown email gets the same answer and no mail', async ({ page, api }) => {
 		const user = await createUser(api, 'editor');
 		const before = await mailCount();

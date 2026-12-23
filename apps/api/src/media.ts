@@ -1,5 +1,3 @@
-import { allow, allowBy, chain, handles } from './engine.ts';
-import { Controller, createToken, Delete, Get, inject, Patch, Post, Public, UseGuards } from 'hino';
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,14 +5,17 @@ import { dirname, join } from 'node:path';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import type { MediaStorage } from '@brace-cms/schema';
+import type { Media } from '@brace-cms/schema/client';
+import { Controller, createToken, Delete, Get, inject, Patch, Post, Public, UseGuards } from 'hino';
 import type { Context, MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import * as v from 'valibot';
-import type { MediaStorage } from '@brace-cms/schema';
-import type { Media } from '@brace-cms/schema/client';
+import { note } from './audit.ts';
+import { allow, allowBy, chain, handles } from './engine.ts';
+import { pageOf } from './limits.ts';
 import { createStorage, StorageFailed } from './storage.ts';
 import { ImageTooLarge, loadSharp, makeVariant, maxInputPixels, parseVariant, resizable } from './variants.ts';
-import { note } from './audit.ts';
 
 type MediaRow = {
 	id: string;
@@ -272,7 +273,7 @@ export function createMedia(
 
 	const getRoot = handles('/', (c) => {
 		const limit = Math.min(Math.max(Number(c.req.query('limit')) || 40, 1), 100);
-		const page = Math.max(Number(c.req.query('page')) || 1, 1);
+		const page = pageOf(c.req.query('page'));
 		// the site's own files and the shared ones
 		const where: string[] = ['(site IS NULL OR site = ?)'];
 		const params: SQLInputValue[] = [siteOf(c)];
@@ -432,6 +433,8 @@ export function createMedia(
 			next.private ? 1 : 0,
 			media.id,
 		);
+		if (cacheDir && (next.focalX !== media.focalX || next.focalY !== media.focalY))
+			rmSync(join(cacheDir, media.id, 'variants'), { recursive: true, force: true });
 		note(c, {
 			action: 'media.update',
 			collection: 'media',
@@ -585,6 +588,10 @@ export function createMedia(
 		// a download when it is opened on its own
 		const svg = media.mimeType === 'image/svg+xml';
 		const inline = inlineTypes.test(media.mimeType) && (!svg || c.req.header('sec-fetch-dest') === 'image');
+		// a cover variant follows the focal point, which can be moved while its address stays
+		const { w, h, fit } = c.req.query();
+		const cover = !!w && !!h && fit !== 'inside';
+		const lasting = cover ? 'public, max-age=86400' : 'public, max-age=31536000, immutable';
 		const headers = (type: string, disposition = inline ? 'inline' : 'attachment') => ({
 			...(svg ? { vary: 'Sec-Fetch-Dest' } : {}),
 			'content-type': type,
@@ -596,8 +603,8 @@ export function createMedia(
 			...(media.private
 				? // a private file is kept by no cache or search engine (and every answer is `referrer-policy: same-origin`)
 					{ 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex' }
-				: // a file and its variants never change under their id and query
-					{ 'cache-control': 'public, max-age=31536000, immutable' }),
+				: // a file and its other variants never change under their id and query
+					{ 'cache-control': lasting }),
 		});
 
 		// ?w=&h=&fit=&format= on an image sharp can work with, when sharp is installed

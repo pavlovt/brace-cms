@@ -159,9 +159,9 @@ export function createRedirects(db: DatabaseSync, config: Config) {
 		});
 	};
 
-	/** A path of this site: `/x`, but not `//host`, which browsers read as another site. */
+	/** A path of this site: `/x`, but not `//host` or `/\host`, which browsers read as another site. */
 	const isPath = (value: unknown): value is string =>
-		typeof value === 'string' && /^\/(?!\/)[^\s]*$/.test(value) && value.length <= 2000;
+		typeof value === 'string' && /^\/(?![/\\])[^\s]*$/.test(value) && value.length <= 2000;
 
 	/** Adds one made by hand, refusing a second from the same path and any that would go in circles. */
 	const add = (

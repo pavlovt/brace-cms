@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -90,6 +90,17 @@ describe('the content-type builder', () => {
 			code: { posts: { fields: ['checked'] } },
 		});
 		expect(read.loaded).toBe(read.current);
+	});
+
+	it('leaves the database alone when the file can’t be written', async () => {
+		const id = await create({ title: 'Kept', summary: 'still here' });
+		// nothing can be written where the new file is made
+		mkdirSync(`${schemaFile}.tmp`);
+		const before = readFileSync(schemaFile, 'utf8');
+		const saved = await change((c) => c[0].fields.splice(1, 1)).catch(() => ({ status: 500 }));
+		expect(saved.status).toBeGreaterThanOrEqual(500);
+		expect(readFileSync(schemaFile, 'utf8')).toBe(before);
+		expect(stored(id)).toMatchObject({ summary: 'still here' });
 	});
 
 	it('writes the file, and waits for the restart before the next change', async () => {

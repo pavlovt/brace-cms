@@ -229,3 +229,21 @@ describe('forms', () => {
 		expect(count('contact')).toBe(1);
 	});
 });
+
+describe('a form with a field called site', () => {
+	it('keeps that field and the site it was sent to apart', async () => {
+		const both = defineConfig({
+			sites: [{ name: 'main' }, { name: 'shop' }],
+			collections: [],
+			forms: [{ slug: 'claim', fields: [{ name: 'site', type: 'text' }] }],
+		});
+		app = await createApp({ config: both, db: openDb(':memory:') });
+		admin = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body
+			.token;
+		expect((await send('POST', '/api/forms/claim?site=shop', { site: 'typed' })).status).toBe(201);
+		const rows = await send('GET', '/api/forms/claim/submissions?site=shop', undefined, admin);
+		expect(rows.body.docs[0]).toMatchObject({ site: 'typed', submissionSite: 'shop' });
+		const csv = await send('GET', '/api/forms/claim/submissions?site=shop&format=csv', undefined, admin);
+		expect(csv.body.split('\r\n')[0]).toBe('id,createdAt,submissionSite,site');
+	});
+});

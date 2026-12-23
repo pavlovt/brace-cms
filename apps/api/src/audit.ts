@@ -1,10 +1,11 @@
-import { allow, handles } from './engine.ts';
-import { Controller, createToken, inject, UseGuards, Get } from 'hino';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { getConnInfo } from '@hono/node-server/conninfo';
+import { Controller, createToken, Get, inject, UseGuards } from 'hino';
 import type { Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { batchSize, inBatches } from './db.ts';
+import { allow, handles } from './engine.ts';
+import { pageOf } from './limits.ts';
 import { forwardedHop, trustedHops } from './proxy.ts';
 
 /** What a handler notes for the audit log; the middleware adds who, when and from where. */
@@ -197,7 +198,7 @@ export function createAudit(
 			params.push(action);
 		}
 		const limit = Math.min(Math.max(Number(c.req.query('limit')) || 50, 1), maxLimit);
-		const page = Math.max(Number(c.req.query('page')) || 1, 1);
+		const page = pageOf(c.req.query('page'));
 		const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 		const { total } = db.prepare(`SELECT count(*) AS total FROM audit_log ${whereSql}`).get(...params) as {
 			total: number;

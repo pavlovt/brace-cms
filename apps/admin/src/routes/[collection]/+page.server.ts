@@ -1,4 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { m } from '#lib/paraglide/messages.js';
 import { localizeHref } from '#lib/paraglide/runtime.js';
 import { api, apiOrError, findCollection, type ListResult, serverMessage } from '#lib/server/api.js';
 import { purgeCache } from '#lib/server/purge.js';
@@ -77,15 +78,17 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const action = String(form.get('action'));
 		const name = String(form.get('field') ?? '');
+		const value = action === 'set' ? typed(String(form.get('type')), String(form.get('value') ?? '')) : null;
+		// JSON has no NaN: it would be sent as null and clear the field
+		if (Number.isNaN(value) || value === Infinity || value === -Infinity)
+			return fail(400, { message: m.issue_not_number() });
 		const result = await api<BulkResult>(`/api/${params.collection}/bulk`, {
 			method: 'POST',
 			body: {
 				ids: form.getAll('id').map(String),
 				action,
 				...(action === 'stage' ? { stage: String(form.get('stage')) } : {}),
-				...(action === 'set'
-					? { data: { [name]: typed(String(form.get('type')), String(form.get('value') ?? '')) } }
-					: {}),
+				...(action === 'set' ? { data: { [name]: value } } : {}),
 			},
 		});
 		if (!result.ok) return fail(result.status, { message: serverMessage(result.body) });

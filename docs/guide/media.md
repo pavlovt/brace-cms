@@ -168,7 +168,7 @@ Install [sharp](https://sharp.pixelplumbing.com) next to brace-cms:
 npm install sharp
 ```
 
-Then add a query to a JPEG, PNG, WebP or AVIF image's URL:
+Then add a query to a JPEG, PNG or WebP image's URL:
 
 ```html
 <img src="/uploads/…/sea.jpg?w=800&format=webp" alt="…">
@@ -183,6 +183,9 @@ Then add a query to a JPEG, PNG, WebP or AVIF image's URL:
 
 Each copy is made once and kept in the file's `variants` folder, up to 30 per file; others are
 made each time they are asked for. Photos taken sideways are turned the right way up first.
+
+Browsers keep a file and its copies for a year. A copy cropped to `cover` follows the focal point,
+which can be moved, so it is kept for a day.
 Without sharp, the original is sent, and brace-cms says once that sharp is missing. SVG and GIF
 are always sent as they are.
 

@@ -1775,6 +1775,12 @@ function checkFields(where: string, fields: Field[], top: boolean, localization:
 		if (field.type === 'upload' && field.private !== undefined && typeof field.private !== 'boolean') {
 			throw new Error(`${where}: upload field "${field.name}": private must be true or false`);
 		}
+		if (field.type === 'number' && (field.min ?? -Infinity) > (field.max ?? Infinity)) {
+			throw new Error(`${where}: number field "${field.name}": min is above max`);
+		}
+		if ((field.type === 'array' || field.type === 'blocks') && (field.minRows ?? 0) > (field.maxRows ?? Infinity)) {
+			throw new Error(`${where}: ${field.type} "${field.name}": minRows is above maxRows`);
+		}
 		if (field.type === 'money') {
 			const at = `${where}: money field "${field.name}"`;
 			if (field.localized) throw new Error(`${at} can't be localized; a price per language is not supported`);
@@ -2017,9 +2023,18 @@ const cyrillic: Record<string, string> = {
 	я: 'ya',
 };
 
+/** What a word of a slug is made of; a mark, such as a vowel sign, only ever follows one of these. */
+const slugLetter = '\\p{Ll}\\p{Lm}\\p{Lo}\\p{N}';
+// accents go from Latin, Greek and Cyrillic letters; in other scripts a mark is part of the word
+const droppedMarks = new RegExp(
+	`(?<=[\\p{sc=Latn}\\p{sc=Grek}\\p{sc=Cyrl}])\\p{M}+|(?<![${slugLetter}\\p{M}])\\p{M}+`,
+	'gu',
+);
+const notSlug = new RegExp(`[^${slugLetter}\\p{M}]+`, 'gu');
+
 /**
  * `Hello, World!` → `hello-world`. Accents are dropped and Cyrillic becomes Latin; other
- * letters, such as Arabic, are kept.
+ * letters, such as Arabic or Hindi, are kept with their marks.
  */
 export function slugify(text: string): string {
 	return (
@@ -2028,14 +2043,32 @@ export function slugify(text: string): string {
 			// before NFKD, which would split й into и and a mark
 			.replace(/[а-я]/g, (ch) => cyrillic[ch] ?? ch)
 			.normalize('NFKD')
-			.replace(/\p{M}/gu, '')
-			.replace(/[^\p{L}\p{N}]+/gu, '-')
+			// NFKD makes capitals of its own: ™ becomes TM
+			.toLowerCase()
+			// an emoji's variation selector is a mark too
+			.replace(/\p{Variation_Selector}/gu, '')
+			.replace(droppedMarks, '')
+			.replace(notSlug, '-')
 			.replace(/^-+|-+$/g, '')
+			// puts が and 한 back together
+			.normalize('NFC')
 	);
 }
 
-const slugValue = /^[\p{Ll}\p{Lo}\p{N}]+(?:-[\p{Ll}\p{Lo}\p{N}]+)*$/u;
+const slugWord = `[${slugLetter}][${slugLetter}\\p{M}]*`;
+const slugValue = new RegExp(`^${slugWord}(?:-${slugWord})*$`, 'u');
 const colorValue = /^#[0-9a-fA-F]{6}$/;
+
+/**
+ * Whether the day an ISO date starts with exists: `Date` reads 31 February as 3 March. Text of
+ * another shape passes, for the format check to refuse.
+ */
+function isRealDay(value: string): boolean {
+	const [year, month, day] = value.slice(0, 10).split('-').map(Number);
+	const last = new Date(0);
+	last.setUTCFullYear(year, month, 0);
+	return !(day > last.getUTCDate());
+}
 
 function isWebUrl(text: string): boolean {
 	try {
@@ -2125,7 +2158,12 @@ function fieldSchema(field: Field, conditional = false): v.GenericSchema {
 				actions.push(
 					v.maxValue(field.max, coded(`Must be at most ${field.max}`, { code: 'max_value', max: field.max })),
 				);
-			return v.pipe(v.number(coded('Must be a number', { code: 'not_number' })), ...actions);
+			// JSON turns 1e400 into Infinity, which would be stored as null
+			return v.pipe(
+				v.number(coded('Must be a number', { code: 'not_number' })),
+				v.finite(coded('Must be a number', { code: 'not_number' })),
+				...actions,
+			);
 		}
 		case 'boolean':
 			return v.boolean(coded('Must be true or false', { code: 'not_boolean' }));
@@ -2166,11 +2204,14 @@ function fieldSchema(field: Field, conditional = false): v.GenericSchema {
 			});
 			return limits.length ? v.pipe(object, ...limits) : object;
 		}
-		case 'date':
+		case 'date': {
+			const invalid = coded('Must be a date (YYYY-MM-DD)', { code: 'invalid_date' });
 			return v.pipe(
 				v.string(coded('Must be a date', { code: 'not_date' })),
-				v.isoDate(coded('Must be a date (YYYY-MM-DD)', { code: 'invalid_date' })),
+				v.isoDate(invalid),
+				v.check(isRealDay, invalid),
 			);
+		}
 		case 'select': {
 			const values = field.options.map((option) => option.value);
 			return v.picklist(
@@ -2260,12 +2301,15 @@ function fieldSchema(field: Field, conditional = false): v.GenericSchema {
 				v.regex(colorValue, coded('Must be a colour like #1a2b3c', { code: 'invalid_color' })),
 				v.toLowerCase(),
 			);
-		case 'datetime':
+		case 'datetime': {
+			const invalid = coded('Must be an ISO 8601 date and time', { code: 'invalid_datetime' });
 			return v.pipe(
 				v.string(coded('Must be a date and time', { code: 'not_datetime' })),
-				v.isoTimestamp(coded('Must be an ISO 8601 date and time', { code: 'invalid_datetime' })),
+				v.isoTimestamp(invalid),
+				v.check(isRealDay, invalid),
 				v.transform((value) => new Date(value).toISOString()),
 			);
+		}
 	}
 }
 

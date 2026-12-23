@@ -352,6 +352,25 @@ describe('slugify', () => {
 		expect(slugify('Здравей, свят — щастие')).toBe('zdravey-svyat-shtastie');
 		expect(slugify('مرحبا بالعالم')).toBe('مرحبا-بالعالم');
 	});
+
+	it('keeps the marks that are part of a letter, as in Hindi, Thai and Japanese', () => {
+		expect(slugify('हिन्दी')).toBe('हिन्दी');
+		expect(slugify('ภาษาที่ดี')).toBe('ภาษาที่ดี');
+		expect(slugify('がんばる 한글')).toBe('がんばる-한글');
+		expect(slugify('Ελλάδα, crème')).toBe('ελλαδα-creme');
+	});
+
+	it('makes only what a slug field accepts', () => {
+		const c: Collection = { slug: 'c', fields: [{ name: 'slug', type: 'slug' }] };
+		for (const title of ['ラーメン', '人々', 'हिन्दी', 'Brand™', 'I ❤️ 1️⃣ \u0301x', 'がんばる']) {
+			expect(validate(c, { slug: slugify(title) }).ok, title).toBe(true);
+		}
+		// slugs stored before stay valid: letters without their marks, and Korean taken apart
+		for (const slug of ['hello-world', 'हनद', '한글'.normalize('NFD'), 'かんはる']) {
+			expect(validate(c, { slug }).ok, slug).toBe(true);
+		}
+		for (const slug of ['\u0301a', 'a-\u0301', 'a--b', 'Ab']) expect(validate(c, { slug }).ok, slug).toBe(false);
+	});
 });
 
 describe('more field types', () => {
@@ -410,6 +429,26 @@ describe('more field types', () => {
 		expect(issues({ slug: 'a--b' })).toHaveProperty('slug');
 	});
 
+	it('refuses a day that does not exist, instead of moving it to the next month', () => {
+		const c: Collection = {
+			slug: 'c',
+			fields: [
+				{ name: 'day', type: 'date' },
+				{ name: 'at', type: 'datetime' },
+			],
+		};
+		for (const day of ['2026-02-31', '2026-02-29', '2100-02-29', '2026-04-31']) {
+			expect(validate(c, { day, at: `${day}T10:00:00Z` }), day).toEqual({
+				ok: false,
+				issues: { day: ['Must be a date (YYYY-MM-DD)'], at: ['Must be an ISO 8601 date and time'] },
+			});
+		}
+		for (const day of ['2024-02-29', '2000-02-29', '2026-12-31']) {
+			expect(validate(c, { day, at: `${day}T23:00:00-05:00` }).ok, day).toBe(true);
+		}
+		expect(validate(c, { day: 'nope' })).toEqual({ ok: false, issues: { day: ['Must be a date (YYYY-MM-DD)'] } });
+	});
+
 	it('requires a required JSON value', () => {
 		const c: Collection = { slug: 'c', fields: [{ name: 'meta', type: 'json', required: true }] };
 		expect(validate(c, {}).ok).toBe(false);
@@ -445,6 +484,24 @@ describe('defineConfig for the new options', () => {
 		expect(() =>
 			defineConfig({ collections: [{ slug: 'a', fields: [{ name: 'e', type: 'email', unique: true }] }] }),
 		).not.toThrow();
+	});
+
+	it('refuses a lower bound above its upper bound', () => {
+		const withField = (field: Field) => defineConfig({ collections: [{ slug: 'a', fields: [field] }] });
+		const rows = (minRows: number, maxRows: number): Field => ({
+			name: 'r',
+			type: 'array',
+			minRows,
+			maxRows,
+			fields: [{ name: 'x', type: 'text' }],
+		});
+		expect(() => withField({ name: 'n', type: 'number', min: 10, max: 1 })).toThrow(/min is above max/);
+		expect(() => withField(rows(3, 1))).toThrow(/minRows is above maxRows/);
+		expect(() =>
+			withField({ name: 'b', type: 'blocks', minRows: 3, maxRows: 1, blocks: [{ slug: 'hero', fields: [] }] }),
+		).toThrow(/minRows is above maxRows/);
+		expect(() => withField({ name: 'n', type: 'number', min: 1, max: 1 })).not.toThrow();
+		expect(() => withField(rows(1, 1))).not.toThrow();
 	});
 });
 
@@ -638,6 +695,25 @@ describe('rich text', () => {
 		);
 		expect(problem(doc(p()))).toBe('Required');
 		expect(problem(doc({ type: 'horizontalRule' }))).toBeUndefined();
+	});
+
+	it('refuses a link that a browser reads as another site, and keeps ordinary ones', () => {
+		const link = (href: string) => doc(p(text('x', [{ type: 'link', attrs: { href } }])));
+		for (const href of [
+			'//evil.example/x',
+			'/\\evil.example',
+			'/\t/evil.example',
+			'/\n\\evil.example',
+			' //evil.example',
+		]) {
+			expect(validate(c, { body: link(href) }).ok, href).toBe(false);
+		}
+		for (const href of ['/', '/a//b', '/my page', 'https://example.com', 'http://example.com', '#a', '?q=1']) {
+			expect(validate(c, { body: link(href) }).ok, href).toBe(true);
+		}
+		// such a link that was saved before must not blank the whole text where it is shown
+		expect(renderRichText(link('//example.com/x'))).toBe('<p><a href="//example.com/x">x</a></p>');
+		expect(richTextToText(link('//example.com/x'))).toBe('x');
 	});
 
 	it('renders escaped HTML', () => {
@@ -1566,6 +1642,24 @@ describe('issue details', () => {
 		expect(detail(c, { l: {} }, 'l.en', { locales })).toEqual({ code: 'required' });
 	});
 
+	it('cuts a sent name short in a message, and keeps nothing of it', () => {
+		const c = collection([{ name: 'rich', type: 'richText' }] as Field[]);
+		const name = 'q'.repeat(5000);
+		const marked = { type: 'text', text: 'x', marks: [{ type: name }] };
+		for (const rich of [
+			{ type: 'doc', content: [{ type: name }] },
+			{ type: 'doc', content: [{ type: 'paragraph', content: [marked] }] },
+		]) {
+			const result = validate(c, { rich });
+			const message = result.ok ? '' : result.issues.rich[0];
+			expect(message).toMatch(/^Unknown (element|text style) "q{50}…"$/);
+			// the code is read from the message itself, so it is there for any such name, listed or not
+			expect(issueDetail(message)).toEqual({ code: 'invalid_rich_text', reason: message });
+		}
+		const unseen = 'Unknown element "never validated"';
+		expect(issueDetail(unseen)).toEqual({ code: 'invalid_rich_text', reason: unseen });
+	});
+
 	it('leaves a text without a code out, and keeps the messages as they were', () => {
 		const result = validate(collection([{ name: 'title', type: 'text', required: true }] as Field[]), {});
 		expect(result).toEqual({ ok: false, issues: { title: ['Required'] } });
@@ -1586,5 +1680,17 @@ describe('a document with keys that exist on every object', () => {
 				expect(detailsOf(result.issues)?.[key], key).toBeDefined();
 			}
 		}
+	});
+});
+
+describe('a number too large to store', () => {
+	it('is refused, rather than saved as null', () => {
+		const config = defineConfig({ collections: [{ slug: 'posts', fields: [{ name: 'views', type: 'number' }] }] });
+		const check = (views: number) => validate(config.collections[0], { views }).ok;
+		expect([check(Number.POSITIVE_INFINITY), check(Number.NEGATIVE_INFINITY), check(1e300)]).toEqual([
+			false,
+			false,
+			true,
+		]);
 	});
 });

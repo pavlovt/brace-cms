@@ -950,7 +950,8 @@ export function syncSites(db: DatabaseSync, config: Config) {
 	try {
 		const renameId = (slug: string, from: string, to: string) => {
 			db.prepare('UPDATE entries SET id = ? WHERE collection = ? AND id = ?').run(to, slug, from);
-			for (const table of ['versions', 'schedules', 'release_items']) {
+			// all that names the entry by its id, except the audit log, which says what it was called then
+			for (const table of ['versions', 'schedules', 'release_items', 'comments', 'locks', 'redirects']) {
 				db.prepare(`UPDATE ${table} SET entry_id = ? WHERE collection = ? AND entry_id = ?`).run(to, slug, from);
 			}
 			// this runs before the triggers that keep entry_refs exist

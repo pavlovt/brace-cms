@@ -41,8 +41,14 @@ function project(
 afterAll(() => dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
 
 const { CMS_DB: _db, PORT: _port, HOST: _host, CMS_API_URL: _url, ...clean } = process.env;
-const run = (cwd: string, args: string[], env: Record<string, string> = {}) =>
-	spawnSync(process.execPath, [cli, ...args], { cwd, encoding: 'utf8', env: { ...clean, ...env }, timeout: 30_000 });
+const run = (cwd: string, args: string[], env: Record<string, string> = {}, input?: string) =>
+	spawnSync(process.execPath, [cli, ...args], {
+		cwd,
+		encoding: 'utf8',
+		env: { ...clean, ...env },
+		timeout: 30_000,
+		input,
+	});
 
 describe('loading the config', () => {
 	it('reports a content model that defineConfig refuses, like any other problem with it', () => {
@@ -210,6 +216,15 @@ describe('arguments and exit codes', () => {
 		}
 	});
 
+	it('refuses a port above 65535 before it opens the database', () => {
+		const dir = project();
+		for (const res of [run(dir, ['start', '--port', '70000']), run(dir, ['start'], { PORT: '70000' })]) {
+			expect(res.status).toBe(1);
+			expect(res.stderr).toMatch(/^brace-cms: invalid port "70000"/);
+		}
+		expect(existsSync(join(dir, 'data'))).toBe(false);
+	});
+
 	it('refuses dev in production', () => {
 		const res = run(project(), ['dev'], { NODE_ENV: 'production' });
 		expect(res.status).toBe(1);
@@ -292,6 +307,46 @@ describe('arguments and exit codes', () => {
 		const dry = run(dir, ['import', 'ok.json', '--dry-run', '--db', db]);
 		expect(dry.status, dry.stderr).toBe(0);
 		expect(dry.stdout).toContain('Would create 1');
+	});
+
+	it('creates no database for a --dry-run of import or seed', () => {
+		const dir = project();
+		writeFileSync(
+			join(dir, 'cms.seed.json'),
+			JSON.stringify({ entries: [{ collection: 'pages', data: { title: 'Home' } }] }),
+		);
+		writeFileSync(join(dir, 'wp.xml'), '<rss xmlns:wp="http://wordpress.org/export/1.2/"><channel></channel></rss>');
+		writeFileSync(join(dir, 'map.json'), '{}');
+		const db = join(dir, 'typo', 'cms.db');
+		for (const args of [
+			['import', 'cms.seed.json'],
+			['seed'],
+			['import', 'wp.xml', '--from', 'wordpress', '--map', 'map.json'],
+		]) {
+			const res = run(dir, [...args, '--dry-run', '--db', db]);
+			expect(res.status, res.stderr).toBe(0);
+			expect(res.stdout).toContain('Would create');
+			expect(existsSync(join(dir, 'typo')), args.join(' ')).toBe(false);
+		}
+	});
+
+	it('moves renamed values only on a yes, and says so when stdin ends without one', () => {
+		const dir = project();
+		writeFileSync(
+			join(dir, 'cms.seed.json'),
+			JSON.stringify({ entries: [{ collection: 'pages', data: { title: 'Home' } }] }),
+		);
+		expect(run(dir, ['seed']).status).toBe(0);
+		writeFileSync(
+			join(dir, 'cms.config.mjs'),
+			'export default { collections: [{ slug: "pages", fields: [{ name: "headline", type: "text", renamedFrom: "title" }] }] };\n',
+		);
+		const unanswered = run(dir, ['rename'], {}, '');
+		expect(unanswered.status).toBe(1);
+		expect(unanswered.stderr).toContain('nothing was moved');
+		const yes = run(dir, ['rename'], {}, 'y\n');
+		expect(yes.status, yes.stderr).toBe(0);
+		expect(yes.stdout).toContain('Moved.');
 	});
 
 	it('reports a user that does not exist for reset-two-factor', () => {

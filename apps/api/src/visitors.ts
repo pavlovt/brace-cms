@@ -706,19 +706,22 @@ export function createVisitors(
 	const getRoot = handles('/', (c) => {
 		if (!isAdmin(c)) return c.json({ error: 'forbidden' }, 403);
 		const search = (c.req.query('search') ?? '').toLowerCase();
-		const rows = db.prepare('SELECT * FROM visitors ORDER BY created_at DESC, id LIMIT 500').all() as unknown as Row[];
+		// searched before the limit, so an old account is found too
+		const rows = db
+			.prepare(
+				'SELECT * FROM visitors WHERE instr(lower(email), ?) > 0 OR ? = 1 ORDER BY created_at DESC, id LIMIT 500',
+			)
+			.all(search, search ? 0 : 1) as unknown as Row[];
 		return c.json(
-			rows
-				.filter((r) => !search || r.email.includes(search))
-				.map((r) => ({
-					id: r.id,
-					email: r.email,
-					verified: r.email_verified_at !== null,
-					disabled: r.disabled_at !== null,
-					createdAt: r.created_at,
-					twoFactor: twoFactor.enabled(r.id),
-					profile: JSON.parse(r.profile),
-				})),
+			rows.map((r) => ({
+				id: r.id,
+				email: r.email,
+				verified: r.email_verified_at !== null,
+				disabled: r.disabled_at !== null,
+				createdAt: r.created_at,
+				twoFactor: twoFactor.enabled(r.id),
+				profile: JSON.parse(r.profile),
+			})),
 		);
 	});
 	const patchId = handles('/:id', async (c) => {

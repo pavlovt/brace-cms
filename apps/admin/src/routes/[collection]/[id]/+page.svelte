@@ -43,18 +43,19 @@
 	// are in the page, so the page keeps them all, and a save, an autosave and leaving all wait for them. See FieldInput.
 	const drafts = new SvelteMap<string, string>();
 	setContext(jsonDrafts, drafts);
-	// What the form starts from: the stored entry, or after a failed save what was sent. Other things
-	// on the page (comments, schedules, stages) reload the data too, and must not replace edits that
-	// are not stored yet; restoring a version and taking over an entry do.
+	// What the form starts from: the stored entry, or after a failed save without scripts what was sent. A form
+	// that shows the entry already keeps what it holds when a save fails, with what was typed while it was on
+	// its way. Other things on the page (comments, schedules, stages) reload the data too, and must not replace
+	// edits that are not stored yet; restoring a version and taking over an entry do.
 	let shown: { entry: string; values: Record<string, unknown> } | null = null;
 	let keeping = false;
 	let replaceForm = false;
 	let values = $derived.by<Record<string, unknown>>(() => {
 		const sent = form && 'values' in form ? (form.values as Record<string, unknown> | null) : null;
-		const next = sent ?? data.doc ?? {};
 		const entry = `${data.collection.slug}/${data.doc?.id ?? ''}`;
-		keeping = !sent && shown?.entry === entry && untrack(() => !replaceForm && !discarding && unsaved());
-		if (!keeping || !shown) shown = { entry, values: next };
+		const same = shown?.entry === entry;
+		keeping = same && untrack(() => !replaceForm && !discarding && (!!sent || unsaved()));
+		if (!keeping || !shown) shown = { entry, values: (same ? null : sent) ?? data.doc ?? {} };
 		return shown.values;
 	});
 	// what the autosave was refused for, until the next one is not
@@ -153,9 +154,13 @@
 			return;
 		}
 		previewing = true;
+		const at = visit;
 		try {
-			previewUrl = await previewLink();
-			live = previewUrl !== null;
+			const url = await previewLink();
+			// another entry was opened meanwhile
+			if (at !== visit) return;
+			previewUrl = url;
+			live = url !== null;
 		} finally {
 			previewing = false;
 		}
@@ -215,10 +220,15 @@
 
 	// one autosave at a time, each starting from the version the one before it made
 	let pending = Promise.resolve();
+	// counts the entries this page component has shown: what was asked for an earlier one is not for this form
+	let visit = 0;
 	function queueAutosave(doc: Record<string, unknown>) {
 		// while leaving is being asked about, saving would take the choice away
 		if (leavingTo || discarding) held = doc;
-		else pending = pending.then(() => autosaveNow(doc));
+		else {
+			const at = visit;
+			pending = pending.then(() => autosaveNow(doc, at));
+		}
 	}
 
 	// While someone else has the entry open, it is read-only here
@@ -231,6 +241,10 @@
 		if (id === lockedEntry) return;
 		lockedEntry = id;
 		lockedBy = data.lockedBy;
+		visit++;
+		// the preview is of the entry that was left, with a token for it only
+		live = false;
+		previewUrl = null;
 	});
 	let lockUrl = $derived(data.doc && data.allowed.save ? `${page.url.pathname.replace(/\/$/, '')}/lock?entry=${encodeURIComponent(data.doc.id)}` : null);
 	async function takeLock(url: string, takeover = false) {
@@ -275,9 +289,9 @@
 
 	let timeFormat = $derived(new Intl.DateTimeFormat(getLocale(), { timeStyle: 'short' }));
 
-	async function autosaveNow(doc: Record<string, unknown>) {
+	async function autosaveNow(doc: Record<string, unknown>, at: number) {
 		// JSON that doesn't parse is not in the doc: the last text that did would be stored in its place
-		if (!data.doc || lockedBy !== null || drafts.size) return;
+		if (at !== visit || !data.doc || lockedBy !== null || drafts.size) return;
 		autosave = { state: 'saving' };
 		try {
 			const res = await fetch(`${page.url.pathname.replace(/\/$/, '')}/autosave`, {
@@ -285,6 +299,7 @@
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({ doc, version }),
 			});
+			if (at !== visit) return;
 			// the login page answered: the session has ended, and trying again would not change that
 			if (res.redirected) {
 				signedOut = true;
@@ -293,6 +308,7 @@
 				return;
 			}
 			const body = await res.json();
+			if (at !== visit) return;
 			if (body.ok) {
 				version = body.version;
 				stored = JSON.stringify(doc);
@@ -304,6 +320,7 @@
 			retryAutosave = !body.ok && res.status >= 500;
 			autosave = body.ok ? { state: 'saved', at: new Date(body.updatedAt), status: body.status } : { state: res.status === 400 ? 'invalid' : 'failed' };
 		} catch {
+			if (at !== visit) return;
 			retryAutosave = true;
 			autosave = { state: 'failed' };
 		}
@@ -345,8 +362,8 @@
 		// the form was last stored as: forgetting it would make edits that were never stored count as stored.
 		if (now === startedWith) return;
 		startedWith = now;
-		// after a failed save the form shows what was sent, which is still not stored
-		if (!(form && 'values' in form && form.values)) stored = null;
+		// after a failed save without scripts the form shows what was sent, which is still not stored
+		if (!(form && 'values' in form && form.values === now)) stored = null;
 		autosave = { state: 'idle' };
 		autosaveIssues = {};
 		retryAutosave = false;

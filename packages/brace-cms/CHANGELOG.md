@@ -1,5 +1,13 @@
 # brace-cms
 
+## 0.55.0
+
+### Minor Changes
+
+- Fixes from a bug hunt over the whole repository (details in the root CHANGELOG). Before upgrading, note: a config with `min` above `max` or `minRows` above `maxRows` is now refused at start; a date that doesn't exist (31 February), a number too large to store and a rich text link to `//host` are refused when an entry is saved; restoring from the trash needs the right to create; emails of automations no longer carry fields with `access.read` rules; a form with a field named `site` also lists `submissionSite`; automatic slugs, and the ids of config automations, differ from before for names in scripts with vowel signs or other marks.
+- Security: automation emails could send fields hidden by `access.read`.
+- Data loss: in the admin, text typed during a refused save, fields after a broken form submit or a bulk change of a number to text, and the first of two pasted images were lost.
+
 ## 0.54.0
 
 ### Minor Changes

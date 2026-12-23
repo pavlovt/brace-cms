@@ -1,6 +1,6 @@
 import { CMS_API_URL } from '$app/env/private';
 import { getRequestEvent } from '$app/server';
-import { error, redirect, type Cookies } from '@sveltejs/kit';
+import { error, json, redirect, type Cookies } from '@sveltejs/kit';
 import type { Collection, Issues } from '@brace-cms/schema';
 import { localizeIssues } from '#lib/issues.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -93,6 +93,16 @@ export const apiFetch = (url: string, init?: RequestInit): Promise<Response> => 
 };
 
 /**
+ * Passes an answer of the API on to the browser. One that is not JSON, such as a proxy's error page, keeps its
+ * status when it failed, and is a 502 when it says all is well.
+ */
+export async function relay(res: Response): Promise<Response> {
+	const body = await res.json().catch(() => undefined);
+	if (body !== undefined) return json(body, { status: res.status });
+	return json({ error: 'bad_gateway' }, { status: res.ok ? 502 : res.status });
+}
+
+/**
  * Calls the content API with the session token of the current request.
  * A network failure becomes a 503 error page.
  *
@@ -119,8 +129,13 @@ export async function api<T>(
 		error(503, m.api_unreachable({ url: apiUrl() }));
 	}
 	if (res.status === 204) return { ok: true, data: undefined as T };
-	const body = await res.json();
-	if (res.ok) return { ok: true, data: body as T, etag: res.headers.get('etag') ?? undefined };
+	// not JSON: a proxy's error page, say, which fails by its status, or is not the API at all
+	let body = await res.json().catch(() => undefined);
+	if (res.ok) {
+		if (body === undefined) error(502, m.api_unreachable({ url: apiUrl() }));
+		return { ok: true, data: body as T, etag: res.headers.get('etag') ?? undefined };
+	}
+	body ??= {};
 	return { ok: false, status: res.status, issues: localizeIssues(body.issues, body.details), body };
 }
 

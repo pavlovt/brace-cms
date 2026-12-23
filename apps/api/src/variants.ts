@@ -147,7 +147,12 @@ export async function makeVariant(
 	cacheDir: string,
 ): Promise<{ path: string } | { bytes: Buffer; ext: string }> {
 	const ext = spec.format ?? source.mimeType.split('/')[1];
-	const target = join(cacheDir, variantName(spec, ext));
+	// where a cover variant is cut depends on the focal point, so a moved one is another file
+	const focal =
+		spec.fit === 'cover' && (source.focalX !== null || source.focalY !== null)
+			? `-${source.focalX ?? 0.5}x${source.focalY ?? 0.5}`
+			: '';
+	const target = join(cacheDir, variantName(spec, ext).replace(`.${ext}`, `${focal}.${ext}`));
 	if (existsSync(target)) return { path: target };
 
 	return withVariantSlot(async () => {

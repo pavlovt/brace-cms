@@ -297,3 +297,29 @@ describe('WP-05 sharp hardening', () => {
 		}
 	});
 });
+
+describe('a cover variant', () => {
+	it('is cut again when the focal point of the file moves', async () => {
+		const dir = mkdtempSync(join(tmpdir(), 'brace-focal-'));
+		const cuts: number[] = [];
+		const chain = (): any => ({
+			rotate: () => chain(),
+			extract: (region: { left: number }) => {
+				cuts.push(region.left);
+				return chain();
+			},
+			resize: () => chain(),
+			toFormat: () => chain(),
+			toFile: async (path: string) => writeFileSync(path, 'x'),
+			toBuffer: async () => Buffer.from('x'),
+			metadata: async () => ({ width: 1000, height: 500 }),
+		});
+		const sharp = (() => chain()) as unknown as Parameters<typeof makeVariant>[0];
+		const spec = { width: 200, height: 200, fit: 'cover' as const, format: 'webp' as const };
+		const source = { path: join(dir, 'a.jpg'), mimeType: 'image/jpeg', focalX: 0, focalY: 0.5 };
+		for (const focalX of [0, 0, 1]) await makeVariant(sharp, { ...source, focalX }, spec, join(dir, 'cache'));
+		rmSync(dir, { recursive: true, force: true });
+		expect(cuts).toHaveLength(2);
+		expect(cuts[1]).toBeGreaterThan(cuts[0]);
+	});
+});

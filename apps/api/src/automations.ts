@@ -1,28 +1,29 @@
 // Automations: when something happens, check the conditions, then run the actions one by one. The
 // conditions are checked as it happens; the actions run afterwards, from a table, so a restart
 // doesn't lose them.
-import { allow, handles } from './engine.ts';
-import { Controller, createToken, inject, UseGuards, Delete, Get, Patch, Post } from 'hino';
+
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import type { Context } from 'hono';
 import {
-	checkAutomation,
-	emailAllowed,
-	kindOf,
-	localeInfo,
-	slugify,
 	type Automation,
 	type AutomationAction,
 	type AutomationEvent,
 	type Collection,
 	type Config,
+	checkAutomation,
+	emailAllowed,
 	type FilterKind,
+	kindOf,
+	localeInfo,
+	slugify,
 } from '@brace-cms/schema';
+import { Controller, createToken, Delete, Get, inject, Patch, Post, UseGuards } from 'hino';
+import type { Context } from 'hono';
 import { note } from './audit.ts';
+import type { User } from './auth.ts';
 import { collectionTag, listTag, tagPattern } from './cache.ts';
 import { batchSize, inBatches, transaction } from './db.ts';
-import type { User } from './auth.ts';
+import { allow, handles } from './engine.ts';
 
 /**
  * Whether a call to another server (a webhook, or an automation's) leaves an entry of the collection out whole. It
@@ -295,6 +296,25 @@ export function createAutomations(
 		};
 	}
 
+	/**
+	 * The trigger as it may leave the CMS, in a mail or a call to another server. Nobody there can have their rights
+	 * checked, so fields with an access.read rule stay out, and the whole entry of a collection with one (sealedForWebhooks).
+	 */
+	function outward(trigger: Trigger) {
+		const values = valuesOf(trigger);
+		const { changed, depth, ...data } = trigger as Stored;
+		const collection = trigger.entry ? config.collections.find((c) => c.slug === trigger.collection) : undefined;
+		const sealed = collection !== undefined && sealedForWebhooks(config, collection);
+		const guarded = collection?.fields.filter((f) => f.access?.read).map((f) => f.name);
+		if (sealed) values.entry = {};
+		else if (guarded?.length) {
+			const entry = Object.fromEntries(Object.entries(trigger.entry!).filter(([name]) => !guarded.includes(name)));
+			data.entry = entry;
+			values.entry = flat(entry, fieldsOf(trigger));
+		}
+		return { values, data, sealed };
+	}
+
 	const usersWith = db.prepare('SELECT email FROM users WHERE role = ?');
 
 	/** An action with its placeholders filled in, and why it may not run, if it may not. */
@@ -316,27 +336,17 @@ export function createAutomations(
 				else reason = `"${one}" is not an allowed address`;
 			}
 			if (!to.size) reason ??= 'there is nobody to send to';
+			const sent = outward(trigger).values;
 			// a subject is one line, whatever the entry says
-			const subject = String(render(action.email.subject, values)).replace(/[\r\n]+/g, ' ');
-			return { type, reason, rendered: { to: [...to], subject, text: String(render(action.email.text, values)) } };
+			const subject = String(render(action.email.subject, sent)).replace(/[\r\n]+/g, ' ');
+			return { type, reason, rendered: { to: [...to], subject, text: String(render(action.email.text, sent)) } };
 		}
 		if ('webhook' in action) {
-			const { changed, depth, ...data } = trigger as Stored;
-			// a call to another server has no reader whose rights could be checked: fields with an access.read rule stay
-			// out, and the whole entry of a collection with one (sealedForWebhooks)
-			const collection = trigger.entry ? config.collections.find((c) => c.slug === trigger.collection) : undefined;
-			const guarded = collection?.fields.filter((f) => f.access?.read).map((f) => f.name);
-			const sealed = collection !== undefined && sealedForWebhooks(config, collection);
-			if (sealed) values.entry = {};
-			else if (guarded?.length) {
-				const entry = Object.fromEntries(Object.entries(trigger.entry!).filter(([name]) => !guarded.includes(name)));
-				data.entry = entry;
-				values.entry = flat(entry, fieldsOf(trigger));
-			}
+			const { values: sent, data, sealed } = outward(trigger);
 			const body =
 				action.webhook.body === undefined
 					? { automation: definition.name, ...data, ...(sealed ? { entry: null } : {}) }
-					: render(action.webhook.body, values);
+					: render(action.webhook.body, sent);
 			return { type, reason: undefined, rendered: { url: action.webhook.url, body } };
 		}
 		if ('purge' in action) {

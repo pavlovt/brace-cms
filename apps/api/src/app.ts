@@ -1,62 +1,68 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
-import type { Class, ErrorMapper, Provider, Token } from 'hino';
-import { Hono, type Context, type MiddlewareHandler } from 'hono';
-import { cors } from 'hono/cors';
-import * as v from 'valibot';
-import { routePath } from 'hono/route';
-import { streamSSE } from 'hono/streaming';
-import { createMiddleware } from 'hono/factory';
 import {
-	coded,
-	detailsOf,
-	fillRowIds,
-	isEmpty,
-	isPerSite,
-	listEndpoints,
-	listHooks,
-	isUnique,
-	localeInfo,
-	localize,
-	publishStage,
-	richTextFiles,
-	rowFields,
-	slugify,
-	siteInfo,
-	slugSource,
-	textDirection,
-	validate,
-	validateCustom,
-	withSystemCollections,
-	flagsSlug,
-	type SettingKey,
-	aiKeyEnv,
-	isShopAdmin,
-	shopSecretKeyEnv,
-	shopWebhookSecretEnv,
-	aiLimitBounds,
-	defaultAiRoles,
 	type AccessArgs,
 	type AccessDoc,
 	type Action,
+	type AutomationEvent,
+	adminLinksFor,
+	aiKeyEnv,
+	aiLimitBounds,
+	builtInRoles,
 	type Collection,
 	type Config,
+	coded,
+	defaultAiRoles,
+	detailsOf,
 	type Field,
+	fillRowIds,
+	flagsSlug,
 	type GroupField,
 	type HookInfo,
 	type HookKind,
-	builtInRoles,
 	type HookOperation,
 	type Issues,
+	isEmpty,
+	isPerSite,
+	isShopAdmin,
+	isUnique,
+	listEndpoints,
+	listHooks,
+	localeInfo,
+	localize,
 	type Permissions,
-	type WorkflowStage,
-	type AutomationEvent,
+	publishStage,
+	richTextFiles,
+	rowFields,
+	type SettingKey,
+	shopSecretKeyEnv,
+	shopWebhookSecretEnv,
+	siteInfo,
+	slugify,
+	slugSource,
+	textDirection,
 	themeCss,
-	adminLinksFor,
+	validate,
+	validateCustom,
+	type WorkflowStage,
+	withSystemCollections,
 } from '@brace-cms/schema';
+import { labelOf, userRealm } from 'brace-auth';
+import { createAuth, createOAuth, createPasskeys } from 'brace-auth/hono';
+import type { Class, ErrorMapper, Provider, Token } from 'hino';
+import { type Context, Hono, type MiddlewareHandler } from 'hono';
+import { cors } from 'hono/cors';
+import { createMiddleware } from 'hono/factory';
+import { routePath } from 'hono/route';
+import { streamSSE } from 'hono/streaming';
+import * as v from 'valibot';
 import {
+	type AiAnswer,
+	type AiAsk,
 	AiFailed,
+	type AiFetch,
+	aiLimitsKey,
 	altAnswer,
 	altAsk,
 	contentFits,
@@ -75,76 +81,21 @@ import {
 	seoAsk,
 	seoParts,
 	storedLimits,
-	type AiAnswer,
-	type AiAsk,
-	type AiFetch,
-	aiLimitsKey,
 } from './ai.ts';
-import { AUDIT, AuditController, createAudit, note, type Actor } from './audit.ts';
+import { type Actor, AUDIT, AuditController, createAudit, note } from './audit.ts';
+import { bearer, noteEvent, twoFactorRequiredKey, type User } from './auth.ts';
 import {
-	createAutomations,
-	sealedForWebhooks,
-	type Chain,
-	type Trigger,
 	AUTOMATIONS,
 	AutomationsController,
+	type Chain,
+	createAutomations,
+	sealedForWebhooks,
+	type Trigger,
 } from './automations.ts';
-import { bearer, noteEvent, twoFactorRequiredKey, type User } from './auth.ts';
+import { BACKUPS, BackupsController, createBackups } from './backup.ts';
+import { BUILDER, BuilderController, createBuilder } from './builder.ts';
 import { collectionTag, createPurger, entryTag, listTag, purgeSender, tagHeaders } from './cache.ts';
-import { createBackups, BACKUPS, BackupsController } from './backup.ts';
-import { createBuilder, BUILDER, BuilderController } from './builder.ts';
-import { assertEnv, checkEnv, configValues, type Env as ProcessEnv } from './env.ts';
-import { createMailer, type SendEmail } from './email.ts';
-import { createVisitorOAuth, type OAuthClient, VISITOR_OAUTH, VisitorOAuthController } from './oauth.ts';
-import { createAuth, createOAuth, createPasskeys } from 'brace-auth/hono';
-import { labelOf, userRealm } from 'brace-auth';
-import type { WebAuthn } from './passkeys.ts';
-import { createTokens } from './tokens.ts';
-import { createVisitors, visitorPrefix, visitorRealm, type Visitor, VISITORS, VisitorsController } from './visitors.ts';
-import { createForms, FORMS, FormSubmitController, FormsController } from './forms.ts';
-import { createShop, SHOP, ShopController } from './shop.ts';
-import { createDownloads } from './downloads.ts';
-import { createShopOrders, SHOP_ORDERS, ShopOrdersController } from './shop-orders.ts';
-import { createShopPrivacy } from './shop-privacy.ts';
-import { createShopWebhook, type ShopEntries, SHOP_WEBHOOK, ShopWebhookController } from './shop-webhook.ts';
-import {
-	jsonPath,
-	singleId,
-	syncLocalizedFields,
-	syncFieldIndexes,
-	syncSites,
-	syncUniqueIndexes,
-	transaction,
-	uniqueIndexName,
-	requestWork,
-	type Row,
-	type Work,
-} from './db.ts';
-import { Cancel, createContext, runHook } from './hooks.ts';
-import { searchMatch, syncSearch } from './search.ts';
-import { KEYS, KeysController, createKeys, keyPrefix, type ApiKey } from './keys.ts';
-import { createMedia, typeAllowed, MEDIA, MediaController, UploadsController } from './media.ts';
-import { createPreview, previewPrefix } from './preview.ts';
-import { createEmbeds } from './embeds.ts';
-import { generateOpenApi } from './openapi.ts';
-import { createOutside } from './outside.ts';
-import { forwardedHop, trustedHops } from './proxy.ts';
-import { createRealtime, type ChangeEvent } from './realtime.ts';
-import { createReferences, relationsIn, syncReferences, uploadsIn } from './references.ts';
-import { handleMcp } from './mcp.ts';
-import { createRedirects, hasPaths } from './redirects.ts';
-import { textsOf, translate, TranslationFailed, type Text } from './translate.ts';
-import { createTrash, type TrashRow } from './trash.ts';
-import { createLocks } from './locks.ts';
 import { commentChange, createComments, newComment } from './comments.ts';
-import { createViews } from './views.ts';
-import { checkRenames } from './renames.ts';
-import { inCycle, loadTree, move, pathIn, placeLast, syncOrder, treePath, type TreeRows } from './order.ts';
-import { RELEASES, ReleasesController, createReleases } from './releases.ts';
-import { allows, coveredByAll, createRoles } from './roles.ts';
-import { createFlags } from './flags.ts';
-import { createFlagReads, createFlagsAdmin } from './flags-admin.ts';
-import { createScheduler } from './schedules.ts';
 import {
 	CORE,
 	type CoreHandlers,
@@ -153,12 +104,62 @@ import {
 	FlagsController,
 	lastController,
 } from './core.ts';
-import { ENTRIES, ENTRY_GATE, EntriesController, type EntryHandlers } from './entries.ts';
+import {
+	jsonPath,
+	type Row,
+	requestWork,
+	singleId,
+	syncFieldIndexes,
+	syncLocalizedFields,
+	syncSites,
+	syncUniqueIndexes,
+	transaction,
+	uniqueIndexName,
+	type Work,
+} from './db.ts';
+import { createDownloads } from './downloads.ts';
+import { createMailer, type SendEmail } from './email.ts';
+import { createEmbeds } from './embeds.ts';
 import { ACCESS, bootHino, handles } from './engine.ts';
+import { ENTRIES, ENTRY_GATE, EntriesController, type EntryHandlers } from './entries.ts';
+import { assertEnv, checkEnv, configValues, type Env as ProcessEnv } from './env.ts';
+import { createFlags } from './flags.ts';
+import { createFlagReads, createFlagsAdmin } from './flags-admin.ts';
+import { createForms, FORMS, FormSubmitController, FormsController } from './forms.ts';
+import { Cancel, createContext, runHook } from './hooks.ts';
+import { type ApiKey, createKeys, KEYS, KeysController, keyPrefix } from './keys.ts';
+import { pageOf } from './limits.ts';
+import { createLocks } from './locks.ts';
+import { handleMcp } from './mcp.ts';
+import { createMedia, MEDIA, MediaController, typeAllowed, UploadsController } from './media.ts';
+import { createVisitorOAuth, type OAuthClient, VISITOR_OAUTH, VisitorOAuthController } from './oauth.ts';
+import { generateOpenApi } from './openapi.ts';
+import { inCycle, loadTree, move, pathIn, placeLast, syncOrder, type TreeRows, treePath } from './order.ts';
+import { createOutside } from './outside.ts';
+import type { WebAuthn } from './passkeys.ts';
+import { createPreview, previewPrefix } from './preview.ts';
+import { forwardedHop, trustedHops } from './proxy.ts';
+import { type ChangeEvent, createRealtime } from './realtime.ts';
+import { createRedirects, hasPaths } from './redirects.ts';
+import { createReferences, relationsIn, syncReferences, uploadsIn } from './references.ts';
+import { createReleases, RELEASES, ReleasesController } from './releases.ts';
+import { checkRenames } from './renames.ts';
+import { allows, coveredByAll, createRoles } from './roles.ts';
+import { createScheduler } from './schedules.ts';
+import { searchMatch, syncSearch } from './search.ts';
 import { createSettings } from './settings.ts';
-import { USERS, UsersController, createUsers } from './users.ts';
+import { createShop, SHOP, ShopController } from './shop.ts';
+import { createShopOrders, SHOP_ORDERS, ShopOrdersController } from './shop-orders.ts';
+import { createShopPrivacy } from './shop-privacy.ts';
+import { createShopWebhook, SHOP_WEBHOOK, type ShopEntries, ShopWebhookController } from './shop-webhook.ts';
+import { createTokens } from './tokens.ts';
+import { type Text, TranslationFailed, textsOf, translate } from './translate.ts';
+import { createTrash, type TrashRow } from './trash.ts';
+import { createUsers, USERS, UsersController } from './users.ts';
 import { createVersions, type VersionKind } from './versions.ts';
-import { WEBHOOKS, WebhooksController, createWebhooks } from './webhooks.ts';
+import { createViews } from './views.ts';
+import { createVisitors, VISITORS, type Visitor, VisitorsController, visitorPrefix, visitorRealm } from './visitors.ts';
+import { createWebhooks, WEBHOOKS, WebhooksController } from './webhooks.ts';
 import { filterSql, moneyPart, parseWhere } from './where.ts';
 
 export type Doc = Record<string, unknown> & { id: string; createdAt: string; updatedAt: string };
@@ -2377,10 +2378,10 @@ export async function createApp({
 	const forms = createForms(db, {
 		config,
 		mail,
-		emit: (data) => {
+		emit: (data, site) => {
 			webhooks.emit('form.submit', data);
 			const { form, submission } = data as unknown as { form: string; submission: NonNullable<Trigger['submission']> };
-			automations.trigger({ event: 'form.submitted', form, submission, site: null, user: null });
+			automations.trigger({ event: 'form.submitted', form, submission, site, user: null });
 		},
 		addressOf: audit.addressOf,
 		contextFor: (name, site, signal) => contextFor(name, null, null, site, signal),
@@ -2630,12 +2631,13 @@ export async function createApp({
 			const row = collection && (getRow.get(task.collection, task.entry_id) as Row | undefined);
 			if (!row || (row.site !== null && row.site !== site) || !userMay(user, row.collection, 'read', row)) continue;
 			tasks.push({ ...(await titled(row)), task: task.body, from: task.author_email, at: task.created_at });
+			if (tasks.length === 10) break;
 		}
 		return c.json({
 			recent: await newest(readable),
 			review,
 			scheduled: scheduled.slice(0, 10),
-			tasks: tasks.slice(0, 10),
+			tasks,
 		});
 	});
 
@@ -2807,6 +2809,9 @@ export async function createApp({
 		const { collection: slug, id } = c.req.param();
 		const found = await trashed(c, trash.find(slug, id));
 		if (!found) return c.json({ error: 'not_found' }, 404);
+		// it creates the entry again, so the create rules apply as well
+		const denied = may(c, 'create') ?? (await rule(c, 'create', { data: fieldsOf(toDoc(found.row, 'draft')) }));
+		if (denied) return denied;
 		try {
 			atomically(() => trash.restore(slug, id));
 		} catch (e) {
@@ -3059,7 +3064,7 @@ export async function createApp({
 		if (p.type === 'preview' && (view === 'draft' || !(await canRead(p, collection)))) return deny(p);
 		const column = view === 'draft' ? 'data' : 'published';
 		const limit = Math.min(Math.max(Number(c.req.query('limit')) || 20, 1), maxLimit);
-		const page = Math.max(Number(c.req.query('page')) || 1, 1);
+		const page = pageOf(c.req.query('page'));
 		const q = c.req.query('q')?.trim();
 		const after = c.req.query('after');
 		if (after !== undefined && c.req.query('page') !== undefined) {

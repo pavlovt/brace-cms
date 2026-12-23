@@ -104,9 +104,10 @@ export function createComments(db: DatabaseSync) {
 		remove: (id: string) => void db.prepare('DELETE FROM comments WHERE id = ?').run(id),
 		/** The tasks still open that are this user's, newest first. */
 		openTasksOf: (userId: string) =>
+			// no limit here: the caller leaves out those of entries the user can't read, and then takes the first ones
 			db
 				.prepare(
-					'SELECT * FROM comments WHERE task = 1 AND done_at IS NULL AND assignee_id = ? ORDER BY created_at DESC LIMIT 100',
+					'SELECT * FROM comments WHERE task = 1 AND done_at IS NULL AND assignee_id = ? ORDER BY created_at DESC',
 				)
 				.all(userId) as unknown as CommentRow[],
 	};

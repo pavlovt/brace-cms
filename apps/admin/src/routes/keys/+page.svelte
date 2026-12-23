@@ -106,7 +106,8 @@
 						busy = false;
 						await guard.done(result, async () => {
 							await update();
-							access = 'read';
+							// a create that was refused keeps what was picked
+							if (result.type === 'success') access = 'read';
 						});
 					};
 				}}
