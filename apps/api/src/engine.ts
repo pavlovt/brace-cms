@@ -35,7 +35,8 @@ export const engineOf = (asked: string | undefined, env: Record<string, string |
 export type Handler = (c: Context<any>) => Response | Promise<Response>;
 
 /** The access rules a controller may name. Each is the middleware that guards the same paths with plain Hono. */
-export type AccessRule = 'caller' | 'admins' | 'publishers' | 'formReaders' | 'automationUsers' | 'environmentReaders';
+export type AccessRule =
+	'caller' | 'admins' | 'publishers' | 'formReaders' | 'automationUsers' | 'environmentReaders' | 'mediaUsers';
 
 export type AccessRules = Record<AccessRule, MiddlewareHandler<any>>;
 

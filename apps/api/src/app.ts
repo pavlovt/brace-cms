@@ -94,18 +94,18 @@ import { createBackups, BACKUPS, BackupsController } from './backup.ts';
 import { createBuilder, BUILDER, BuilderController } from './builder.ts';
 import { assertEnv, checkEnv, configValues, type Env as ProcessEnv } from './env.ts';
 import { createMailer, type SendEmail } from './email.ts';
-import { createVisitorOAuth, type OAuthClient } from './oauth.ts';
+import { createVisitorOAuth, type OAuthClient, VISITOR_OAUTH, VisitorOAuthController } from './oauth.ts';
 import { createAuth, createOAuth, createPasskeys } from 'brace-auth/hono';
 import { labelOf, userRealm } from 'brace-auth';
 import type { WebAuthn } from './passkeys.ts';
 import { createTokens } from './tokens.ts';
-import { createVisitors, visitorPrefix, visitorRealm, type Visitor } from './visitors.ts';
+import { createVisitors, visitorPrefix, visitorRealm, type Visitor, VISITORS, VisitorsController } from './visitors.ts';
 import { createForms, FORMS, FormSubmitController, FormsController } from './forms.ts';
-import { createShop } from './shop.ts';
+import { createShop, SHOP, ShopController } from './shop.ts';
 import { createDownloads } from './downloads.ts';
-import { createShopOrders } from './shop-orders.ts';
+import { createShopOrders, SHOP_ORDERS, ShopOrdersController } from './shop-orders.ts';
 import { createShopPrivacy } from './shop-privacy.ts';
-import { createShopWebhook, type ShopEntries } from './shop-webhook.ts';
+import { createShopWebhook, type ShopEntries, SHOP_WEBHOOK, ShopWebhookController } from './shop-webhook.ts';
 import {
 	jsonPath,
 	singleId,
@@ -122,7 +122,7 @@ import {
 import { Cancel, createContext, runHook } from './hooks.ts';
 import { searchMatch, syncSearch } from './search.ts';
 import { KEYS, KeysController, createKeys, keyPrefix, type ApiKey } from './keys.ts';
-import { createMedia, typeAllowed } from './media.ts';
+import { createMedia, typeAllowed, MEDIA, MediaController, UploadsController } from './media.ts';
 import { createPreview, previewPrefix } from './preview.ts';
 import { createEmbeds } from './embeds.ts';
 import { generateOpenApi } from './openapi.ts';
@@ -311,6 +311,8 @@ export async function createApp({
 	const provided: Provider[] = [];
 	const mappers: ErrorMapper[] = [];
 	/** The routes of a module: its router as `mount` adds it with plain Hono, its controllers with Hino. */
+	// The middleware by path stays in front with both engines for now: it also covers the routes of this file
+	// that are under the same paths and are not controllers yet.
 	const wire = <T>(token: Token<T>, value: T, with_: Class[], mount: () => void) => {
 		if (legacy) return mount();
 		provided.push({ provide: token, useValue: value });
@@ -2221,24 +2223,39 @@ export async function createApp({
 	// a release can publish entries of any collection, so it takes publish on all of them
 	const publishers = usersWith((perms) => perms.releases);
 	// anyone the middleware above let through: for routes whose handler decides the rest itself
-	const caller = createMiddleware<Env>(async (_c, next) => next());
+	const caller = createMiddleware<Env>(async (c, next) => {
+		// a controller outside /api would get here without one
+		if (!c.get('principal')) return c.json({ error: 'unauthorized' }, 401);
+		await next();
+	});
+	app.use('/api/keys/*', adminsOnly);
 	wire(KEYS, keys, [KeysController], () => {
-		app.use('/api/keys/*', adminsOnly);
 		app.route('/api/keys', keys.routes);
 	});
-	app.route('/api/visitors', visitorOAuth);
-	app.route('/api/visitors', visitors.routes);
+	if (legacy) {
+		app.route('/api/visitors', visitorOAuth);
+		app.route('/api/visitors', visitors.routes);
+	} else {
+		if (visitorOAuth.handlers) {
+			provided.push({ provide: VISITOR_OAUTH, useValue: visitorOAuth });
+			controllers.push(VisitorOAuthController);
+		}
+		if (visitors.enabled) {
+			provided.push({ provide: VISITORS, useValue: visitors });
+			controllers.push(VisitorsController);
+		}
+	}
 	const users = createUsers(db, {
 		roles,
 		author: (c) => authorOf((c as unknown as C).get('principal')),
 		userId: (c) => userIdOf((c as unknown as C).get('principal')),
 	});
+	app.use('/api/users/*', adminsOnly);
 	wire(USERS, users, [UsersController], () => {
-		app.use('/api/users/*', adminsOnly);
 		app.route('/api/users', users.routes);
 	});
+	app.use('/api/releases/*', publishers);
 	wire(RELEASES, releases, [ReleasesController], () => {
-		app.use('/api/releases/*', publishers);
 		app.route('/api/releases', releases.routes);
 	});
 	app.get('/api/:collection/:id/releases', publishers, (c) =>
@@ -2246,12 +2263,12 @@ export async function createApp({
 	);
 	app.use('/api/schedules', publishers);
 	app.get('/api/schedules', (c) => c.json(scheduler.all()));
+	app.use('/api/webhooks/*', adminsOnly);
 	wire(WEBHOOKS, webhooks, [WebhooksController], () => {
-		app.use('/api/webhooks/*', adminsOnly);
 		app.route('/api/webhooks', webhooks.routes);
 	});
+	app.use('/api/audit/*', adminsOnly);
 	wire(AUDIT, audit, [AuditController], () => {
-		app.use('/api/audit/*', adminsOnly);
 		app.route('/api/audit', audit.routes);
 	});
 	// the flags as the caller may read them, set below when the config has `flags`
@@ -2368,9 +2385,9 @@ export async function createApp({
 	});
 	if (schemaFile) {
 		const builder = createBuilder({ config: configAsWritten, db, schemaFile });
+		app.use('/api/builder/*', adminsOnly);
 		mappers.push(builder.mapError);
 		wire(BUILDER, builder, [BuilderController], () => {
-			app.use('/api/builder/*', adminsOnly);
 			app.route('/api/builder', builder.routes);
 		});
 	}
@@ -2395,8 +2412,8 @@ export async function createApp({
 			return deny(p);
 		await next();
 	});
+	app.use('/api/forms/*', formReaders);
 	wire(FORMS, forms, [FormSubmitController, FormsController], () => {
-		app.use('/api/forms/*', formReaders);
 		app.route('/api/forms', forms.routes);
 	});
 	// the shop's checkout, open to anyone who may read the products; before /api/:collection, as `shop` is reserved
@@ -2426,7 +2443,7 @@ export async function createApp({
 			visible: (c, doc) => hideFields(c.get('principal') as Principal, products, doc),
 			stripeFetch,
 		});
-		app.route('/api/shop', shop.routes);
+		wire(SHOP, shop, [ShopController], () => app.route('/api/shop', shop.routes));
 		const orders = bySlug.get(config.shop.orders)!;
 		// how the shop's webhook and an admin's refund or cancel read and write entries: through `change`, as an
 		// editor's save does
@@ -2494,7 +2511,7 @@ export async function createApp({
 				return orderFiles(order, until).map((file) => ({ ...file, url: base + file.url }));
 			},
 		});
-		app.route('/api/shop', webhook.routes);
+		wire(SHOP_WEBHOOK, webhook, [ShopWebhookController], () => app.route('/api/shop', webhook.routes));
 		// an admin's refund and cancel, and a visitor's own orders
 		const shopOrders = createShopOrders(db, {
 			products,
@@ -2531,7 +2548,7 @@ export async function createApp({
 			downloads: downloads?.sells ? (order) => orderFiles(order) : undefined,
 			stripeFetch,
 		});
-		app.route('/api/shop', shopOrders.routes);
+		wire(SHOP_ORDERS, shopOrders, [ShopOrdersController], () => app.route('/api/shop', shopOrders.routes));
 		// a visitor's orders go into their data export, and deleting the account unlinks them; old checkouts lose the buyer
 		visitors.attachShop(
 			createShopPrivacy(db, {
@@ -2551,26 +2568,29 @@ export async function createApp({
 		if (p.type !== 'user' || p.automation || (!manual && !roles.of(p.user.role).admin)) return deny(p);
 		await next();
 	});
+	app.use('/api/automations/*', automationUsers);
 	wire(AUTOMATIONS, automations, [AutomationsController], () => {
-		app.use('/api/automations/*', automationUsers);
 		app.route('/api/automations', automations.routes);
 	});
 	const backups = createBackups(db, config.backups);
+	app.use('/api/backups/*', adminsOnly);
 	wire(BACKUPS, backups, [BackupsController], () => {
-		app.use('/api/backups/*', adminsOnly);
 		app.route('/api/backups', backups.routes);
 	});
 
 	// public files are public to read; writing them, and seeing the private ones, takes a role with media, or a
 	// write key for every collection
-	app.use('/api/media/*', async (c, next) => {
+	const mediaUsers = createMiddleware<Env>(async (c, next) => {
 		const p = c.get('principal');
 		const allowed = c.req.method === 'GET' || mayManageMedia(p);
 		if (!allowed || (p.type === 'user' && !roles.mayUseSite(p.user.role, p.site))) return deny(p);
 		await next();
 	});
-	app.route('/api/media', media.routes);
-	app.route('/uploads', media.serve);
+	app.use('/api/media/*', mediaUsers);
+	wire(MEDIA, media, [MediaController, UploadsController], () => {
+		app.route('/api/media', media.routes);
+		app.route('/uploads', media.serve);
+	});
 
 	// what a signed-in user finds on opening the admin, from the collections their role reads
 	app.get('/api/dashboard', async (c) => {
@@ -4512,7 +4532,15 @@ export async function createApp({
 	// the controllers go here: behind the middleware above, and before the routes that take any collection's name
 	provided.push({
 		provide: ACCESS,
-		useValue: { caller, admins: adminsOnly, publishers, formReaders, automationUsers, environmentReaders },
+		useValue: {
+			caller,
+			admins: adminsOnly,
+			publishers,
+			formReaders,
+			automationUsers,
+			environmentReaders,
+			mediaUsers,
+		},
 	});
 	const hino = legacy ? undefined : await bootHino(app, controllers, provided, mappers);
 	app.route('/api', api);

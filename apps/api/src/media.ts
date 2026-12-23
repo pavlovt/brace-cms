@@ -1,3 +1,5 @@
+import { allow, allowBy, chain, handles } from './engine.ts';
+import { Controller, createToken, Delete, Get, inject, Patch, Post, Public, UseGuards } from 'hino';
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -5,7 +7,7 @@ import { dirname, join } from 'node:path';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { Hono, type Context } from 'hono';
+import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import * as v from 'valibot';
 import type { MediaStorage } from '@brace-cms/schema';
@@ -264,12 +266,14 @@ export function createMedia(
 		return media && (media.site === null || media.site === siteOf(c)) ? media : undefined;
 	};
 
-	routes.use('*', async (c, next) => {
+	/** A database in memory has no folder for files. */
+	const available: MiddlewareHandler = async (c, next) => {
 		if (!dir) return c.json({ error: 'not_available', message: 'The database is in memory' }, 404);
 		await next();
-	});
+	};
+	routes.use('*', available);
 
-	routes.get('/', (c) => {
+	const getRoot = handles('/', (c) => {
 		const limit = Math.min(Math.max(Number(c.req.query('limit')) || 40, 1), 100);
 		const page = Math.max(Number(c.req.query('page')) || 1, 1);
 		// the site's own files and the shared ones
@@ -322,7 +326,7 @@ export function createMedia(
 	});
 
 	/** The folders and the tags in use, with how many of the site's files have each. */
-	routes.get('/folders', (c) =>
+	const getFolders = handles('/folders', (c) =>
 		c.json(
 			db
 				.prepare(
@@ -332,7 +336,7 @@ export function createMedia(
 				.all(siteOf(c), mayManage(c) ? 1 : 0),
 		),
 	);
-	routes.get('/tags', (c) =>
+	const getTags = handles('/tags', (c) =>
 		c.json(
 			db
 				.prepare(
@@ -343,20 +347,19 @@ export function createMedia(
 		),
 	);
 
-	routes.get('/:id', (c) => {
+	const getId = handles('/:id', (c) => {
 		const media = visible(c, c.req.param('id'));
 		if (!media || (media.private && !mayManage(c))) return c.json({ error: 'not_found' }, 404);
 		return c.json(withLink(media));
 	});
 
-	routes.post(
-		'/',
+	const postRoot = chain(
 		bodyLimit({
 			// room for the multipart framing around the file
 			maxSize: maxSize + 64 * 1024,
 			onError: (c) => c.json({ error: 'too_large', maxSize }, 413),
 		}),
-		async (c) => {
+		handles('/', async (c) => {
 			const body = await c.req.parseBody();
 			const file = body.file;
 			if (!(file instanceof File)) return c.json({ error: 'invalid', issues: { file: ['Required'] } }, 400);
@@ -406,10 +409,10 @@ export function createMedia(
 			);
 			note(c, { action: 'media.upload', collection: 'media', entryId: id, details: { filename } });
 			return c.json(withLink(find(id)!), 201);
-		},
+		}),
 	);
 
-	routes.patch('/:id', async (c) => {
+	const patchId = handles('/:id', async (c) => {
 		const media = visible(c, c.req.param('id'));
 		if (!media) return c.json({ error: 'not_found' }, 404);
 		const parsed = v.safeParse(changes, await c.req.json());
@@ -441,7 +444,7 @@ export function createMedia(
 		return c.json(withLink(find(media.id)!));
 	});
 
-	routes.delete('/:id', async (c) => {
+	const deleteId = handles('/:id', async (c) => {
 		const id = c.req.param('id');
 		if (!visible(c, id)) return c.json({ error: 'not_found' }, 404);
 		const used = await usedBy?.(c, id);
@@ -469,6 +472,15 @@ export function createMedia(
 		note(c, { action: 'media.delete', collection: 'media', entryId: id, details: { filename } });
 		return c.body(null, 204);
 	});
+
+	routes.get('/', getRoot);
+	routes.get('/folders', getFolders);
+	routes.get('/tags', getTags);
+	routes.get('/:id', getId);
+	routes.post('/', postRoot);
+	routes.patch('/:id', patchId);
+	routes.delete('/:id', deleteId);
+	const handlers = { getRoot, getFolders, getTags, getId, postRoot, patchId, deleteId };
 
 	/** The original as a file on this machine, for resizing; null when there is none. */
 	const localFile = async (media: { id: string; filename: string }) => {
@@ -556,7 +568,7 @@ export function createMedia(
 	 * `expires` and `sig` of a link made for it (and `order`, when the link was made for one).
 	 */
 	const serve = new Hono();
-	serve.get('/:id/:filename', async (c) => {
+	const getIdFilename = handles('/:id/:filename', async (c) => {
 		const media = find(c.req.param('id'));
 		if ((!dir && !storage.remote) || !media || media.filename !== c.req.param('filename'))
 			return c.json({ error: 'not_found' }, 404);
@@ -633,5 +645,65 @@ export function createMedia(
 		}
 	});
 
-	return { routes, serve, find, findMany, imageForAi, link };
+	serve.get('/:id/:filename', getIdFilename);
+	const serveHandlers = { getIdFilename };
+
+	return { routes, handlers, available, serve, serveHandlers, find, findMany, imageForAi, link };
+}
+
+export const MEDIA = createToken<ReturnType<typeof createMedia>>('media');
+
+@Controller('api/media')
+@UseGuards(
+	allow('mediaUsers'),
+	allowBy(MEDIA, (media) => media.available),
+)
+export class MediaController {
+	private handlers = inject(MEDIA).handlers;
+
+	@Get()
+	getRoot(_: unknown, c: Context) {
+		return this.handlers.getRoot(c);
+	}
+
+	@Get('folders')
+	getFolders(_: unknown, c: Context) {
+		return this.handlers.getFolders(c);
+	}
+
+	@Get('tags')
+	getTags(_: unknown, c: Context) {
+		return this.handlers.getTags(c);
+	}
+
+	@Get(':id')
+	getId(_: unknown, c: Context) {
+		return this.handlers.getId(c);
+	}
+
+	@Post()
+	postRoot(_: unknown, c: Context) {
+		return this.handlers.postRoot(c);
+	}
+
+	@Patch(':id')
+	patchId(_: unknown, c: Context) {
+		return this.handlers.patchId(c);
+	}
+
+	@Delete(':id')
+	deleteId(_: unknown, c: Context) {
+		return this.handlers.deleteId(c);
+	}
+}
+
+@Controller('uploads')
+@Public()
+export class UploadsController {
+	private handlers = inject(MEDIA).serveHandlers;
+
+	@Get(':id/:filename')
+	getIdFilename(_: unknown, c: Context) {
+		return this.handlers.getIdFilename(c);
+	}
 }

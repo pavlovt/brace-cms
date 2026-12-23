@@ -1,6 +1,8 @@
 // The shop's orders once they are paid. An admin refunds one through Stripe (`POST /api/shop/orders/:id/refund`) or
 // cancels one, which puts its stock back (`POST /api/shop/orders/:id/cancel`), and a signed-in visitor lists their own
 // (`GET /api/shop/orders`). See docs/guide/shop.md, "Refunds", "Cancelling an order" and "A visitor's orders".
+import { allow, handles, chain } from './engine.ts';
+import { Controller, createToken, inject, UseGuards, Get, Post } from 'hino';
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { Hono, type Context } from 'hono';
@@ -646,34 +648,40 @@ export function createShopOrders(
 	const routes = new Hono();
 	const limit = bodyLimit({ maxSize: orderLimits.bodyBytes, onError: (c) => c.json({ error: 'too_large' }, 413) });
 
-	routes.post('/orders/:id/refund', limit, async (c) => {
-		const id = c.req.param('id');
-		const refused = await mayManage(c, id);
-		if (refused) return refused;
-		const read = await bodyOf(c);
-		if ('refused' in read) return read.refused;
-		const parsed = parseRefund(read.body);
-		if ('issues' in parsed) return c.json({ error: 'invalid', issues: parsed.issues }, 400);
-		return alone(c, id, () => refund(c, id, parsed.amount));
-	});
+	const postOrdersIdRefund = chain(
+		limit,
+		handles('/orders/:id/refund', async (c) => {
+			const id = c.req.param('id');
+			const refused = await mayManage(c, id);
+			if (refused) return refused;
+			const read = await bodyOf(c);
+			if ('refused' in read) return read.refused;
+			const parsed = parseRefund(read.body);
+			if ('issues' in parsed) return c.json({ error: 'invalid', issues: parsed.issues }, 400);
+			return alone(c, id, () => refund(c, id, parsed.amount));
+		}),
+	);
 
-	routes.post('/orders/:id/cancel', limit, async (c) => {
-		const id = c.req.param('id');
-		const refused = await mayManage(c, id);
-		if (refused) return refused;
-		const read = await bodyOf(c);
-		if ('refused' in read) return read.refused;
-		if (!isObject(read.body))
-			return c.json({ error: 'invalid', issues: { '': ['Send an empty object, or nothing'] } }, 400);
-		const issues: Issues = Object.create(null);
-		for (const key of Object.keys(read.body)) issues[key.slice(0, 100)] = ['Unknown field'];
-		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
-		return alone(c, id, () => cancel(c, id));
-	});
+	const postOrdersIdCancel = chain(
+		limit,
+		handles('/orders/:id/cancel', async (c) => {
+			const id = c.req.param('id');
+			const refused = await mayManage(c, id);
+			if (refused) return refused;
+			const read = await bodyOf(c);
+			if ('refused' in read) return read.refused;
+			if (!isObject(read.body))
+				return c.json({ error: 'invalid', issues: { '': ['Send an empty object, or nothing'] } }, 400);
+			const issues: Issues = Object.create(null);
+			for (const key of Object.keys(read.body)) issues[key.slice(0, 100)] = ['Unknown field'];
+			if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
+			return alone(c, id, () => cancel(c, id));
+		}),
+	);
 
 	// A deliberate exception to the orders collection's read rule, which is for admins: a visitor reads their own
 	// orders, matched by the id of their account (never an email or anything in the request), in this short form
-	routes.get('/orders', async (c) => {
+	const getOrders = handles('/orders', async (c) => {
 		const caller = c.get('principal' as never) as Caller;
 		if (caller.type === 'anonymous') return c.json({ error: 'unauthorized' }, 401);
 		// staff and keys read orders through /api/<orders>, by its rules
@@ -724,5 +732,33 @@ export function createShopOrders(
 		return c.json({ docs, next });
 	});
 
-	return { routes };
+	routes.post('/orders/:id/refund', postOrdersIdRefund);
+	routes.post('/orders/:id/cancel', postOrdersIdCancel);
+	routes.get('/orders', getOrders);
+	const handlers = { postOrdersIdRefund, postOrdersIdCancel, getOrders };
+
+	return { routes, handlers };
+}
+
+export const SHOP_ORDERS = createToken<ReturnType<typeof createShopOrders>>('shop_orders');
+
+@Controller('api/shop')
+@UseGuards(allow('caller'))
+export class ShopOrdersController {
+	private handlers = inject(SHOP_ORDERS).handlers;
+
+	@Post('orders/:id/refund')
+	postOrdersIdRefund(_: unknown, c: Context) {
+		return this.handlers.postOrdersIdRefund(c);
+	}
+
+	@Post('orders/:id/cancel')
+	postOrdersIdCancel(_: unknown, c: Context) {
+		return this.handlers.postOrdersIdCancel(c);
+	}
+
+	@Get('orders')
+	getOrders(_: unknown, c: Context) {
+		return this.handlers.getOrders(c);
+	}
 }

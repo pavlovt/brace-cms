@@ -1,6 +1,8 @@
 // The shop's checkout. `POST /api/shop/checkout` prices the lines from the published products, never from the request,
 // reserves the stock in one SQLite transaction and opens a Stripe Checkout session, whose page the customer pays on.
 // The order is made later, from Stripe's signed webhook; a checkout makes none.
+import { allow, handles, chain } from './engine.ts';
+import { Controller, createToken, inject, UseGuards, Post } from 'hino';
 import { randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
 import type { DatabaseSync } from 'node:sqlite';
@@ -457,10 +459,9 @@ export function createShop(
 	};
 
 	const routes = new Hono();
-	routes.post(
-		'/checkout',
+	const postCheckout = chain(
 		bodyLimit({ maxSize: checkoutLimits.bodyBytes, onError: (c) => c.json({ error: 'too_large' }, 413) }),
-		async (c) => {
+		handles('/checkout', async (c) => {
 			const caller = c.get('principal' as never) as Caller;
 			// a key or a user is the site's own server or its staff: their address may be shared by many customers
 			const counted = caller.type !== 'key' && caller.type !== 'user' && caller.type !== 'system';
@@ -634,8 +635,24 @@ export function createShop(
 				},
 			});
 			return c.json({ id, url: opened.url }, 201);
-		},
+		}),
 	);
 
-	return { routes, sweep };
+	routes.post('/checkout', postCheckout);
+	const handlers = { postCheckout };
+
+	return { routes, handlers, sweep };
+}
+
+export const SHOP = createToken<ReturnType<typeof createShop>>('shop');
+
+@Controller('api/shop')
+@UseGuards(allow('caller'))
+export class ShopController {
+	private handlers = inject(SHOP).handlers;
+
+	@Post('checkout')
+	postCheckout(_: unknown, c: Context) {
+		return this.handlers.postCheckout(c);
+	}
 }

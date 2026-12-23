@@ -1,5 +1,7 @@
 // Sign in through a provider, for visitors. The admin users' side is in brace-auth; what is here is the visitors', which
 // run through the API (whose address the provider is given) and hand the site a one-time code.
+import { allow, handles, type Handler } from './engine.ts';
+import { Controller, createToken, inject, UseGuards, Get, Post } from 'hino';
 import type { Config } from '@brace-cms/schema';
 import { Hono, type Context } from 'hono';
 import { hashToken } from './auth.ts';
@@ -26,6 +28,13 @@ export function createVisitorOAuth(
 ) {
 	const providers = config.auth?.providers ?? {};
 	const visitorRoutes = new Hono();
+	/** The handlers of the routes, when a provider for visitors is set. */
+	let made:
+		| Record<
+				'postOauthProviderStart' | 'getOauthProviderCallback' | 'postOauthProviderCallback' | 'postOauthExchange',
+				Handler
+		  >
+		| undefined;
 	const redirectUri = (name: string) => `${config.url}/api/visitors/oauth/${name}/callback`;
 
 	// Visitors. The flow runs through the API, whose address the provider is given, and the site gets the visitor
@@ -38,7 +47,7 @@ export function createVisitorOAuth(
 			Object.values(config.visitors?.links ?? {}).map((t) => new URL(String(t).replace('{token}', 'x')).origin),
 		);
 
-		visitorRoutes.post('/oauth/:provider/start', async (c) => {
+		const postOauthProviderStart = handles('/oauth/:provider/start', async (c) => {
 			const name = c.req.param('provider');
 			if (!allowedProviders.has(name) || !providers[name] || !config.url) return c.json({ error: 'not_found' }, 404);
 			const body: any = await c.req.json().catch(() => null);
@@ -99,9 +108,11 @@ export function createVisitorOAuth(
 			back.searchParams.set('code', tokens.issue('exchange', 'visitor', id, who.email ?? '', flow.binding_hash));
 			return c.redirect(back.href, 303);
 		};
-		visitorRoutes.get('/oauth/:provider/callback', (c) => callback(c, new URL(c.req.url).searchParams));
+		const getOauthProviderCallback = handles('/oauth/:provider/callback', (c) =>
+			callback(c, new URL(c.req.url).searchParams),
+		);
 		// Apple posts its answer
-		visitorRoutes.post('/oauth/:provider/callback', async (c) => {
+		const postOauthProviderCallback = handles('/oauth/:provider/callback', async (c) => {
 			const form: Record<string, unknown> = await c.req.parseBody().catch(() => ({}));
 			return callback(
 				c,
@@ -109,7 +120,7 @@ export function createVisitorOAuth(
 			);
 		});
 
-		visitorRoutes.post('/oauth/exchange', async (c) => {
+		const postOauthExchange = handles('/oauth/exchange', async (c) => {
 			const body: any = await c.req.json().catch(() => null);
 			const used = tokens.consume(body?.code, 'exchange');
 			if (!used || used.subject !== 'visitor' || used.extra !== hashToken(String(body?.binding ?? '')))
@@ -117,7 +128,42 @@ export function createVisitorOAuth(
 			const session = visitors.sessionFor(used.subject_id);
 			return session ? c.json(session) : c.json({ error: 'not_found' }, 404);
 		});
+
+		visitorRoutes.post('/oauth/:provider/start', postOauthProviderStart);
+		visitorRoutes.get('/oauth/:provider/callback', getOauthProviderCallback);
+		visitorRoutes.post('/oauth/:provider/callback', postOauthProviderCallback);
+		visitorRoutes.post('/oauth/exchange', postOauthExchange);
+		made = { postOauthProviderStart, getOauthProviderCallback, postOauthProviderCallback, postOauthExchange };
 	}
 
-	return visitorRoutes;
+	return Object.assign(visitorRoutes, { handlers: made });
+}
+
+export const VISITOR_OAUTH = createToken<ReturnType<typeof createVisitorOAuth>>('visitor_oauth');
+
+@Controller('api/visitors')
+@UseGuards(allow('caller'))
+export class VisitorOAuthController {
+	// listed only when a provider for visitors is set
+	private handlers = inject(VISITOR_OAUTH).handlers!;
+
+	@Post('oauth/:provider/start')
+	postOauthProviderStart(_: unknown, c: Context) {
+		return this.handlers.postOauthProviderStart(c);
+	}
+
+	@Get('oauth/:provider/callback')
+	getOauthProviderCallback(_: unknown, c: Context) {
+		return this.handlers.getOauthProviderCallback(c);
+	}
+
+	@Post('oauth/:provider/callback')
+	postOauthProviderCallback(_: unknown, c: Context) {
+		return this.handlers.postOauthProviderCallback(c);
+	}
+
+	@Post('oauth/exchange')
+	postOauthExchange(_: unknown, c: Context) {
+		return this.handlers.postOauthExchange(c);
+	}
 }
