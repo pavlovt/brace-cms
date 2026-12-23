@@ -113,6 +113,9 @@ importers:
       brace-auth:
         specifier: ^0.2.0
         version: 0.2.0(@simplewebauthn/server@13.3.3)(hono@5.0.1)(oauth4webapi@3.8.9)(typescript@6.0.3)
+      hino:
+        specifier: file:../../vendor/hino-0.25.0.tgz
+        version: file:vendor/hino-0.25.0.tgz(@hono/node-server@2.1.11(hono@5.0.1))(esbuild@0.28.2)(hono@5.0.1)
       hono:
         specifier: ^5.0.0
         version: 5.0.1
@@ -126,6 +129,9 @@ importers:
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.11
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
       fast-check:
         specifier: ^4.11.0
         version: 4.11.0
@@ -213,6 +219,9 @@ importers:
       '@simplewebauthn/server':
         specifier: ^13.0.0
         version: 13.3.3
+      hino:
+        specifier: file:../../vendor/hino-0.25.0.tgz
+        version: file:vendor/hino-0.25.0.tgz(@hono/node-server@2.1.11(hono@5.0.1))(esbuild@0.28.2)(hono@5.0.1)
       hono:
         specifier: ^5.0.0
         version: 5.0.1
@@ -1858,6 +1867,47 @@ packages:
 
   graceful-fs@4.2.12:
     resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
+
+  hino@file:vendor/hino-0.25.0.tgz:
+    resolution: {integrity: sha512-lBVfg2rxRb1S0ERLwAZCMGneKSAwZQ7/wlJmp8IXwTeH1P+aJtobO/7lWquKNiYM6TqVGJfUWmW8G0Sjqgg+qA==, tarball: file:vendor/hino-0.25.0.tgz}
+    version: 0.25.0
+    engines: {node: '>=22.12'}
+    peerDependencies:
+      '@braceml/html': '>=0.8.0'
+      '@electric-sql/pglite': '>=0.3.0'
+      '@hono/node-server': '>=1.13.0'
+      '@hono/swagger-ui': '>=0.5.0'
+      '@modelcontextprotocol/sdk': '>=1.32.0'
+      better-auth: '>=1.7.0 <2.0.0'
+      bullmq: '>=5.0.0'
+      croner: '>=9.0.0'
+      drizzle-orm: '>=1.0.0-rc.6'
+      esbuild: '>=0.21.0'
+      hono: ^5.0.0
+      zod: '>=4.0.0'
+    peerDependenciesMeta:
+      '@braceml/html':
+        optional: true
+      '@electric-sql/pglite':
+        optional: true
+      '@hono/node-server':
+        optional: true
+      '@hono/swagger-ui':
+        optional: true
+      '@modelcontextprotocol/sdk':
+        optional: true
+      better-auth:
+        optional: true
+      bullmq:
+        optional: true
+      croner:
+        optional: true
+      drizzle-orm:
+        optional: true
+      esbuild:
+        optional: true
+      zod:
+        optional: true
 
   hono@5.0.1:
     resolution: {integrity: sha512-siurwv4W+0FS3eK2HSrvq01HB3HPC4dQCKtjiKVArZfCFgZldKjAqjrSJwjGTFY3oDjOrholT29hcV/VzMiiWw==}
@@ -3855,6 +3905,14 @@ snapshots:
     optional: true
 
   graceful-fs@4.2.12: {}
+
+  hino@file:vendor/hino-0.25.0.tgz(@hono/node-server@2.1.11(hono@5.0.1))(esbuild@0.28.2)(hono@5.0.1):
+    dependencies:
+      '@standard-schema/spec': 1.1.0
+      hono: 5.0.1
+    optionalDependencies:
+      '@hono/node-server': 2.1.11(hono@5.0.1)
+      esbuild: 0.28.2
 
   hono@5.0.1: {}
 

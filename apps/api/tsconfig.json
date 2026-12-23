@@ -1,7 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
-  "include": ["src", "../../cms.config.ts"],
+  "include": ["src", "vitest.config.ts", "../../cms.config.ts"],
   "compilerOptions": {
+    // Hino's controllers use standard decorators, whose metadata is typed by ESNext.Decorators
+    "lib": ["ES2023", "DOM", "DOM.Iterable", "DOM.AsyncIterable", "ESNext.Decorators"],
     // the generated fixture imports the client as a site would
     "paths": { "@brace-cms/cms/client": ["../../packages/schema/src/client.ts"] }
   }

@@ -58,6 +58,7 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
+    "hino": "file:../../vendor/hino-0.25.0.tgz",
     "hono": "^5.0.0",
     "valibot": "^1.5.0"
   },
