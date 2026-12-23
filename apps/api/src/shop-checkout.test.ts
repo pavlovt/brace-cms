@@ -37,7 +37,7 @@ const configWith = (over: Partial<Config> = {}, products = productsWith()) =>
 
 type Sent = { url: string; headers: Headers; form: URLSearchParams };
 
-const apps: ReturnType<typeof createApp>[] = [];
+const apps: Awaited<ReturnType<typeof createApp>>[] = [];
 afterEach(() => {
 	for (const one of apps.splice(0)) one.close();
 	vi.restoreAllMocks();
@@ -62,7 +62,7 @@ async function start(config: Config = configWith(), extra: { sendEmail?: (m: Mes
 		return stripe.reply();
 	}) as typeof fetch;
 	const db = openDb(':memory:');
-	const app = createApp({
+	const app = await createApp({
 		config,
 		db,
 		env,
@@ -721,7 +721,7 @@ describe('POST /api/shop/checkout', () => {
 
 	it('does not exist without a shop in the config', async () => {
 		const config = defineConfig({ collections: [productsWith()] });
-		const app = createApp({ config, db: openDb(':memory:') });
+		const app = await createApp({ config, db: openDb(':memory:') });
 		apps.push(app);
 		const res = await app.request('/api/shop/checkout', {
 			method: 'POST',

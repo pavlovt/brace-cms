@@ -18,13 +18,13 @@ const config = defineConfig({
 });
 
 const password = 'correct horse';
-const apps: ReturnType<typeof createApp>[] = [];
+const apps: Awaited<ReturnType<typeof createApp>>[] = [];
 afterEach(() => {
 	for (const one of apps.splice(0)) one.close();
 });
 
 async function start() {
-	const app = createApp({ config, db: openDb(':memory:') });
+	const app = await createApp({ config, db: openDb(':memory:') });
 	apps.push(app);
 	const send = async (method: string, path: string, body?: unknown, as = '', raw?: string) => {
 		const res = await app.request(path, {

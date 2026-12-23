@@ -8,7 +8,7 @@ const config = defineConfig({ collections: [{ slug: 'posts', fields: [{ name: 't
 /** Makes a post as the admin's server would, and says which address the audit log has for it. */
 async function auditedAddress(env?: Record<string, unknown>, forwardedFor = '203.0.113.9') {
 	const db = openDb(':memory:');
-	const app = createApp({ config, db });
+	const app = await createApp({ config, db });
 	const setup = await app.request('/api/auth/setup', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },

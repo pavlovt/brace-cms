@@ -40,7 +40,7 @@ const withoutShop = () => defineConfig({ ...common, collections: [products] });
 
 type Doc = Record<string, any>;
 
-const apps: ReturnType<typeof createApp>[] = [];
+const apps: Awaited<ReturnType<typeof createApp>>[] = [];
 afterEach(() => {
 	for (const one of apps.splice(0)) one.close();
 	vi.restoreAllMocks();
@@ -83,7 +83,7 @@ async function start(config: Config = withShop()) {
 	}) as typeof fetch;
 	const db = openDb(':memory:');
 	const mails: Message[] = [];
-	const app = createApp({
+	const app = await createApp({
 		config,
 		db,
 		env: { STRIPE_SECRET_KEY: KEY, STRIPE_WEBHOOK_SECRET: SECRET },

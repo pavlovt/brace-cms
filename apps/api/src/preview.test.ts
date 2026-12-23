@@ -143,9 +143,9 @@ describe('scoped preview tokens (API)', () => {
 	const password = 'correct horse battery';
 	const adminCreds = { email: 'admin@example.test', password };
 
-	function setup(cfg = baseConfig()) {
+	async function setup(cfg = baseConfig()) {
 		const db = openDb(':memory:');
-		const app = createApp({ config: cfg, db });
+		const app = await createApp({ config: cfg, db });
 		const send = (method: string, path: string, body?: unknown, token?: string) =>
 			app.request(path, {
 				method,
@@ -228,7 +228,7 @@ describe('scoped preview tokens (API)', () => {
 	}
 
 	it('grants draft access only to the exact matching entry (normal & singleton) and refuses others', async () => {
-		const { send, initAdmin } = setup();
+		const { send, initAdmin } = await setup();
 		const admin = await initAdmin();
 
 		const p1 = await (
@@ -334,7 +334,7 @@ describe('scoped preview tokens (API)', () => {
 				},
 			],
 		});
-		const { app, send, initAdmin } = setup(multiConfig);
+		const { app, send, initAdmin } = await setup(multiConfig);
 		const admin = await initAdmin();
 
 		const shopPost = await (await send('POST', '/api/posts?site=shop', { title: 'Shop Draft' }, admin)).json();
@@ -383,7 +383,7 @@ describe('scoped preview tokens (API)', () => {
 	});
 
 	it('populate returns only published data for relations and respects normal published visibility', async () => {
-		const { send, initAdmin } = setup();
+		const { send, initAdmin } = await setup();
 		const admin = await initAdmin();
 
 		const pubOrg = await (await send('POST', '/api/orgs?publish=1', { name: 'Published Org' }, admin)).json();
@@ -449,7 +449,7 @@ describe('scoped preview tokens (API)', () => {
 	});
 
 	it('previewLink checks entry-level read and update permissions, API key scope, and sites', async () => {
-		const { send, initAdmin, joinAs } = setup();
+		const { send, initAdmin, joinAs } = await setup();
 		const admin = await initAdmin();
 		const editor = await joinAs(admin, 'ed@example.test', 'editor');
 		const authorA = await joinAs(admin, 'a@example.test', 'author');
@@ -520,7 +520,7 @@ describe('scoped preview tokens (API)', () => {
 				},
 			],
 		});
-		const multi = setup(siteCfg);
+		const multi = await setup(siteCfg);
 		const mAdmin = await multi.initAdmin();
 		const shopUser = await multi.joinAs(mAdmin, 'shop@example.test', 'shop-only');
 		const mPost = await (await multi.send('POST', '/api/posts?site=main', { title: 'M' }, mAdmin)).json();
@@ -542,7 +542,7 @@ describe('scoped preview tokens (API)', () => {
 	});
 
 	it('rotates preview secret via admin-only endpoint, invalidates old tokens, and writes an audit note', async () => {
-		const { send, initAdmin, joinAs } = setup();
+		const { send, initAdmin, joinAs } = await setup();
 		const admin = await initAdmin();
 		const editor = await joinAs(admin, 'ed@example.test', 'editor');
 		const writeKey = (await (await send('POST', '/api/keys', { name: 'w', access: 'write' }, admin)).json()).key;
@@ -588,7 +588,7 @@ describe('scoped preview tokens (API)', () => {
 	it('keeps rotated secret across app restarts on the same database', async () => {
 		const db = openDb(':memory:');
 		const cfg = baseConfig();
-		const app1 = createApp({ config: cfg, db });
+		const app1 = await createApp({ config: cfg, db });
 		const setupRes = await app1.request('/api/auth/setup', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
@@ -624,7 +624,7 @@ describe('scoped preview tokens (API)', () => {
 		).token as string;
 
 		// New app instance on the same DB preserves the rotated secret
-		const app2 = createApp({ config: cfg, db });
+		const app2 = await createApp({ config: cfg, db });
 		expect(
 			(await app2.request(`/api/posts/${post.id}?draft=1`, { headers: { authorization: `Bearer ${oldPreview}` } }))
 				.status,
@@ -660,7 +660,7 @@ describe('scoped preview tokens (API)', () => {
 				},
 			],
 		});
-		const app = createApp({ config: cfg, db });
+		const app = await createApp({ config: cfg, db });
 		const setupRes = await app.request('/api/auth/setup', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },

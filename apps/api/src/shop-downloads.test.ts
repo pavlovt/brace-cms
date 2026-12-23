@@ -43,7 +43,7 @@ const configWith = (over: Partial<Config> = {}, shopOver: Record<string, unknown
 type Doc = Record<string, any>;
 
 const dirs: string[] = [];
-const apps: ReturnType<typeof createApp>[] = [];
+const apps: Awaited<ReturnType<typeof createApp>>[] = [];
 afterEach(() => {
 	for (const one of apps.splice(0)) one.close();
 });
@@ -66,7 +66,7 @@ async function start(config: Config = configWith()) {
 	}) as typeof fetch;
 	const db = openDb(':memory:');
 	const mails: Message[] = [];
-	const app = createApp({
+	const app = await createApp({
 		config,
 		db,
 		uploadsDir: dir,

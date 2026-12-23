@@ -19,7 +19,7 @@ const config = defineConfig({
 	],
 });
 
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let admin: string;
 let writer: string;
 let reader: string;
@@ -46,7 +46,7 @@ const call = async (token: string, name: string, args: object) => {
 };
 
 beforeEach(async () => {
-	app = createApp({ config, db: openDb(':memory:') });
+	app = await createApp({ config, db: openDb(':memory:') });
 	admin = (await request('POST', '/api/auth/setup', '', { email: 'admin@example.com', password: 'correct horse' })).body
 		.token;
 	const key = async (access: string) =>

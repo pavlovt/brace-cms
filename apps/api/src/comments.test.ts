@@ -11,7 +11,7 @@ const config = defineConfig({
 describe('comments and tasks', () => {
 	it('keeps to who may do what, and goes with the entry', async () => {
 		const db = openDb(':memory:');
-		const app = createApp({ config, db });
+		const app = await createApp({ config, db });
 		const send = async (method: string, path: string, body?: unknown, token = '') => {
 			const res = await app.request(path, {
 				method,

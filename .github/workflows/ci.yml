@@ -25,6 +25,10 @@ jobs:
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm test
+      # the same tests with the routes wired as Hino controllers (docs/hino-plan.md)
+      - run: pnpm --filter @brace-cms/api --filter @brace-cms/cms test
+        env:
+          CMS_ENGINE: hino
       # builds the admin, then the brace-cms package that ships it
       - run: pnpm build
       - name: Smoke-test the packed package

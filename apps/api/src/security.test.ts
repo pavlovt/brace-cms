@@ -21,7 +21,7 @@ const config = defineConfig({
 async function setup() {
 	const sent: string[] = [];
 	const db = openDb(':memory:');
-	const app = createApp({ config, db, sendEmail: async (_s, message) => void sent.push(message.text) });
+	const app = await createApp({ config, db, sendEmail: async (_s, message) => void sent.push(message.text) });
 	const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
 		app.request(path, {
 			method: 'POST',
@@ -241,7 +241,7 @@ describe('query sort and q respect field read access and reject prototype keys',
 			],
 		});
 		const db = openDb(':memory:');
-		const app = createApp({ config: gatedConfig, db });
+		const app = await createApp({ config: gatedConfig, db });
 		const setupRes = await app.request('/api/auth/setup', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },

@@ -20,7 +20,7 @@ const config = defineConfig({
 	],
 });
 
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let token: string;
 const open: ReadableStreamDefaultReader<Uint8Array>[] = [];
 
@@ -69,7 +69,7 @@ async function listen(path: string, as: string = token) {
 describe('realtime', () => {
 	beforeEach(async () => {
 		for (const reader of open.splice(0)) await reader.cancel();
-		app = createApp({ config, db: openDb(':memory:') });
+		app = await createApp({ config, db: openDb(':memory:') });
 		const first = await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' }, '');
 		token = ((await first.json()) as { token: string }).token;
 	});

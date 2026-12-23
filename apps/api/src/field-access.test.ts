@@ -82,7 +82,7 @@ db.prepare = (sql: string) => {
 };
 const uploadsDir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
 afterAll(() => rmSync(uploadsDir, { recursive: true, force: true }));
-const app = createApp({ config, db, uploadsDir });
+const app = await createApp({ config, db, uploadsDir });
 const send = (method: string, path: string, body?: unknown, token?: string) =>
 	app.request(path, {
 		method,
@@ -312,7 +312,7 @@ describe('a field with access.read in a webhook payload', () => {
 			bodies.push(String(init.body));
 			return new Response(null, { status: 200 });
 		}) as unknown as typeof fetch;
-		const hooked = createApp({
+		const hooked = await createApp({
 			config: defineConfig({
 				...config,
 				automationTargets: { hosts: ['example.com'] },
@@ -370,7 +370,7 @@ describe('a collection with access.read in a webhook payload', () => {
 			return new Response(null, { status: 200 });
 		}) as unknown as typeof fetch;
 		const openOrders = ordersCollection({ currency: 'EUR', access: { read: undefined } });
-		const hooked = createApp({
+		const hooked = await createApp({
 			config: defineConfig({
 				...config,
 				collections: [
@@ -458,7 +458,7 @@ describe('a collection with access.read in a webhook payload', () => {
 describe('a cache tag', () => {
 	// the Cache-Tag header of a public cached read names the entries in its body, so it must not name a hidden one
 	it('is left out for a relation behind a field rule, and for a collection the reader may not read', async () => {
-		const cached = createApp({
+		const cached = await createApp({
 			config: defineConfig({
 				collections: [
 					{ slug: 'vault', access: { read: 'public' }, fields: [{ name: 'name', type: 'text', required: true }] },
@@ -521,7 +521,7 @@ describe('a field with access.read and the AI model', () => {
 	// POST /api/:collection[/:id]/ai/seo sends what the editor posted to the provider: never a field they may not read
 	it('is not sent to the provider, nor returned, for a caller who fails the rule', async () => {
 		const sent: string[] = [];
-		const aiApp = createApp({
+		const aiApp = await createApp({
 			config: defineConfig({
 				ai: { provider: 'openai-compatible', model: 'm', apiKeyEnv: 'AI_KEY' },
 				collections: [
@@ -601,7 +601,7 @@ describe('a field with access.read in a checkout', () => {
 			{ name: 'title', type: 'text', required: true } as const,
 			...productFields({ currency: 'EUR' }),
 		].map((f) => (f.name === ruled ? { ...f, access: rule } : f));
-		const shopApp = createApp({
+		const shopApp = await createApp({
 			config: defineConfig({
 				collections: [
 					{ slug: 'products', useAsTitle: 'title', access: { read: 'public' }, fields },
@@ -664,7 +664,7 @@ describe("a field with access.read in a visitor's orders", () => {
 			const rule = { read: ({ user }: { user: unknown }) => user !== null };
 			const orders = ordersCollection({ currency: 'EUR' });
 			const sent: string[] = [];
-			const shopApp = createApp({
+			const shopApp = await createApp({
 				config: defineConfig({
 					email: { from: 'shop@example.test', smtp: { host: 'smtp.example.test', port: 587 } },
 					visitors: { links: { verify: 'https://e.test/v?t={token}', reset: 'https://e.test/r?t={token}' } },
@@ -751,7 +751,7 @@ describe('a flag that is not public', () => {
 	// GET /api/flags reads the feature-flags collection: a flag that isn't public needs the right to read that
 	// collection, from a role or an API key whose collections include it
 	it('reaches nobody who may not read the flags collection', async () => {
-		const flagged = createApp({
+		const flagged = await createApp({
 			config: defineConfig({
 				localization: { locales: ['en', 'bg'] },
 				collections: config.collections,
@@ -859,7 +859,7 @@ describe('a private file in an entry', () => {
 	it('gives a link to signed-in readers only, and never past a field rule', async () => {
 		const dir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
 		const sent: string[] = [];
-		const filesApp = createApp({
+		const filesApp = await createApp({
 			config: defineConfig({
 				email: { from: 'site@example.test', smtp: { host: 'smtp.example.test', port: 587 } },
 				visitors: { links: { verify: 'https://e.test/v?t={token}', reset: 'https://e.test/r?t={token}' } },
@@ -989,7 +989,7 @@ describe("a product's files to download", () => {
 	it('reach the buyer through their order, and nobody through the products or an order of someone else', async () => {
 		const dir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
 		const sent: string[] = [];
-		const shopApp = createApp({
+		const shopApp = await createApp({
 			config: defineConfig({
 				email: { from: 'shop@example.test', smtp: { host: 'smtp.example.test', port: 587 } },
 				visitors: { links: { verify: 'https://e.test/v?t={token}', reset: 'https://e.test/r?t={token}' } },
@@ -1124,7 +1124,7 @@ describe("a product's files to download", () => {
 	});
 });
 
-describe('a draft of a public collection, reached through a relation', () => {
+describe('a draft of a public collection, reached through a relation', async () => {
 	// `depth` fills in the entries a relation points to, in the view of the request. A draft is for those who may
 	// read the drafts of that collection, so a caller who can't read them there gets the published copy, or nothing.
 	const DRAFT = 'zq-draft-only-name';
@@ -1151,7 +1151,7 @@ describe('a draft of a public collection, reached through a relation', () => {
 			},
 		],
 	});
-	const draftApp = createApp({ config: drafts, db: openDb(':memory:') });
+	const draftApp = await createApp({ config: drafts, db: openDb(':memory:') });
 	const call = (method: string, path: string, body?: unknown, as?: string) =>
 		draftApp.request(path, {
 			method,
@@ -1260,7 +1260,7 @@ describe('a draft of a public collection, reached through a relation', () => {
 	});
 });
 
-describe('the entries that point to a shared entry, for a role limited to a site', () => {
+describe('the entries that point to a shared entry, for a role limited to a site', async () => {
 	const TITLE = 'zq-site-b-title';
 	const sited = defineConfig({
 		sites: [{ name: 'a' }, { name: 'b' }],
@@ -1277,7 +1277,7 @@ describe('the entries that point to a shared entry, for a role limited to a site
 			},
 		],
 	});
-	const siteApp = createApp({ config: sited, db: openDb(':memory:') });
+	const siteApp = await createApp({ config: sited, db: openDb(':memory:') });
 	const call = (method: string, path: string, body?: unknown, as?: string) =>
 		siteApp.request(path, {
 			method,
@@ -1325,7 +1325,7 @@ describe('the entries that point to a shared entry, for a role limited to a site
 	});
 });
 
-describe('the title of an entry in the trash and in a release', () => {
+describe('the title of an entry in the trash and in a release', async () => {
 	// A title is read from the entry, so it follows the rules of reading it: the read rule of the collection, and the
 	// one of the title field. An editor may delete and publish entries it can't read, and sees them listed by id.
 	const HR = 'zq-hr-secret-name';
@@ -1352,7 +1352,7 @@ describe('the title of an entry in the trash and in a release', () => {
 			},
 		],
 	});
-	const titleApp = createApp({ config: titles, db: openDb(':memory:') });
+	const titleApp = await createApp({ config: titles, db: openDb(':memory:') });
 	const call = (method: string, path: string, body?: unknown, as?: string) =>
 		titleApp.request(path, {
 			method,

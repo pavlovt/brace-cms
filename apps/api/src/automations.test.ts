@@ -32,7 +32,7 @@ const base: Config = {
 };
 
 let db: ReturnType<typeof openDb>;
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let admin: string;
 let mails: Message[];
 let calls: { url: string; headers: Record<string, string>; body: any }[];
@@ -47,8 +47,8 @@ const send = async (method: string, path: string, body?: unknown, token = admin)
 	return { status: res.status, body: res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text };
 };
 
-const start = (automations: Automation[] = [], more: Partial<Config> = {}) => {
-	app = createApp({
+const start = async (automations: Automation[] = [], more: Partial<Config> = {}) => {
+	app = await createApp({
 		config: defineConfig({ ...base, ...more, automations }),
 		db,
 		sendEmail: async (_, message) => void mails.push(message),
@@ -64,7 +64,7 @@ const setup = async (automations: Automation[] = [], more: Partial<Config> = {})
 	mails = [];
 	calls = [];
 	admin = '';
-	start(automations, more);
+	await start(automations, more);
 	admin = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body.token;
 };
 
@@ -279,7 +279,7 @@ describe('automations', () => {
 			JSON.stringify({ event: 'entry.created', collection: 'posts', id: 'x', site: null, user: null, depth: 1 }),
 			new Date().toISOString(),
 		);
-		start([mailOn('later', { event: 'entry.created', collection: 'posts' })]);
+		await start([mailOn('later', { event: 'entry.created', collection: 'posts' })]);
 		await settle();
 		expect(runs().map((r) => r.status)).toEqual(['success']);
 		expect(mails.length).toBe(1);

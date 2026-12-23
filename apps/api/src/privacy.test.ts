@@ -24,7 +24,7 @@ const config = defineConfig({
 async function setup() {
 	const db = openDb(':memory:');
 	const sent: string[] = [];
-	const app = createApp({ config, db, sendEmail: async (_s, message) => void sent.push(message.text) });
+	const app = await createApp({ config, db, sendEmail: async (_s, message) => void sent.push(message.text) });
 	const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
 		app.request(path, {
 			method: 'POST',

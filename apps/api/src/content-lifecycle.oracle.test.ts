@@ -100,7 +100,7 @@ oracleProperty({
 	},
 	reached: (_history, _trace, expected) => (expected.restored ? ['restored'] : []),
 	driver: async (history, observe) => {
-		const app = createApp({ config, db: openDb(':memory:') });
+		const app = await createApp({ config, db: openDb(':memory:') });
 		let token = '';
 		const send = async (method: string, path: string, body?: unknown) => {
 			const res = await app.request(path, {

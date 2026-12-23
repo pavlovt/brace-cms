@@ -44,7 +44,7 @@ async function setup() {
 	const sent: string[] = [];
 	const fake = fakeWebAuthn();
 	const db = openDb(':memory:');
-	const app = createApp({
+	const app = await createApp({
 		config,
 		db,
 		webauthn: fake.webauthn,

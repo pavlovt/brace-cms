@@ -30,7 +30,7 @@ describe('OpenAPI document', () => {
 	});
 
 	it('gives each caller the collections it may read', async () => {
-		const app = createApp({ config, db: openDb(':memory:') });
+		const app = await createApp({ config, db: openDb(':memory:') });
 		const anonymous = (await (await app.request('/api/openapi.json')).json()) as Spec;
 		expect(anonymous.paths).toHaveProperty('/api/blog-posts');
 		expect(anonymous.paths).not.toHaveProperty('/api/authors');

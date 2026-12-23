@@ -42,7 +42,7 @@ const withEmail = (shopOver: Record<string, unknown> = {}) =>
 type Doc = Record<string, any>;
 type Checkout = { id: string; session: string; total: number };
 
-const apps: ReturnType<typeof createApp>[] = [];
+const apps: Awaited<ReturnType<typeof createApp>>[] = [];
 afterEach(() => {
 	for (const one of apps.splice(0)) one.close();
 	vi.restoreAllMocks();
@@ -71,7 +71,7 @@ async function start(
 	};
 	const db = openDb(':memory:');
 	const mails: Message[] = [];
-	const app = createApp({
+	const app = await createApp({
 		config,
 		db,
 		env,
@@ -312,7 +312,7 @@ describe('the signature', () => {
 	});
 
 	it('does not exist without a shop in the config', async () => {
-		const app = createApp({ config: defineConfig({ collections: [products] }), db: openDb(':memory:') });
+		const app = await createApp({ config: defineConfig({ collections: [products] }), db: openDb(':memory:') });
 		apps.push(app);
 		const raw = JSON.stringify(eventOf('checkout.session.completed', {}));
 		const t = Math.floor(Date.now() / 1000);

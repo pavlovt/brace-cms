@@ -17,13 +17,13 @@ const config = defineConfig({
 	},
 });
 
-const apps: ReturnType<typeof createApp>[] = [];
+const apps: Awaited<ReturnType<typeof createApp>>[] = [];
 afterEach(() => {
 	for (const app of apps.splice(0)) app.close();
 });
 
-function start(cfg: Config = config) {
-	const app = createApp({ config: cfg, db: openDb(':memory:') });
+async function start(cfg: Config = config) {
+	const app = await createApp({ config: cfg, db: openDb(':memory:') });
 	apps.push(app);
 	const send = async (method: string, path: string, body?: unknown, token = '') => {
 		const res = await app.request(path, {
@@ -53,7 +53,7 @@ const reports = { label: 'Reports', url: '/shop/reports' };
 
 describe('the links of the admin', () => {
 	it('tells each user the links of their role, without who else sees them', async () => {
-		const { send, setup, join } = start();
+		const { send, setup, join } = await start();
 		const admin = await setup();
 		const tokens = {
 			admin,
@@ -69,7 +69,7 @@ describe('the links of the admin', () => {
 	});
 
 	it('tells nobody who is not signed in', async () => {
-		const { send, setup } = start();
+		const { send, setup } = await start();
 		await setup();
 		expect((await send('GET', '/api/auth/me')).status).toBe(401);
 		const status = await send('GET', '/api/auth/status');
@@ -77,7 +77,7 @@ describe('the links of the admin', () => {
 	});
 
 	it('gives an empty list without links', async () => {
-		const { send, setup } = start(defineConfig({ collections }));
+		const { send, setup } = await start(defineConfig({ collections }));
 		const me = await send('GET', '/api/auth/me', undefined, await setup());
 		expect(me.body.links).toEqual([]);
 	});

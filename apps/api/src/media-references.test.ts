@@ -44,7 +44,7 @@ const png = () => {
 
 let dir: string;
 let db: ReturnType<typeof openDb>;
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let token: string;
 
 const send = (method: string, path: string, body?: unknown) =>
@@ -78,7 +78,7 @@ const post = async (body: Record<string, unknown>) => {
 beforeEach(async () => {
 	dir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
 	db = openDb(':memory:');
-	app = createApp({ config, db, uploadsDir: dir });
+	app = await createApp({ config, db, uploadsDir: dir });
 	const setup = await app.request('/api/auth/setup', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
@@ -181,7 +181,7 @@ describe('the table of references to files', () => {
 		const id = await post({ cover: file.id });
 		db.exec(`DELETE FROM entry_refs; DELETE FROM settings WHERE key = 'references_index'`);
 		// the old rows are gone: without the rebuild nothing would stop this delete
-		const again = createApp({ config, db, uploadsDir: dir });
+		const again = await createApp({ config, db, uploadsDir: dir });
 		const res = await again.request(`/api/media/${file.id}`, {
 			method: 'DELETE',
 			headers: { authorization: `Bearer ${token}` },
@@ -190,7 +190,7 @@ describe('the table of references to files', () => {
 		expect(await res.json()).toMatchObject({ docs: [{ id }] });
 	});
 
-	it('is rebuilt once for a database made by a version that did not track files', () => {
+	it('is rebuilt once for a database made by a version that did not track files', async () => {
 		db.exec(`UPDATE settings SET value = replace(value, '"version":3', '"version":1') WHERE key = 'references_index'`);
 		db.prepare('INSERT INTO entries (id, collection, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run(
 			'old1',
@@ -200,7 +200,7 @@ describe('the table of references to files', () => {
 			'x',
 		);
 		db.exec('DELETE FROM entry_refs');
-		createApp({ config, db, uploadsDir: dir });
+		await createApp({ config, db, uploadsDir: dir });
 		expect(db.prepare('SELECT to_collection AS c, to_id AS t, from_id AS f FROM entry_refs').all()).toEqual([
 			{ c: '@upload', t: 'f1', f: 'old1' },
 		]);

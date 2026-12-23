@@ -41,7 +41,7 @@ async function setup(extra: { defaultRole?: string } = {}) {
 		auth: { providers, ...extra },
 		collections: [],
 	});
-	const app = createApp({ config, db, oauthClient: fake.client });
+	const app = await createApp({ config, db, oauthClient: fake.client });
 	const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
 		app.request(path, {
 			method: 'POST',
@@ -205,7 +205,7 @@ describe('sign in through a provider', () => {
 			},
 			collections: [],
 		});
-		const app = createApp({ config, db });
+		const app = await createApp({ config, db });
 		const res = await app.request('/api/auth/oauth/apple/callback', {
 			method: 'POST',
 			body: new URLSearchParams({ code: 'c1', state: 's1' }),

@@ -6,7 +6,7 @@ import { openDb } from './db.ts';
 const paragraph = (...content: unknown[]) => ({ type: 'doc', content: [{ type: 'paragraph', content }] });
 
 /** A fake DeepL that answers `[BG] text`, and remembers what it was asked. */
-function setup({ key = 'k:fx', status = 200 } = {}) {
+async function setup({ key = 'k:fx', status = 200 } = {}) {
 	const asked: {
 		url: string;
 		authorization: string;
@@ -43,11 +43,11 @@ function setup({ key = 'k:fx', status = 200 } = {}) {
 			translations: body.text.map((text: string) => ({ text: `[${body.target_lang}] ${text}` })),
 		});
 	}) as unknown as typeof fetch;
-	const app = createApp({ config, db: openDb(':memory:'), translateFetch });
+	const app = await createApp({ config, db: openDb(':memory:'), translateFetch });
 	return { app, asked };
 }
 
-async function signedIn(app: ReturnType<typeof setup>['app']) {
+async function signedIn(app: Awaited<ReturnType<typeof setup>>['app']) {
 	const res = await app.request('/api/auth/setup', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
@@ -79,7 +79,7 @@ const english = {
 };
 
 test('translates the empty values of a locale and marks them for review', async () => {
-	const { app, asked } = setup();
+	const { app, asked } = await setup();
 	const call = await signedIn(app);
 	const { body: created } = await call('POST', '/api/posts?locale=all', english);
 	const entry = `/api/posts/${created.id}`;
@@ -125,7 +125,7 @@ test('translates the empty values of a locale and marks them for review', async 
 });
 
 test('uses the paid API and the target codes DeepL wants', async () => {
-	const { app, asked } = setup({ key: 'paid' });
+	const { app, asked } = await setup({ key: 'paid' });
 	const call = await signedIn(app);
 	const { body: created } = await call('POST', '/api/posts?locale=all', { title: { bg: 'Здравей' } });
 	await call('POST', `/api/posts/${created.id}/translate`, { from: 'bg', to: 'en' });
@@ -134,7 +134,7 @@ test('uses the paid API and the target codes DeepL wants', async () => {
 });
 
 test('refuses bad locales, strangers and entries that are not there', async () => {
-	const { app, asked } = setup();
+	const { app, asked } = await setup();
 	const call = await signedIn(app);
 	const { body: created } = await call('POST', '/api/posts?locale=all', english);
 	const path = `/api/posts/${created.id}/translate`;
@@ -147,7 +147,7 @@ test('refuses bad locales, strangers and entries that are not there', async () =
 });
 
 test('says what DeepL refused, and changes nothing', async () => {
-	const { app } = setup({ status: 456 });
+	const { app } = await setup({ status: 456 });
 	const call = await signedIn(app);
 	const { body: created } = await call('POST', '/api/posts?locale=all', english);
 	const res = await call('POST', `/api/posts/${created.id}/translate`, { from: 'en', to: 'bg' });

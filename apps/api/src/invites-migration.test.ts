@@ -58,7 +58,7 @@ describe('invites table migration', () => {
 		expect(columns).toContain('data');
 		expect(db.prepare('SELECT data FROM invites WHERE id = ?').get('i1')).toMatchObject({ data: '{"role":"editor"}' });
 
-		const app = createApp({ config, db });
+		const app = await createApp({ config, db });
 		const res = await app.request('/api/auth/invite/tok');
 		expect(res.status).toBe(200);
 		expect(await res.json()).toEqual({ email: 'ed@example.com', role: 'editor', reset: false });

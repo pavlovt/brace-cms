@@ -13,7 +13,7 @@ import { coverCrop, parseVariant } from './variants.ts';
 import { sign } from './webhooks.ts';
 import { openDb } from './db.ts';
 
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let token: string | undefined;
 
 const send = (method: string, path: string, body?: unknown, as = token) =>
@@ -30,7 +30,7 @@ const get = (path: string) => send('GET', path);
 const admin = { email: 'admin@example.com', password: 'correct horse' };
 
 beforeEach(async () => {
-	app = createApp({ config, db: openDb(':memory:') });
+	app = await createApp({ config, db: openDb(':memory:') });
 	token = undefined;
 	const res = await send('POST', '/api/auth/setup', admin);
 	token = ((await res.json()) as { token: string }).token;
@@ -137,7 +137,7 @@ describe('auth', () => {
 	});
 
 	it('rejects a weak first password', async () => {
-		app = createApp({ config, db: openDb(':memory:') });
+		app = await createApp({ config, db: openDb(':memory:') });
 		expect(await (await send('GET', '/api/auth/status', undefined, '')).json()).toEqual({
 			setupRequired: true,
 		});
@@ -358,7 +358,7 @@ describe('backups', () => {
 		const dir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
 		const db = openDb(join(dir, 'cms.db'));
 		try {
-			app = createApp({ config, db });
+			app = await createApp({ config, db });
 			token = undefined;
 			token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
 			await create('posts', { title: 'Saved' });
@@ -456,7 +456,7 @@ describe('slugs, unique fields and custom validation', () => {
 				},
 			],
 		});
-		app = createApp({ config: custom, db: openDb(':memory:') });
+		app = await createApp({ config: custom, db: openDb(':memory:') });
 		token = undefined;
 		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
 
@@ -468,7 +468,7 @@ describe('slugs, unique fields and custom validation', () => {
 		expect(patched.status).toBe(400);
 	});
 
-	it('keeps the unique indexes in step with the config', () => {
+	it('keeps the unique indexes in step with the config', async () => {
 		const db = openDb(':memory:');
 		const indexes = () =>
 			(
@@ -479,9 +479,9 @@ describe('slugs, unique fields and custom validation', () => {
 		const withEmail = (unique: boolean) =>
 			defineConfig({ collections: [{ slug: 'people', fields: [{ name: 'email', type: 'email', unique }] }] });
 
-		createApp({ config: withEmail(true), db });
+		await createApp({ config: withEmail(true), db });
 		expect(indexes()).toEqual(['uniq_people_email']);
-		createApp({ config: withEmail(false), db });
+		await createApp({ config: withEmail(false), db });
 		expect(indexes()).toEqual([]);
 
 		const insert = db.prepare(
@@ -489,7 +489,7 @@ describe('slugs, unique fields and custom validation', () => {
 		);
 		insert.run('a', '{"email":"x@example.com"}');
 		insert.run('b', '{"email":"x@example.com"}');
-		expect(() => createApp({ config: withEmail(true), db })).toThrow(/same value in more than one entry/);
+		await expect(() => createApp({ config: withEmail(true), db })).rejects.toThrow(/same value in more than one entry/);
 	});
 });
 
@@ -532,7 +532,7 @@ describe('singletons', () => {
 				},
 			],
 		});
-		app = createApp({ config: withSettings, db: openDb(':memory:') });
+		app = await createApp({ config: withSettings, db: openDb(':memory:') });
 		token = undefined;
 		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
 	});
@@ -640,7 +640,7 @@ describe('media library', () => {
 	beforeEach(async () => {
 		dir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
 		const small = defineConfig({ ...config, media: { maxSize: 1000 } });
-		app = createApp({ config: small, db: openDb(':memory:'), uploadsDir: dir });
+		app = await createApp({ config: small, db: openDb(':memory:'), uploadsDir: dir });
 		token = undefined;
 		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
 		return () => rmSync(dir, { recursive: true, force: true });
@@ -815,7 +815,7 @@ describe('image variants', () => {
 	it('serves the original when sharp is not installed, and rejects a bad query', async () => {
 		const dir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
 		try {
-			app = createApp({ config, db: openDb(':memory:'), uploadsDir: dir });
+			app = await createApp({ config, db: openDb(':memory:'), uploadsDir: dir });
 			token = undefined;
 			token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
 			const form = new FormData();
@@ -908,7 +908,7 @@ describe('version history', () => {
 	});
 
 	it('keeps only the newest versions past the limit', async () => {
-		app = createApp({ config: defineConfig({ ...config, versions: { max: 3 } }), db: openDb(':memory:') });
+		app = await createApp({ config: defineConfig({ ...config, versions: { max: 3 } }), db: openDb(':memory:') });
 		token = undefined;
 		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
 		const post = await create('posts', { title: '0' });
@@ -959,7 +959,7 @@ describe('webhooks', () => {
 			calls.push({ url, headers: init.headers as Record<string, string>, body: String(init.body) });
 			return new Response(null, { status: answer });
 		}) as unknown as typeof fetch;
-		app = createApp({ config, db: openDb(':memory:'), webhookFetch });
+		app = await createApp({ config, db: openDb(':memory:'), webhookFetch });
 		token = undefined;
 		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
 	});
@@ -1299,7 +1299,7 @@ describe('users and roles', () => {
 
 	it('refuses an expired invite', async () => {
 		const db = openDb(':memory:');
-		app = createApp({ config, db });
+		app = await createApp({ config, db });
 		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
 		const invite = await (await send('POST', '/api/users/invites', { email: 'x@example.com', role: 'author' })).json();
 		db.prepare('UPDATE invites SET expires_at = ?').run(new Date(Date.now() - 1000).toISOString());
@@ -1410,7 +1410,7 @@ describe('users and roles', () => {
 			...config,
 			roles: { translator: { label: 'Translator', collections: { posts: ['update'] } } },
 		});
-		app = createApp({ config: custom, db: openDb(':memory:') });
+		app = await createApp({ config: custom, db: openDb(':memory:') });
 		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
 		const post = await create('posts', { title: 'Hello' });
 		const author = await create('authors', { name: 'Ana' });
@@ -1499,7 +1499,7 @@ describe('access rules', () => {
 	};
 
 	beforeEach(async () => {
-		app = createApp({ config: ruled, db: openDb(':memory:') });
+		app = await createApp({ config: ruled, db: openDb(':memory:') });
 		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
 	});
 
@@ -1672,7 +1672,7 @@ describe('access rules', () => {
 
 		beforeEach(async () => {
 			db = openDb(':memory:');
-			app = createApp({ config: rules, db });
+			app = await createApp({ config: rules, db });
 			token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
 			hold = undefined;
 		});
@@ -1822,7 +1822,7 @@ describe('review workflow', () => {
 
 	beforeEach(async () => {
 		db = openDb(':memory:');
-		app = createApp({ config: flow, db });
+		app = await createApp({ config: flow, db });
 		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
 	});
 
@@ -2074,7 +2074,7 @@ describe('audit log', () => {
 		expect(fromAdmin.ip).toBe('203.0.113.7');
 
 		// trustProxy: true trusts 1 proxy hop (rightmost non-empty entry)
-		app = createApp({ config: defineConfig({ ...config, trustProxy: true }), db: openDb(':memory:') });
+		app = await createApp({ config: defineConfig({ ...config, trustProxy: true }), db: openDb(':memory:') });
 		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
 		await login('198.51.100.99, 203.0.113.7, , ', socket('198.51.100.1'));
 		await login(' , ', socket('198.51.100.1'));
@@ -2083,7 +2083,7 @@ describe('audit log', () => {
 		expect(emptyHeader.ip).toBe('198.51.100.1');
 
 		// trustProxy: 2 selects the 2nd hop from the right, clamping to index 0 when fewer hops exist
-		app = createApp({ config: defineConfig({ ...config, trustProxy: 2 }), db: openDb(':memory:') });
+		app = await createApp({ config: defineConfig({ ...config, trustProxy: 2 }), db: openDb(':memory:') });
 		token = (await (await send('POST', '/api/auth/setup', admin)).json()).token;
 		await login('198.51.100.99, 203.0.113.8, 10.0.0.1', socket('198.51.100.1'));
 		await login('203.0.113.5', socket('198.51.100.1'));
@@ -2094,7 +2094,7 @@ describe('audit log', () => {
 
 	it('records scheduled publishing as the server, and forgets old rows', async () => {
 		const db = openDb(':memory:');
-		app = createApp({ config: defineConfig({ ...config, audit: { days: 30 } }), db });
+		app = await createApp({ config: defineConfig({ ...config, audit: { days: 30 } }), db });
 		db.prepare(
 			"INSERT INTO audit_log (at, actor_type, action) VALUES ('2020-01-01T00:00:00.000Z', 'system', 'old.thing')",
 		).run();
@@ -2133,7 +2133,7 @@ describe('query plans', () => {
 			}
 			return statement;
 		};
-		app = createApp({ config: cfg, db });
+		app = await createApp({ config: cfg, db });
 		token = ((await (await send('POST', '/api/auth/setup', admin)).json()) as { token: string }).token;
 		await create('posts', { title: 'Hello' });
 		queries.length = 0;
@@ -2224,7 +2224,7 @@ describe('localisation', () => {
 		],
 	});
 	const start = async (cfg = localized, db = openDb(':memory:'), webhookFetch?: typeof fetch) => {
-		app = createApp({ config: cfg, db, webhookFetch });
+		app = await createApp({ config: cfg, db, webhookFetch });
 		token = undefined;
 		token = ((await (await send('POST', '/api/auth/setup', admin)).json()) as { token: string }).token;
 		return db;
@@ -2427,14 +2427,14 @@ describe('localised content in a database', () => {
 		};
 		try {
 			const before = open();
-			app = createApp({ config: plain, db: before });
+			app = await createApp({ config: plain, db: before });
 			token = undefined;
 			token = ((await (await send('POST', '/api/auth/setup', admin)).json()) as { token: string }).token;
 			const post = await create('posts', { title: 'Hello' });
 			before.close();
 
 			const db = open();
-			app = createApp({ config: withLocales, db });
+			app = await createApp({ config: withLocales, db });
 			const data = (table: string, column: string) =>
 				(db.prepare(`SELECT ${column} AS json FROM ${table}`).all() as { json: string }[]).map((r) =>
 					JSON.parse(r.json),
@@ -2448,16 +2448,16 @@ describe('localised content in a database', () => {
 			await send('PATCH', `/api/posts/${post.id}?locale=bg`, { title: 'Здравей' });
 			db.close();
 			const again = open();
-			expect(() => createApp({ config: plain, db: again })).toThrow('no longer localized');
+			await expect(() => createApp({ config: plain, db: again })).rejects.toThrow('no longer localized');
 			again.close();
 
 			// without it, the default locale's value comes back
 			const last = open();
-			app = createApp({ config: withLocales, db: last });
+			app = await createApp({ config: withLocales, db: last });
 			await send('PATCH', `/api/posts/${post.id}?locale=bg`, { title: null });
 			last.close();
 			const plainAgain = open();
-			app = createApp({ config: plain, db: plainAgain });
+			app = await createApp({ config: plain, db: plainAgain });
 			expect(await (await get(`/api/posts/${post.id}?draft=1`)).json()).toMatchObject({ title: 'Hello' });
 			const stored = plainAgain.prepare('SELECT data FROM entries').all() as { data: string }[];
 			expect(stored.map((r) => JSON.parse(r.data))).toEqual([{ title: 'Hello' }]);
@@ -2494,7 +2494,7 @@ describe('sites', () => {
 		],
 	});
 	const start = async (cfg = multi, db = openDb(':memory:'), extra: object = {}) => {
-		app = createApp({ config: cfg, db, ...extra });
+		app = await createApp({ config: cfg, db, ...extra });
 		token = undefined;
 		token = ((await (await send('POST', '/api/auth/setup', admin)).json()) as { token: string }).token;
 		return db;
@@ -2563,7 +2563,7 @@ describe('sites', () => {
 		};
 		expect(await forwarded()).toEqual(['On main']);
 		const db = openDb(':memory:');
-		app = createApp({ config: { ...multi, trustProxy: true }, db });
+		app = await createApp({ config: { ...multi, trustProxy: true }, db });
 		token = ((await (await send('POST', '/api/auth/setup', admin)).json()) as { token: string }).token;
 		await post('shop', 'In the shop');
 		expect(await forwarded()).toEqual(['In the shop']);
@@ -2751,7 +2751,7 @@ describe('sites in a database', () => {
 	it('moves existing entries to the first site, renames a singleton, and refuses to drop a site that is used', async () => {
 		await inFile(async (open) => {
 			const before = open();
-			app = createApp({ config: plain, db: before });
+			app = await createApp({ config: plain, db: before });
 			token = undefined;
 			token = ((await (await send('POST', '/api/auth/setup', admin)).json()) as { token: string }).token;
 			await create('posts', { title: 'Hello' });
@@ -2760,7 +2760,7 @@ describe('sites in a database', () => {
 			before.close();
 
 			const db = open();
-			app = createApp({ config: two, db });
+			app = await createApp({ config: two, db });
 			expect(await (await get('/api/posts?site=main')).json()).toMatchObject({ total: 1 });
 			expect(await (await get('/api/posts?site=shop')).json()).toMatchObject({ total: 0 });
 			expect(await (await get('/api/settings?site=main')).json()).toMatchObject({ id: 'settings:main', tagline: 'Hi' });
@@ -2772,7 +2772,7 @@ describe('sites in a database', () => {
 
 			// the shop's entry blocks removing it
 			const again = open();
-			expect(() => createApp({ config: one, db: again })).toThrow('site "shop" is not in the config');
+			await expect(() => createApp({ config: one, db: again })).rejects.toThrow('site "shop" is not in the config');
 			again.close();
 		});
 	});
@@ -2780,7 +2780,7 @@ describe('sites in a database', () => {
 	it('goes back to shared only when one site has entries', async () => {
 		await inFile(async (open) => {
 			const db = open();
-			app = createApp({ config: two, db });
+			app = await createApp({ config: two, db });
 			token = undefined;
 			token = ((await (await send('POST', '/api/auth/setup', admin)).json()) as { token: string }).token;
 			await send('POST', '/api/posts?site=main', { title: 'A' });
@@ -2791,7 +2791,7 @@ describe('sites in a database', () => {
 				collections: [{ ...two.collections[0], shared: true }, two.collections[1]],
 			});
 			const again = open();
-			expect(() => createApp({ config: shared, db: again })).toThrow('no longer per site');
+			await expect(() => createApp({ config: shared, db: again })).rejects.toThrow('no longer per site');
 			again.close();
 		});
 	});
@@ -2840,7 +2840,7 @@ describe('two-factor login', () => {
 		vi.useFakeTimers({ toFake: ['Date'] });
 		vi.setSystemTime(start);
 		db = openDb(':memory:');
-		app = createApp({ config, db });
+		app = await createApp({ config, db });
 		token = undefined;
 		token = (await json(send('POST', '/api/auth/setup', admin), 201)).token;
 	});
@@ -3137,7 +3137,7 @@ describe('filtering', () => {
 				},
 			],
 		});
-		app = createApp({ config: cfg, db: openDb(':memory:') });
+		app = await createApp({ config: cfg, db: openDb(':memory:') });
 		token = ((await (await send('POST', '/api/auth/setup', admin)).json()) as { token: string }).token;
 		const x = (await create('tags', { name: 'x' })).id;
 		const y = (await create('tags', { name: 'y' })).id;
@@ -3175,7 +3175,7 @@ describe('relation depth and select', () => {
 	const read = async (path: string, as = ''): Promise<any> => (await send('GET', path, undefined, as)).json();
 
 	beforeEach(async () => {
-		app = createApp({ config: cfg, db: openDb(':memory:') });
+		app = await createApp({ config: cfg, db: openDb(':memory:') });
 		token = ((await (await send('POST', '/api/auth/setup', admin)).json()) as { token: string }).token;
 		// e manages nobody; a is managed by b, and so on up to e
 		let manager: string | undefined;
@@ -3224,7 +3224,7 @@ describe('CORS', () => {
 	});
 
 	it('lets the listed origins read, preflights included, without credentials', async () => {
-		app = createApp({ config: defineConfig({ ...config, cors: { origins: [site] } }), db: openDb(':memory:') });
+		app = await createApp({ config: defineConfig({ ...config, cors: { origins: [site] } }), db: openDb(':memory:') });
 		const read = await from(site);
 		expect(read.status).toBe(200);
 		expect(read.headers.get('access-control-allow-origin')).toBe(site);
@@ -3238,7 +3238,7 @@ describe('CORS', () => {
 
 describe('admin theme', () => {
 	it('is told to the login page and to whoever signs in', async () => {
-		const app = createApp({
+		const app = await createApp({
 			config: defineConfig({ collections: [], admin: { brandColor: '#1a237e' } }),
 			db: openDb(':memory:'),
 		});

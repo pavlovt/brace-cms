@@ -20,7 +20,7 @@ describe('media folders and tags', () => {
 	it('labels files without changing their addresses, and filters by the labels', async () => {
 		dir = mkdtempSync(join(tmpdir(), 'brace-'));
 		db = openDb(join(dir, 'cms.db'));
-		const app = createApp({ config, db });
+		const app = await createApp({ config, db });
 		const setup = await app.request('/api/auth/setup', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },

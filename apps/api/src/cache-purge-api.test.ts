@@ -19,14 +19,14 @@ const withPurge = defineConfig({
 const without = defineConfig({ collections });
 
 const password = 'correct horse';
-const apps: ReturnType<typeof createApp>[] = [];
+const apps: Awaited<ReturnType<typeof createApp>>[] = [];
 afterEach(() => {
 	for (const one of apps.splice(0)) one.close();
 });
 
 async function start(config: Config = withPurge) {
 	const db = openDb(':memory:');
-	const app = createApp({
+	const app = await createApp({
 		config,
 		db,
 		env: { X: 'token' },

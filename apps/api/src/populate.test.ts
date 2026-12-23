@@ -43,7 +43,7 @@ const config = defineConfig({
 });
 
 let db: ReturnType<typeof openDb>;
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let token: string;
 let queries: string[];
 let watching = false;
@@ -87,7 +87,7 @@ const boot = async (cfg: typeof config) => {
 		}
 		return statement;
 	};
-	app = createApp({ config: cfg, db });
+	app = await createApp({ config: cfg, db });
 	token = '';
 	token = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body.token;
 };

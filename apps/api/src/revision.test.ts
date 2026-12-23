@@ -69,7 +69,7 @@ const hooked = defineConfig({
 	}),
 });
 
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let db: DatabaseSync;
 let token: string;
 let sent: string[];
@@ -92,7 +92,7 @@ const start = async (database = openDb(':memory:'), using = config) => {
 		sent.push(JSON.parse(String(init.body)).event);
 		return new Response(null, { status: 200 });
 	}) as unknown as typeof fetch;
-	app = createApp({ config: using, db, webhookFetch });
+	app = await createApp({ config: using, db, webhookFetch });
 	token = '';
 	token = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body.token;
 };

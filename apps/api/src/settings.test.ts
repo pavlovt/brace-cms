@@ -13,7 +13,7 @@ const config = defineConfig({
 	flags: [{ key: 'banner', type: 'boolean', value: false, public: true }],
 });
 
-const apps: ReturnType<typeof createApp>[] = [];
+const apps: Awaited<ReturnType<typeof createApp>>[] = [];
 afterEach(() => {
 	for (const one of apps.splice(0)) one.close();
 });
@@ -21,7 +21,7 @@ afterEach(() => {
 async function setup() {
 	const sent: Message[] = [];
 	const db = openDb(':memory:');
-	const app = createApp({ config, db, sendEmail: async (_smtp, message) => void sent.push(message) });
+	const app = await createApp({ config, db, sendEmail: async (_smtp, message) => void sent.push(message) });
 	apps.push(app);
 	const call = (method: string, path: string, body?: unknown, token = '') =>
 		app.request(path, {

@@ -28,7 +28,7 @@ async function setup(visitors: { signup?: boolean } = {}) {
 	};
 	const db = openDb(':memory:');
 	const config = defineConfig({ ...base, visitors: { ...visitors, links, providers: ['google'] } });
-	const app = createApp({ config, db, oauthClient: client, sendEmail: async () => {} });
+	const app = await createApp({ config, db, oauthClient: client, sendEmail: async () => {} });
 	const post = (path: string, body: unknown) =>
 		app.request(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 	/** Starts a flow and has the provider send the browser back: the redirect the site gets. */

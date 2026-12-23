@@ -21,7 +21,7 @@ const config = defineConfig({
 
 describe('the dashboard', () => {
 	it('shows what the role may see of the site', async () => {
-		const app = createApp({ config, db: openDb(':memory:') });
+		const app = await createApp({ config, db: openDb(':memory:') });
 		const send = async (method: string, path: string, body?: unknown, token = '') => {
 			const res = await app.request(path, {
 				method,

@@ -50,7 +50,7 @@ const config = defineConfig({
 });
 
 let db: ReturnType<typeof openDb>;
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let admin: string;
 let mails: Message[];
 let captchaCalls: URLSearchParams[];
@@ -77,7 +77,7 @@ beforeEach(async () => {
 	db = openDb(':memory:');
 	mails = [];
 	captchaCalls = [];
-	app = createApp({
+	app = await createApp({
 		config,
 		db,
 		sendEmail: async (_, message) => void mails.push(message),
@@ -141,7 +141,7 @@ describe('forms', () => {
 	});
 
 	it('limits forms by client address according to trustProxy', async () => {
-		const postAs = (target: ReturnType<typeof createApp>, xff: string, remote = '127.0.0.1') =>
+		const postAs = (target: Awaited<ReturnType<typeof createApp>>, xff: string, remote = '127.0.0.1') =>
 			target.request(
 				'/api/forms/guarded',
 				{
@@ -157,7 +157,7 @@ describe('forms', () => {
 		expect((await postAs(app, '203.0.113.3')).status).toBe(429);
 
 		// trustProxy on: rightmost hop isolates clients behind the proxy
-		const proxied = createApp({
+		const proxied = await createApp({
 			config: defineConfig({ ...config, trustProxy: true }),
 			db: openDb(':memory:'),
 			captchaFetch: (async () => Response.json({ success: true })) as typeof fetch,
@@ -196,7 +196,7 @@ describe('forms', () => {
 			`INSERT INTO submissions (id, form, data, created_at) VALUES ('old', 'guarded', '{}', ?), ('kept', 'contact', '{}', ?)`,
 		).run(old, old);
 		// the purge runs when the server starts
-		createApp({ config, db });
+		await createApp({ config, db });
 		expect([count('guarded'), count('contact')]).toEqual([0, 1]);
 	});
 

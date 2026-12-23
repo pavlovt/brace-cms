@@ -61,7 +61,7 @@ const base = {
 const withAi = (extra: Partial<AiConfig> = {}) => defineConfig({ ...base, ai: { ...ai, ...extra } });
 
 const password = 'correct horse';
-const apps: ReturnType<typeof createApp>[] = [];
+const apps: Awaited<ReturnType<typeof createApp>>[] = [];
 afterEach(() => {
 	for (const one of apps.splice(0)) one.close();
 });
@@ -83,7 +83,7 @@ async function start(config: Config = withAi(), answer: () => Response | Promise
 	const db = openDb(':memory:');
 	const calls: Call[] = [];
 	const sent: Message[] = [];
-	const app = createApp({
+	const app = await createApp({
 		config,
 		db,
 		env: { AI_KEY: KEY },

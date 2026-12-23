@@ -39,7 +39,7 @@ const png = () => {
 };
 
 let dir: string;
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let token: string;
 
 const send = (method: string, path: string, body?: unknown, as = token) =>
@@ -83,7 +83,7 @@ const linkTo = (href: string) => ({
 
 beforeEach(async () => {
 	dir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
-	app = createApp({ config, db: openDb(':memory:'), uploadsDir: dir });
+	app = await createApp({ config, db: openDb(':memory:'), uploadsDir: dir });
 	const setup = await app.request('/api/auth/setup', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },

@@ -12,13 +12,13 @@ const admin = { email: 'admin@example.com', password: 'correct horse' };
 
 let dir: string;
 let db: DatabaseSync;
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let token: string;
 
 const send = (method: string, path: string, auth = token) =>
 	app.request(path, { method, headers: auth ? { authorization: `Bearer ${auth}` } : {} });
 const start = async (backups?: Config['backups']) => {
-	app = createApp({ config: defineConfig({ collections, backups }), db });
+	app = await createApp({ config: defineConfig({ collections, backups }), db });
 	token = '';
 	token = (
 		(await (

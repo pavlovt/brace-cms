@@ -31,7 +31,8 @@ export type Cms = {
 	app: Hono;
 	/** The API and the admin, for node:http, Express and the like. It serves from the root path. */
 	handler: (req: IncomingMessage, res: ServerResponse, next?: () => void) => void;
-	close: () => void;
+	/** Stops the timers and closes the database. The promise is for what closes after requests under way. */
+	close: () => Promise<void>;
 };
 
 const apiHandler = Symbol.for('brace-cms.api');
@@ -64,7 +65,7 @@ export async function createCms({
 	const checked = defineConfig(config);
 	const path = file || fromEnv('CMS_DB') || 'data/cms.db';
 	const db = openDb(path === ':memory:' ? path : resolve(path), checked.database);
-	const app = createApp({ config: checked, db, uploadsDir, schemaFile, version });
+	const app = await createApp({ config: checked, db, uploadsDir, schemaFile, version });
 	const api = getRequestListener(app.fetch);
 
 	let pages: ((req: IncomingMessage, res: ServerResponse) => void) | undefined;
@@ -119,9 +120,14 @@ export async function createCms({
 		},
 		close() {
 			delete (globalThis as Record<symbol, unknown>)[apiHandler];
-			// the timers first, as they read the database
-			app.close();
-			db.close();
+			// the timers first, as they read the database; they stop at once
+			const closing = app.close();
+			// plain Hono has nothing more to close, so the database is closed when this returns, as it always was
+			if (app.engine === 'hono') {
+				db.close();
+				return closing;
+			}
+			return closing.finally(() => db.close());
 		},
 	};
 }

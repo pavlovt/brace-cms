@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.53.0
+
+### Minor Changes
+
+- API: `CMS_ENGINE=hino` wires the routes as [Hino](https://github.com/pavlovt/hino) controllers with guards, in place of plain Hono routers. Experimental, for the time of the move to Hino: the default is still `hono`, and both answer the same. `close()` of `createCms` now returns a promise.
+
 ## 0.52.0
 
 ### Minor Changes

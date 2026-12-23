@@ -20,7 +20,7 @@ const config = defineConfig({
 });
 
 let db: ReturnType<typeof openDb>;
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let token: string;
 const send = async (method: string, path: string, body?: unknown, auth = true) => {
 	const res = await app.request(path, {
@@ -35,7 +35,7 @@ const count = (table: string) => (db.prepare(`SELECT count(*) AS n FROM ${table}
 
 beforeEach(async () => {
 	db = openDb(':memory:');
-	app = createApp({ config, db });
+	app = await createApp({ config, db });
 	token = '';
 	token = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body.token;
 });

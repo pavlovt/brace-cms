@@ -10,7 +10,7 @@ import { openDb } from './db.ts';
 
 const config = defineConfig({ collections: [] });
 const dirs: string[] = [];
-const apps: ReturnType<typeof createApp>[] = [];
+const apps: Awaited<ReturnType<typeof createApp>>[] = [];
 afterEach(() => {
 	for (const one of apps.splice(0)) one.close();
 });
@@ -25,7 +25,7 @@ async function start() {
 	dirs.push(dir);
 	const db = openDb(':memory:');
 	const clock = { now: Date.UTC(2026, 11, 19, 12, 30) };
-	const app = createApp({ config, db, uploadsDir: dir, now: () => clock.now });
+	const app = await createApp({ config, db, uploadsDir: dir, now: () => clock.now });
 	apps.push(app);
 	const send = async (method: string, path: string, body?: unknown, as = '') => {
 		const res = await app.request(path, {

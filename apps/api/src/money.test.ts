@@ -21,7 +21,7 @@ const config = defineConfig({
 	],
 });
 
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let token: string;
 const send = async (method: string, path: string, body?: unknown, auth = true) => {
 	const res = await app.request(path, {
@@ -38,7 +38,7 @@ const send = async (method: string, path: string, body?: unknown, auth = true) =
 const price = (amount: number, currency = 'EUR') => ({ amount, currency });
 
 beforeEach(async () => {
-	app = createApp({ config, db: openDb(':memory:') });
+	app = await createApp({ config, db: openDb(':memory:') });
 	token = '';
 	token = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body.token;
 });
@@ -74,7 +74,7 @@ describe('the money field in the API', () => {
 			return new Response(null, { status: 200 });
 		}) as unknown as typeof fetch;
 		const db = openDb(':memory:');
-		app = createApp({ config, db, webhookFetch });
+		app = await createApp({ config, db, webhookFetch });
 		token = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body
 			.token;
 		await send('POST', '/api/webhooks', { name: 'Site', url: 'https://example.com/hook', events: ['entry.publish'] });

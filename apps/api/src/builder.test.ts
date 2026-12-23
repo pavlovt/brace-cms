@@ -38,7 +38,7 @@ const makeConfig = () =>
 let dir: string;
 let schemaFile: string;
 let db: ReturnType<typeof openDb>;
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let token: string;
 const send = async (method: string, path: string, body?: unknown, auth = token) => {
 	const res = await app.request(path, {
@@ -69,7 +69,7 @@ beforeEach(async () => {
 	schemaFile = join(dir, 'cms.schema.json');
 	writeFileSync(schemaFile, JSON.stringify(file()));
 	db = openDb(':memory:');
-	app = createApp({ config: makeConfig(), db, schemaFile });
+	app = await createApp({ config: makeConfig(), db, schemaFile });
 	token = '';
 	token = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body.token;
 });
@@ -77,7 +77,7 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('the content-type builder', () => {
 	it('is there only with a schema file, and only for admins', async () => {
-		const plain = createApp({ config: makeConfig(), db: openDb(':memory:') });
+		const plain = await createApp({ config: makeConfig(), db: openDb(':memory:') });
 		expect((await plain.request('/api/builder')).status).toBe(404);
 		expect((await send('GET', '/api/auth/me')).body.builder).toBe(true);
 		expect((await send('GET', '/api/builder', undefined, '')).status).toBe(401);
@@ -124,7 +124,7 @@ describe('the content-type builder', () => {
 		const restarted = defineConfig({
 			collections: [...fromSchema({ collections: written() }, { posts: { fields: { checked: {} } } }), users],
 		});
-		app = createApp({ config: restarted, db, schemaFile });
+		app = await createApp({ config: restarted, db, schemaFile });
 		expect((await change((c) => c[0].fields.push({ name: 'summary', type: 'text' }))).status).toBe(200);
 		expect(written()[0].fields[1]).toEqual({ name: 'intro', type: 'text' });
 	});

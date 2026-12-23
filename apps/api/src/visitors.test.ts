@@ -27,7 +27,7 @@ const config = defineConfig({
 async function setup(options: { config?: typeof config } = {}) {
 	const sent: Message[] = [];
 	const db = openDb(':memory:');
-	const app = createApp({
+	const app = await createApp({
 		config: options.config ?? config,
 		db,
 		sendEmail: async (_smtp, message) => void sent.push(message),

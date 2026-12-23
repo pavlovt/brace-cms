@@ -36,7 +36,11 @@ describe('WP-05 sharp hardening', () => {
 	it('rejects uploaded images exceeding the pixel ceiling with 413', async () => {
 		const dir = mkdtempSync(join(tmpdir(), 'brace-cms-px-'));
 		try {
-			const app = createApp({ config: defineConfig({ collections: [] }), db: openDb(':memory:'), uploadsDir: dir });
+			const app = await createApp({
+				config: defineConfig({ collections: [] }),
+				db: openDb(':memory:'),
+				uploadsDir: dir,
+			});
 			const setup = await app.request('/api/auth/setup', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },

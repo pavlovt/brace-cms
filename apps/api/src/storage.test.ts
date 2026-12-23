@@ -123,7 +123,7 @@ async function setup(options: { pathStyle?: boolean; fail?: number } = {}) {
 	});
 	// the folder is for the database; the files go to the bucket
 	const dir = mkdtempSync(join(tmpdir(), 'brace-storage-'));
-	const app = createApp({ config, db: openDb(':memory:'), uploadsDir: dir, storageFetch: remote.fetchFn });
+	const app = await createApp({ config, db: openDb(':memory:'), uploadsDir: dir, storageFetch: remote.fetchFn });
 	const setupRes = await app.request('/api/auth/setup', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },

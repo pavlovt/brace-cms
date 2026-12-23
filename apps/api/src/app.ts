@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
+import type { Class, Provider } from 'hino';
 import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import * as v from 'valibot';
@@ -113,7 +114,7 @@ import {
 } from './db.ts';
 import { Cancel, createContext, runHook } from './hooks.ts';
 import { searchMatch, syncSearch } from './search.ts';
-import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
+import { KEYS, KeysController, createKeys, keyPrefix, type ApiKey } from './keys.ts';
 import { createMedia, typeAllowed } from './media.ts';
 import { createPreview, previewPrefix } from './preview.ts';
 import { createEmbeds } from './embeds.ts';
@@ -136,6 +137,7 @@ import { allows, coveredByAll, createRoles } from './roles.ts';
 import { createFlags } from './flags.ts';
 import { createFlagReads, createFlagsAdmin } from './flags-admin.ts';
 import { createScheduler } from './schedules.ts';
+import { ACCESS, bootHino, type Engine, engineOf } from './engine.ts';
 import { createSettings } from './settings.ts';
 import { createUsers } from './users.ts';
 import { createVersions, type VersionKind } from './versions.ts';
@@ -234,7 +236,7 @@ type Env = {
 /** The keys of a document that aren't fields, which `select` can name too. */
 const systemKeys = ['id', 'createdAt', 'updatedAt', 'publishedAt', 'status', 'createdBy', 'stage'];
 
-export function createApp({
+export async function createApp({
 	config,
 	db,
 	uploadsDir,
@@ -252,6 +254,7 @@ export function createApp({
 	env = process.env,
 	now = Date.now,
 	version,
+	engine: askedEngine,
 }: {
 	config: Config;
 	db: DatabaseSync;
@@ -288,7 +291,17 @@ export function createApp({
 	now?: () => number;
 	/** The brace-cms version the environment page shows. Default: none. */
 	version?: string;
+	/**
+	 * How the routes are wired: `hono`, plain routers, or `hino`, controllers. Default: $CMS_ENGINE, else `hono`.
+	 * Experimental, for the time of the move to Hino: both answer the same.
+	 */
+	engine?: Engine;
 }) {
+	const engine = engineOf(askedEngine, env);
+	/** Plain Hono routers and middleware by path; with Hino, controllers and guards take their place. */
+	const legacy = engine === 'hono';
+	const controllers: Class[] = [];
+	const provided: Provider[] = [];
 	// before anything is opened: a missing or malformed variable stops the boot, with every problem in one error
 	assertEnv(config, env);
 	/** The config as written, for what writes it back (the builder): without the system collections. */
@@ -2193,8 +2206,15 @@ export function createApp({
 	});
 	// a release can publish entries of any collection, so it takes publish on all of them
 	const publishers = usersWith((perms) => perms.releases);
-	app.use('/api/keys/*', adminsOnly);
-	app.route('/api/keys', keys.routes);
+	// anyone the middleware above let through: for routes whose handler decides the rest itself
+	const caller = createMiddleware<Env>(async (_c, next) => next());
+	if (legacy) {
+		app.use('/api/keys/*', adminsOnly);
+		app.route('/api/keys', keys.routes);
+	} else {
+		provided.push({ provide: KEYS, useValue: keys });
+		controllers.push(KeysController);
+	}
 	app.route('/api/visitors', visitorOAuth);
 	app.route('/api/visitors', visitors.routes);
 	app.use('/api/users/*', adminsOnly);
@@ -4461,11 +4481,25 @@ export function createApp({
 			return out instanceof Response ? out : out === undefined ? c.body(null, 204) : c.json(out);
 		});
 	}
+	// the controllers go here: behind the middleware above, and before the routes that take any collection's name
+	provided.push({
+		provide: ACCESS,
+		useValue: { caller, admins: adminsOnly, publishers, formReaders, automationUsers, environmentReaders },
+	});
+	const hino = legacy ? undefined : await bootHino(app, controllers, provided);
 	app.route('/api', api);
 	// last, as the actions are requests to the routes above
 	automations.start();
-	app.notFound((c) => c.json({ error: 'not_found' }, 404));
+	// Hino answers an unknown path itself, in the same shape
+	if (legacy) app.notFound((c) => c.json({ error: 'not_found' }, 404));
 	// what `close()` stops before the database is closed: the timers that would touch it
 	const onClose = [webhooks.stop, scheduler.stop, ...flagStops];
-	return Object.assign(app, { close: () => onClose.forEach((stop) => stop()) });
+	return Object.assign(app, {
+		engine,
+		/** The timers stop at once, so the database may be closed after the call; Hino's own closing can be awaited. */
+		close: (): Promise<void> => {
+			for (const stop of onClose) stop();
+			return hino?.close() ?? Promise.resolve();
+		},
+	});
 }

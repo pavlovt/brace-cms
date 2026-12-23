@@ -36,7 +36,7 @@ const stored = {
 };
 
 let embedFetch: ReturnType<typeof vi.fn<typeof fetch>>;
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let token: string;
 
 const send = async (method: string, path: string, body?: unknown) => {
@@ -51,7 +51,7 @@ const send = async (method: string, path: string, body?: unknown) => {
 describe('embeds', () => {
 	beforeEach(async () => {
 		embedFetch = vi.fn<typeof fetch>(async () => Response.json(answer));
-		app = createApp({ config, db: openDb(':memory:'), embedFetch });
+		app = await createApp({ config, db: openDb(':memory:'), embedFetch });
 		token = '';
 		token = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body
 			.token;
@@ -108,7 +108,7 @@ describe('embeds', () => {
 				},
 			],
 		});
-		app = createApp({ config: withJson, db: openDb(':memory:'), embedFetch });
+		app = await createApp({ config: withJson, db: openDb(':memory:'), embedFetch });
 		token = '';
 		token = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body
 			.token;
