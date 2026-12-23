@@ -309,8 +309,8 @@ export async function createApp({
 	/** The brace-cms version the environment page shows. Default: none. */
 	version?: string;
 	/**
-	 * How the routes are wired: `hono`, plain routers, or `hino`, controllers. Default: $CMS_ENGINE, else `hono`.
-	 * Experimental, for the time of the move to Hino: both answer the same.
+	 * How the routes are wired: `hino`, controllers, or `hono`, plain routers. Default: $CMS_ENGINE, else `hino`.
+	 * `hono` is the way back for the time of the move to Hino: both answer the same.
 	 */
 	engine?: Engine;
 }) {

@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.54.0
+
+### Minor Changes
+
+- API: the routes are [Hino](https://github.com/pavlovt/hino) controllers behind guards by default, on the same Hono app and with the same answers. `CMS_ENGINE=hono` is the way back to plain Hono routers for now. Hino is inside the package until it is on npm.
+
 ## 0.53.0
 
 ### Minor Changes

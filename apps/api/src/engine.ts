@@ -25,9 +25,9 @@ export type Engine = 'hono' | 'hino';
 
 const engines = new Set<string>(['hono', 'hino']);
 
-/** The engine asked for: the option, then $CMS_ENGINE, then plain Hono. An unknown name stops the boot. */
+/** The engine asked for: the option, then $CMS_ENGINE, then Hino. An unknown name stops the boot. */
 export const engineOf = (asked: string | undefined, env: Record<string, string | undefined>): Engine => {
-	const name = asked ?? env.CMS_ENGINE ?? process.env.CMS_ENGINE ?? 'hono';
+	const name = asked ?? env.CMS_ENGINE ?? process.env.CMS_ENGINE ?? 'hino';
 	if (!engines.has(name)) throw new Error(`brace-cms: unknown engine "${name}". Use "hono" or "hino".`);
 	return name as Engine;
 };
