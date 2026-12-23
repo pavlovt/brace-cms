@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import type { Class, ErrorMapper, Provider, Token } from 'hino';
-import { Hono, type Context } from 'hono';
+import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { cors } from 'hono/cors';
 import * as v from 'valibot';
 import { streamSSE } from 'hono/streaming';
@@ -144,7 +144,8 @@ import { allows, coveredByAll, createRoles } from './roles.ts';
 import { createFlags } from './flags.ts';
 import { createFlagReads, createFlagsAdmin } from './flags-admin.ts';
 import { createScheduler } from './schedules.ts';
-import { ACCESS, bootHino, type Engine, engineOf } from './engine.ts';
+import { CORE, type CoreHandlers, coreControllers, FlagsController, lastController } from './core.ts';
+import { ACCESS, bootHino, type Engine, engineOf, handles } from './engine.ts';
 import { createSettings } from './settings.ts';
 import { USERS, UsersController, createUsers } from './users.ts';
 import { createVersions, type VersionKind } from './versions.ts';
@@ -310,6 +311,10 @@ export async function createApp({
 	const controllers: Class[] = [];
 	const provided: Provider[] = [];
 	const mappers: ErrorMapper[] = [];
+	/** The handlers of the routes this file defines itself, which core.ts has as controllers. */
+	const core = {} as CoreHandlers;
+	const on = <P extends string>(path: P, handler: (c: Context<Env, P>) => Response | Promise<Response>) =>
+		handles<P, Env>(path, handler);
 	/** The routes of a module: its router as `mount` adds it with plain Hono, its controllers with Hino. */
 	// The middleware by path stays in front with both engines for now: it also covers the routes of this file
 	// that are under the same paths and are not controllers yet.
@@ -2258,11 +2263,13 @@ export async function createApp({
 	wire(RELEASES, releases, [ReleasesController], () => {
 		app.route('/api/releases', releases.routes);
 	});
-	app.get('/api/:collection/:id/releases', publishers, (c) =>
+	core.getCollectionIdReleases = on('/api/:collection/:id/releases', (c) =>
 		c.json(releases.forEntry(c.req.param('collection'), c.req.param('id'))),
 	);
+	if (legacy) app.get('/api/:collection/:id/releases', publishers, core.getCollectionIdReleases);
 	app.use('/api/schedules', publishers);
-	app.get('/api/schedules', (c) => c.json(scheduler.all()));
+	core.getSchedules = on('/api/schedules', (c) => c.json(scheduler.all()));
+	if (legacy) app.get('/api/schedules', core.getSchedules);
 	app.use('/api/webhooks/*', adminsOnly);
 	wire(WEBHOOKS, webhooks, [WebhooksController], () => {
 		app.route('/api/webhooks', webhooks.routes);
@@ -2274,7 +2281,7 @@ export async function createApp({
 	// the flags as the caller may read them, set below when the config has `flags`
 	let flagsOf: ((p: Principal, locale: string | null) => Promise<Record<string, unknown>>) | undefined;
 	// no cache tags and never stored: it differs by caller and holds the state of the server
-	app.get('/api/configuration/environment', environmentReaders, async (c) => {
+	core.getConfigurationEnvironment = on('/api/configuration/environment', async (c) => {
 		const settings: Record<string, unknown> = {};
 		if (flagsOf) settings.flags = await flagsOf(c.get('principal'), loc?.defaultLocale ?? null);
 		if (config.ai) settings.ai = { limits: aiDefaults() };
@@ -2287,6 +2294,7 @@ export async function createApp({
 			settings,
 		});
 	});
+	if (legacy) app.get('/api/configuration/environment', environmentReaders, core.getConfigurationEnvironment);
 	/** The AI part of the settings page: the config as admins may see it (the key's name, never its value) and the limits. */
 	const aiSettings = () => {
 		if (!config.ai) return null;
@@ -2308,12 +2316,13 @@ export async function createApp({
 		};
 	};
 	// the settings page, for admins: site-wide values kept in the database
-	app.get('/api/configuration', adminsOnly, (c) => {
+	core.getConfiguration = on('/api/configuration', (c) => {
 		c.header('cache-control', 'private, no-store');
 		return c.json({ ai: aiSettings() });
 	});
+	if (legacy) app.get('/api/configuration', adminsOnly, core.getConfiguration);
 	// the AI limits for everyone without their own; what is left out (or null) comes from the config again
-	app.put('/api/configuration/ai', adminsOnly, async (c) => {
+	core.putConfigurationAi = on('/api/configuration/ai', async (c) => {
 		if (!config.ai) return c.json({ error: 'not_found' }, 404);
 		const parsed = parseLimits(await c.req.json(), false);
 		if (!parsed.ok) return c.json({ error: 'invalid', issues: parsed.issues }, 400);
@@ -2322,16 +2331,18 @@ export async function createApp({
 		note(c, { action: 'configuration.ai', collection: 'configuration', details: { from, to: parsed.value } });
 		return c.json({ ai: aiSettings() });
 	});
+	if (legacy) app.put('/api/configuration/ai', adminsOnly, core.putConfigurationAi);
 	// `/api/configuration/*` holds the settings pages; this one is for roles with `cache`, users only
 	const cachers = usersWith((perms) => perms.cache);
-	app.get('/api/configuration/cache', cachers, (c) =>
+	core.getConfigurationCache = on('/api/configuration/cache', (c) =>
 		c.json({
 			configured: Boolean(config.cache?.purge),
 			provider: config.cache?.purge?.provider ?? null,
 			recent: webhooks.deliveriesOf('cache-purge', 50),
 		}),
 	);
-	app.post('/api/configuration/cache/purge', cachers, async (c) => {
+	if (legacy) app.get('/api/configuration/cache', cachers, core.getConfigurationCache);
+	core.postConfigurationCachePurge = on('/api/configuration/cache/purge', async (c) => {
 		if (!config.cache?.purge) return c.json({ error: 'cache_not_configured' }, 409);
 		const body = (await c.req.json().catch(() => ({}))) as { collection?: unknown } | null;
 		const wanted = body?.collection;
@@ -2346,13 +2357,15 @@ export async function createApp({
 		note(c, { action: 'cache.purge', collection: wanted ?? null, details: { tags } });
 		return c.json({ queued: tags.length }, 202);
 	});
-	app.post('/api/preview/rotate', adminsOnly, (c) => {
+	if (legacy) app.post('/api/configuration/cache/purge', cachers, core.postConfigurationCachePurge);
+	core.postPreviewRotate = on('/api/preview/rotate', (c) => {
 		preview.rotate();
 		note(c, { action: 'preview.rotate', collection: 'preview' });
 		return c.json({ ok: true });
 	});
+	if (legacy) app.post('/api/preview/rotate', adminsOnly, core.postPreviewRotate);
 	// the server code of the config, for admins to see what each part may do
-	app.get('/api/modules', adminsOnly, (c) => {
+	core.getModules = on('/api/modules', (c) => {
 		const listed = [null, ...(config.modules ?? [])].map((module) => {
 			const name = module?.name ?? null;
 			return {
@@ -2383,6 +2396,7 @@ export async function createApp({
 		// the config's own code is listed only when it has some
 		return c.json(listed.filter((m) => m.name !== null || m.hooks.length || m.endpoints.length));
 	});
+	if (legacy) app.get('/api/modules', adminsOnly, core.getModules);
 	if (schemaFile) {
 		const builder = createBuilder({ config: configAsWritten, db, schemaFile });
 		app.use('/api/builder/*', adminsOnly);
@@ -2593,7 +2607,7 @@ export async function createApp({
 	});
 
 	// what a signed-in user finds on opening the admin, from the collections their role reads
-	app.get('/api/dashboard', async (c) => {
+	core.getDashboard = on('/api/dashboard', async (c) => {
 		const p = c.get('principal');
 		if (p.type !== 'user') return deny(p);
 		const { user, site } = p;
@@ -2665,9 +2679,10 @@ export async function createApp({
 			tasks: tasks.slice(0, 10),
 		});
 	});
+	if (legacy) app.get('/api/dashboard', core.getDashboard);
 
 	// the sites, for the admin's switcher and for sites that want to know their languages
-	app.get('/api/sites', (c) =>
+	core.getSites = on('/api/sites', (c) =>
 		c.json(
 			(sites?.sites ?? []).map((s) => ({
 				name: s.name,
@@ -2677,6 +2692,7 @@ export async function createApp({
 			})),
 		),
 	);
+	if (legacy) app.get('/api/sites', core.getSites);
 
 	/** The collections a caller may read, in the config's order. */
 	const readableCollections = async (p: Principal) => {
@@ -2692,11 +2708,12 @@ export async function createApp({
 		return listed;
 	};
 
-	app.get('/api/openapi.json', async (c) =>
+	core.getOpenapi = on('/api/openapi.json', async (c) =>
 		c.json(generateOpenApi(config, await readableCollections(c.get('principal')))),
 	);
+	if (legacy) app.get('/api/openapi.json', core.getOpenapi);
 
-	app.get('/api/collections', async (c) => {
+	core.getCollections = on('/api/collections', async (c) => {
 		const listed = await readableCollections(c.get('principal'));
 		// functions stay on the server; the admin only needs to know there is a preview, and asks
 		// /access what the rules allow
@@ -2704,15 +2721,17 @@ export async function createApp({
 			listed.map((collection) => ({ ...collection, preview: collection.preview ? true : undefined, hooks: undefined })),
 		);
 	});
+	if (legacy) app.get('/api/collections', core.getCollections);
 
 	// the languages of the content, for the admin and for sites that build a language switcher
-	app.get('/api/locales', (c) =>
+	core.getLocales = on('/api/locales', (c) =>
 		c.json({
 			defaultLocale: loc?.defaultLocale ?? null,
 			// the languages of the site asked for
 			locales: siteLocales(c.get('principal').site).map((code) => ({ code, dir: textDirection(code) })),
 		}),
 	);
+	if (legacy) app.get('/api/locales', core.getLocales);
 
 	/** What `close()` also stops: the flag reads are saved. */
 	const flagStops: (() => void)[] = [];
@@ -2727,7 +2746,7 @@ export async function createApp({
 		const flagsAdmin = createFlagsAdmin({ config, db, reads: flagReads, now });
 		flagsOf = (p, locale) => flags.document(p, locale);
 		settingOf = flags.setting;
-		app.get('/api/flags', async (c) => {
+		core.getFlags = on('/api/flags', async (c) => {
 			const p = c.get('principal');
 			const asked = c.req.query('locale');
 			// the site was checked on arrival; the locale must be one of the site's, as for entries
@@ -2747,19 +2766,21 @@ export async function createApp({
 			} else c.header('cache-control', 'private, no-cache');
 			return c.json(document);
 		});
+		if (legacy) app.get('/api/flags', core.getFlags);
 		// the admin's view of the flags and their export, for users who may read the flags collection
 		const flagReaders = usersWith(() => true);
 		const flagsFor = async (p: Principal) => {
 			if (!(await canRead(p, flagsCollection))) return null;
 			return flags.document(p, loc?.defaultLocale ?? null);
 		};
-		app.get('/api/configuration/flags', flagReaders, async (c) => {
+		core.getConfigurationFlags = on('/api/configuration/flags', async (c) => {
 			const effective = await flagsFor(c.get('principal'));
 			if (!effective) return deny(c.get('principal'));
 			c.header('cache-control', 'private, no-store');
 			return c.json(flagsAdmin.list(effective));
 		});
-		app.get('/api/configuration/flags/export', flagReaders, async (c) => {
+		if (legacy) app.get('/api/configuration/flags', flagReaders, core.getConfigurationFlags);
+		core.getConfigurationFlagsExport = on('/api/configuration/flags/export', async (c) => {
 			const effective = await flagsFor(c.get('principal'));
 			if (!effective) return deny(c.get('principal'));
 			const out = flagsAdmin.exported(effective);
@@ -2769,10 +2790,11 @@ export async function createApp({
 			c.header('cache-control', 'private, no-store');
 			return c.json(out);
 		});
+		if (legacy) app.get('/api/configuration/flags/export', flagReaders, core.getConfigurationFlagsExport);
 	}
 
 	// open to all, as the site needs them to answer old addresses
-	app.get('/api/redirects', async (c) => {
+	core.getRedirects = on('/api/redirects', async (c) => {
 		const p = c.get('principal');
 		const locale = c.req.query('locale') ?? null;
 		const readable = new Set((await readableCollections(p)).map((collection) => collection.slug));
@@ -2780,17 +2802,20 @@ export async function createApp({
 			for (const [name, value] of Object.entries(tagHeaders(new Set(['redirects'])))) c.header(name, value);
 		return c.json(redirects.list(p.site, locale, readable));
 	});
-	app.post('/api/redirects', publishers, async (c) => {
+	if (legacy) app.get('/api/redirects', core.getRedirects);
+	core.postRedirects = on('/api/redirects', async (c) => {
 		const p = c.get('principal');
 		const result = redirects.add(await c.req.json().catch(() => null), p.site, p.type === 'user' ? p.user.email : null);
 		if (!('issues' in result)) purgeLater(() => ['redirects']);
 		return 'issues' in result ? c.json({ error: 'invalid', issues: result.issues }, 400) : c.json(result.redirect, 201);
 	});
-	app.delete('/api/redirects/:id', publishers, (c) => {
+	if (legacy) app.post('/api/redirects', publishers, core.postRedirects);
+	core.deleteRedirectsId = on('/api/redirects/:id', (c) => {
 		if (!redirects.remove(c.req.param('id'), c.get('principal').site)) return c.json({ error: 'not_found' }, 404);
 		purgeLater(() => ['redirects']);
 		return c.json({ ok: true });
 	});
+	if (legacy) app.delete('/api/redirects/:id', publishers, core.deleteRedirectsId);
 
 	/** The trashed entry when the caller may delete it, which is what it takes to see and restore it. */
 	const trashed = async (c: Context<Env>, row: TrashRow | undefined) => {
@@ -2811,7 +2836,7 @@ export async function createApp({
 		trash.purge();
 		await next();
 	});
-	app.get('/api/trash', signedIn, async (c) => {
+	core.getTrash = on('/api/trash', async (c) => {
 		const p = c.get('principal');
 		const entries = [];
 		for (const row of trash.all()) {
@@ -2830,7 +2855,8 @@ export async function createApp({
 		}
 		return c.json(entries);
 	});
-	app.post('/api/trash/:collection/:id/restore', signedIn, async (c) => {
+	if (legacy) app.get('/api/trash', signedIn, core.getTrash);
+	core.postTrashCollectionIdRestore = on('/api/trash/:collection/:id/restore', async (c) => {
 		const { collection: slug, id } = c.req.param();
 		const found = await trashed(c, trash.find(slug, id));
 		if (!found) return c.json({ error: 'not_found' }, 404);
@@ -2860,8 +2886,9 @@ export async function createApp({
 		});
 		return c.json({ ok: true });
 	});
+	if (legacy) app.post('/api/trash/:collection/:id/restore', signedIn, core.postTrashCollectionIdRestore);
 	// for good: only an admin
-	app.delete('/api/trash/:collection/:id', adminsOnly, async (c) => {
+	core.deleteTrashCollectionId = on('/api/trash/:collection/:id', async (c) => {
 		const { collection: slug, id } = c.req.param();
 		const found = await trashed(c, trash.find(slug, id));
 		if (!found) return c.json({ error: 'not_found' }, 404);
@@ -2869,7 +2896,8 @@ export async function createApp({
 		note(c, { action: 'trash.delete', collection: slug, entryId: id, details: siteField(found.row), always: true });
 		return c.json({ ok: true });
 	});
-	app.delete('/api/trash', adminsOnly, async (c) => {
+	if (legacy) app.delete('/api/trash/:collection/:id', adminsOnly, core.deleteTrashCollectionId);
+	core.deleteTrash = on('/api/trash', async (c) => {
 		let total = 0;
 		for (const row of trash.all()) {
 			if (!(await trashed(c, row))) continue;
@@ -2879,6 +2907,7 @@ export async function createApp({
 		note(c, { action: 'trash.empty', details: { total }, always: true });
 		return c.json({ total });
 	});
+	if (legacy) app.delete('/api/trash', adminsOnly, core.deleteTrash);
 
 	// saved views belong to people, so keys have none
 	const viewer = async (c: Context<Env>, slug: string) => {
@@ -2888,12 +2917,13 @@ export async function createApp({
 			? p.user
 			: undefined;
 	};
-	app.get('/api/views', signedIn, async (c) => {
+	core.getViews = on('/api/views', async (c) => {
 		const slug = c.req.query('collection') ?? '';
 		const user = await viewer(c, slug);
 		return user ? c.json(views.list(slug, user.id)) : c.json({ error: 'not_found' }, 404);
 	});
-	app.post('/api/views', signedIn, async (c) => {
+	if (legacy) app.get('/api/views', signedIn, core.getViews);
+	core.postViews = on('/api/views', async (c) => {
 		const body = await c.req.json().catch(() => null);
 		const input = isObject(body) ? body : {};
 		const slug = String(input.collection ?? '');
@@ -2904,7 +2934,8 @@ export async function createApp({
 		const result = views.add(input, slug, shared ? null : user.id);
 		return 'issues' in result ? c.json({ error: 'invalid', issues: result.issues }, 400) : c.json(result.view, 201);
 	});
-	app.delete('/api/views/:id', signedIn, (c) => {
+	if (legacy) app.post('/api/views', signedIn, core.postViews);
+	core.deleteViewsId = on('/api/views/:id', (c) => {
 		const p = c.get('principal');
 		const view = views.find(c.req.param('id'));
 		// someone else's own view isn't there; a shared one takes an admin
@@ -2914,8 +2945,9 @@ export async function createApp({
 		views.remove(view.id);
 		return c.json({ ok: true });
 	});
+	if (legacy) app.delete('/api/views/:id', signedIn, core.deleteViewsId);
 
-	app.all('/api/mcp', async (c) => {
+	core.allMcp = on('/api/mcp', async (c) => {
 		// a page of another site must not reach it through someone's browser
 		const origin = c.req.header('origin');
 		if (origin && origin !== new URL(c.req.url).origin && !config.cors?.origins.includes(origin))
@@ -2957,6 +2989,7 @@ export async function createApp({
 		const reply = await handleMcp(config, message, c.req.raw.headers, { readable, writable, api });
 		return reply.body ? c.json(reply.body, reply.status) : c.body(null, 202);
 	});
+	if (legacy) app.all('/api/mcp', core.allMcp);
 
 	const api = new Hono<Env>();
 
@@ -4230,7 +4263,11 @@ export async function createApp({
 		}
 		return c.json({ alt });
 	};
-	app.post('/api/media/:id/ai/alt', (c) => describeImage(c, c.req.param('id')));
+	core.postMediaIdAiAlt = on(
+		'/api/media/:id/ai/alt',
+		async (c) => (await describeImage(c, c.req.param('id'))) as Response,
+	);
+	if (legacy) app.post('/api/media/:id/ai/alt', core.postMediaIdAiAlt);
 
 	const single = (handler: (c: C, id: string) => Response | Promise<Response>) => (c: C) =>
 		c.get('collection').single
@@ -4532,16 +4569,24 @@ export async function createApp({
 	// the controllers go here: behind the middleware above, and before the routes that take any collection's name
 	provided.push({
 		provide: ACCESS,
-		useValue: {
-			caller,
-			admins: adminsOnly,
-			publishers,
-			formReaders,
-			automationUsers,
-			environmentReaders,
-			mediaUsers,
-		},
+		useValue: new Map<string, MiddlewareHandler<Env>>([
+			['caller', caller],
+			['admins', adminsOnly],
+			['publishers', publishers],
+			['formReaders', formReaders],
+			['automationUsers', automationUsers],
+			['environmentReaders', environmentReaders],
+			['mediaUsers', mediaUsers],
+			['cachers', cachers],
+			['signedIn', signedIn],
+		]),
 	});
+	if (!legacy) {
+		provided.push({ provide: CORE, useValue: core });
+		controllers.push(...coreControllers);
+		if (flagsOf) controllers.push(FlagsController);
+		controllers.push(lastController);
+	}
 	const hino = legacy ? undefined : await bootHino(app, controllers, provided, mappers);
 	app.route('/api', api);
 	// last, as the actions are requests to the routes above

@@ -34,11 +34,11 @@ export const engineOf = (asked: string | undefined, env: Record<string, string |
 /** A handler as both engines call it: the Hono context in, the answer out. */
 export type Handler = (c: Context<any>) => Response | Promise<Response>;
 
-/** The access rules a controller may name. Each is the middleware that guards the same paths with plain Hono. */
-export type AccessRule =
-	'caller' | 'admins' | 'publishers' | 'formReaders' | 'automationUsers' | 'environmentReaders' | 'mediaUsers';
-
-export type AccessRules = Record<AccessRule, MiddlewareHandler<any>>;
+/**
+ * The access rules a controller may name, each the middleware that guards the same routes with plain Hono.
+ * A map, so that a name is never a key of a plain object.
+ */
+export type AccessRules = Map<string, MiddlewareHandler<any>>;
 
 export const ACCESS = createToken<AccessRules>('access');
 
@@ -58,15 +58,22 @@ export const guardOf = (rule: MiddlewareHandler<any>): GuardFunction => {
 	};
 };
 
-const guards = new Map<AccessRule, Class<CanActivate>>();
+/** A rule that no one gave stops the boot: a guard without its rule would let everyone through or no one. */
+const ruleOf = (rules: AccessRules, name: string) => {
+	const rule = rules.get(name);
+	if (!rule) throw new Error(`brace-cms: no access rule "${name}" for a controller that names it`);
+	return rule;
+};
+
+const guards = new Map<string, Class<CanActivate>>();
 
 /** The guard for a rule, for `@UseGuards()`. The rule itself is the app's, so the guard asks for it. */
-export const allow = (name: AccessRule): Class<CanActivate> => {
+export const allow = (name: string): Class<CanActivate> => {
 	let guard = guards.get(name);
 	if (!guard) {
 		@Injectable()
 		class AccessGuard implements CanActivate {
-			private check = guardOf(inject(ACCESS)[name]);
+			private check = guardOf(ruleOf(inject(ACCESS), name));
 
 			canActivate(context: ExecutionContext) {
 				return this.check(context);
