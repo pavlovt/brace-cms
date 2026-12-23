@@ -1,7 +1,8 @@
 // The two ways the API's routes are wired, for the time of the move from plain Hono to Hino (docs/hino-plan.md).
 // A module has one set of handlers. With `hono` its own small router is mounted, behind middleware by path; with
 // `hino` a controller calls the same handlers, behind guards. Hino registers onto the same Hono app.
-import type { Context, Hono, MiddlewareHandler } from 'hono';
+import type { Context, Env, Hono, MiddlewareHandler } from 'hono';
+import type { BlankEnv } from 'hono/types';
 import { HTTPException } from 'hono/http-exception';
 import {
 	type App,
@@ -9,11 +10,13 @@ import {
 	type Class,
 	createApp,
 	createToken,
+	type ErrorMapper,
 	type ExecutionContext,
 	type GuardFunction,
 	Injectable,
 	inject,
 	type Provider,
+	type Token,
 	ValidationException,
 } from 'hino';
 
@@ -113,7 +116,13 @@ const mapError = (error: unknown, c: Context): Response => {
  * Hino on the app that has the middleware and the routes that are not controllers yet. Every controller
  * route needs a guard or `@Public()`, or the boot fails.
  */
-export const bootHino = (hono: Hono<any>, controllers: Class[], providers: Provider[]): Promise<App> =>
+export const bootHino = (
+	hono: Hono<any>,
+	controllers: Class[],
+	providers: Provider[],
+	/** The errors a module answers itself, asked before the app's own answer for any error. */
+	mappers: ErrorMapper[] = [],
+): Promise<App> =>
 	createApp({
 		hono,
 		controllers,
@@ -123,6 +132,58 @@ export const bootHino = (hono: Hono<any>, controllers: Class[], providers: Provi
 		requireGuards: true,
 		// a handler answers with what it made; the API has no response schemas
 		validateResponses: false,
-		mapError,
+		mapError: [...mappers, mapError],
 		renderProblem,
 	});
+
+/**
+ * A handler of a route, named so that both engines can call it. The path is only for the types: it gives
+ * `c.req.param()` the names the route has.
+ */
+export const handles = <P extends string, E extends Env = BlankEnv>(
+	_path: P,
+	handler: (c: Context<E, P>) => Response | Promise<Response>,
+): Handler => handler as Handler;
+
+/**
+ * Middleware in front of one handler, as one handler: what `routes.post(path, limit, handler)` runs. The
+ * middleware may answer in place of the handler, or change the answer after it.
+ */
+export const chain = (...parts: [...MiddlewareHandler<any>[], Handler]): Handler => {
+	const handler = parts[parts.length - 1] as Handler;
+	const middleware = parts.slice(0, -1) as MiddlewareHandler<any>[];
+	return async (c) => {
+		let failed: Error | undefined;
+		const run = async (index: number): Promise<void> => {
+			const next = middleware[index];
+			try {
+				const answer = next ? await next(c, () => run(index + 1)) : await handler(c);
+				if (answer instanceof Response) c.res = answer;
+			} catch (error) {
+				// as Hono does: the middleware in front sees the error on the context and may answer for it
+				if (!(error instanceof Error)) throw error;
+				c.error = error;
+				failed = error;
+			}
+		};
+		await run(0);
+		if (failed && !c.finalized) throw failed;
+		return c.res;
+	};
+};
+
+/**
+ * A module's own middleware as a guard, for a rule that needs what the module knows. It runs after the
+ * guards listed before it, as the middleware of a router runs after the middleware in front of the router.
+ */
+export const allowBy = <T>(token: Token<T>, pick: (module: T) => MiddlewareHandler<any>): Class<CanActivate> => {
+	@Injectable()
+	class ModuleGuard implements CanActivate {
+		private check = guardOf(pick(inject(token)));
+
+		canActivate(context: ExecutionContext) {
+			return this.check(context);
+		}
+	}
+	return ModuleGuard;
+};

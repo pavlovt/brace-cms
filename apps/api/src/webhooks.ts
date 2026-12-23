@@ -1,6 +1,8 @@
+import { allow, handles } from './engine.ts';
+import { Controller, createToken, inject, UseGuards, Delete, Get, Patch, Post } from 'hino';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
 import { batchSize, inBatches, transaction } from './db.ts';
@@ -288,9 +290,9 @@ export function createWebhooks(
 	/** Managing webhooks and reading their deliveries; mounted for logged-in users only. */
 	const routes = new Hono();
 
-	routes.get('/', (c) => c.json((listRows.all() as unknown as WebhookRow[]).map(toWebhook)));
+	const getRoot = handles('/', (c) => c.json((listRows.all() as unknown as WebhookRow[]).map(toWebhook)));
 
-	routes.post('/', async (c) => {
+	const postRoot = handles('/', async (c) => {
 		const parsed = v.safeParse(webhookInput, await c.req.json());
 		if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
 		const { name, url, events, enabled } = parsed.output;
@@ -310,7 +312,7 @@ export function createWebhooks(
 		return c.json(toWebhook(getRow.get(id) as WebhookRow), 201);
 	});
 
-	routes.patch('/:id', async (c) => {
+	const patchId = handles('/:id', async (c) => {
 		const row = getRow.get(c.req.param('id')) as WebhookRow | undefined;
 		if (!row) return c.json({ error: 'not_found' }, 404);
 		const parsed = v.safeParse(v.partial(webhookInput), await c.req.json());
@@ -332,7 +334,7 @@ export function createWebhooks(
 		return c.json(toWebhook(getRow.get(row.id) as WebhookRow));
 	});
 
-	routes.delete('/:id', (c) => {
+	const deleteId = handles('/:id', (c) => {
 		const id = c.req.param('id');
 		const found = getRow.get(id) as WebhookRow | undefined;
 		note(c, {
@@ -351,7 +353,7 @@ export function createWebhooks(
 		return changes ? c.body(null, 204) : c.json({ error: 'not_found' }, 404);
 	});
 
-	routes.post('/:id/test', (c) => {
+	const postIdTest = handles('/:id/test', (c) => {
 		const id = c.req.param('id');
 		if (!getRow.get(id)) return c.json({ error: 'not_found' }, 404);
 		emit('ping', {}, id);
@@ -360,10 +362,10 @@ export function createWebhooks(
 	});
 
 	/** The newest 50 deliveries of a webhook, each with its tries. */
-	routes.get('/:id/deliveries', (c) => c.json(deliveriesOf(c.req.param('id'))));
+	const getIdDeliveries = handles('/:id/deliveries', (c) => c.json(deliveriesOf(c.req.param('id'))));
 
 	/** Sends a delivery's payload again, as a new delivery. */
-	routes.post('/deliveries/:delivery/resend', (c) => {
+	const postDeliveriesDeliveryResend = handles('/deliveries/:delivery/resend', (c) => {
 		const old = db.prepare('SELECT * FROM webhook_deliveries WHERE id = ?').get(Number(c.req.param('delivery'))) as
 			| DeliveryRow
 			| undefined;
@@ -380,8 +382,60 @@ export function createWebhooks(
 		return c.json({ ok: true }, 202);
 	});
 
+	routes.get('/', getRoot);
+	routes.post('/', postRoot);
+	routes.patch('/:id', patchId);
+	routes.delete('/:id', deleteId);
+	routes.post('/:id/test', postIdTest);
+	routes.get('/:id/deliveries', getIdDeliveries);
+	routes.post('/deliveries/:delivery/resend', postDeliveriesDeliveryResend);
+	const handlers = { getRoot, postRoot, patchId, deleteId, postIdTest, getIdDeliveries, postDeliveriesDeliveryResend };
+
 	/** Stops the timer that sends what waits for a retry. */
 	const stop = () => clearInterval(timer);
 
-	return { routes, emit, enqueue, enqueueCustom, deliveriesOf, sendDue, purge, stop };
+	return { routes, handlers, emit, enqueue, enqueueCustom, deliveriesOf, sendDue, purge, stop };
+}
+
+export const WEBHOOKS = createToken<ReturnType<typeof createWebhooks>>('webhooks');
+
+@Controller('api/webhooks')
+@UseGuards(allow('admins'))
+export class WebhooksController {
+	private handlers = inject(WEBHOOKS).handlers;
+
+	@Get()
+	getRoot(_: unknown, c: Context) {
+		return this.handlers.getRoot(c);
+	}
+
+	@Post()
+	postRoot(_: unknown, c: Context) {
+		return this.handlers.postRoot(c);
+	}
+
+	@Patch(':id')
+	patchId(_: unknown, c: Context) {
+		return this.handlers.patchId(c);
+	}
+
+	@Delete(':id')
+	deleteId(_: unknown, c: Context) {
+		return this.handlers.deleteId(c);
+	}
+
+	@Post(':id/test')
+	postIdTest(_: unknown, c: Context) {
+		return this.handlers.postIdTest(c);
+	}
+
+	@Get(':id/deliveries')
+	getIdDeliveries(_: unknown, c: Context) {
+		return this.handlers.getIdDeliveries(c);
+	}
+
+	@Post('deliveries/:delivery/resend')
+	postDeliveriesDeliveryResend(_: unknown, c: Context) {
+		return this.handlers.postDeliveriesDeliveryResend(c);
+	}
 }

@@ -1,5 +1,7 @@
 // Forms that visitors of a site send, such as a contact form: checking, storing, notifying, and
 // reading what came in. Apart from entries, since a submission has no drafts, versions or publishing.
+import { allow, chain, handles } from './engine.ts';
+import { Controller, createToken, Delete, Get, inject, Post, UseGuards } from 'hino';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { Hono, type Context } from 'hono';
@@ -177,10 +179,9 @@ export function createForms(
 	};
 
 	const submit = new Hono();
-	submit.post(
-		'/:slug',
+	const postSlug = chain(
 		bodyLimit({ maxSize: maxBody, onError: (c) => c.json({ error: 'too_large' }, 413) }),
-		async (c) => {
+		handles('/:slug', async (c) => {
 			const form = forms.get(c.req.param('slug'));
 			if (!form) return c.json({ error: 'not_found' }, 404);
 			const site = siteOf(c);
@@ -297,8 +298,11 @@ export function createForms(
 			}
 			emit({ form: form.slug, submission: { id, data, createdAt } });
 			return done(id);
-		},
+		}),
 	);
+
+	submit.post('/:slug', postSlug);
+	const submitHandlers = { postSlug };
 
 	const toDoc = (row: SubmissionRow) => ({
 		id: row.id,
@@ -309,7 +313,7 @@ export function createForms(
 
 	/** Reading and deleting; the caller mounts this for those who may. */
 	const routes = new Hono();
-	routes.get('/', (c) =>
+	const getRoot = handles('/', (c) =>
 		c.json(
 			[...forms.values()].map((form) => ({
 				slug: form.slug,
@@ -326,7 +330,7 @@ export function createForms(
 		),
 	);
 
-	routes.get('/:slug/submissions', (c) => {
+	const getSlugSubmissions = handles('/:slug/submissions', (c) => {
 		const form = forms.get(c.req.param('slug'));
 		if (!form) return c.json({ error: 'not_found' }, 404);
 		const parsed = parseWhere(asCollection(form), c.req.query());
@@ -375,11 +379,11 @@ export function createForms(
 			.prepare('SELECT * FROM submissions WHERE id = ? AND form = ? AND site IS ?')
 			.get(c.req.param('id')!, c.req.param('slug')!, siteOf(c)) as SubmissionRow | undefined;
 
-	routes.get('/:slug/submissions/:id', (c) => {
+	const getSlugSubmissionsId = handles('/:slug/submissions/:id', (c) => {
 		const row = find(c);
 		return row ? c.json(toDoc(row)) : c.json({ error: 'not_found' }, 404);
 	});
-	routes.delete('/:slug/submissions/:id', (c) => {
+	const deleteSlugSubmissionsId = handles('/:slug/submissions/:id', (c) => {
 		const row = find(c);
 		if (!row) return c.json({ error: 'not_found' }, 404);
 		db.prepare('DELETE FROM submissions WHERE id = ?').run(row.id);
@@ -387,5 +391,50 @@ export function createForms(
 		return c.body(null, 204);
 	});
 
-	return { submit, routes };
+	routes.get('/', getRoot);
+	routes.get('/:slug/submissions', getSlugSubmissions);
+	routes.get('/:slug/submissions/:id', getSlugSubmissionsId);
+	routes.delete('/:slug/submissions/:id', deleteSlugSubmissionsId);
+	const handlers = { getRoot, getSlugSubmissions, getSlugSubmissionsId, deleteSlugSubmissionsId };
+
+	return { submit, submitHandlers, routes, handlers };
+}
+
+export const FORMS = createToken<ReturnType<typeof createForms>>('forms');
+
+@Controller('api/forms')
+@UseGuards(allow('caller'))
+export class FormSubmitController {
+	private handlers = inject(FORMS).submitHandlers;
+
+	@Post(':slug')
+	postSlug(_: unknown, c: Context) {
+		return this.handlers.postSlug(c);
+	}
+}
+
+@Controller('api/forms')
+@UseGuards(allow('formReaders'))
+export class FormsController {
+	private handlers = inject(FORMS).handlers;
+
+	@Get()
+	getRoot(_: unknown, c: Context) {
+		return this.handlers.getRoot(c);
+	}
+
+	@Get(':slug/submissions')
+	getSlugSubmissions(_: unknown, c: Context) {
+		return this.handlers.getSlugSubmissions(c);
+	}
+
+	@Get(':slug/submissions/:id')
+	getSlugSubmissionsId(_: unknown, c: Context) {
+		return this.handlers.getSlugSubmissionsId(c);
+	}
+
+	@Delete(':slug/submissions/:id')
+	deleteSlugSubmissionsId(_: unknown, c: Context) {
+		return this.handlers.deleteSlugSubmissionsId(c);
+	}
 }

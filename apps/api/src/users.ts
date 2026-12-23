@@ -1,3 +1,5 @@
+import { allow, handles } from './engine.ts';
+import { Controller, createToken, inject, UseGuards, Delete, Get, Patch, Post, Put } from 'hino';
 import type { DatabaseSync } from 'node:sqlite';
 import { Hono, type Context } from 'hono';
 import * as v from 'valibot';
@@ -83,7 +85,7 @@ export function createUsers(
 
 	const routes = new Hono();
 
-	routes.get('/', (c) => {
+	const getRoot = handles('/', (c) => {
 		return c.json({
 			users: (listUsers.all() as unknown as UserRow[]).map(toUser),
 			invites: invites.list().map(toInvite),
@@ -93,7 +95,7 @@ export function createUsers(
 	});
 
 	// whether every user must log in with two factors
-	routes.put('/two-factor', async (c) => {
+	const putTwoFactor = handles('/two-factor', async (c) => {
 		const parsed = v.safeParse(v.object({ required: v.boolean() }), await c.req.json());
 		if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
 		const { required } = parsed.output;
@@ -106,7 +108,7 @@ export function createUsers(
 	});
 
 	// for a user who lost their phone and backup codes
-	routes.delete('/:id/two-factor', (c) => {
+	const deleteIdTwoFactor = handles('/:id/two-factor', (c) => {
 		const user = getUser.get(c.req.param('id')) as UserRow | undefined;
 		if (!user) return c.json({ error: 'not_found' }, 404);
 		// turning off your own takes a code, so a session left open can't do it
@@ -116,7 +118,7 @@ export function createUsers(
 		return c.body(null, 204);
 	});
 
-	routes.post('/invites', async (c) => {
+	const postInvites = handles('/invites', async (c) => {
 		const parsed = v.safeParse(newInvite, await c.req.json());
 		if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
 		const { email, role } = parsed.output;
@@ -126,13 +128,13 @@ export function createUsers(
 		return invite(c, email, role, null);
 	});
 
-	routes.delete('/invites/:id', (c) => {
+	const deleteInvitesId = handles('/invites/:id', (c) => {
 		const found = invites.get(c.req.param('id'));
 		note(c, { action: 'user.invite_revoke', collection: 'users', details: { email: found?.email } });
 		return invites.revoke(c.req.param('id')) ? c.body(null, 204) : c.json({ error: 'not_found' }, 404);
 	});
 
-	routes.patch('/:id', async (c) => {
+	const patchId = handles('/:id', async (c) => {
 		const user = getUser.get(c.req.param('id')) as UserRow | undefined;
 		if (!user) return c.json({ error: 'not_found' }, 404);
 		const parsed = v.safeParse(v.object({ role: roleSchema }), await c.req.json());
@@ -149,7 +151,7 @@ export function createUsers(
 	});
 
 	// the user's own AI limits, or AI off for them; what is left out (or null) comes from the defaults again
-	routes.put('/:id/ai', async (c) => {
+	const putIdAi = handles('/:id/ai', async (c) => {
 		const user = getUser.get(c.req.param('id')) as UserRow | undefined;
 		if (!user) return c.json({ error: 'not_found' }, 404);
 		const parsed = parseLimits(await c.req.json(), true);
@@ -165,14 +167,14 @@ export function createUsers(
 		return c.json(toUser({ ...user, ai: stored }));
 	});
 
-	routes.post('/:id/reset', (c) => {
+	const postIdReset = handles('/:id/reset', (c) => {
 		const user = getUser.get(c.req.param('id')) as UserRow | undefined;
 		if (!user) return c.json({ error: 'not_found' }, 404);
 		note(c, { action: 'user.reset_link', collection: 'users', entryId: user.id, details: { email: user.email } });
 		return invite(c, user.email, user.role, user.id);
 	});
 
-	routes.delete('/:id', (c) => {
+	const deleteId = handles('/:id', (c) => {
 		const user = getUser.get(c.req.param('id')) as UserRow | undefined;
 		if (!user) return c.json({ error: 'not_found' }, 404);
 		if (lastAdmin(user)) return c.json({ error: 'last_admin' }, 409);
@@ -187,5 +189,79 @@ export function createUsers(
 		return c.body(null, 204);
 	});
 
-	return { routes };
+	routes.get('/', getRoot);
+	routes.put('/two-factor', putTwoFactor);
+	routes.delete('/:id/two-factor', deleteIdTwoFactor);
+	routes.post('/invites', postInvites);
+	routes.delete('/invites/:id', deleteInvitesId);
+	routes.patch('/:id', patchId);
+	routes.put('/:id/ai', putIdAi);
+	routes.post('/:id/reset', postIdReset);
+	routes.delete('/:id', deleteId);
+	const handlers = {
+		getRoot,
+		putTwoFactor,
+		deleteIdTwoFactor,
+		postInvites,
+		deleteInvitesId,
+		patchId,
+		putIdAi,
+		postIdReset,
+		deleteId,
+	};
+
+	return { routes, handlers };
+}
+
+export const USERS = createToken<ReturnType<typeof createUsers>>('users');
+
+@Controller('api/users')
+@UseGuards(allow('admins'))
+export class UsersController {
+	private handlers = inject(USERS).handlers;
+
+	@Get()
+	getRoot(_: unknown, c: Context) {
+		return this.handlers.getRoot(c);
+	}
+
+	@Put('two-factor')
+	putTwoFactor(_: unknown, c: Context) {
+		return this.handlers.putTwoFactor(c);
+	}
+
+	@Delete(':id/two-factor')
+	deleteIdTwoFactor(_: unknown, c: Context) {
+		return this.handlers.deleteIdTwoFactor(c);
+	}
+
+	@Post('invites')
+	postInvites(_: unknown, c: Context) {
+		return this.handlers.postInvites(c);
+	}
+
+	@Delete('invites/:id')
+	deleteInvitesId(_: unknown, c: Context) {
+		return this.handlers.deleteInvitesId(c);
+	}
+
+	@Patch(':id')
+	patchId(_: unknown, c: Context) {
+		return this.handlers.patchId(c);
+	}
+
+	@Put(':id/ai')
+	putIdAi(_: unknown, c: Context) {
+		return this.handlers.putIdAi(c);
+	}
+
+	@Post(':id/reset')
+	postIdReset(_: unknown, c: Context) {
+		return this.handlers.postIdReset(c);
+	}
+
+	@Delete(':id')
+	deleteId(_: unknown, c: Context) {
+		return this.handlers.deleteId(c);
+	}
 }

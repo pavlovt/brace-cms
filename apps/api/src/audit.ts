@@ -1,3 +1,5 @@
+import { allow, handles } from './engine.ts';
+import { Controller, createToken, inject, UseGuards, Get } from 'hino';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { Hono, type Context } from 'hono';
@@ -173,7 +175,7 @@ export function createAudit(
 
 	/** Reading the log; the caller mounts this for admins only. */
 	const routes = new Hono();
-	routes.get('/', (c) => {
+	const getRoot = handles('/', (c) => {
 		const where: string[] = [];
 		const params: SQLInputValue[] = [];
 		const filters: [string, string][] = [
@@ -208,5 +210,21 @@ export function createAudit(
 		return c.json({ docs: rows.map(toEntry), total, page, limit });
 	});
 
-	return { write, middleware, routes, addressOf };
+	routes.get('/', getRoot);
+	const handlers = { getRoot };
+
+	return { write, middleware, routes, handlers, addressOf };
+}
+
+export const AUDIT = createToken<ReturnType<typeof createAudit>>('audit');
+
+@Controller('api/audit')
+@UseGuards(allow('admins'))
+export class AuditController {
+	private handlers = inject(AUDIT).handlers;
+
+	@Get()
+	getRoot(_: unknown, c: Context) {
+		return this.handlers.getRoot(c);
+	}
 }

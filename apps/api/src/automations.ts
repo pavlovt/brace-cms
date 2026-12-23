@@ -1,6 +1,8 @@
 // Automations: when something happens, check the conditions, then run the actions one by one. The
 // conditions are checked as it happens; the actions run afterwards, from a table, so a restart
 // doesn't lose them.
+import { allow, handles } from './engine.ts';
+import { Controller, createToken, inject, UseGuards, Delete, Get, Patch, Post } from 'hino';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { Hono, type Context } from 'hono';
@@ -546,10 +548,10 @@ export function createAutomations(
 	/** Managing automations, for admins, and running one by hand; app.ts checks who may. */
 	const routes = new Hono();
 
-	routes.get('/', (c) => c.json(all().map(view)));
+	const getRoot = handles('/', (c) => c.json(all().map(view)));
 
 	/** The automations someone can start on an entry of this collection. */
-	routes.get('/manual', async (c) => {
+	const getManual = handles('/manual', async (c) => {
 		const collection = c.req.query('collection') ?? '';
 		if (!(await mayRun(c, collection, null))) return c.json({ error: 'forbidden' }, 403);
 		const manual = enabled().filter(
@@ -558,7 +560,7 @@ export function createAutomations(
 		return c.json(manual.map((a) => ({ id: a.id, name: a.definition.name })));
 	});
 
-	routes.post('/', async (c) => {
+	const postRoot = handles('/', async (c) => {
 		const input = await c.req.json();
 		const user = (c.get('principal' as never) as { user?: User }).user;
 		const issues = problems(input, null, user?.role);
@@ -574,7 +576,7 @@ export function createAutomations(
 	});
 
 	/** Tries a definition against an entry or submission data: what would happen, with nothing done. */
-	routes.post('/test', async (c) => {
+	const postTest = handles('/test', async (c) => {
 		const body: any = await c.req.json();
 		const definition = (typeof body?.automation === 'string' ? find(body.automation)?.definition : body?.automation) as
 			| Automation
@@ -617,7 +619,7 @@ export function createAutomations(
 		});
 	});
 
-	routes.patch('/:id', async (c) => {
+	const patchId = handles('/:id', async (c) => {
 		const found = find(c.req.param('id'));
 		if (!found) return c.json({ error: 'not_found' }, 404);
 		if (found.source === 'config') return c.json({ error: 'read_only' }, 409);
@@ -641,7 +643,7 @@ export function createAutomations(
 		return c.json(view(find(found.id)!));
 	});
 
-	routes.delete('/:id', (c) => {
+	const deleteId = handles('/:id', (c) => {
 		const found = find(c.req.param('id'));
 		if (!found) return c.json({ error: 'not_found' }, 404);
 		if (found.source === 'config') return c.json({ error: 'read_only' }, 409);
@@ -665,7 +667,7 @@ export function createAutomations(
 	});
 
 	/** The definition as a file for cms.config.ts or another installation. */
-	routes.get('/:id/export', (c) => {
+	const getIdExport = handles('/:id/export', (c) => {
 		const found = find(c.req.param('id'));
 		if (!found) return c.json({ error: 'not_found' }, 404);
 		c.header('content-disposition', `attachment; filename="${slugify(found.definition.name) || 'automation'}.json"`);
@@ -673,7 +675,7 @@ export function createAutomations(
 	});
 
 	/** The newest 50 runs. */
-	routes.get('/:id/runs', (c) => {
+	const getIdRuns = handles('/:id/runs', (c) => {
 		const found = find(c.req.param('id'));
 		if (!found) return c.json({ error: 'not_found' }, 404);
 		return c.json(
@@ -693,7 +695,7 @@ export function createAutomations(
 		);
 	});
 
-	routes.post('/:id/run', async (c) => {
+	const postIdRun = handles('/:id/run', async (c) => {
 		const found = find(c.req.param('id'));
 		if (!found || found.definition.on.event !== 'manual' || found.definition.enabled === false)
 			return c.json({ error: 'not_found' }, 404);
@@ -722,5 +724,69 @@ export function createAutomations(
 		return c.json({ run: runId }, 202);
 	});
 
-	return { routes, trigger, start, tick };
+	routes.get('/', getRoot);
+	routes.get('/manual', getManual);
+	routes.post('/', postRoot);
+	routes.post('/test', postTest);
+	routes.patch('/:id', patchId);
+	routes.delete('/:id', deleteId);
+	routes.get('/:id/export', getIdExport);
+	routes.get('/:id/runs', getIdRuns);
+	routes.post('/:id/run', postIdRun);
+	const handlers = { getRoot, getManual, postRoot, postTest, patchId, deleteId, getIdExport, getIdRuns, postIdRun };
+
+	return { routes, handlers, trigger, start, tick };
+}
+
+export const AUTOMATIONS = createToken<ReturnType<typeof createAutomations>>('automations');
+
+@Controller('api/automations')
+@UseGuards(allow('automationUsers'))
+export class AutomationsController {
+	private handlers = inject(AUTOMATIONS).handlers;
+
+	@Get()
+	getRoot(_: unknown, c: Context) {
+		return this.handlers.getRoot(c);
+	}
+
+	@Get('manual')
+	getManual(_: unknown, c: Context) {
+		return this.handlers.getManual(c);
+	}
+
+	@Post()
+	postRoot(_: unknown, c: Context) {
+		return this.handlers.postRoot(c);
+	}
+
+	@Post('test')
+	postTest(_: unknown, c: Context) {
+		return this.handlers.postTest(c);
+	}
+
+	@Patch(':id')
+	patchId(_: unknown, c: Context) {
+		return this.handlers.patchId(c);
+	}
+
+	@Delete(':id')
+	deleteId(_: unknown, c: Context) {
+		return this.handlers.deleteId(c);
+	}
+
+	@Get(':id/export')
+	getIdExport(_: unknown, c: Context) {
+		return this.handlers.getIdExport(c);
+	}
+
+	@Get(':id/runs')
+	getIdRuns(_: unknown, c: Context) {
+		return this.handlers.getIdRuns(c);
+	}
+
+	@Post(':id/run')
+	postIdRun(_: unknown, c: Context) {
+		return this.handlers.postIdRun(c);
+	}
 }
