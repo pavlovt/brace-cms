@@ -471,6 +471,8 @@ translated, also inside localized groups, arrays and blocks. Everything else in 
 relations, files) is copied. The result is saved as an ordinary update, with a version, hooks and access rules, and is
 marked **to review**. Nothing is published.
 
+- A text over 50,000 characters (one paragraph or heading of rich text, or one whole plain field) is not sent, and a
+  translation far longer than its text is not saved. A provider's response is read up to 5 MB.
 - The text leaves your server for the provider's. Fields you don't localize are never sent, nor are fields the
   person translating may not read or change.
 - A paragraph of rich text is translated as one text, with its bold, links and code marked, so sentences stay whole.

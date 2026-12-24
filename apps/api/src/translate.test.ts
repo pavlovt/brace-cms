@@ -421,3 +421,20 @@ test('saves no field whose translation was unusable, rather than the source text
 	const failed = await call('POST', `${path}/translate`, { from: 'en', to: 'bg' });
 	expect(failed).toMatchObject({ status: 502, body: { error: 'translation_failed' } });
 });
+
+test('says that a text is too long to translate, and does not send it', async () => {
+	const sent: string[] = [];
+	const translation: TranslationConfig = {
+		translate: ({ texts, to }) => {
+			sent.push(...texts);
+			return texts.map((text) => `[${to}] ${text}`);
+		},
+	};
+	const { app } = await setup({ translation });
+	const call = await signedIn(app);
+	const { body: created } = await call('POST', '/api/posts?locale=all', { title: { en: 'word '.repeat(10_001) } });
+	const answer = await call('POST', `/api/posts/${created.id}/translate`, { from: 'en', to: 'bg' });
+	expect(answer).toMatchObject({ status: 502, body: { error: 'translation_failed' } });
+	expect(JSON.stringify(answer.body)).toContain('too long');
+	expect(sent).toEqual([]);
+});

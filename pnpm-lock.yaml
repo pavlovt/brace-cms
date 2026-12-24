@@ -69,8 +69,8 @@ importers:
         specifier: ^2.20.0
         version: 2.22.0(@internationalized/date@3.12.4)(@sveltejs/kit@3.4.1(@opentelemetry/api@1.10.0)(@sveltejs/vite-plugin-svelte@7.3.2(svelte@5.59.2)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(svelte@5.59.2)(typescript@6.0.3)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(svelte@5.59.2)
       brace-i18n:
-        specifier: file:..\..\vendor\brace-i18n-0.2.0.tgz
-        version: file:vendor/brace-i18n-0.2.0.tgz(@anthropic-ai/sdk@1.25.0)
+        specifier: file:../../vendor/brace-i18n-0.3.0.tgz
+        version: file:vendor/brace-i18n-0.3.0.tgz(@anthropic-ai/sdk@1.25.0)
       cn:
         specifier: ^0.5.2
         version: 0.5.2
@@ -117,8 +117,8 @@ importers:
         specifier: ^0.2.0
         version: 0.2.0(@simplewebauthn/server@13.3.3)(hono@5.0.1)(oauth4webapi@3.8.9)(typescript@6.0.3)
       brace-i18n:
-        specifier: file:..\..\vendor\brace-i18n-0.2.0.tgz
-        version: file:vendor/brace-i18n-0.2.0.tgz(@anthropic-ai/sdk@1.25.0)
+        specifier: file:../../vendor/brace-i18n-0.3.0.tgz
+        version: file:vendor/brace-i18n-0.3.0.tgz(@anthropic-ai/sdk@1.25.0)
       hino:
         specifier: file:../../vendor/hino-0.25.0.tgz
         version: file:vendor/hino-0.25.0.tgz(@hono/node-server@2.1.11(hono@5.0.1))(esbuild@0.28.2)(hono@5.0.1)
@@ -190,8 +190,8 @@ importers:
         specifier: ^2.20.0
         version: 2.22.0(@internationalized/date@3.12.4)(@sveltejs/kit@3.4.1(@opentelemetry/api@1.10.0)(@sveltejs/vite-plugin-svelte@7.3.2(svelte@5.59.2)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(svelte@5.59.2)(typescript@6.0.3)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(svelte@5.59.2)
       brace-i18n:
-        specifier: file:..\..\vendor\brace-i18n-0.2.0.tgz
-        version: file:vendor/brace-i18n-0.2.0.tgz(@anthropic-ai/sdk@1.25.0)
+        specifier: file:../../vendor/brace-i18n-0.3.0.tgz
+        version: file:vendor/brace-i18n-0.3.0.tgz(@anthropic-ai/sdk@1.25.0)
       cn:
         specifier: ^0.5.2
         version: 0.5.2
@@ -263,8 +263,8 @@ importers:
         specifier: ^26.6.6
         version: 26.6.11
       brace-i18n:
-        specifier: file:..\..\vendor\brace-i18n-0.2.0.tgz
-        version: file:vendor/brace-i18n-0.2.0.tgz(@anthropic-ai/sdk@1.25.0)
+        specifier: file:../../vendor/brace-i18n-0.3.0.tgz
+        version: file:vendor/brace-i18n-0.3.0.tgz(@anthropic-ai/sdk@1.25.0)
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -1740,9 +1740,9 @@ packages:
       oauth4webapi:
         optional: true
 
-  brace-i18n@file:vendor/brace-i18n-0.2.0.tgz:
-    resolution: {integrity: sha512-dpd4RcFaeG1Vr6ZsDEoAkI+Nk6bY8RQ1a8gJXZZy2P0n7OaooVAqEtgJMOse3at9L806frOfQCBfxpN2F4H8XA==, tarball: file:vendor/brace-i18n-0.2.0.tgz}
-    version: 0.2.0
+  brace-i18n@file:vendor/brace-i18n-0.3.0.tgz:
+    resolution: {integrity: sha512-4RhWGC3MHMWRAHb+E3x9OhyKun/qavlDYUjSJhPeO8JtCUxqffr/HIvFNZMZOXufvYsJqrtmcuGTwy1Y3Fu2Nw==, tarball: file:vendor/brace-i18n-0.3.0.tgz}
+    version: 0.3.0
     engines: {node: '>=22.12'}
     hasBin: true
     peerDependencies:
@@ -3844,7 +3844,7 @@ snapshots:
     transitivePeerDependencies:
       - typescript
 
-  brace-i18n@file:vendor/brace-i18n-0.2.0.tgz(@anthropic-ai/sdk@1.25.0):
+  brace-i18n@file:vendor/brace-i18n-0.3.0.tgz(@anthropic-ai/sdk@1.25.0):
     optionalDependencies:
       '@anthropic-ai/sdk': 1.25.0
 

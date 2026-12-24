@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.56.3
+
+### Patch Changes
+
+- Machine translation: size limits on the texts sent and on the answers taken (`brace-i18n` 0.3.0).
+
 ## 0.56.2
 
 ### Patch Changes

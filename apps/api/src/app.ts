@@ -3782,7 +3782,9 @@ export async function createApp({
 			// a value is a copy of the source: with an unusable answer somewhere in it, it would be saved as a translation
 			for (const segment of result.failed) delete input[fieldOf.get(segment)!];
 			if (!Object.keys(input).length)
-				throw new TranslationFailed('bad_answer', 'The translator gave no usable translation');
+				throw result.tooLong.length
+					? new TranslationFailed('refused', 'The text is too long to translate')
+					: new TranslationFailed('bad_answer', 'The translator gave no usable translation');
 		} catch (e) {
 			if (!(e instanceof TranslationFailed)) throw e;
 			// the message is for a person; what is underneath is for the operator

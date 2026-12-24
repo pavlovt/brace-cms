@@ -27,7 +27,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.6",
     "bits-ui": "^2.20.0",
-    "brace-i18n": "file:..\\..\\vendor\\brace-i18n-0.2.0.tgz",
+    "brace-i18n": "file:../../vendor/brace-i18n-0.3.0.tgz",
     "cn": "^0.5.2",
     "marked": "^17.0.6",
     "mode-watcher": "^1.1.0",
