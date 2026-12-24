@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { Controller, createToken, Delete, Get, inject, Post, UseGuards } from 'hino';
+import { Controller, createToken, Delete, Get, inject, Post, UseGuards } from 'hinojs';
 import type { Context } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';

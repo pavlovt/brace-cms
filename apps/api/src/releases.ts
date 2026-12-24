@@ -1,5 +1,5 @@
 import { allow, handles } from './engine.ts';
-import { Controller, createToken, inject, UseGuards, Delete, Get, Patch, Post } from 'hino';
+import { Controller, createToken, inject, UseGuards, Delete, Get, Patch, Post } from 'hinojs';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Context } from 'hono';

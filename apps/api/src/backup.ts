@@ -1,5 +1,5 @@
 import { allow, allowBy, handles } from './engine.ts';
-import { Controller, createToken, inject, UseGuards, Delete, Get, Post } from 'hino';
+import { Controller, createToken, inject, UseGuards, Delete, Get, Post } from 'hinojs';
 import { createReadStream, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';

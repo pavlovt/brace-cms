@@ -2,7 +2,7 @@
 // cancels one, which puts its stock back (`POST /api/shop/orders/:id/cancel`), and a signed-in visitor lists their own
 // (`GET /api/shop/orders`). See docs/guide/shop.md, "Refunds", "Cancelling an order" and "A visitor's orders".
 import { allow, handles, chain } from './engine.ts';
-import { Controller, createToken, inject, UseGuards, Get, Post } from 'hino';
+import { Controller, createToken, inject, UseGuards, Get, Post } from 'hinojs';
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Context } from 'hono';

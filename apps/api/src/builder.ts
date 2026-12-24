@@ -1,7 +1,7 @@
 // The content-type builder: reads and writes cms.schema.json, which cms.config.ts imports. Only
 // mounted under `brace-cms dev`, which restarts the server after the file changes.
 import { allow, handles } from './engine.ts';
-import { Controller, createToken, inject, UseGuards, Get, Post, Put } from 'hino';
+import { Controller, createToken, inject, UseGuards, Get, Post, Put } from 'hinojs';
 import { createHash } from 'node:crypto';
 import {
 	accessSync,

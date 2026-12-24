@@ -17,7 +17,7 @@ import {
 	validate,
 	validateCustom,
 } from '@brace-cms/schema';
-import { Controller, createToken, Delete, Get, inject, Post, UseGuards } from 'hino';
+import { Controller, createToken, Delete, Get, inject, Post, UseGuards } from 'hinojs';
 import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { note } from './audit.ts';

@@ -1,7 +1,7 @@
 // How the API's routes are wired with Hino (docs/hino-plan.md). A module has a set of handlers, which take the
 // Hono context, and a controller that calls them behind guards. Hino registers the controllers onto the Hono app
 // of app.ts, behind its middleware.
-import type { Context, Env, Hono, MiddlewareHandler, Next } from 'hono';
+import { type Context, type Env, Hono, type MiddlewareHandler, type Next } from 'hono';
 import type { BlankEnv } from 'hono/types';
 import { HTTPException } from 'hono/http-exception';
 import {
@@ -16,10 +16,11 @@ import {
 	Injectable,
 	inject,
 	type Middleware,
+	type Mount,
 	type Provider,
 	type Token,
 	ValidationException,
-} from 'hino';
+} from 'hinojs';
 
 /** A handler of a route: the Hono context in, the answer out. A controller calls it. */
 export type Handler = (c: Context<any>) => Response | Promise<Response>;
@@ -120,11 +121,14 @@ export const bootHino = (
 	providers: Provider[],
 	/** The errors a module answers itself, asked before the app's own answer for any error. */
 	mappers: ErrorMapper[] = [],
+	/** Routers that are not controllers, such as brace-auth's: open, and in `app.mounts()`. */
+	mount: Mount[] = [],
 ): Promise<App> =>
 	createApp({
 		hono,
 		controllers,
 		providers,
+		mount,
 		// what the API logs, it logs itself
 		logger: false,
 		requireGuards: true,
@@ -133,6 +137,28 @@ export const bootHino = (
 		mapError: [...mappers, mapError],
 		renderProblem,
 	});
+
+/**
+ * Routers that answer by themselves, with no guard: brace-auth's sign-in. Hino mounts them after the app's
+ * middleware, so `answers` says whether a request is one of their routes, for the middleware that must leave
+ * such a request alone. A path under a router that is not one of its routes is not theirs.
+ */
+export const routesOf = (routers: { path: string; router: Hono<any> }[]) => {
+	const known = new Hono();
+	for (const { path, router } of routers) {
+		for (const route of router.routes) {
+			// `use()` is not a route
+			if (route.method === 'ALL') continue;
+			known.on(route.method, `/${path}${route.path === '/' ? '' : route.path}`, (c) => c.body(null));
+		}
+	}
+	return {
+		mounts: routers.map(({ path, router }): Mount => ({ path, router, public: true })),
+		// Hono answers HEAD with the GET route
+		answers: (c: Context) =>
+			known.router.match(c.req.method === 'HEAD' ? 'GET' : c.req.method, c.req.path)[0].length > 0,
+	};
+};
 
 /**
  * A handler of a route, named so that a controller can call it. The path is only for the types: it gives

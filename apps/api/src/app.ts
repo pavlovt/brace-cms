@@ -50,7 +50,7 @@ import {
 } from '@brace-cms/schema';
 import { labelOf, userRealm } from 'brace-auth';
 import { createAuth, createOAuth, createPasskeys } from 'brace-auth/hono';
-import type { Class, ErrorMapper, Provider, Token } from 'hino';
+import type { Class, ErrorMapper, Mount, Provider, Token } from 'hinojs';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { cors } from 'hono/cors';
 import { createMiddleware } from 'hono/factory';
@@ -120,7 +120,7 @@ import {
 import { createDownloads } from './downloads.ts';
 import { createMailer, type SendEmail } from './email.ts';
 import { createEmbeds } from './embeds.ts';
-import { ACCESS, bootHino, handles } from './engine.ts';
+import { ACCESS, bootHino, handles, routesOf } from './engine.ts';
 import { ENTRIES, ENTRY_GATE, EntriesController, type EntryHandlers } from './entries.ts';
 import { assertEnv, checkEnv, configValues, type Env as ProcessEnv } from './env.ts';
 import { createFlags } from './flags.ts';
@@ -322,6 +322,8 @@ export async function createApp({
 	const controllers: Class[] = [];
 	const provided: Provider[] = [];
 	const mappers: ErrorMapper[] = [];
+	// the routers that are not controllers: Hino mounts them, open, in front of the controllers
+	const mounts: Mount[] = [];
 	/** The handlers of the routes this file defines itself, which core.ts has as controllers. */
 	const core = {} as CoreHandlers;
 	const on = <P extends string>(
@@ -2121,49 +2123,51 @@ export async function createApp({
 		onError: (message, error) => console.error(`brace-cms: ${message}`, error),
 	});
 	const visitorOAuth = createVisitorOAuth(config, { oauth, tokens, visitors });
-	app.route('/api/auth', auth.routes);
-	app.route('/api/auth', oauth.routes);
-	app.route(
-		'/api/auth',
-		createPasskeys(db, {
-			settings: config.auth?.passkeys && {
-				...config.auth.passkeys,
-				rpName: config.auth.passkeys.rpName ?? 'brace-cms',
-			},
-			realm: userRealm,
-			webauthn,
-			personById: (id) => db.prepare('SELECT id, email, role FROM users WHERE id = ?').get(id) as User | undefined,
-			sessionUser: (token) => auth.userForToken(token),
-			startSession: (c, user, via) => auth.signIn(c, user as User, via, true),
-			ticketUser: (ticket) => auth.ticketUser(ticket),
-			finishTicket: (c, ticket, user, via) => auth.finishTicket(c, ticket, user as User, via),
-			confirm: (c, user, password) => auth.confirm(c, user as User, password),
-			revokeTickets: (id) => auth.revokeTickets(id),
-			addressOf: audit.addressOf,
-			onEvent: noteEvent,
-		}).routes,
-	);
+	// Sign-in is brace-auth's: its routers decide access themselves, and answer before the caller is looked for
+	// (`signIn.answers` below), so a session that may only set up two-factor login still reaches them.
+	const userPasskeys = createPasskeys(db, {
+		settings: config.auth?.passkeys && {
+			...config.auth.passkeys,
+			rpName: config.auth.passkeys.rpName ?? 'brace-cms',
+		},
+		realm: userRealm,
+		webauthn,
+		personById: (id) => db.prepare('SELECT id, email, role FROM users WHERE id = ?').get(id) as User | undefined,
+		sessionUser: (token) => auth.userForToken(token),
+		startSession: (c, user, via) => auth.signIn(c, user as User, via, true),
+		ticketUser: (ticket) => auth.ticketUser(ticket),
+		finishTicket: (c, ticket, user, via) => auth.finishTicket(c, ticket, user as User, via),
+		confirm: (c, user, password) => auth.confirm(c, user as User, password),
+		revokeTickets: (id) => auth.revokeTickets(id),
+		addressOf: audit.addressOf,
+		onEvent: noteEvent,
+	});
 	// the passkeys of visitors, before the principal middleware like the admin's
-	app.route(
-		'/api/visitors',
-		createPasskeys(db, {
-			settings: config.visitors?.passkeys && {
-				...config.visitors.passkeys,
-				rpName: config.visitors.passkeys.rpName ?? 'brace-cms',
-			},
-			realm: visitorRealm,
-			webauthn,
-			personById: visitors.personById,
-			sessionUser: visitors.forToken,
-			startSession: visitors.signInDirect,
-			ticketUser: visitors.ticketVisitor,
-			finishTicket: visitors.finishTicket,
-			confirm: visitors.confirm,
-			revokeTickets: visitors.revokeTickets,
-			addressOf: audit.addressOf,
-			onEvent: noteEvent,
-		}).routes,
-	);
+	const visitorPasskeys = createPasskeys(db, {
+		settings: config.visitors?.passkeys && {
+			...config.visitors.passkeys,
+			rpName: config.visitors.passkeys.rpName ?? 'brace-cms',
+		},
+		realm: visitorRealm,
+		webauthn,
+		personById: visitors.personById,
+		sessionUser: visitors.forToken,
+		startSession: visitors.signInDirect,
+		ticketUser: visitors.ticketVisitor,
+		finishTicket: visitors.finishTicket,
+		confirm: visitors.confirm,
+		revokeTickets: visitors.revokeTickets,
+		addressOf: audit.addressOf,
+		onEvent: noteEvent,
+	});
+	const signIn = routesOf([
+		{
+			path: 'api/auth',
+			router: new Hono().route('/', auth.routes).route('/', oauth.routes).route('/', userPasskeys.routes),
+		},
+		{ path: 'api/visitors', router: visitorPasskeys.routes },
+	]);
+	mounts.push(...signIn.mounts);
 
 	const keys = createKeys(
 		db,
@@ -2174,6 +2178,8 @@ export async function createApp({
 	app.use(
 		'/api/*',
 		createMiddleware<Env>(async (c, next) => {
+			// a route of the sign-in routers: they find the session themselves, as they did when they were mounted first
+			if (signIn.answers(c)) return next();
 			const token = bearer(c.req.header('authorization'));
 			// the site: ?site= first, then the host the API was reached through, then the first site
 			let site: string | null = null;
@@ -4708,7 +4714,7 @@ export async function createApp({
 	controllers.push(EntriesController);
 	// Hino registers the controllers here: behind the middleware above. It also answers an unknown path and a
 	// thrown error, in the shape the API has.
-	const hino = await bootHino(app, controllers, provided, mappers);
+	const hino = await bootHino(app, controllers, provided, mappers, mounts);
 	// The controller above has the routes of the collections. What is mounted here is only the two checks in
 	// front of them, for a path under a collection that has no route: they answer before it is found missing.
 	app.route('/api', api);
@@ -4717,6 +4723,8 @@ export async function createApp({
 	// what `close()` stops before the database is closed: the timers that would touch it
 	const onClose = [webhooks.stop, scheduler.stop, ...flagStops];
 	return Object.assign(app, {
+		/** The routers Hino mounted that are not controllers, each open: the sign-in routes. */
+		mounts: () => hino.mounts(),
 		/** The timers stop at once, so the database may be closed after the call; Hino's own closing can be awaited. */
 		close: (): Promise<void> => {
 			for (const stop of onClose) stop();

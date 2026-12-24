@@ -1,6 +1,6 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { getConnInfo } from '@hono/node-server/conninfo';
-import { Controller, createToken, Get, inject, UseGuards } from 'hino';
+import { Controller, createToken, Get, inject, UseGuards } from 'hinojs';
 import type { Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { batchSize, inBatches } from './db.ts';

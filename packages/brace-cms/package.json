@@ -96,7 +96,7 @@
     "@types/node": "^26.6.6",
     "brace-i18n": "file:../../vendor/brace-i18n-0.3.0.tgz",
     "esbuild": "^0.28.2",
-    "hino": "file:../../vendor/hino-0.25.0.tgz",
+    "hinojs": "file:../../vendor/hinojs-0.28.0.tgz",
     "tsup": "^9.0.0",
     "typescript": "^6.0.3",
     "vitest": "^5.0.5"

@@ -1,6 +1,6 @@
 // The routes that app.ts defines itself, as Hino controllers: one per part of the API. Each calls the handler
 // app.ts defines for the path, and names the rule that guards it.
-import { All, Controller, createToken, Delete, Get, inject, Patch, Post, Put, UseGuards } from 'hino';
+import { All, Controller, createToken, Delete, Get, inject, Patch, Post, Put, UseGuards } from 'hinojs';
 import type { Context } from 'hono';
 import { allow, type Handler } from './engine.ts';
 

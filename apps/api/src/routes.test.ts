@@ -1,6 +1,6 @@
 // Every route of the API, and what each answers to a caller without credentials. A route that is added, or one
 // that a controller leaves open, shows here; a controller without a guard does not boot at all.
-import { Controller, Get } from 'hino';
+import { Controller, Get } from 'hinojs';
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import { createApp } from './app.ts';
@@ -148,6 +148,29 @@ describe('the second config', () => {
 		]) {
 			expect(routes).toContain(route);
 		}
+		await app.close();
+	});
+});
+
+describe('the sign-in routers of brace-auth', () => {
+	it('are mounted by Hino, open, and answer before the caller is looked for', async () => {
+		const app = await start(configs[1]);
+		const mounts = app.mounts();
+		expect(mounts.map((mount) => [mount.path, mount.public, mount.guards.length])).toEqual([
+			['/api/auth', true, 0],
+			['/api/visitors', true, 0],
+		]);
+		const auth = mounts[0].routes.map((route) => `${route.method} ${route.path}`);
+		expect(auth).toContain('POST /api/auth/login');
+		expect(auth).toContain('POST /api/auth/two-factor/setup');
+		// a token nobody has is refused for the rest of the API, and is none of the middleware's business here:
+		// logging out with it is brace-auth's to answer, as it was when the router was mounted first
+		const stale = { authorization: 'Bearer nobody-has-this-token' };
+		expect((await app.request('/api/keys', { headers: stale })).status).toBe(401);
+		expect((await app.request('/api/auth/logout', { method: 'POST', headers: stale })).status).toBe(204);
+		expect((await app.request('/api/auth/status', { method: 'HEAD', headers: stale })).status).toBe(200);
+		// a path under the router that is not one of its routes is the API's, as before
+		expect((await app.request('/api/auth/nope', { headers: stale })).status).toBe(401);
 		await app.close();
 	});
 });

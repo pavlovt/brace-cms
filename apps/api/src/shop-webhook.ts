@@ -3,7 +3,7 @@
 // products and claims the checkout; one whose payment takes days makes its checkout `processing` until then. A refunded
 // charge raises the order's `refunded`. See docs/guide/shop.md, "Webhook".
 import { allow, handles, chain } from './engine.ts';
-import { Controller, createToken, inject, UseGuards, Post } from 'hino';
+import { Controller, createToken, inject, UseGuards, Post } from 'hinojs';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Context } from 'hono';

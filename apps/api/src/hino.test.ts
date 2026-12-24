@@ -10,7 +10,7 @@ import {
 	type ExecutionContext,
 	type GuardFunction,
 	UseGuards,
-} from 'hino';
+} from 'hinojs';
 import { expect, test } from 'vitest';
 
 type Env = { Variables: { who: string } };

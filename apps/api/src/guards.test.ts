@@ -135,8 +135,8 @@ describe('type-checking', () => {
 
 describe('routes', () => {
 	// A route is a method of a controller, which does not boot without a guard (`requireGuards`). A plain route
-	// (`app.get(...)`) is outside that check, so none is added to the API: the sign-in routes of brace-auth,
-	// which are asked before the caller is known, are the ones that exist.
+	// (`app.get(...)`) is outside that check, so none is added to the API. The sign-in routers of brace-auth, which
+	// are asked before the caller is known, are given to Hino to mount, open: `requireGuards` and `mounts()` see them.
 	it('are not registered on the Hono app directly, outside a controller', () => {
 		const plain = /^\s*[A-Za-z_$][\w$]*\.(get|post|put|patch|delete|all|on)\(\s*[`'"]\//m;
 		const tests = /\.test\.ts$/;
@@ -152,13 +152,11 @@ describe('routes', () => {
 	it('are mounted as a router only where the list says', () => {
 		const app = readFileSync(join(root, 'apps/api/src/app.ts'), 'utf8');
 		expect([...app.matchAll(/^\s*app\.route\(\s*['`]([^'`]*)['`]/gm)].map((found) => found[1])).toEqual([
-			// brace-auth: sign-in, sign-in providers, passkeys and the visitors' passkeys
-			'/api/auth',
-			'/api/auth',
-			'/api/auth',
-			'/api/visitors',
 			// no routes: only the two checks in front of the collection routes, for a path that has no route
 			'/api',
 		]);
+		// what Hino mounts: brace-auth's sign-in, providers and passkeys, and the visitors' passkeys
+		const mounted = /routesOf\(\[([\s\S]*?)\]\);/.exec(app)?.[1] ?? '';
+		expect([...mounted.matchAll(/path: '([^']*)'/g)].map((found) => found[1])).toEqual(['api/auth', 'api/visitors']);
 	});
 });

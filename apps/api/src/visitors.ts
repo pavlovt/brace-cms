@@ -1,7 +1,7 @@
 // Accounts for the people who visit a site (members areas, gated content), kept apart from the admin's users: their
 // own tables, their own session tokens (`bv_…`), no roles, and no way to write entries. Access rules can name them.
 import { allow, handles } from './engine.ts';
-import { Controller, createToken, inject, UseGuards, Delete, Get, Patch, Post } from 'hino';
+import { Controller, createToken, inject, UseGuards, Delete, Get, Patch, Post } from 'hinojs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { validate, type Collection, type Config, type Field } from '@brace-cms/schema';

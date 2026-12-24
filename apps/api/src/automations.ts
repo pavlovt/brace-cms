@@ -17,7 +17,7 @@ import {
 	localeInfo,
 	slugify,
 } from '@brace-cms/schema';
-import { Controller, createToken, Delete, Get, inject, Patch, Post, UseGuards } from 'hino';
+import { Controller, createToken, Delete, Get, inject, Patch, Post, UseGuards } from 'hinojs';
 import type { Context } from 'hono';
 import { note } from './audit.ts';
 import type { User } from './auth.ts';

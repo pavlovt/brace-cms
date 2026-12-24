@@ -7,7 +7,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { MediaStorage } from '@brace-cms/schema';
 import type { Media } from '@brace-cms/schema/client';
-import { Controller, createToken, Delete, Get, inject, Patch, Post, Public, UseGuards } from 'hino';
+import { Controller, createToken, Delete, Get, inject, Patch, Post, Public, UseGuards } from 'hinojs';
 import type { Context, MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import * as v from 'valibot';

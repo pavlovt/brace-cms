@@ -187,6 +187,9 @@ versions has a git tag or a GitHub release.
 
 ### Infrastructure
 
+- API: Hino 0.28.0 (the package is now `hinojs`), from `vendor/hinojs-0.28.0.tgz`. The sign-in routers of
+  brace-auth are mounted by Hino with its `mount` option, open and listed in `app.mounts()`, where they were
+  plain routes that `requireGuards` could not see. They answer as before.
 - `pnpm i18n:check`, also in CI, fails when a text of the admin or the site is missing in a language; `i18n:translate` fills it in by machine and marks it to review.
 - The tests of `create-brace-cms` load again. (create)
 - The release workflow no longer fails when there is a changeset: Changesets ran `@biomejs/biome` as a command to format the changelogs, which Biome doesn't format anyway, so its formatting is off. (release)

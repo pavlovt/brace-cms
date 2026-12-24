@@ -1,7 +1,7 @@
 // The routes of a collection and its entries, as a Hino controller. Each calls the handler that app.ts
 // defines for the path. The order is the order of the routes: `/:collection/schedule` is asked before
 // `/:collection/:id`.
-import { Controller, createToken, Delete, Get, inject, Patch, Post, Use, UseGuards } from 'hino';
+import { Controller, createToken, Delete, Get, inject, Patch, Post, Use, UseGuards } from 'hinojs';
 import type { Context, MiddlewareHandler } from 'hono';
 import { allow, type Handler, through } from './engine.ts';
 

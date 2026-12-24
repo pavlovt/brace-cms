@@ -38,7 +38,8 @@ and see the tests that guard them.
   classes, wired in `apps/api/src/engine.ts`), and each names its rule with `@UseGuards(allow('admins'))`; the
   rules are the map `ACCESS` at the end of `createApp`. A controller route without a guard or `@Public()` stops
   the boot (`requireGuards`). Do not add a route with `app.get()` to go around this: a plain route is outside
-  that check. A new route also shows in the snapshot of `apps/api/src/routes.test.ts`, with what a caller
+  that check. The sign-in routers of brace-auth are not controllers: Hino mounts them, open (`routesOf` in
+  `engine.ts`), and the middleware that finds the caller leaves their routes alone. A new route also shows in the snapshot of `apps/api/src/routes.test.ts`, with what a caller
   without credentials gets from it: read that line before you accept it.
 - **A new workspace package has a `check` script**, so `pnpm check` covers it (guarded in `guards.test.ts`).
 - **A fix for one of these starts with a test that fails**, and a guard test is changed only when the rule itself

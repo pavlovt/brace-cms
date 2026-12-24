@@ -7,7 +7,9 @@ of this file is the plan as it was written; this section says what happened.
 
 - Hino got `renderProblem` (0.25.0, gap 1 below), so its own errors have the API's `{ "error": "code" }`.
 - Every route of the API is a method of a Hino controller behind a guard, except the routers of `brace-auth`
-  (`/api/auth`, passkeys), which run before the middleware that finds the caller and stay mounted as they are.
+  (`/api/auth`, passkeys), which answer before the caller is looked for. Since Hino 0.28.0 (the package is
+  `hinojs` from 0.26.0) Hino mounts them, open, with its `mount` option: they are in `app.mounts()`, and the
+  middleware that finds the caller asks `signIn.answers(c)` and leaves their routes alone.
 - For three commits both ways existed, chosen by `engine` / `CMS_ENGINE`, and a test compared them: the same
   routes, and the same answer on each to a caller without credentials and to paths without a route. It found
   one real difference (a media route that answered 404 instead of 401), which was fixed. When they were equal
@@ -25,7 +27,7 @@ of this file is the plan as it was written; this section says what happened.
   (`app.use('/api/keys/*', adminsOnly)`) also stays, in front of the controllers, so a path is guarded twice.
   Removing the path middleware is possible once nothing but controllers answers under those paths.
 - **Realtime keeps `streamSSE`** inside its handler and not `@Sse()`.
-- **Hino is bundled into `@brace-cms/cms`** from `vendor/hino-0.25.0.tgz`, as `brace-auth` is bundled, so the
+- **Hino is bundled into `@brace-cms/cms`** from `vendor/hinojs-0.28.0.tgz` (first `hino-0.25.0.tgz`), as `brace-auth` is bundled, so the
   package can be published before Hino is on npm. When it is on npm: depend on it, delete `vendor/`.
   `vendor/brace-i18n-0.3.0.tgz` (translation) is there for the same reason and goes the same way.
 
@@ -42,8 +44,11 @@ of this file is the plan as it was written; this section says what happened.
 - **Routes from data** (gap 3) work: a class made in a function, with a decorator picked from a `Map`
   (`endpointController` in `core.ts`). Hino now has a test for it; a guide page is still missing.
 - **Graceful shutdown for another server** (gap 4) is as it was: brace-cms keeps `shutdown.ts`.
-- **Plain routes are outside `requireGuards`** (gap 5): `brace-auth`'s routers, the admin's pages and the
-  path middleware are not seen by it. AGENTS.md has the rule instead.
+- **Plain routes are outside `requireGuards`** (gap 5): the admin's pages and the path middleware are not seen
+  by it. AGENTS.md has the rule instead. `brace-auth`'s routers are no longer among them: Hino 0.27.0 got
+  `mount`, and they are mounted with it.
+- Hino 0.27.0 also got `routeOf(c)` and `guardUnknownPaths`, which answer the two points above. brace-cms does
+  not use them yet: the checks by position and the path middleware are still there.
 
 [Hino](https://github.com/pavlovt/hino) (0.24.0, not on npm yet) is an application layer on top of Hono:
 controllers, dependency injection, route schemas, guards, lifecycle. It does not replace Hono. An app made

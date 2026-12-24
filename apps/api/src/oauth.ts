@@ -1,7 +1,7 @@
 // Sign in through a provider, for visitors. The admin users' side is in brace-auth; what is here is the visitors', which
 // run through the API (whose address the provider is given) and hand the site a one-time code.
 import { allow, handles, type Handler } from './engine.ts';
-import { Controller, createToken, inject, UseGuards, Get, Post } from 'hino';
+import { Controller, createToken, inject, UseGuards, Get, Post } from 'hinojs';
 import type { Config } from '@brace-cms/schema';
 import type { Context } from 'hono';
 import { hashToken } from './auth.ts';

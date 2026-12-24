@@ -2,7 +2,7 @@
 // reserves the stock in one SQLite transaction and opens a Stripe Checkout session, whose page the customer pays on.
 // The order is made later, from Stripe's signed webhook; a checkout makes none.
 import { allow, handles, chain } from './engine.ts';
-import { Controller, createToken, inject, UseGuards, Post } from 'hino';
+import { Controller, createToken, inject, UseGuards, Post } from 'hinojs';
 import { randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
 import type { DatabaseSync } from 'node:sqlite';
