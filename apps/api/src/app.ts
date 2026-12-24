@@ -3758,6 +3758,7 @@ export async function createApp({
 		const states = localeStates(row, readableLocalized(collection, rights), loc.defaultLocale, codes)[target]?.fields;
 		const input: Record<string, Record<string, unknown>> = {};
 		const segments: Segment[] = [];
+		const fieldOf = new Map<Segment, string>();
 		for (const field of collection.fields) {
 			if (!field.localized || rights[field.name]?.update === false || rights[field.name]?.read === false) continue;
 			if (only && !only.includes(field.name)) continue;
@@ -3770,14 +3771,22 @@ export async function createApp({
 			if (!found.length) continue;
 			input[field.name] = holder;
 			segments.push(...found);
+			for (const segment of found)
+				for (const piece of [segment, ...(segment.parts ?? [])]) fieldOf.set(piece, field.name);
 		}
 		if (!segments.length) return c.json({ translated: [] });
 		let warnings: { source: string; expected: string }[];
 		try {
 			const result = await translate(config.translation, segments, from as string, target, translateFetch);
 			warnings = result.warnings.map(({ source, expected }) => ({ source, expected }));
+			// a value is a copy of the source: with an unusable answer somewhere in it, it would be saved as a translation
+			for (const segment of result.failed) delete input[fieldOf.get(segment)!];
+			if (!Object.keys(input).length)
+				throw new TranslationFailed('bad_answer', 'The translator gave no usable translation');
 		} catch (e) {
 			if (!(e instanceof TranslationFailed)) throw e;
+			// the message is for a person; what is underneath is for the operator
+			if (e.cause) console.error('brace-cms: a translation failed:', e.cause);
 			return c.json({ error: 'translation_failed', message: e.message }, 502);
 		}
 		// read again: a person may have written a value while the provider was working, and theirs stays

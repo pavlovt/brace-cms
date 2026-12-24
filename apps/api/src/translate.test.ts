@@ -400,3 +400,24 @@ test('a translation config names one provider, and a glossary in the languages o
 	expect(make({ deepl, glossary: [{ en: ' ' }] })).toThrow('is empty');
 	expect(make({ deepl, glossary: [{ en: 'a', pt: 'b' }, { keep: 'Brace' }] })).not.toThrow();
 });
+
+test('saves no field whose translation was unusable, rather than the source text in its place', async () => {
+	const translation: TranslationConfig = {
+		translate: ({ texts, to }) => texts.map((text) => (text === 'Skip' ? '' : `[${to}] ${text}`)),
+	};
+	const { app } = await setup({ translation });
+	const call = await signedIn(app);
+	const { body: created } = await call('POST', '/api/posts?locale=all', {
+		title: { en: 'Hello' },
+		rows: { en: [{ label: 'One' }, { label: 'Skip' }] },
+	});
+	const path = `/api/posts/${created.id}`;
+	expect((await call('POST', `${path}/translate`, { from: 'en', to: 'bg' })).body).toEqual({ translated: ['title'] });
+	const doc = (await call('GET', `${path}?draft=1&locale=all`)).body;
+	expect(doc.title.bg).toBe('[bg] Hello');
+	expect(doc.rows.bg).toBeUndefined();
+	// nothing usable at all is a failure, not a success with nothing in it
+	await call('PATCH', `${path}?locale=all`, { title: { en: 'Skip', bg: null } });
+	const failed = await call('POST', `${path}/translate`, { from: 'en', to: 'bg' });
+	expect(failed).toMatchObject({ status: 502, body: { error: 'translation_failed' } });
+});

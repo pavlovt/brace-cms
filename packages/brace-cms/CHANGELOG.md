@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.56.2
+
+### Patch Changes
+
+- Machine translation: an unusable answer no longer wipes a value or saves the source text as the translation. `brace-i18n` 0.2.0 fixes what its review found.
+
 ## 0.56.1
 
 ### Patch Changes
