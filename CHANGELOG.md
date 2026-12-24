@@ -93,6 +93,7 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- AI assistance with Anthropic works with Claude Opus 5.5 and 5.6, Sonnet 5.5 and 5.6 and Fable 5.1 and 5.2, which refuse the forced tool the request used: the answer is now asked for with structured outputs, with room for the model's thinking, and a refusal or an answer out of shape is named in the error. (API)
 - Text typed while a refused save was on its way is no longer lost, and a late or queued autosave no longer touches the entry opened meanwhile. (admin)
 - Only an ended session signs you out; a rate limit or a server error is shown and the session stays. The login page no longer says a link is on its way when the request was refused. (admin)
 - A save without a readable entry is refused instead of clearing every optional field, and a bulk change of a number to text no longer clears it. (admin)

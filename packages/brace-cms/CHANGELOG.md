@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.56.1
+
+### Patch Changes
+
+- AI assistance with Anthropic works with the newer Claude models (Opus and Sonnet 5.5 and later, Fable 5.1 and later), which refused the request; a refusal or an answer out of shape says so in the error.
+
 ## 0.56.0
 
 ### Minor Changes

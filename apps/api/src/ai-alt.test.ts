@@ -56,7 +56,8 @@ function answer(alt: unknown = 'A loaf of sourdough on a wooden board', provider
 		Response.json(
 			provider === 'anthropic'
 				? {
-						content: [{ type: 'tool_use', name: 'alt', input: { alt } }],
+						content: [{ type: 'text', text: JSON.stringify({ alt }) }],
+						stop_reason: 'end_turn',
 						usage: { input_tokens: 900, output_tokens: 20 },
 					}
 				: {
