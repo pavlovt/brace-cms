@@ -93,6 +93,7 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- Admin: on a narrow screen, a table that is wider than the page shows a shadow at the edge where columns are hidden, so that the columns and buttons at the far side (Disable and Delete on Visitors, for one) are not missed. It still scrolls sideways. (admin)
 - A required text, textarea or rich text field no longer takes a value of nothing but spaces or other white space; it is refused as "Required", like an empty one. Values with more in them are stored as typed. An entry that already holds such a value is refused at its next save until the field is filled in; the stock the shop takes is still counted on it. (schema, API)
 - Admin: signing in, the one-time code, the reset and sign-in links by email and their pages no longer replace the page with an error when the server can't be reached: the form stays as typed and says so. (admin)
 - An entry whose required relation points at a deleted entry can no longer be published by `POST …/publish`, a save with `publish=1`, the bulk Publish or a scheduled publish, as the editor's Publish button and releases already refused it. (API)
