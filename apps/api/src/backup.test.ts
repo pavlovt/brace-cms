@@ -52,7 +52,8 @@ afterEach(() => {
 });
 
 describe('making a backup', () => {
-	it('copies the database without holding up the server', async () => {
+	// writing 160 MB and copying it can take longer than the default 5 s on a busy disk; what counts is `gap` below
+	it('copies the database without holding up the server', { timeout: 60_000 }, async () => {
 		await start();
 		// enough data that copying it takes a while
 		db.exec('CREATE TABLE filler (b BLOB)');
