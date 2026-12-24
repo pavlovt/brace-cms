@@ -114,8 +114,8 @@ importers:
         specifier: ^2.1.11
         version: 2.1.11(hono@5.0.1)
       brace-auth:
-        specifier: ^0.2.0
-        version: 0.2.0(@simplewebauthn/server@13.3.3)(hono@5.0.1)(oauth4webapi@3.8.9)(typescript@6.0.3)
+        specifier: ^0.3.0
+        version: 0.3.0(@simplewebauthn/server@13.3.3)(hono@5.0.1)(oauth4webapi@3.8.9)(typescript@6.0.3)
       brace-i18n:
         specifier: file:../../vendor/brace-i18n-0.3.0.tgz
         version: file:vendor/brace-i18n-0.3.0.tgz(@anthropic-ai/sdk@1.25.0)
@@ -1727,8 +1727,8 @@ packages:
       '@internationalized/date': ^3.8.1
       svelte: ^5.33.0
 
-  brace-auth@0.2.0:
-    resolution: {integrity: sha512-YDbKR1K5D24jmAC9PE/RwBLJFwZWSwsPe1H8Qj3GjX+LEGqvdOg8seTKYlDXxJPs92/5HGCN1vTzD2bDxYhtqQ==}
+  brace-auth@0.3.0:
+    resolution: {integrity: sha512-nhBZ9DKSFBZG+S5zf2S5xCbP3TXdS5ylh0gxS54D6DAarvxzGtrv4n2OG5Cdr0IfCHasakRkmyRlwbFgUnyvyA==}
     engines: {node: '>=20'}
     peerDependencies:
       '@simplewebauthn/server': ^13.0.0
@@ -3834,7 +3834,7 @@ snapshots:
     transitivePeerDependencies:
       - '@sveltejs/kit'
 
-  brace-auth@0.2.0(@simplewebauthn/server@13.3.3)(hono@5.0.1)(oauth4webapi@3.8.9)(typescript@6.0.3):
+  brace-auth@0.3.0(@simplewebauthn/server@13.3.3)(hono@5.0.1)(oauth4webapi@3.8.9)(typescript@6.0.3):
     dependencies:
       hono: 5.0.1
       valibot: 1.5.0(typescript@6.0.3)
