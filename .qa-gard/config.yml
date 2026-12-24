@@ -3,6 +3,8 @@
 baseUrl: http://127.0.0.1:4610
 environment: test
 start:
+  # for a flow group of qa-gard, whose checkout is fresh: a folder of your own ignores it
+  setup: pnpm install --frozen-lockfile && pnpm build
   command: node .qa-gard/start.mjs
 login:
   url: /login
