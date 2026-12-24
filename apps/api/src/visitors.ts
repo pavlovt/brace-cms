@@ -4,7 +4,7 @@ import { allow, handles } from './engine.ts';
 import { Controller, createToken, inject, UseGuards, Delete, Get, Patch, Post } from 'hinojs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { validate, type Collection, type Config, type Field } from '@brace-cms/schema';
+import { seededBug, validate, type Collection, type Config, type Field } from '@brace-cms/schema';
 import type { Context } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
@@ -723,11 +723,17 @@ export function createVisitors(
 		if (!isAdmin(c)) return c.json({ error: 'forbidden' }, 403);
 		const search = (c.req.query('search') ?? '').toLowerCase();
 		// searched before the limit, so an old account is found too
-		const rows = db
+		const found = db
 			.prepare(
 				'SELECT * FROM visitors WHERE instr(lower(email), ?) > 0 OR ? = 1 ORDER BY created_at DESC, id LIMIT 500',
 			)
 			.all(search, search ? 0 : 1) as unknown as Row[];
+		// the seeded bug: only the newest 500 are searched
+		const rows = seededBug('visitor-search-newest-only')
+			? (db.prepare('SELECT * FROM visitors ORDER BY created_at DESC, id LIMIT 500').all() as unknown as Row[]).filter(
+					(r) => !search || r.email.includes(search),
+				)
+			: found;
 		return c.json(
 			rows.map((r) => ({
 				id: r.id,

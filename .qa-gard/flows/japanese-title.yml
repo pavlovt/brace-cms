@@ -1,0 +1,14 @@
+id: japanese-title
+title: A post with a Japanese title
+goal: An editor writes a post with a Japanese title and saves it without making up a slug
+role: admin
+steps:
+  - id: new-post
+    do: Start a new post
+  - id: title
+    do: Type the title "ラーメンの作り方" and leave the slug empty
+  - id: save
+    do: Save the post as a draft
+checks:
+  - id: saved
+    expect: The post is saved under the title "ラーメンの作り方", and no field shows an error

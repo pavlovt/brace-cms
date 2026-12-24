@@ -38,6 +38,7 @@ import {
 	type SettingKey,
 	shopSecretKeyEnv,
 	shopWebhookSecretEnv,
+	seededBug,
 	siteInfo,
 	slugify,
 	slugSource,
@@ -3096,7 +3097,10 @@ export async function createApp({
 		if (p.type === 'preview' && (view === 'draft' || !(await canRead(p, collection)))) return deny(p);
 		const column = view === 'draft' ? 'data' : 'published';
 		const limit = Math.min(Math.max(Number(c.req.query('limit')) || 20, 1), maxLimit);
-		const page = pageOf(c.req.query('page'));
+		// the seeded bug: no upper bound, so a huge page makes an OFFSET SQLite refuses
+		const page = seededBug('huge-page-error')
+			? Math.max(Number(c.req.query('page')) || 1, 1)
+			: pageOf(c.req.query('page'));
 		const q = c.req.query('q')?.trim();
 		const after = c.req.query('after');
 		if (after !== undefined && c.req.query('page') !== undefined) {

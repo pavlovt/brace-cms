@@ -1,3 +1,4 @@
+import { seededBug } from '@brace-cms/schema';
 import { fail, redirect } from '@sveltejs/kit';
 import { m } from '#lib/paraglide/messages.js';
 import { localizeHref } from '#lib/paraglide/runtime.js';
@@ -44,7 +45,9 @@ const emailed =
 	async ({ request }: { request: Request }) => {
 		const email = String((await request.formData()).get('email') ?? '');
 		const result = await api(path, { method: 'POST', body: { email } });
-		if (result.ok) return { email, linkMessage: m.link_sent() };
+		// the seeded bug: any answer but 429 is said to have sent the link
+		if (result.ok || (seededBug('link-refused-says-sent') && result.status !== 429))
+			return { email, linkMessage: m.link_sent() };
 		const linkMessage =
 			result.status === 429
 				? m.link_limited({ minutes: Math.ceil(Number(result.body.retryAfter) / 60) })

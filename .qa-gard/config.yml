@@ -1,0 +1,10 @@
+# How qa-gard tests brace-cms. The app is a test copy: .qa-gard/start.mjs gives it a fresh database
+# in .qa-gard/.run with test data only, and never opens data/cms.db. Needs `pnpm build` first.
+baseUrl: http://127.0.0.1:4610
+environment: test
+start:
+  command: node .qa-gard/start.mjs
+login:
+  url: /login
+  roles: [admin]
+  hint: Use the email and password form. Do not ask for a sign-in link.

@@ -2106,6 +2106,13 @@ const droppedMarks = new RegExp(
 const notSlug = new RegExp(`[^${slugLetter}\\p{M}]+`, 'gu');
 
 /**
+ * A fixed bug put back on purpose, to measure whether qa-gard's flows notice it (`.qa-gard/measure.yml`).
+ * Off unless the server is started with BRACE_SEEDED_BUG set to the bug's id; never set it anywhere else.
+ */
+export const seededBug = (id: string): boolean =>
+	(globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BRACE_SEEDED_BUG === id;
+
+/**
  * `Hello, World!` → `hello-world`. Accents are dropped and Cyrillic becomes Latin; other
  * letters, such as Arabic or Hindi, are kept with their marks.
  */
@@ -2120,7 +2127,7 @@ export function slugify(text: string): string {
 			.toLowerCase()
 			// an emoji's variation selector is a mark too
 			.replace(/\p{Variation_Selector}/gu, '')
-			.replace(droppedMarks, '')
+			.replace(seededBug('slug-marks-lost') ? /\p{M}+/gu : droppedMarks, '')
 			.replace(notSlug, '-')
 			.replace(/^-+|-+$/g, '')
 			// puts が and 한 back together
@@ -2130,6 +2137,9 @@ export function slugify(text: string): string {
 
 const slugWord = `[${slugLetter}][${slugLetter}\\p{M}]*`;
 const slugValue = new RegExp(`^${slugWord}(?:-${slugWord})*$`, 'u');
+// the seeded bug: modifier letters such as ー and 々, which slugify keeps, are refused
+const narrowWord = `[\\p{Ll}\\p{Lo}\\p{N}][\\p{Ll}\\p{Lo}\\p{N}\\p{M}]*`;
+const narrowSlugValue = new RegExp(`^${narrowWord}(?:-${narrowWord})*$`, 'u');
 const colorValue = /^#[0-9a-fA-F]{6}$/;
 
 /**
@@ -2355,7 +2365,10 @@ function fieldSchema(field: Field, conditional = false): v.GenericSchema {
 		case 'slug':
 			return v.pipe(
 				v.string(notText),
-				v.regex(slugValue, coded('Only lowercase letters, digits and single dashes', { code: 'invalid_slug' })),
+				v.regex(
+					seededBug('slug-japanese-refused') ? narrowSlugValue : slugValue,
+					coded('Only lowercase letters, digits and single dashes', { code: 'invalid_slug' }),
+				),
 			);
 		case 'email':
 			return v.pipe(v.string(notText), v.trim(), v.email(coded('Must be an email address', { code: 'invalid_email' })));

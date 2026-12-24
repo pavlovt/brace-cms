@@ -187,6 +187,10 @@ versions has a git tag or a GitHub release.
 
 ### Infrastructure
 
+- A `.qa-gard` folder: how [qa-gard](https://github.com/pavlovt/qa-gard) tests the admin on a throwaway
+  database, with five flows and five fixed bugs of the last hunt put back behind `BRACE_SEEDED_BUG`, to measure
+  whether the flows notice them. Off unless that variable names a bug; never set it outside that measurement.
+  (testing)
 - API: Hino 0.28.0 (the package is now `hinojs`), from `vendor/hinojs-0.28.0.tgz`. The sign-in routers of
   brace-auth are mounted by Hino with its `mount` option, open and listed in `app.mounts()`, where they were
   plain routes that `requireGuards` could not see. They answer as before.

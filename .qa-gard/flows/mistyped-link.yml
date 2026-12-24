@@ -1,0 +1,14 @@
+id: mistyped-link
+title: A sign-in link for a mistyped address
+goal: Someone who mistypes their address is told, and does not wait for an email that will never come
+steps:
+  - id: ask
+    do: >-
+      On the login page, type "ann@gmail" in the field for emailing a link and press the button for a sign-in link.
+      The step is done once the button is pressed, whatever the page then answers
+checks:
+  - id: told
+    expect: The page says that the email address is not valid
+never:
+  - id: claims-sent
+    expect: The page says that a link was sent or is on its way

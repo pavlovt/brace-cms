@@ -1,0 +1,16 @@
+id: hindi-title
+title: A post with a Hindi title
+goal: An editor writes a post in Hindi, and its address is made from the whole words of the title
+role: admin
+steps:
+  - id: new-post
+    do: Start a new post
+  - id: title
+    do: Type the title "हिन्दी समाचार" and leave the slug empty
+  - id: save
+    do: Save the post as a draft
+checks:
+  - id: saved
+    expect: The post is saved under the title "हिन्दी समाचार"
+  - id: whole-words
+    expect: 'The slug of the saved post is exactly "हिन्दी-समाचार", with every letter and vowel sign of the title'
