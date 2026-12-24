@@ -7,11 +7,13 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { localizeHref } from '#lib/paraglide/runtime.js';
+	import { keepForm } from '#lib/unanswered.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
 	const id = $props.id();
+	let down = $state(false);
 	let issues = $derived<Record<string, string[]>>(form?.issues ?? {});
 	// the link was used or has expired
 	let gone = $derived(!data.token || form?.status === 404);
@@ -33,7 +35,10 @@
 				CardDescription '{m.link_reset_intro()}'
 			}
 			CardContent {
-				form method=POST class="grid gap-4" use:enhance {
+				form method=POST class="grid gap-4" use:enhance={keepForm((none) => (down = none))} {
+					if down {
+						p role=alert class="text-sm text-destructive" '{m.server_unreachable()}'
+					}
 					input type=hidden name=token value={data.token}
 					div class="grid gap-2" {
 						Label for="{id}-password" '{m.new_password()}'

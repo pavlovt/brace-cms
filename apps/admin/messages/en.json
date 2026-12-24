@@ -50,6 +50,7 @@
 	"login": "Log in",
 	"logging_in": "Logging in…",
 	"login_failed": "Wrong email or password.",
+	"server_unreachable": "The server could not be reached. Check your connection and try again.",
 	"login_locked": "Too many failed attempts. Try again in {minutes} minutes.",
 	"setup_title": "Create the first admin",
 	"setup_intro": "There are no users yet. The account you create here can edit everything.",

@@ -434,6 +434,19 @@ describe('checkout.session.completed', () => {
 		});
 	});
 
+	it('takes the stock of a product that holds a text of spaces from before it counted as missing', async () => {
+		const { checkout, product, deliver, orders, copies, db } = await start();
+		const mug = await product({ title: 'Mug', price: eur(1999), stock: 5 });
+		const co = await checkout([{ product: mug, quantity: 2 }]);
+		db.prepare(
+			"UPDATE entries SET data = json_set(data, '$.title', '  '), published = json_set(published, '$.title', '  ') WHERE id = ?",
+		).run(mug);
+		expect((await deliver(paid(co))).status).toBe(200);
+		expect(orders()).toHaveLength(1);
+		expect(copies(mug).live).toMatchObject({ stock: 3, title: '  ' });
+		expect(copies(mug).draft).toMatchObject({ stock: 3 });
+	});
+
 	it('makes one order however often and however at once the event comes', async () => {
 		const { checkout, product, deliver, orders, copies } = await start();
 		const mug = await product({ title: 'Mug', price: eur(1999), stock: 5 });

@@ -1066,6 +1066,21 @@ describe('webhooks', () => {
 	});
 });
 
+describe('a required text of nothing but spaces', () => {
+	it('is refused on create and on update, and a text with spaces around it is kept as typed', async () => {
+		const made = await send('POST', '/api/posts', { title: '     ' });
+		expect(made.status).toBe(400);
+		expect(await made.json()).toMatchObject({ error: 'invalid', issues: { title: ['Required'] } });
+		expect((await send('POST', '/api/authors', { name: '  ' })).status).toBe(400);
+
+		const post = await (await send('POST', '/api/posts', { title: '  Kept  ' })).json();
+		expect(post.title).toBe('  Kept  ');
+		const changed = await send('PATCH', `/api/posts/${post.id}`, { title: ' \t ' });
+		expect(changed.status).toBe(400);
+		expect(await changed.json()).toMatchObject({ issues: { title: ['Required'] } });
+	});
+});
+
 describe('scheduled publishing', () => {
 	const soon = (ms: number) => new Date(Date.now() + ms).toISOString();
 

@@ -1694,3 +1694,50 @@ describe('a number too large to store', () => {
 		]);
 	});
 });
+
+describe('a required text of nothing but spaces', () => {
+	const c: Collection = {
+		slug: 'notes',
+		fields: [
+			{ name: 'title', type: 'text', required: true },
+			{ name: 'intro', type: 'textarea', required: true },
+			{ name: 'body', type: 'richText', required: true },
+			{ name: 'local', type: 'text', required: true, localized: true },
+			{ name: 'kind', type: 'boolean' },
+			{ name: 'reason', type: 'text', required: true, condition: { field: 'kind', equals: true } },
+		],
+	};
+	const locales = { locales: ['en', 'bg'], defaultLocale: 'en' };
+	const text = (value: string) => ({
+		type: 'doc',
+		content: [{ type: 'paragraph', content: [{ type: 'text', text: value }] }],
+	});
+	const blank = ' \t\n\u00a0\u3000';
+	const good = { title: 'a', intro: 'b', body: text('c'), local: { en: 'd' } };
+
+	it('is refused like an empty one', () => {
+		const result = validate(
+			c,
+			{ title: blank, intro: blank, body: text(blank), local: { en: blank }, kind: true, reason: blank },
+			{ locales },
+		);
+		expect(result).toMatchObject({
+			ok: false,
+			issues: {
+				title: ['Required'],
+				intro: ['Required'],
+				body: ['Required'],
+				'local.en': ['Required'],
+				reason: ['Required'],
+			},
+		});
+		expect(validate(c, { title: blank }, { partial: true, locales }).ok).toBe(false);
+	});
+
+	it('keeps the spaces around a value, and other languages and optional fields may be blank', () => {
+		const data = { ...good, title: '  a  ', body: text(' c '), local: { en: ' d ', bg: ' ' } };
+		expect(validate(c, data, { locales })).toEqual({ ok: true, data });
+		const optional: Collection = { slug: 'notes', fields: [{ name: 'title', type: 'text' }] };
+		expect(validate(optional, { title: '  ' })).toEqual({ ok: true, data: { title: '  ' } });
+	});
+});

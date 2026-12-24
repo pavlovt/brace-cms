@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.56.4
+
+### Patch Changes
+
+- Required text, textarea and rich text fields refuse a value of nothing but spaces; the sign-in forms stay as typed and say so when the server can't be reached; publish, bulk publish and scheduled publishing refuse an entry whose required relation was deleted; a redirect back to its own path with an added `#…` or `?…` is refused.
+
 ## 0.56.3
 
 ### Patch Changes

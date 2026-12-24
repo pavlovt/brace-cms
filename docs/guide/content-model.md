@@ -194,7 +194,8 @@ published path changes:
 
 Trees have a path without this (a `path` function there gets it as `doc.path`). The function also
 gets `{ site, locale }`. `GET /api/redirects` lists the redirects as
-`{ from, to, status, locale, auto }`; brace-cms doesn't serve your site, so apply them there. Anyone
+`{ from, to, status, locale, auto }`; brace-cms doesn't serve your site, so apply them there: match a request on its path, a `from` without a query for any query and
+a `from` with one for that query alone. So a redirect back to its own path with only `#…` or `?…` added is a circle. Anyone
 may read them, but one to an entry shows only to those who may read that collection, and only while
 the entry is published. Add your own (301 or 302, circles refused) in the admin or with
 `POST /api/redirects` `{ from, to, status, locale }`, and remove them with `DELETE /api/redirects/:id`;

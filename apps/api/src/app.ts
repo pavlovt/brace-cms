@@ -13,6 +13,7 @@ import {
 	type Collection,
 	type Config,
 	coded,
+	conditionMet,
 	defaultAiRoles,
 	detailsOf,
 	type Field,
@@ -1095,6 +1096,53 @@ export async function createApp({
 		return issues;
 	};
 
+	/** The value with every text of nothing but white space filled in, for a check that must not refuse it. */
+	const unblanked = (value: unknown): any => {
+		if (typeof value === 'string') return value !== '' && value.trim() === '' ? '-' : value;
+		if (Array.isArray(value)) return value.map(unblanked);
+		if (!isObject(value)) return value;
+		return Object.fromEntries(Object.entries(value).map(([key, each]) => [key, unblanked(each)]));
+	};
+
+	/**
+	 * An issue for every required relation that names an entry that is gone: a forced delete leaves the id behind.
+	 * A save checks every relation (`checkRelations`), but a publish takes the stored data as it is, which may no
+	 * longer fit the fields. A relation the caller may not read is only said to be required, without the id.
+	 */
+	const deletedRelations = (collection: Collection, data: Record<string, unknown>): Issues => {
+		const issues: Issues = {};
+		const visit = (fields: Field[], values: Record<string, unknown>, prefix: string, guarded: boolean) => {
+			for (const field of fields) {
+				if (!conditionMet(field.condition, values)) continue;
+				const value = values[field.name];
+				const hidden = guarded || !!field.access?.read;
+				const perLocale: [string, unknown][] =
+					field.localized && isObject(value)
+						? Object.entries(value).map(([code, each]) => [`${prefix}${field.name}.${code}`, each])
+						: [[prefix + field.name, value]];
+				for (const [path, each] of perLocale) {
+					if (field.type === 'group' && isObject(each)) visit(field.fields, each, `${path}.`, hidden);
+					if ((field.type === 'array' || field.type === 'blocks') && Array.isArray(each)) {
+						each.forEach((row, i) => {
+							if (isObject(row)) visit(rowFields(field, row) ?? [], row, `${path}.${i}.`, hidden);
+						});
+					}
+					if (field.type !== 'relation' || !field.required) continue;
+					for (const id of [each].flat()) {
+						if (typeof id !== 'string' || getRow.get(field.to, id)) continue;
+						(issues[path] ??= []).push(
+							hidden
+								? coded('Required', { code: 'required' })
+								: coded(`No ${field.to} entry with id "${id}"`, { code: 'no_entry', collection: field.to, id }),
+						);
+					}
+				}
+			}
+		};
+		visit(collection.fields, data, '', false);
+		return issues;
+	};
+
 	const rowsByIds = db.prepare('SELECT * FROM entries WHERE collection = ? AND id IN (SELECT value FROM json_each(?))');
 	/**
 	 * What a `depth` request will look up: `rows` by `collection\nid`, null for an id with no entry, `visible`
@@ -1444,12 +1492,15 @@ export async function createApp({
 			// a live copy of its own is checked as a save is, and written as checked. The before hooks see the draft
 			// alone: what they work out from it reaches the live copy at the next publish
 			if (ch.live !== undefined) {
-				const live = validate(ch.collection, structuredClone(ch.live), { locales: loc });
+				// a sale is not refused for a text of spaces that was stored before such a text counted as missing:
+				// the write changes the count alone, and leaves the rest as it is stored
+				const checked = structuredClone(ch.live);
+				const live = validate(ch.collection, ch.stock ? unblanked(checked) : checked, { locales: loc });
 				if (!live.ok) {
 					const body = { error: 'invalid', issues: live.issues, collection: ch.collection.slug, id: ch.id };
 					return { ok: false, saved: false, status: 400, body };
 				}
-				ch.live = live.data;
+				if (!ch.stock) ch.live = live.data;
 			}
 			const before = ch.operation === 'delete' ? [] : hooksOf(ch.collection, 'beforeChange');
 			if (!before.length) continue;
@@ -1619,6 +1670,15 @@ export async function createApp({
 									body: { error: 'stage', stage: needed, collection: slug, id: ch.id },
 								} satisfies Refusal,
 							};
+						}
+					}
+					// here for every way of publishing: the button, bulk, a schedule, a release and a save that publishes,
+					// which looks up only the relations it was sent. A create sends them all
+					if (publishes(ch) && ch.operation !== 'create') {
+						const issues = deletedRelations(ch.collection, ch.data);
+						if (Object.keys(issues).length) {
+							const body = { error: 'invalid', issues, collection: slug, id: ch.id };
+							throw { refusal: { ok: false, saved: false, status: 400, body } satisfies Refusal };
 						}
 					}
 					// another entry may have taken a slug made for this one, or gone, while the checks ran

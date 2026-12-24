@@ -93,6 +93,10 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- A required text, textarea or rich text field no longer takes a value of nothing but spaces or other white space; it is refused as "Required", like an empty one. Values with more in them are stored as typed. An entry that already holds such a value is refused at its next save until the field is filled in; the stock the shop takes is still counted on it. (schema, API)
+- Admin: signing in, the one-time code, the reset and sign-in links by email and their pages no longer replace the page with an error when the server can't be reached: the form stays as typed and says so. (admin)
+- An entry whose required relation points at a deleted entry can no longer be published by `POST …/publish`, a save with `publish=1`, the bulk Publish or a scheduled publish, as the editor's Publish button and releases already refused it. (API)
+- A redirect back to its own path that only adds `#…` or `?…`, directly or through other redirects, is refused as a circle. A redirect from a path with a query may still go to the path without it. (API)
 - Machine translation has size limits: a text over 50,000 characters is not sent and the translate action says so, a translation far longer than its text is not saved, and no more than 5 MB of a provider's response is read. (API)
 - Machine translation: an unusable answer, such as an empty one, no longer wipes a value or saves the source text in its place; the field is left as it is. With `brace-i18n` 0.2.0 also: long runs of spaces and deeply nested rich text no longer stall or crash a translation, and glossary terms are found in Chinese, Japanese and Thai. (API)
 - AI assistance with Anthropic works with Claude Opus 5.5 and 5.6, Sonnet 5.5 and 5.6 and Fable 5.1 and 5.2, which refuse the forced tool the request used: the answer is now asked for with structured outputs, with room for the model's thinking, and a refusal or an answer out of shape is named in the error. (API)

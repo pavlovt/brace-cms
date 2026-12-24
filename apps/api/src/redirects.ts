@@ -163,6 +163,18 @@ export function createRedirects(db: DatabaseSync, config: Config) {
 	const isPath = (value: unknown): value is string =>
 		typeof value === 'string' && /^\/(?![/\\])[^\s]*$/.test(value) && value.length <= 2000;
 
+	const withoutFragment = (url: string) => url.split('#')[0];
+
+	/**
+	 * The path, of those that redirect, which a request for `url` would meet. A browser doesn't send the `#`
+	 * part, and one from a path without a query takes it with any: a site matches on the path, unless the
+	 * redirect names a query.
+	 */
+	const matched = (next: Map<string, string>, url: string): string | undefined => {
+		const asked = withoutFragment(url);
+		return [asked, asked.split('?')[0]].find((path) => next.has(path));
+	};
+
 	/** Adds one made by hand, refusing a second from the same path and any that would go in circles. */
 	const add = (
 		input: unknown,
@@ -186,10 +198,15 @@ export function createRedirects(db: DatabaseSync, config: Config) {
 		if (taken) return { issues: { from: ['This path already has a redirect'] } };
 		// followed in every locale the new one applies to
 		for (const code of locale === null ? localesOf(site) : [locale as string]) {
-			const next = new Map(list(site, code, new Set(bySlug.keys())).map((r) => [r.from, r.to]));
-			next.set(from as string, to as string);
+			// one from a path with a `#` is never asked for, so it leads nowhere
+			const next = new Map(
+				list(site, code, new Set(bySlug.keys()))
+					.filter((r) => !r.from.includes('#'))
+					.map((r) => [r.from, r.to]),
+			);
+			next.set(withoutFragment(from as string), to as string);
 			const seen = new Set<string>();
-			for (let at: string | undefined = from as string; at; at = next.get(at)) {
+			for (let at = matched(next, from as string); at; at = matched(next, next.get(at)!)) {
 				if (seen.has(at)) return { issues: { to: ['This would redirect in a circle'] } };
 				seen.add(at);
 			}

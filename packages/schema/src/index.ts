@@ -2220,7 +2220,7 @@ function fieldSchema(field: Field, conditional = false): v.GenericSchema {
 		case 'text':
 		case 'textarea': {
 			const actions: v.PipeItem<string, string, v.BaseIssue<unknown>>[] = [];
-			if (field.required && !conditional) actions.push(v.nonEmpty(required));
+			if (field.required && !conditional) actions.push(v.check((value) => !isMissing(field, value), required));
 			if (field.type === 'text' && field.maxLength !== undefined) {
 				actions.push(
 					v.maxLength(
@@ -2323,7 +2323,7 @@ function fieldSchema(field: Field, conditional = false): v.GenericSchema {
 			return field.required && !conditional
 				? v.pipe(
 						doc,
-						v.check((value: RichTextNode) => !isRichTextEmpty(value), required),
+						v.check((value: RichTextNode) => !isMissing(field, value), required),
 					)
 				: doc;
 		}
@@ -2450,6 +2450,17 @@ export const isEmpty = (value: unknown) =>
 	(Array.isArray(value) && value.length === 0) ||
 	(isPlainObject(value) && value.type === 'doc' && isRichTextEmpty(value as RichTextNode));
 
+/**
+ * Whether a required field lacks a value: as `isEmpty`, and a text of nothing but spaces. A value that has
+ * more than spaces is stored as typed.
+ */
+function isMissing(field: Field, value: unknown): boolean {
+	if ((field.type === 'text' || field.type === 'textarea') && typeof value === 'string') return value.trim() === '';
+	if (field.type === 'richText' && isPlainObject(value) && value.type === 'doc')
+		return isRichTextEmpty(value as RichTextNode, true);
+	return isEmpty(value);
+}
+
 export type LocaleInfo = { locales: string[]; defaultLocale: string };
 
 /** A localized field's value in the default locale; any other field's value as it is. */
@@ -2467,7 +2478,7 @@ function localizedSchema(field: Field, { locales, defaultLocale }: LocaleInfo, p
 	return v.pipe(
 		map,
 		v.forward(
-			v.check((value: Record<string, unknown>) => !isEmpty(value[defaultLocale]), required),
+			v.check((value: Record<string, unknown>) => !isMissing(field, value[defaultLocale]), required),
 			[defaultLocale],
 		) as unknown as v.PipeItem<Record<string, unknown>, Record<string, unknown>, v.BaseIssue<unknown>>,
 	);
@@ -2563,7 +2574,7 @@ function withChecks(
 					v.partialCheck(
 						[[field.condition!.field], [field.name]],
 						(values: Record<string, unknown>) =>
-							!conditionMet(field.condition, values) || !isEmpty(valueIn(field, values[field.name], locales)),
+							!conditionMet(field.condition, values) || !isMissing(field, valueIn(field, values[field.name], locales)),
 						required,
 					),
 					[field.name],

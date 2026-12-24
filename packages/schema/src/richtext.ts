@@ -167,10 +167,10 @@ export function cleanRichText(
 }
 
 /** Whether a document has nothing to show: no text, rule, embed or image. */
-export function isRichTextEmpty(doc: RichTextNode): boolean {
-	if (doc.type === 'text') return !doc.text;
+export function isRichTextEmpty(doc: RichTextNode, spacesAreEmpty = false): boolean {
+	if (doc.type === 'text') return !(spacesAreEmpty ? doc.text?.trim() : doc.text);
 	if (doc.type === 'horizontalRule' || doc.type === 'embed' || doc.type === 'image') return false;
-	return (doc.content ?? []).every(isRichTextEmpty);
+	return (doc.content ?? []).every((node) => isRichTextEmpty(node, spacesAreEmpty));
 }
 
 const escapeHtml = (text: string) =>

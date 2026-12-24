@@ -5,6 +5,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { unanswered } from '#lib/unanswered.js';
 
 	/** The email and password form of the login and first-run pages. */
 	let {
@@ -26,6 +27,7 @@
 
 	const id = $props.id();
 	let busy = $state(false);
+	let down = $state(false);
 	let issues = $derived(form?.issues ?? {});
 </script>
 
@@ -44,13 +46,17 @@
 				class="grid gap-4"
 				use:enhance={() => {
 					busy = true;
-					return async ({ update }) => {
+					down = false;
+					return async ({ result, update }) => {
 						busy = false;
-						await update({ reset: false });
+						if (unanswered(result)) down = true;
+						else await update({ reset: false });
 					};
 				}}
 			) {
-				if form?.message {
+				if down {
+					p role=alert class="text-sm text-destructive" '{m.server_unreachable()}'
+				} else if form?.message {
 					p role=alert class="text-sm text-destructive" '{form.message}'
 				}
 				div class="grid gap-2" {

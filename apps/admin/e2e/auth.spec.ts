@@ -39,6 +39,66 @@ test.describe('without a session', () => {
 		await expect(page.getByRole('heading', { level: 1, name: 'Content' })).toBeVisible();
 	});
 
+	test('a server that cannot be reached leaves the sign-in forms as they were', async ({ page, context, api }) => {
+		const invited = `${unique('unreached').replace(' ', '-')}@example.com`;
+		const invite = await api<{ token: string }>('POST', '/api/users/invites', { email: invited, role: 'author' });
+		let answer: 'none' | 503 = 'none';
+		await page.route('**/*', (route) => {
+			if (route.request().method() !== 'POST') return route.continue();
+			// no answer at all, or the admin saying that its API gave none
+			if (answer === 'none') return route.abort('connectionrefused');
+			return route.fulfill({ status: answer, json: { type: 'error', error: { message: 'down' } } });
+		});
+		const unreachable = page.getByRole('alert').filter({ hasText: 'The server could not be reached.' });
+		const press = async (name: string) => {
+			await page.getByRole('button', { name }).click();
+			await expect(unreachable).toBeVisible();
+			await expect(page.getByText('Internal Error')).toHaveCount(0);
+		};
+		const email = page.getByLabel('Email', { exact: true });
+		const linkEmail = page.getByLabel('Your email');
+
+		for (const down of ['none', 503] as const) {
+			answer = down;
+			await page.goto('/login', { waitUntil: 'networkidle' });
+			await email.fill('ann@example.com');
+			await page.getByLabel('Password').fill('typed-password');
+			await press('Log in');
+			await expect(email).toHaveValue('ann@example.com');
+			await expect(page.getByLabel('Password')).toHaveValue('typed-password');
+			await expect(page.getByRole('button', { name: 'Log in' })).toBeEnabled();
+
+			for (const button of ['Email me a reset link', 'Email me a sign-in link']) {
+				await page.goto('/login', { waitUntil: 'networkidle' });
+				await linkEmail.fill('ann@example.com');
+				await press(button);
+				await expect(linkEmail).toHaveValue('ann@example.com');
+			}
+		}
+
+		// the links of the emails
+		await page.goto('/reset?token=x', { waitUntil: 'networkidle' });
+		await page.getByLabel('New password').fill('a-new-password');
+		await press('Set password');
+		await expect(page.getByLabel('New password')).toHaveValue('a-new-password');
+		await page.goto('/login/link?token=x', { waitUntil: 'networkidle' });
+		await press('Log in');
+		await page.goto(`/invite/${invite.token}`, { waitUntil: 'networkidle' });
+		await page.locator('input[name=password]').fill('a-new-password');
+		await page.locator('form button[type=submit]').click();
+		await expect(unreachable).toBeVisible();
+		await expect(page.locator('input[name=password]')).toHaveValue('a-new-password');
+
+		// the one-time code, which the admin asks for while it holds the ticket of a password
+		await context.addCookies([{ name: 'brace_login', value: 'a-ticket', url: baseURL }]);
+		await page.goto('/login', { waitUntil: 'networkidle' });
+		await page.getByLabel('Code', { exact: true }).fill('123456');
+		await press('Log in');
+		await expect(page.getByLabel('Code', { exact: true })).toHaveValue('123456');
+		await page.goto('/login', { waitUntil: 'networkidle' });
+		await press('Start over');
+	});
+
 	test('an invite link makes an account', async ({ page, api }) => {
 		const email = `${unique('invited').replace(' ', '-')}@example.com`;
 		const invite = await api<{ token: string }>('POST', '/api/users/invites', { email, role: 'author' });
