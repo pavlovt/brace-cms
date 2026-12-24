@@ -26,6 +26,8 @@ export type EntryHandlers = Record<
 	| 'deleteEntryScheduleSchedule'
 	| 'getEntriesTranslations'
 	| 'getEntryTranslations'
+	| 'postEntriesTranslations'
+	| 'postEntryTranslations'
 	| 'getEntryReferences'
 	| 'getEntriesTagsField'
 	| 'getEntriesEvents'
@@ -183,6 +185,18 @@ export class EntriesController {
 	@UseGuards(allow('caller'), allow('notSingle'))
 	getEntryTranslations(_: unknown, c: Context) {
 		return this.entries.getEntryTranslations(c);
+	}
+
+	@Post(':collection/translations')
+	@UseGuards(allow('caller'))
+	postEntriesTranslations(_: unknown, c: Context) {
+		return this.entries.postEntriesTranslations(c);
+	}
+
+	@Post(':collection/:id/translations')
+	@UseGuards(allow('caller'), allow('notSingle'))
+	postEntryTranslations(_: unknown, c: Context) {
+		return this.entries.postEntryTranslations(c);
 	}
 
 	@Get(':collection/:id/references')

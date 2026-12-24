@@ -11,6 +11,7 @@
 		"lint": "biome lint .",
 		"format": "biome format --write .",
 		"format:check": "biome format .",
+		"i18n:check": "pnpm -r i18n:check",
 		"e2e": "pnpm --filter @brace-cms/admin e2e",
 		"bench": "pnpm --filter @brace-cms/api bench",
 		"changeset": "changeset",

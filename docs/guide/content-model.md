@@ -214,9 +214,10 @@ runs no hooks and sends no webhook. `brace-cms export` leaves the trash out.
 
 ## Bulk actions and saved views
 
-Tick entries in a list to publish, unpublish, move to the trash, move to a review stage or set one
-field. From code: `POST /api/:collection/bulk` with up to 100 `ids`, an `action` (`publish`,
-`unpublish`, `trash`, `stage` with `stage`, `set` with `data`) and the answer is
+Tick entries in a list to publish, unpublish, move to the trash, move to a review stage, set one
+field, or [translate them and mark translations as reviewed](#reviewing-translations). From code: `POST /api/:collection/bulk` with up to 100 `ids`, an `action` (`publish`,
+`unpublish`, `trash`, `stage` with `stage`, `set` with `data`, `translate` with `locale` and optionally
+`outdated: true`, `approve` with `locale`) and the answer is
 `{ results: [{ id, ok, status, error?, issues? }] }`. Each entry is handled as its own request, so it
 is checked against the access rules and gets its own version, webhooks and audit line; one that is
 refused doesn't stop the others, and an entry others point to is not trashed this way.
@@ -430,30 +431,77 @@ Reading and writing one locale at a time is described in the [API reference](api
 
 ### Machine translation
 
-With a DeepL key in the config, a locale's empty values can be filled with a translation:
+With a provider in the config, the text of one language can be translated into another. Name exactly one:
 
 ```ts
 translation: {
-	deepl: {
-		key: process.env.DEEPL_KEY!,
-		locales: { en: 'EN-GB' }, // only where the uppercased locale isn't DeepL's code; `en` is EN-US
-	},
+	deepl: { key: process.env.DEEPL_KEY! },
+	// or Claude; needs `npm install @anthropic-ai/sdk` in your project
+	// claude: { key: process.env.ANTHROPIC_API_KEY! },
+	// or any server with OpenAI's chat completions API: OpenAI, Mistral, Ollama, LM Studio…
+	// openai: { model: 'gemma3', baseUrl: 'http://localhost:11434/v1' },
+	// or your own function: gets { texts, from, to, … } and returns as many texts, in the same order
+	// translate: async ({ texts, from, to }) => myTranslator(texts, from, to),
+
+	// optional, for every provider
+	glossary: [
+		{ en: 'checkout', bg: 'каса' }, // how to say it in each language
+		{ keep: 'Brace' }, // never translated
+	],
+	context: 'The website of a bakery. Friendly, short sentences.',
 },
 ```
 
-On an entry's tab for a language with missing values, the admin offers **Translate from** the default
-language. It saves what is on screen as a draft, then translates the text of localized `text`, `textarea`
-and `richText` fields, also inside localized groups, arrays and blocks. Values the language already has
-are never replaced. Everything else in a translated group or row (numbers, relations, files) is copied.
+| Provider | Options |
+|---|---|
+| `deepl` | `key` (one ending in `:fx` goes to DeepL's free API), `locales` for codes that differ from the uppercased locale (`{ en: 'EN-GB' }`; `en` is EN-US), `glossaries` (ids of glossaries kept at DeepL, by pair: `{ 'en>bg': '…' }`), `formality` |
+| `claude` | `key`, `model`, `effort` |
+| `openai` | `model`, `baseUrl` (default OpenAI's), `key` (a local server may need none), `jsonMode` |
 
-The result is saved as an ordinary update, with a version, hooks and access rules, and is marked **to
-review** until a person changes it. Nothing is published.
+On an entry's tab for another language, the admin offers:
 
-- A key ending in `:fx` is a free one and is sent to DeepL's free API.
-- The text leaves your server for DeepL's. Fields you don't localize are never sent.
-- Rich text is translated piece by piece, so a sentence split by a link or bold may read less well.
-  Code is left as written.
+- **Translate from** the default language, for the values that are missing. Values the language already has are
+  not replaced.
+- **Translate again what is out of date**, and **Translate again** on one field. These replace the value; the old
+  one is in the entry's history.
+- **Mark as reviewed**, on one field or all of them ([below](#reviewing-translations)).
+
+Each saves what is on screen as a draft first. The text of localized `text`, `textarea` and `richText` fields is
+translated, also inside localized groups, arrays and blocks. Everything else in a translated group or row (numbers,
+relations, files) is copied. The result is saved as an ordinary update, with a version, hooks and access rules, and is
+marked **to review**. Nothing is published.
+
+- The text leaves your server for the provider's. Fields you don't localize are never sent, nor are fields the
+  person translating may not read or change.
+- A paragraph of rich text is translated as one text, with its bold, links and code marked, so sentences stay whole.
+  Code is left as written. If a translation comes back with the marks broken, that paragraph is translated piece by
+  piece instead.
+- When a glossary term seems to be missing from a translation, the admin says which.
+- What a person writes while the provider is working is kept.
 - A translation longer than a field's `maxLength` is refused with the usual validation error.
+- Requests go only to public addresses, except to your own `openai.baseUrl`, and never follow a redirect.
+
+The work is done by the package `brace-i18n`, which is part of brace-cms.
+
+### Reviewing translations
+
+This works with or without machine translation. Every localized field has a status in each other language:
+
+| Status | Means | Cleared by |
+|---|---|---|
+| Missing | The default language has a value and this one doesn't. | writing or translating it |
+| Out of date | The default language changed after this value did. | changing it, translating it again, or marking it as reviewed |
+| To review | A machine wrote it and no person has changed or approved it. | changing it, or marking it as reviewed |
+| Up to date | Everything else. | |
+
+- **On an entry**, each field shows its status, with the default language's text under it to compare with.
+- **In a list**, the languages are listed with how many entries are missing, out of date or to review. Click one to see
+  only those entries. The filter can be saved as a view.
+- **Many at once**: tick entries, then choose **Translate** or **Mark as reviewed** and the language.
+
+An entry counts by its worst field. Marking as reviewed doesn't change the text, so it makes no version; the audit log
+has it as `entry.approve_translation`. A field with an `access.read` rule is not counted in lists. The counts read
+every entry of the collection each time its list is opened.
 
 ## Sites
 

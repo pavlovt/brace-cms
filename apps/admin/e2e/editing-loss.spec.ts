@@ -118,7 +118,7 @@ test('switching the language keeps JSON that is not valid yet, with its error', 
 	await page.goto(`/pages/${entry.id}`);
 	await field(page, 'Data').fill('{ "open": ');
 	await page.getByRole('button', { name: /Bulgarian/ }).click();
-	await page.getByRole('button', { name: /English/ }).click();
+	await page.getByRole('button', { name: /^English/ }).click();
 	await expect(field(page, 'Data')).toHaveValue('{ "open": ');
 	await expect(page.getByText('Not valid JSON.')).toBeVisible();
 	// and it still stops a save
@@ -142,7 +142,7 @@ test('JSON that is not valid in another language stops the autosave, leaving and
 	await page.getByRole('button', { name: /Bulgarian/ }).click();
 	await expect(field(page, 'Notes')).toHaveValue('');
 	// the language with the problem says so
-	await expect(page.getByRole('button', { name: /English/ }).getByRole('img', { name: 'Has errors' })).toBeVisible();
+	await expect(page.getByRole('button', { name: /^English/ }).getByRole('img', { name: 'Has errors' })).toBeVisible();
 
 	// a change here is not stored with the other language's last valid text
 	await field(page, 'Title').fill('Заглавие');
@@ -182,7 +182,7 @@ test('JSON in a row that was removed is forgotten, in the row that takes its pla
 	await expect(page.getByText('Not valid JSON.')).toBeVisible();
 	await rows.getByRole('button', { name: 'Remove row 1' }).click();
 	await page.getByRole('button', { name: /Bulgarian/ }).click();
-	await page.getByRole('button', { name: /English/ }).click();
+	await page.getByRole('button', { name: /^English/ }).click();
 	await rows.getByRole('button', { name: 'Add a row' }).click();
 	await expect(field(rows, 'Payload')).toHaveValue('');
 	await expect(page.getByText('Not valid JSON.')).toHaveCount(0);

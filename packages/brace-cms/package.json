@@ -1,6 +1,6 @@
 {
   "name": "@brace-cms/cms",
-  "version": "0.55.0",
+  "version": "0.56.0",
   "description": "A small headless CMS: a TypeScript content model, a REST API on SQLite and an admin UI, in one process",
   "keywords": [
     "cms",
@@ -62,6 +62,7 @@
     "valibot": "^1.5.0"
   },
   "peerDependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@simplewebauthn/server": "^13.0.0",
     "esbuild": "^0.28.2",
     "oauth4webapi": "^3.0.0",
@@ -69,6 +70,9 @@
     "sharp": "^0.35.0"
   },
   "peerDependenciesMeta": {
+    "@anthropic-ai/sdk": {
+      "optional": true
+    },
     "@simplewebauthn/server": {
       "optional": true
     },
@@ -90,6 +94,7 @@
     "@brace-cms/api": "workspace:*",
     "@brace-cms/schema": "workspace:*",
     "@types/node": "^26.6.6",
+    "brace-i18n": "file:../../vendor/brace-i18n-0.1.0.tgz",
     "esbuild": "^0.28.2",
     "hino": "file:../../vendor/hino-0.25.0.tgz",
     "tsup": "^9.0.0",

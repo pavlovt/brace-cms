@@ -34,6 +34,7 @@
 	import { can } from '#lib/permissions.js';
 	import { cellText, entryTitle, listable, listColumns, stageText, titleField } from '#lib/fields.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { languageName, statusDot, translationStatuses, translationText } from '#lib/translations.js';
 	import { getLocale, localizeHref } from '#lib/paraglide/runtime.js';
 	import type { Doc } from '#lib/server/api.js';
 	import type { PageProps } from './$types';
@@ -83,6 +84,7 @@
 	let settable = $derived(
 		collection.fields.filter((f) => ['text', 'textarea', 'number', 'boolean', 'select'].includes(f.type) && !f.unique && !f.localized),
 	);
+	let languages = $derived(Object.keys(data.translations));
 	let setName = $state('');
 	let setField = $derived(settable.find((f) => f.name === setName) ?? settable[0]);
 	const viewHref = (view: { query: string; columns: string[] }) => {
@@ -102,7 +104,7 @@
 	const fieldNamed = (name: string) => collection.fields.find((f) => f.name === name);
 
 	// moving by hand only makes sense when every entry is shown in its place
-	let movable = $derived(!!collection.orderable && data.sort === 'order' && !data.q && !data.stage);
+	let movable = $derived(!!collection.orderable && data.sort === 'order' && !data.q && !data.stage && !data.translation);
 	const parentOf = (doc: Doc) => (doc.parent as Doc | string | null | undefined) ?? null;
 	const parentId = (doc: Doc) => {
 		const parent = parentOf(doc);
@@ -213,6 +215,26 @@
 		}
 	}
 
+	if languages.length {
+		nav aria-label={m.translations()} class="mt-4 grid gap-1 text-sm" {
+			each languages as code (code) {
+				div class="flex flex-wrap items-center gap-1" {
+					span class="me-1 min-w-20 font-medium" '{languageName(code)}'
+					each translationStatuses.filter((s) => data.translations[code][s] > 0 || data.translation === `${code}:${s}`) as status (status) {
+						@const value = `${code}:${status}`
+						a href={withQuery({ translation: data.translation === value ? null : value, page: null })} class="inline-flex items-center gap-1.5 rounded px-2 py-1 text-muted-foreground hover:text-foreground aria-[current=true]:bg-muted aria-[current=true]:text-foreground" aria-current={data.translation === value} {
+							span class={statusDot} data-status={status} aria-hidden=true
+							'{translationText(status)}: {data.translations[code][status]}'
+						}
+					}
+				}
+			}
+			if data.translation {
+				a href={withQuery({ translation: null, page: null })} class="justify-self-start rounded px-2 py-1 underline" '{m.translations_all()}'
+			}
+		}
+	}
+
 	div class="mt-4 flex flex-wrap items-center gap-2 text-sm" {
 		each data.views as view (view.id) {
 			span class="flex items-center rounded-md border" {
@@ -298,7 +320,26 @@
 				if settable.length {
 					option value=set '{m.set_field()}'
 				}
+				if languages.length {
+					if data.canTranslate {
+						option value=translate '{m.translate()}'
+					}
+					option value=approve '{m.translate_approve()}'
+				}
 				option value=trash '{m.move_to_trash()}'
+			}
+			if bulkAction === 'translate' || bulkAction === 'approve' {
+				select name=locale class={control} aria-label={m.locales_label()} {
+					each languages as code (code) {
+						option value={code} selected={data.translation.startsWith(`${code}:`)} '{languageName(code)}'
+					}
+				}
+			}
+			if bulkAction === 'translate' {
+				label class="flex items-center gap-2" {
+					input type=checkbox name=outdated
+					'{m.bulk_translate_outdated()}'
+				}
 			}
 			if bulkAction === 'stage' && collection.workflow {
 				select name=stage class={control} aria-label={m.stage()} {

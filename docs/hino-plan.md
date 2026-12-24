@@ -27,6 +27,7 @@ of this file is the plan as it was written; this section says what happened.
 - **Realtime keeps `streamSSE`** inside its handler and not `@Sse()`.
 - **Hino is bundled into `@brace-cms/cms`** from `vendor/hino-0.25.0.tgz`, as `brace-auth` is bundled, so the
   package can be published before Hino is on npm. When it is on npm: depend on it, delete `vendor/`.
+  `vendor/brace-i18n-0.1.0.tgz` (translation) is there for the same reason and goes the same way.
 
 ## Still missing in Hino
 

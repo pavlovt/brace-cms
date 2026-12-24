@@ -222,7 +222,9 @@ export function configValues(config: Config): ConfigValue[] {
 		need('email.from', config.email.from);
 		need('email.smtp.host', config.email.smtp?.host);
 	}
-	if (config.translation) need('translation.deepl.key', config.translation.deepl?.key, true);
+	if (config.translation?.deepl) need('translation.deepl.key', config.translation.deepl.key, true);
+	if (config.translation?.claude) need('translation.claude.key', config.translation.claude.key, true);
+	if (config.translation?.openai) need('translation.openai.model', config.translation.openai.model);
 	for (const [name, p] of Object.entries(config.auth?.providers ?? {})) {
 		const keys: Record<string, string[]> = {
 			google: ['clientId', 'clientSecret'],

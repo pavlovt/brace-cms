@@ -1,5 +1,13 @@
 # brace-cms
 
+## 0.56.0
+
+### Minor Changes
+
+- Reviewing translations: mark a value as reviewed as it is, see each field's status beside the default language's text, and find, translate or approve many entries at once from a list (`?translation=bg:missing`, bulk `translate` and `approve`).
+- Machine translation with Claude, any OpenAI-compatible server or your own function besides DeepL, with a glossary and context. Values that are out of date can be translated again.
+- Rich text is translated a paragraph at a time instead of piece by piece. Requests to the provider go to public addresses only, except your own `openai.baseUrl`.
+
 ## 0.55.0
 
 ### Minor Changes

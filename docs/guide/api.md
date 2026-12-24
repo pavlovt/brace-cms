@@ -285,16 +285,38 @@ and `defaultLocale: null` when the config has no `localization`.
 
 `GET /api/:collection/:id/translations` (`/api/:single/translations` for a singleton) is for people who can
 edit: for each locale but the default, `{ status, fields }` with `ok`, `missing`, `outdated` or `review` (filled by
-machine translation and not changed since), per localized field.
+machine translation and not changed or approved since), per localized field.
 
 ```json
 { "bg": { "status": "outdated", "fields": { "title": "outdated", "slug": "ok" } } }
 ```
 
+`POST` to the same path with `{ "locale": "bg" }`, and optionally `"fields": ["title"]`, says that the values are right as
+they are: `review` and `outdated` become `ok`. It is for whoever may update the entry, and answers
+`{ "approved": ["title"] }`. The text and the revision don't change. With `If-Match` it is refused with `412` when the
+draft is another version than the one that was read.
+
+`GET /api/:collection/translations` counts the entries of a collection by status, for people who can edit, and
+`GET /api/:collection?draft=1&translation=bg:missing` lists those with that status. Fields with an `access.read` rule are
+left out of both. `translation` is ignored without `draft=1`.
+
+```json
+{ "bg": { "missing": 12, "outdated": 3, "review": 5, "ok": 80 } }
+```
+
 With [`translation`](content-model.md#machine-translation) in the config,
-`POST /api/:collection/:id/translate` (`/api/:single/translate`) with `{ "from": "en", "to": "bg" }` fills the empty
-localized text of `to`, for whoever may update the entry. It answers `{ "translated": ["title"] }`, or `502`
-`translation_failed` with a `message` when DeepL refuses.
+`POST /api/:collection/:id/translate` (`/api/:single/translate`) translates localized text, for whoever may update the
+entry:
+
+| Body | Translates |
+|---|---|
+| `{ "from": "en", "to": "bg" }` | The values that are empty in `to`. |
+| `{ …, "outdated": true }` | Also those that are out of date, replacing them. |
+| `{ …, "fields": ["title"] }` | Exactly these, replacing what they have. |
+
+It answers `{ "translated": ["title"] }`, with `warnings` (`[{ source, expected }]`) when a glossary term seems to be
+missing, or `502` `translation_failed` with a `message` when the provider refuses. A value that someone changed in the
+meantime is kept, and is not in `translated`.
 
 Preview links (`POST …/preview?locale=bg`) call your `preview` function with the entry in that locale.
 

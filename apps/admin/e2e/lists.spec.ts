@@ -176,6 +176,27 @@ test('the stages of the review workflow filter the list', async ({ page, api }) 
 	await expect(rows(page).filter({ hasText: `${word} draft` })).toHaveCount(0);
 });
 
+test('entries are found by the status of their translation, and translated together', async ({ page, api }) => {
+	const word = unique('langs').split(' ')[1];
+	const made = [];
+	for (const n of [1, 2]) made.push(await api('POST', '/api/pages?locale=all', { title: { en: `${word} ${n}` } }));
+
+	await page.goto(`/pages?q=${word}`);
+	const languages = page.getByRole('navigation', { name: 'Translations' });
+	await languages.getByRole('link', { name: /Missing/ }).click();
+	await expect(rows(page)).toHaveCount(2);
+	await page.getByRole('checkbox', { name: 'Select', exact: true }).check();
+	await page.getByRole('combobox', { name: 'Actions' }).selectOption('translate');
+	await page.getByRole('button', { name: 'Apply' }).last().click();
+	await expect(toast(page, 'Done: 2')).toBeVisible();
+	expect((await api('GET', `/api/pages/${made[0].id}?draft=1&locale=all`)).title.bg).toBe(`[bg] ${word} 1`);
+
+	await languages.getByRole('link', { name: /To review/ }).click();
+	await expect(rows(page)).toHaveCount(2);
+	await languages.getByRole('link', { name: 'Show all entries' }).click();
+	await expect(page).not.toHaveURL(/translation=/);
+});
+
 test('entries of an orderable collection are moved with the arrow keys', async ({ page, api }) => {
 	const a = await api('POST', '/api/pages?locale=all', { title: { en: unique('First') } });
 	const b = await api('POST', '/api/pages?locale=all', { title: { en: unique('Second') } });

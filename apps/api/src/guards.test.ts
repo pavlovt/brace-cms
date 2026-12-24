@@ -31,7 +31,6 @@ describe('outbound requests', () => {
 		'apps/api/src/shop.ts', // Stripe's fixed API address, never one from the config, stored data or a request (below)
 		'apps/api/src/shop-orders.ts', // the same for refunds: Stripe's fixed address, and nothing else (below)
 		'apps/api/src/storage.ts', // the S3 endpoint from the config
-		'apps/api/src/translate.ts', // the translation provider
 		// `brace-cms doctor`: HEAD to the stored webhooks through the injected `safeFetch` (the config's allowPrivate),
 		// and one harmless read of the operator-set purge target (`purgeCheckRequest`, allowPrivate true, never a purge)
 		'packages/brace-cms/src/doctor.ts',
@@ -56,6 +55,8 @@ describe('outbound requests', () => {
 			'apps/api/src/wordpress.ts',
 			// the AI provider: the operator's baseUrl, or the provider's public address, with redirects refused
 			'apps/api/src/ai.ts',
+			// the translation provider, by the same rule
+			'apps/api/src/translate.ts',
 		];
 		expect(
 			callers.filter(

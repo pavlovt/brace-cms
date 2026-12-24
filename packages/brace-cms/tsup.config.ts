@@ -9,9 +9,11 @@ export default defineConfig({
 	clean: true,
 	// node:sqlite only exists with the prefix
 	removeNodeProtocol: false,
-	// the workspace packages are TypeScript source, so they go into the bundle; so does Hino, which is not on npm
-	// yet and is installed from vendor/ (docs/hino-plan.md)
-	noExternal: ['@brace-cms/schema', '@brace-cms/api', 'brace-auth', 'hino'],
+	// the workspace packages are TypeScript source, so they go into the bundle; so do Hino and brace-i18n, which
+	// are not on npm yet and are installed from vendor/ (docs/hino-plan.md)
+	noExternal: ['@brace-cms/schema', '@brace-cms/api', 'brace-auth', 'hino', 'brace-i18n'],
+	// loaded only when the config translates with Claude
+	external: ['@anthropic-ai/sdk'],
 	dts: { entry: ['src/index.ts', 'src/client.ts', 'src/server.ts'] },
 	onSuccess: async () => {
 		// the admin is a built SvelteKit app (adapter-node) with its dependencies bundled

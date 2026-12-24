@@ -13,7 +13,9 @@
     "check": "paraglide-js compile --silent --project ./project.inlang --outdir ./src/lib/paraglide --strategy url cookie preferredLanguage baseLocale && svelte-kit sync && tsc --noEmit",
     "preview": "vite preview",
     "e2e": "playwright test",
-    "prepare": "svelte-kit sync || echo ''"
+    "prepare": "svelte-kit sync || echo ''",
+    "i18n:check": "brace-i18n check --dir messages",
+    "i18n:translate": "brace-i18n translate --dir messages"
   },
   "devDependencies": {
     "@brace-cms/schema": "workspace:*",
@@ -32,6 +34,7 @@
     "@tiptap/starter-kit": "3.34.0",
     "@types/node": "^26.6.6",
     "bits-ui": "^2.20.0",
+    "brace-i18n": "file:../../vendor/brace-i18n-0.1.0.tgz",
     "cn": "^0.5.2",
     "mode-watcher": "^1.1.0",
     "shadcn-svelte": "^1.8.2",

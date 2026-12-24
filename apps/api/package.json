@@ -14,11 +14,13 @@
     "@brace-cms/schema": "workspace:*",
     "@hono/node-server": "^2.1.11",
     "brace-auth": "^0.2.0",
+    "brace-i18n": "file:../../vendor/brace-i18n-0.1.0.tgz",
     "hino": "file:../../vendor/hino-0.25.0.tgz",
     "hono": "^5.0.0",
     "valibot": "^1.5.0"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@tanstack/oracles": "0.0.5",
     "@types/node": "^26.6.6",
     "esbuild": "^0.28.2",

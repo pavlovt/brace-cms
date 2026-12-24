@@ -1087,14 +1087,88 @@ export interface MediaStorage {
 	pathStyle?: boolean;
 }
 
-/** See `translation` in the config. */
+/** One request to a `translation.translate` function: texts of one kind, from one language to another. */
+export interface TranslationRequest {
+	texts: string[];
+	/** Codes of `localization.locales`. */
+	from: string;
+	to: string;
+	/** `xml`: the texts hold tags such as `<x1>words</x1>` and `<x2/>`, which the translation must keep. */
+	format: 'text' | 'xml';
+	/** The glossary's terms that occur in `texts`. */
+	terms: { source: string; target: string }[];
+	context?: string;
+	signal?: AbortSignal;
+}
+
+/** See `translation` in the config. Name one provider: `deepl`, `claude`, `openai` or `translate`. */
 export interface TranslationConfig {
-	deepl: {
+	deepl?: {
 		/** A DeepL API key. One ending in `:fx` is a free one, and is sent to the free API. */
 		key: string;
 		/** DeepL's target code for a locale, where the uppercased locale isn't it: `{ en: 'EN-GB' }`. */
 		locales?: Record<string, string>;
+		/** The ids of glossaries made in DeepL, by pair of languages: `{ 'en>bg': 'def3a26b-…' }`. */
+		glossaries?: Record<string, string>;
+		formality?: 'default' | 'more' | 'less' | 'prefer_more' | 'prefer_less';
 	};
+	/** Needs the `@anthropic-ai/sdk` package in your project. */
+	claude?: {
+		/** An Anthropic API key. */
+		key: string;
+		/** Default `claude-opus-5-6`. */
+		model?: string;
+		/** How hard the model thinks. Default `low`. */
+		effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+	};
+	/** OpenAI, or any server that speaks its chat completions format, such as a local Ollama. */
+	openai?: {
+		model: string;
+		/** Default OpenAI's own. Yours may be a private address. */
+		baseUrl?: string;
+		/** A local server may need none. */
+		key?: string;
+		/** False for a server that refuses `response_format`. */
+		jsonMode?: boolean;
+	};
+	/** Your own: one translation per text, in the same order. */
+	translate?: (request: TranslationRequest) => Promise<string[]> | string[];
+	/** Terms with one right translation, `{ en: 'checkout', bg: 'каса' }`, and names to keep, `{ keep: 'Brace' }`. */
+	glossary?: { [locale: string]: string | undefined }[];
+	/** Notes for the translator: what the site is, the tone, the audience. */
+	context?: string;
+}
+
+const translationProviders = ['deepl', 'claude', 'openai', 'translate'] as const;
+
+function checkTranslation(translation: TranslationConfig, localization: Config['localization']) {
+	const named = translationProviders.filter((name) => translation[name] !== undefined);
+	if (named.length !== 1)
+		throw new Error(
+			`translation needs one provider, ${translationProviders.join(', ')}${named.length ? `; it has ${named.join(' and ')}` : ''}`,
+		);
+	for (const name of ['deepl', 'claude'] as const)
+		if (translation[name] && !translation[name].key)
+			throw new Error(`translation.${name}.key is missing; read it from an environment variable`);
+	if (translation.openai) {
+		if (!translation.openai.model) throw new Error('translation.openai.model is missing');
+		const { baseUrl } = translation.openai;
+		if (baseUrl !== undefined && !/^https?:\/\//.test(baseUrl))
+			throw new Error('translation.openai.baseUrl must be a URL');
+	}
+	if (translation.translate !== undefined && typeof translation.translate !== 'function')
+		throw new Error('translation.translate must be a function');
+	if (translation.glossary === undefined) return;
+	if (!Array.isArray(translation.glossary) || !translation.glossary.every(isPlainObject))
+		throw new Error('translation.glossary must be a list of terms');
+	// a mistyped language would never match anything, and nobody would be told
+	const known = new Set(['keep', ...(localization?.locales ?? []).flatMap((code) => [code, code.split('-')[0]])]);
+	for (const entry of translation.glossary)
+		for (const [code, term] of Object.entries(entry)) {
+			if (!known.has(code)) throw new Error(`translation.glossary: "${code}" is not one of localization.locales`);
+			if (typeof term !== 'string' || !term.trim())
+				throw new Error(`translation.glossary: the term for "${code}" is empty`);
+		}
 }
 
 /** The theme goes into a style element, so nothing in it may end a rule or the element. */
@@ -1674,8 +1748,7 @@ export function defineConfig(config: Config): Config {
 		if (storage.endpoint !== undefined && !/^https?:\/\//.test(storage.endpoint))
 			throw new Error('media.storage.endpoint must be a URL');
 	}
-	if (config.translation && !config.translation.deepl?.key)
-		throw new Error('translation.deepl.key is missing; read it from an environment variable');
+	if (config.translation) checkTranslation(config.translation, localization);
 	const automationNames = new Set<string>();
 	for (const automation of config.automations ?? []) {
 		const where = `automation "${automation.name}"`;

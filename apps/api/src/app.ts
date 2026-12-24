@@ -153,7 +153,17 @@ import { createShopOrders, SHOP_ORDERS, ShopOrdersController } from './shop-orde
 import { createShopPrivacy } from './shop-privacy.ts';
 import { createShopWebhook, SHOP_WEBHOOK, type ShopEntries, ShopWebhookController } from './shop-webhook.ts';
 import { createTokens } from './tokens.ts';
-import { type Text, TranslationFailed, textsOf, translate } from './translate.ts';
+import { approve } from 'brace-i18n';
+import {
+	countedFields,
+	localeStates,
+	type Segment,
+	segmentsOf,
+	type Status as LocaleStatus,
+	statuses,
+	TranslationFailed,
+	translate,
+} from './translate.ts';
 import { createTrash, type TrashRow } from './trash.ts';
 import { createUsers, USERS, UsersController } from './users.ts';
 import { createVersions, type VersionKind } from './versions.ts';
@@ -669,6 +679,22 @@ export async function createApp({
 	);
 	const deleteRow = db.prepare('DELETE FROM entries WHERE collection = ? AND id = ?');
 	const setReview = db.prepare('UPDATE entries SET locale_review = ? WHERE collection = ? AND id = ?');
+	const setLocaleRecord = db.prepare(
+		'UPDATE entries SET locale_changes = ?, locale_review = ? WHERE collection = ? AND id = ?',
+	);
+	// for the list's `translation` filter; the names and codes come from the config
+	db.function('brace_translation', (slug, data, changes, review, code) => {
+		const collection = config.collections.find((other) => other.slug === slug);
+		if (!collection || !loc) return null;
+		const record = {
+			data: String(data),
+			locale_changes: changes as string | null,
+			locale_review: review as string | null,
+		};
+		return (
+			localeStates(record, countedFields(collection), loc.defaultLocale, [String(code)])[String(code)]?.status ?? null
+		);
+	});
 	const undoUpdate = db.prepare(
 		'UPDATE entries SET data = ?, updated_at = ?, published = ?, published_at = ?, stage = ?, locale_changes = ?, revision = ? WHERE collection = ? AND id = ?',
 	);
@@ -3082,6 +3108,18 @@ export async function createApp({
 			where.push('coalesce(stage, ?) = ?');
 			whereParams.push(collection.workflow.stages[0].name, stage);
 		}
+		// `translation=bg:missing`: the entries that stand there in that language; drafts only, like the stage
+		const translation = view === 'draft' ? c.req.query('translation') : undefined;
+		if (translation) {
+			const [code, status, ...rest] = translation.split(':');
+			const usable = loc && code !== loc.defaultLocale && siteLocales(p.site).includes(code);
+			if (!usable || rest.length || !statuses.includes(status as LocaleStatus) || !countedFields(collection).length) {
+				const must = `Must be another locale and one of ${statuses.join(', ')}, such as bg:missing`;
+				return c.json({ error: 'invalid', issues: { translation: [must] } }, 400);
+			}
+			where.push('brace_translation(collection, data, locale_changes, locale_review, ?) = ?');
+			whereParams.push(code, status);
+		}
 		const titleField = collection.fields.find((f) => f.name === collection.useAsTitle);
 		if (q && titleField && !titleField.access?.read) {
 			const title = fieldExpr(column, titleField, locale);
@@ -3639,10 +3677,14 @@ export async function createApp({
 		});
 	};
 
+	/** The localized fields of an entry that the caller may read. */
+	const readableLocalized = (collection: Collection, rights: FieldRights) =>
+		collection.fields.filter((f) => f.localized && rights[f.name]?.read !== false).map((f) => f.name);
+
 	/**
 	 * How complete each other locale of an entry is, per localized field: `missing` when the default
 	 * locale has a value and it doesn't, `outdated` when the default locale changed after it did,
-	 * `review` when a machine translated it and no person has changed it since.
+	 * `review` when a machine translated it and no person has changed or approved it since.
 	 */
 	const translations = async (c: C, id: string) => {
 		const denied = writersOnly(c);
@@ -3651,96 +3693,169 @@ export async function createApp({
 		const row = rowOf(c, id);
 		if (!row) return c.json({ error: 'not_found' }, 404);
 		const rights = await fieldRights(c.get('principal'), collection, toDoc(row, 'draft'));
-		const fields = collection.fields.filter((f) => f.localized && rights[f.name]?.read !== false);
+		const fields = readableLocalized(collection, rights);
 		if (!loc || !fields.length) return c.json({});
-		const data = JSON.parse(row.data) as Record<string, unknown>;
-		const changes: Record<string, Record<string, string>> = row.locale_changes ? JSON.parse(row.locale_changes) : {};
-		const review: Record<string, string[]> = row.locale_review ? JSON.parse(row.locale_review) : {};
-		type State = 'ok' | 'missing' | 'outdated' | 'review';
-		const out: Record<string, { status: State; fields: Record<string, State> }> = {};
-		for (const code of siteLocales(c.get('principal').site)) {
-			if (code === loc.defaultLocale) continue;
-			const states: Record<string, State> = {};
-			for (const field of fields) {
-				const base = changes[field.name]?.[loc.defaultLocale];
-				const mine = changes[field.name]?.[code];
-				states[field.name] = isEmpty(inLocale(data, field.name, loc.defaultLocale))
-					? 'ok'
-					: isEmpty(inLocale(data, field.name, code))
-						? 'missing'
-						: base && mine && base > mine
-							? 'outdated'
-							: review[field.name]?.includes(code)
-								? 'review'
-								: 'ok';
-			}
-			const all = Object.values(states);
-			out[code] = {
-				status: (['missing', 'outdated', 'review'] as const).find((s) => all.includes(s)) ?? 'ok',
-				fields: states,
-			};
+		return c.json(localeStates(row, fields, loc.defaultLocale, siteLocales(c.get('principal').site)));
+	};
+
+	/** How many entries of the collection are `missing`, `outdated`, `review` or `ok` in each other locale. */
+	const translationCounts = (c: C) => {
+		const denied = writersOnly(c);
+		if (denied) return denied;
+		const collection = c.get('collection');
+		const fields = countedFields(collection);
+		if (!loc || !fields.length) return c.json({});
+		const { site } = c.get('principal');
+		const codes = siteLocales(site).filter((code) => code !== loc.defaultLocale);
+		const out = Object.fromEntries(codes.map((code) => [code, { missing: 0, outdated: 0, review: 0, ok: 0 }]));
+		const rows = db
+			.prepare('SELECT data, locale_changes, locale_review FROM entries WHERE collection = ? AND site IS ?')
+			.iterate(collection.slug, perSite(collection) ? site : null) as Iterable<Row>;
+		for (const row of rows) {
+			const states = localeStates(row, fields, loc.defaultLocale, codes);
+			for (const code of codes) out[code][states[code].status]++;
 		}
 		return c.json(out);
 	};
 
+	/** The names in a request's `fields`, or an issue unless each is a localized field of the collection. */
+	const localizedNames = (collection: Collection, given: unknown, issues: Issues): string[] | undefined => {
+		if (given === undefined) return undefined;
+		const known = new Set(collection.fields.filter((f) => f.localized).map((f) => f.name));
+		if (Array.isArray(given) && given.length && given.every((name) => known.has(name))) return given;
+		issues.fields = ['Must be localized fields of the collection'];
+		return undefined;
+	};
+
 	/**
 	 * Fills the localized fields that are empty in `to` with a translation of their text in `from`,
-	 * and saves them as an update by the caller.
+	 * and saves them as an update by the caller. With `outdated` also the ones that are out of date, and
+	 * with `fields` exactly those, which replaces the values they have.
 	 */
 	const translateEntry = async (c: C, id: string) => {
 		const collection = c.get('collection');
 		const p = c.get('principal');
 		const row = rowOf(c, id);
 		if (!config.translation || !loc || !row) return c.json({ error: 'not_found' }, 404);
-		// asked before DeepL is, so nobody uses up the quota on an entry they can't change
+		// asked before the provider is, so nobody uses up the quota on an entry they can't change
 		const doc = toDoc(row, 'draft');
 		const denied = may(c, 'update', row) ?? (await rule(c, 'update', { doc, data: fieldsOf(doc) }));
 		if (denied) return denied;
 		const codes = siteLocales(p.site);
 		const body: unknown = await c.req.json();
-		const { from, to } = (isObject(body) ? body : {}) as { from?: unknown; to?: unknown };
+		const { from, to, fields: named, outdated } = (isObject(body) ? body : {}) as Record<string, unknown>;
 		const issues: Issues = {};
 		if (typeof from !== 'string' || !codes.includes(from)) issues.from = ['Must be one of the site’s locales'];
 		if (typeof to !== 'string' || !codes.includes(to) || to === from)
 			issues.to = ['Must be another of the site’s locales'];
+		if (outdated !== undefined && typeof outdated !== 'boolean') issues.outdated = ['Must be true or false'];
+		const only = localizedNames(collection, named, issues);
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
+		const target = to as string;
 
 		const rights = await fieldRights(p, collection, doc);
-		const input: Record<string, Record<string, unknown>> = {};
-		const texts: Text[] = [];
 		const data = JSON.parse(row.data) as Record<string, unknown>;
+		const states = localeStates(row, readableLocalized(collection, rights), loc.defaultLocale, codes)[target]?.fields;
+		const input: Record<string, Record<string, unknown>> = {};
+		const segments: Segment[] = [];
 		for (const field of collection.fields) {
-			if (!field.localized || rights[field.name]?.update === false) continue;
+			if (!field.localized || rights[field.name]?.update === false || rights[field.name]?.read === false) continue;
+			if (only && !only.includes(field.name)) continue;
 			const source = inLocale(data, field.name, from as string);
-			if (isEmpty(source) || !isEmpty(inLocale(data, field.name, to as string))) continue;
-			const holder = { [to as string]: structuredClone(source) };
-			const found = textsOf(field, holder, to as string);
+			if (isEmpty(source)) continue;
+			const replace = only !== undefined || (outdated === true && states?.[field.name] === 'outdated');
+			if (!replace && !isEmpty(inLocale(data, field.name, target))) continue;
+			const holder = { [target]: structuredClone(source) };
+			const found = segmentsOf(field, holder, target);
 			if (!found.length) continue;
 			input[field.name] = holder;
-			texts.push(...found);
+			segments.push(...found);
 		}
-		if (!texts.length) return c.json({ translated: [] });
+		if (!segments.length) return c.json({ translated: [] });
+		let warnings: { source: string; expected: string }[];
 		try {
-			const done = await translate(
-				config.translation,
-				texts.map((t) => t.text),
-				from as string,
-				to as string,
-				translateFetch,
-			);
-			done.forEach((text, i) => texts[i].set(text));
+			const result = await translate(config.translation, segments, from as string, target, translateFetch);
+			warnings = result.warnings.map(({ source, expected }) => ({ source, expected }));
 		} catch (e) {
 			if (!(e instanceof TranslationFailed)) throw e;
 			return c.json({ error: 'translation_failed', message: e.message }, 502);
 		}
-		// read again: a person may have written a value while DeepL was working, and theirs stays
+		// read again: a person may have written a value while the provider was working, and theirs stays
 		const existing = findDoc(collection.slug, id, 'draft');
 		if (!existing) return c.json({ error: 'not_found' }, 404);
-		const fields = Object.keys(input).filter((name) => isEmpty(inLocale(existing, name, to as string)));
+		const asItWas = (name: string) =>
+			JSON.stringify(inLocale(existing, name, target) ?? null) === JSON.stringify(inLocale(data, name, target) ?? null);
+		const fields = Object.keys(input).filter(asItWas);
 		if (!fields.length) return c.json({ translated: [] });
 		const values = Object.fromEntries(fields.map((name) => [name, input[name]]));
-		const saved = await update(c, existing, { input: values, machine: { locale: to as string, fields } });
-		return saved.ok ? c.json({ translated: fields }) : saved;
+		const saved = await update(c, existing, { input: values, machine: { locale: target, fields } });
+		return saved.ok ? c.json({ translated: fields, ...(warnings.length ? { warnings } : {}) }) : saved;
+	};
+
+	/**
+	 * A person says that the values of a locale are right as they are: a machine translation is no longer to
+	 * review, and one that was out of date is up to date. The text isn't changed, so it is no new version.
+	 */
+	const approveTranslations = async (c: C, id: string) => {
+		const collection = c.get('collection');
+		const p = c.get('principal');
+		const row = rowOf(c, id);
+		if (!loc || !row || !collection.fields.some((f) => f.localized)) return c.json({ error: 'not_found' }, 404);
+		const doc = toDoc(row, 'draft');
+		const denied = may(c, 'update', row) ?? (await rule(c, 'update', { doc, data: fieldsOf(doc) }));
+		if (denied) return denied;
+		const body: unknown = await c.req.json().catch(() => null);
+		const { locale, fields: named } = (isObject(body) ? body : {}) as Record<string, unknown>;
+		const issues: Issues = {};
+		const codes = siteLocales(p.site);
+		if (typeof locale !== 'string' || !codes.includes(locale) || locale === loc.defaultLocale)
+			issues.locale = ['Must be one of the site’s locales, and not the default one'];
+		const only = localizedNames(collection, named, issues);
+		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
+		const code = locale as string;
+		const rights = await fieldRights(p, collection, doc);
+		const readable = readableLocalized(collection, rights);
+		const ifMatch = c.req.header('if-match');
+
+		let refused: { status: 404 | 409 | 412; body: Record<string, unknown> } | undefined;
+		let approved: string[] = [];
+		atomically(() => {
+			const now = rowOf(c, id);
+			if (!now) refused = { status: 404, body: { error: 'not_found' } };
+			else if (ifMatch && !matches(ifMatch, now))
+				refused = { status: 412, body: { error: 'stale', updatedAt: now.updated_at, revision: now.revision } };
+			// written since the rules above were asked: they, and the person, were about another text
+			else if (now.revision !== row.revision) refused = { status: 409, body: { error: 'conflict' } };
+			if (refused || !now) return;
+			const states = localeStates(now, readable, loc.defaultLocale, [code])[code].fields;
+			approved = readable.filter(
+				(name) =>
+					rights[name]?.update !== false &&
+					(!only || only.includes(name)) &&
+					(states[name] === 'review' || states[name] === 'outdated'),
+			);
+			if (!approved.length) return;
+			const changes: Record<string, Record<string, string>> = now.locale_changes ? JSON.parse(now.locale_changes) : {};
+			const time = new Date().toISOString();
+			for (const name of approved) if (states[name] === 'outdated') changes[name] = { ...changes[name], [code]: time };
+			const review = approve(now.locale_review ? JSON.parse(now.locale_review) : {}, code, approved);
+			setLocaleRecord.run(
+				JSON.stringify(changes),
+				Object.keys(review).length ? JSON.stringify(review) : null,
+				collection.slug,
+				id,
+			);
+		});
+		if (refused) return c.json(refused.body, refused.status);
+		if (approved.length)
+			note(c, {
+				action: 'entry.approve_translation',
+				collection: collection.slug,
+				entryId: id,
+				details: { fields: approved.map((name) => `${name}.${code}`) },
+				always: true,
+			});
+		return c.json({ approved });
 	};
 
 	/** A link to the entry's page on the site, with a token that lets the site read drafts of that entry for an hour. */
@@ -4012,8 +4127,11 @@ export async function createApp({
 			create: doc ? false : await can('create', { data: {} }),
 			update,
 			delete: doc && !collection.single ? await can('delete', { doc }) : false,
-			// whether this entry can be machine translated
-			translate: update && !!config.translation && collection.fields.some((f) => f.localized),
+			// whether this entry can be machine translated; without one, whether entries of the collection may be
+			translate:
+				(doc ? update : writer && !may(c, 'update')) &&
+				!!config.translation &&
+				collection.fields.some((f) => f.localized),
 			publish: doc ? await can('publish', { doc }) : false,
 			fields: Object.fromEntries(
 				collection.fields.map((f) => [f.name, rights[f.name] ?? { read: true, update: true }]),
@@ -4259,7 +4377,14 @@ export async function createApp({
 	entries.deleteEntryScheduleSchedule = on('/:collection/:id/schedule/:schedule', (c) =>
 		removeSchedule(c, c.req.param('id')),
 	);
-	entries.getEntriesTranslations = on('/:collection/translations', single(translations));
+	// a singleton's languages, or the counts of a collection
+	entries.getEntriesTranslations = on('/:collection/translations', (c) =>
+		c.get('collection').single
+			? translations(c, singleIdOf(c.get('collection'), c.get('principal').site))
+			: translationCounts(c),
+	);
+	entries.postEntriesTranslations = on('/:collection/translations', single(approveTranslations));
+	entries.postEntryTranslations = on('/:collection/:id/translations', (c) => approveTranslations(c, c.req.param('id')));
 	entries.getEntryTranslations = on('/:collection/:id/translations', (c) => translations(c, c.req.param('id')));
 	entries.getEntryReferences = on('/:collection/:id/references', (c) => usedIn(c, c.req.param('id')));
 	/**
@@ -4308,15 +4433,20 @@ export async function createApp({
 	 */
 	entries.postEntriesBulk = on('/:collection/bulk', async (c) => {
 		const body = await c.req.json().catch(() => null);
-		const { ids, action, stage, data } = (isObject(body) ? body : {}) as Record<string, unknown>;
+		const { ids, action, stage, data, locale, outdated } = (isObject(body) ? body : {}) as Record<string, unknown>;
 		const issues: Issues = {};
 		// ids go into a URL path
 		const usable = (id: unknown) => typeof id === 'string' && /^[\w.:-]{1,200}$/.test(id) && id !== '.' && id !== '..';
 		if (!Array.isArray(ids) || !ids.length || ids.length > maxLimit || !ids.every(usable))
 			issues.ids = [`Must be 1 to ${maxLimit} ids`];
-		const bulkActions = ['publish', 'unpublish', 'trash', 'stage', 'set'];
+		const bulkActions = ['publish', 'unpublish', 'trash', 'stage', 'set', 'translate', 'approve'];
 		if (!bulkActions.includes(action as string)) issues.action = [`Must be one of: ${bulkActions.join(', ')}`];
 		if (action === 'stage' && typeof stage !== 'string') issues.stage = ['Required'];
+		const languages = action === 'translate' || action === 'approve';
+		const others = siteLocales(c.get('principal').site).filter((code) => code !== loc?.defaultLocale);
+		if (languages && !others.includes(locale as string)) issues.locale = [`Must be one of: ${others.join(', ')}`];
+		if (action === 'translate' && outdated !== undefined && typeof outdated !== 'boolean')
+			issues.outdated = ['Must be true or false'];
 		if (action === 'set' && (!isObject(data) || !Object.keys(data).length)) issues.data = ['Must be the fields to set'];
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
 
@@ -4337,7 +4467,11 @@ export async function createApp({
 								? ['PATCH', '', data]
 								: action === 'stage'
 									? ['POST', '/stage', { stage }]
-									: ['POST', `/${action}`, undefined];
+									: action === 'translate'
+										? ['POST', '/translate', { from: loc!.defaultLocale, to: locale, outdated }]
+										: action === 'approve'
+											? ['POST', '/translations', { locale }]
+											: ['POST', `/${action}`, undefined];
 					const path = new URL(`${url.pathname.replace(/\/bulk$/, '')}/${id}${suffix}${url.search}`, url);
 					// other requests get their turn between entries
 					await new Promise((resolve) => setImmediate(resolve));

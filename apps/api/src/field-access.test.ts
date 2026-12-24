@@ -1489,3 +1489,63 @@ describe('the title of an entry in the trash and in a release', async () => {
 		expect((await itemsOf(editor)).get('pages')?.entry).toMatchObject({ title: OPEN, status: 'draft' });
 	});
 });
+
+describe('a localized field with access.read and its translations', () => {
+	// the statuses, their counts, the list's filter, approving and translating again
+	it('is not told of, counted, approved or sent to the provider for a caller who fails the rule', async () => {
+		const sent: string[] = [];
+		const config = defineConfig({
+			localization: { locales: ['en', 'bg'] },
+			translation: {
+				translate: ({ texts }) => {
+					sent.push(...texts);
+					return texts;
+				},
+			},
+			collections: [
+				{
+					slug: 'pages',
+					fields: [
+						{ name: 'title', type: 'text', localized: true },
+						{ name: 'secret', type: 'text', localized: true, access: { read: ({ user }) => user !== null } },
+					],
+				},
+			],
+		});
+		const app = await createApp({ config, db: openDb(':memory:') });
+		const call = async (token: string, method: string, path: string, body?: unknown) => {
+			const res = await app.request(path, {
+				method,
+				headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+				body: body === undefined ? undefined : JSON.stringify(body),
+			});
+			return { status: res.status, body: (await res.json()) as any };
+		};
+		const account = { email: 'admin@example.com', password: 'password123' };
+		const admin = (await call('', 'POST', '/api/auth/setup', account)).body.token as string;
+		const made = (await call(admin, 'POST', '/api/keys', { name: 'w', access: 'write' })).body;
+		const key = (made.token ?? made.key) as string;
+		const page = { title: { en: 'Hi', bg: 'Здрасти' }, secret: { en: SECRET } };
+		const { id } = (await call(admin, 'POST', '/api/pages?locale=all', page)).body;
+
+		// the secret is missing in Bulgarian, which only a reader who passes the rule is told
+		expect((await call(admin, 'GET', `/api/pages/${id}/translations`)).body.bg.status).toBe('missing');
+		expect((await call(key, 'GET', `/api/pages/${id}/translations`)).body.bg).toEqual({
+			status: 'ok',
+			fields: { title: 'ok' },
+		});
+		const none = { missing: 0, outdated: 0, review: 0, ok: 1 };
+		expect((await call(key, 'GET', '/api/pages/translations')).body).toEqual({ bg: none });
+		expect((await call(key, 'GET', '/api/pages?draft=1&translation=bg:missing')).body.docs).toEqual([]);
+
+		await call(key, 'POST', `/api/pages/${id}/translate`, { from: 'en', to: 'bg' });
+		await call(key, 'POST', `/api/pages/${id}/translate`, { from: 'en', to: 'bg', fields: ['secret'] });
+		expect(sent).toEqual([]);
+
+		await call(admin, 'POST', `/api/pages/${id}/translate`, { from: 'en', to: 'bg' });
+		expect(sent).toEqual([SECRET]);
+		const tried = await call(key, 'POST', `/api/pages/${id}/translations`, { locale: 'bg' });
+		expect(tried.body).toEqual({ approved: [] });
+		expect((await call(admin, 'GET', `/api/pages/${id}/translations`)).body.bg.fields.secret).toBe('review');
+	});
+});

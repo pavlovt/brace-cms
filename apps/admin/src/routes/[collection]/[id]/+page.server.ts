@@ -7,6 +7,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { localizeHref } from '#lib/paraglide/runtime.js';
 import { api, apiOrError, findCollection, serverMessage, type Doc, type ListResult } from '#lib/server/api.js';
 import { formToDoc } from '#lib/server/form.js';
+import type { Translations } from '#lib/translations.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export type RelationOption = { value: string; label: string };
@@ -176,11 +177,6 @@ export type References = {
 	total: number;
 };
 
-export type Translations = Record<
-	string,
-	{ status: 'ok' | 'missing' | 'outdated'; fields: Record<string, 'ok' | 'missing' | 'outdated'> }
->;
-
 export type EntryAccess = {
 	create: boolean;
 	update: boolean;
@@ -294,7 +290,19 @@ async function save(params: { collection: string; id: string }, form: FormData, 
 	if (isNew) {
 		redirect(303, localizeHref(resolve('/[collection]/[id]', { collection: collection.slug, id: result.data.id })));
 	}
-	return { saved: true, published: publish };
+	return { saved: true, published: publish, version: result.etag };
+}
+
+/** The language a button of the languages' bar or of one field is for: `field` holds `bg:title`. */
+function languageAsked(form: FormData) {
+	const field = form.get('field');
+	if (typeof field === 'string') {
+		const at = field.indexOf(':');
+		return { locale: field.slice(0, at), fields: [field.slice(at + 1)] };
+	}
+	const outdated = form.get('outdated');
+	if (typeof outdated === 'string') return { locale: outdated, outdated: true };
+	return { locale: String(form.get('to') ?? '') };
 }
 
 /** The API path of the comments on the entry an action is for. */
@@ -344,20 +352,35 @@ export const actions: Actions = {
 		// what is on screen first, so the translation is of it and nothing typed is lost
 		const saved = await save(params, form, false);
 		if ('status' in saved) return saved;
-		const collections = await apiOrError<Collection[]>('/api/collections');
-		const single = findCollection(collections, params.collection).single;
-		const entry = single ? `/api/${params.collection}` : `/api/${params.collection}/${encodeURIComponent(params.id)}`;
 		const config = await apiOrError<{ defaultLocale: string }>('/api/locales');
-		const result = await api<{ translated: string[] }>(`${entry}/translate`, {
-			method: 'POST',
-			body: { from: config.defaultLocale, to: String(form.get('to') ?? '') },
-		});
-		if (result.ok) return { translated: result.data.translated.length };
+		const { locale, ...which } = languageAsked(form);
+		const result = await api<{ translated: string[]; warnings?: { expected: string }[] }>(
+			`${await entryPath(params)}/translate`,
+			{ method: 'POST', body: { from: config.defaultLocale, to: locale, ...which } },
+		);
+		if (result.ok) {
+			const terms = [...new Set(result.data.warnings?.map((w) => w.expected))];
+			return { translated: result.data.translated.length, terms };
+		}
 		const message =
 			typeof result.body.message === 'string'
 				? result.body.message
 				: (serverMessage(result.body) ?? m.translate_failed());
 		return fail(result.status, { values: null, issues: { '': [message] } as Issues, message });
+	},
+	approve: async ({ params, request }) => {
+		const form = await request.formData();
+		// what is on screen is what the person says is right
+		const saved = await save(params, form, false);
+		if ('status' in saved) return saved;
+		const { locale, fields } = languageAsked(form);
+		const result = await api(`${await entryPath(params)}/translations`, {
+			method: 'POST',
+			body: { locale, fields },
+			headers: saved.version ? { 'if-match': saved.version } : {},
+		});
+		if (result.ok) return { approved: true };
+		return refused(result);
 	},
 	restore: async ({ params, request }) => {
 		const form = await request.formData();

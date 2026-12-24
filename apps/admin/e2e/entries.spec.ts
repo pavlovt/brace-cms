@@ -315,6 +315,38 @@ test('localized fields have a value per locale', async ({ page, api }) => {
 	expect(doc.title).toEqual({ en: 'About us', bg: 'За нас' });
 });
 
+test('a machine translation is reviewed, and what went out of date is translated again', async ({ page, api }) => {
+	const about = unique('About');
+	const entry = await api('POST', '/api/pages?locale=all', { title: { en: about }, summary: { en: 'Who we are' } });
+	const stored = () => api('GET', `/api/pages/${entry.id}?draft=1&locale=all`);
+	await page.goto(`/pages/${entry.id}`);
+	await page.getByRole('button', { name: /Bulgarian/ }).click();
+	await expect(page.getByText('Text in English').first()).toBeVisible();
+	await page.getByRole('button', { name: 'Translate from English' }).click();
+	await expect(toast(page, 'Translated')).toBeVisible();
+	await expect(field(page, 'Title')).toHaveValue(`[bg] ${about}`);
+
+	// one field, then the rest
+	await page.getByRole('button', { name: 'Mark as reviewed: Title' }).click();
+	await expect(toast(page, 'Marked as reviewed')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Mark as reviewed: Title' })).toHaveCount(0);
+	const states = () => api('GET', `/api/pages/${entry.id}/translations`);
+	expect((await states()).bg.fields).toMatchObject({ title: 'ok', summary: 'review' });
+	// what is typed is saved with it
+	await field(page, 'Title').fill('За нас');
+	await page.getByRole('button', { name: 'Mark all as reviewed' }).click();
+	await expect(page.getByRole('button', { name: 'Mark all as reviewed' })).toHaveCount(0);
+	expect((await states()).bg.fields).toMatchObject({ title: 'ok', summary: 'ok' });
+	expect((await stored()).title.bg).toBe('За нас');
+
+	await api('PATCH', `/api/pages/${entry.id}`, { summary: 'Who we became' });
+	await page.reload();
+	await page.getByRole('button', { name: /Bulgarian/ }).click();
+	await page.getByRole('button', { name: 'Translate again: Summary' }).click();
+	await expect(field(page, 'Summary')).toHaveValue('[bg] Who we became');
+	expect((await stored()).title.bg).toBe('За нас');
+});
+
 test('broken JSON is not saved', async ({ page, api }) => {
 	const entry = await api('POST', '/api/pages?locale=all', { title: { en: unique('Data') } });
 	await page.goto(`/pages/${entry.id}`);

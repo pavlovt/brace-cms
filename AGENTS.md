@@ -6,6 +6,10 @@
   Docs, Infrastructure), naming the part it touches (API, admin, CLI, schema), plus a changeset for
   packages/brace-cms/CHANGELOG.md. Commit links are added for earlier commits, since a commit can't name its own
   hash.
+- The texts of the admin and the site are in `apps/*/messages/<locale>.json`. A new key goes into every language:
+  `pnpm i18n:check` says what is missing (CI runs it), and `pnpm --filter @brace-cms/admin i18n:translate --provider
+  deepl` (or `claude`, `openai`, with the key in the environment) fills it in and marks it to review in
+  `.review.json`. See the `brace-i18n` docs.
 
 ## Security rules
 

@@ -544,7 +544,8 @@
 					await update({ reset: false });
 					if (result.type === 'success') {
 						const data = result.data ?? {};
-						toast.success('translated' in data ? m.translated() : data.unpublished ? m.unpublished() : data.published ? m.status_published() : m.saved());
+						toast.success('approved' in data ? m.translate_approved() : 'translated' in data ? m.translated() : data.unpublished ? m.unpublished() : data.published ? m.status_published() : m.saved());
+						if (Array.isArray(data.terms) && data.terms.length) toast.warning(m.translate_terms({ terms: data.terms.join(', ') }));
 					} else if (result.type === 'failure') toast.error(String(result.data?.message ?? m.fix_errors()));
 				};
 			}}

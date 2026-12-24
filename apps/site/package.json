@@ -11,7 +11,9 @@
     "dev": "vite dev --port 5190",
     "build": "vite build",
     "preview": "vite preview",
-    "prepare": "svelte-kit sync || echo ''"
+    "prepare": "svelte-kit sync || echo ''",
+    "i18n:check": "brace-i18n check --dir messages",
+    "i18n:translate": "brace-i18n translate --dir messages"
   },
   "devDependencies": {
     "@braceml/svelte": "^0.7.0",
@@ -25,6 +27,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.6",
     "bits-ui": "^2.20.0",
+    "brace-i18n": "file:../../vendor/brace-i18n-0.1.0.tgz",
     "cn": "^0.5.2",
     "marked": "^17.0.6",
     "mode-watcher": "^1.1.0",
