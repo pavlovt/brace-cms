@@ -125,7 +125,9 @@ export function imageInfo(
 		return { mimeType: 'image/webp', width: null, height: null };
 	}
 	const head = bytes.subarray(0, 1024).toString('utf8').trimStart();
-	if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE svg[^>]*>\s*)?<svg[\s>]/i.test(head)) {
+	// one comment group, not `*`: `[\s\S]*?` runs over a `-->`, so one group takes a row of comments as well, and a
+	// repeated one tried every way to divide the row (2^n) when no `<svg` followed
+	if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)?(<!DOCTYPE svg[^>]*>\s*)?<svg[\s>]/i.test(head)) {
 		return { mimeType: 'image/svg+xml', width: null, height: null };
 	}
 	return undefined;

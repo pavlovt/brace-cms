@@ -625,6 +625,22 @@ describe('reading files', () => {
 		expect(imageInfo(Buffer.from('%PDF-1.7'))).toBeUndefined();
 	});
 
+	it('knows an SVG behind several comments', () => {
+		const svg = { mimeType: 'image/svg+xml', width: null, height: null };
+		expect(imageInfo(Buffer.from('<!-- a --><!-- b -->\n<svg>'))).toEqual(svg);
+		expect(imageInfo(Buffer.from('<?xml version="1.0"?><!--a--> <!--b--><!DOCTYPE svg PUBLIC "x">\n<svg '))).toEqual(
+			svg,
+		);
+		expect(imageInfo(Buffer.from('<!-- a --><!-- b --><p>'))).toBeUndefined();
+	});
+
+	it('answers at once for a row of comments that is no SVG', () => {
+		// 28 comments took about two seconds, and each further one doubled it: the server answered nobody meanwhile
+		const start = performance.now();
+		expect(imageInfo(Buffer.from(`${'<!---->'.repeat(28)}x`))).toBeUndefined();
+		expect(performance.now() - start).toBeLessThan(200);
+	});
+
 	it('makes filenames safe', () => {
 		expect(safeFilename('../../etc/passwd')).toBe('passwd');
 		expect(safeFilename('C:\\Users\\me\\My Photo (1).JPG')).toBe('My-Photo-1.JPG');

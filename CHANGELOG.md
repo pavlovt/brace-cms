@@ -85,6 +85,7 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- Security: an upload that starts with a row of comments and is no SVG (`<!---->` thirty times, some 200 bytes) no longer keeps the server busy for seconds, or with more comments for good, answering nobody meanwhile. Anyone who may upload media could send one: an admin, editor or author, a role with `media`, or a write key for every collection. The check that tells an SVG from its first 1,024 bytes took time that doubled with each comment; it now takes a fraction of a millisecond and knows the same files. The WordPress import and the AI alt text use the same check. (API)
 - The MCP server's `list_entries` told assistants to filter with `equals`, which the API refuses, and turned a bare value into `equals`; both are `eq` now, and the description lists every operator. (API)
 - On a phone the admin's top bar was 16 px wider than a 375 px screen on every page, so Log out was cut off and the page scrolled sideways, and the menu stayed open over the page after a link in it was used. The bar now fits and wraps, and the menu closes after each link. (admin)
 - The list of a collection no longer shows, or sorts by, a field the role can't read: no column, no choice in Columns, and `?sort=` naming one falls back to the default order instead of an error page. (admin)
