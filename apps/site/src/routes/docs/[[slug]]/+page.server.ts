@@ -1,11 +1,11 @@
 import { error } from '@sveltejs/kit';
-import { guides, render } from '#lib/guides.js';
-import type { EntryGenerator, PageLoad } from './$types';
+import { guides, render } from '#lib/server/guides.js';
+import type { EntryGenerator, PageServerLoad } from './$types';
 
 // /docs/ lists the guides; /docs/<slug>/ shows one
 export const entries: EntryGenerator = () => [{ slug: undefined }, ...guides.map((g) => ({ slug: g.slug }))];
 
-export const load: PageLoad = ({ params }) => {
+export const load: PageServerLoad = ({ params }) => {
 	const list = guides.map(({ slug, title, intro }) => ({ slug, title, intro }));
 	if (!params.slug) return { guides: list, guide: null };
 	const guide = guides.find((g) => g.slug === params.slug);

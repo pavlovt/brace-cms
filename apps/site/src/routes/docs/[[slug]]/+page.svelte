@@ -2,7 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { baseLocale, getLocale, localizeHref } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { repo } from '#lib/guides.js';
+	import { repo } from '#lib/repo.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

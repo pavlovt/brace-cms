@@ -1,7 +1,9 @@
 import { Marked } from 'marked';
+import { repo } from '#lib/repo.js';
+import { highlight } from './highlight.js';
 
 // the guides are the markdown files in docs/guide at the repository root, read at build time
-const files = import.meta.glob('../../../../docs/guide/*.md', {
+const files = import.meta.glob('../../../../../docs/guide/*.md', {
 	query: '?raw',
 	import: 'default',
 	eager: true,
@@ -32,12 +34,10 @@ const order = [
 	'deployment',
 ];
 
-export const repo = 'https://github.com/pavlovt/brace-cms';
-
 export type Guide = { slug: string; title: string; intro: string; source: string };
 
 export const guides: Guide[] = order.map((slug) => {
-	const source = files[`../../../../docs/guide/${slug}.md`];
+	const source = files[`../../../../../docs/guide/${slug}.md`];
 	if (!source) throw new Error(`docs/guide/${slug}.md is missing`);
 	const title = source.match(/^# (.+)$/m)?.[1] ?? slug;
 	// the first paragraph after the title
@@ -73,6 +73,9 @@ export function render(guide: Guide) {
 				const id = headingId(text);
 				if (depth === 2 || depth === 3) toc.push({ id, text: text.replace(/`/g, ''), depth });
 				return `<h${depth} id="${id}">${this.parser.parseInline(tokens)}</h${depth}>\n`;
+			},
+			code({ text, lang }) {
+				return `${highlight(text, lang)}\n`;
 			},
 			link({ href, tokens }) {
 				const inner = this.parser.parseInline(tokens);
