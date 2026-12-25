@@ -154,7 +154,7 @@ import { createShop, SHOP, ShopController } from './shop.ts';
 import { createShopOrders, SHOP_ORDERS, ShopOrdersController } from './shop-orders.ts';
 import { createShopPrivacy } from './shop-privacy.ts';
 import { createShopWebhook, SHOP_WEBHOOK, type ShopEntries, ShopWebhookController } from './shop-webhook.ts';
-import { createTokens } from './tokens.ts';
+import { createTokens, upgradeTables } from './tokens.ts';
 import { approve } from 'brace-i18n';
 import {
 	countedFields,
@@ -2071,6 +2071,9 @@ export async function createApp({
 	const roleNames = new Set<string>([...builtInRoles, ...Object.keys(config.roles ?? {})]);
 	const outside = createOutside(db, config, (role) => roleNames.has(role));
 	const theme = themeCss(config.admin);
+	// the tables and columns that brace-auth has got since this database was made: tickets, limits, bans, what a
+	// session says about itself. Nothing that is there changes.
+	await upgradeTables(db);
 	const tokens = createTokens(db);
 	const sendLink = (to: string, subject: string, text: string) => mail({ to: [to], subject, text }, 'sign-in');
 	const visitors = createVisitors(db, {
@@ -2288,9 +2291,9 @@ export async function createApp({
 					if ('refused' in found) return c.json({ error: found.refused }, found.refused === 'no_role' ? 403 : 500);
 					principal = { type: 'user', user: found.user, site };
 				} else if (token) {
-					const user = auth.userForToken(token);
+					const user = await auth.userForToken(token);
 					// required but not set up yet: the session can only set it up, under /api/auth
-					if (user && auth.mustSetUpTwoFactor(user.id)) return c.json({ error: 'two_factor_setup' }, 403);
+					if (user && (await auth.mustSetUpTwoFactor(user.id))) return c.json({ error: 'two_factor_setup' }, 403);
 					if (user) principal = { type: 'user', user, site };
 				}
 			}

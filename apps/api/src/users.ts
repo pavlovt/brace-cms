@@ -77,16 +77,16 @@ export function createUsers(
 	const lastAdmin = (user: UserRow) => user.role === 'admin' && (countAdmins.get() as { n: number }).n === 1;
 
 	// a new invite or reset link replaces any earlier one for the same email
-	const invite = (c: Context, email: string, role: string, userId: string | null) => {
-		const { invite, token } = invites.issue(email, { role }, { userId, createdBy: author(c) });
+	const invite = async (c: Context, email: string, role: string, userId: string | null) => {
+		const { invite, token } = await invites.issue(email, { role }, { userId, createdBy: author(c) });
 		// the only time the token is returned
 		return c.json({ ...toInvite(invite), token }, 201);
 	};
 
-	const getRoot = handles('/', (c) => {
+	const getRoot = handles('/', async (c) => {
 		return c.json({
 			users: (listUsers.all() as unknown as UserRow[]).map(toUser),
-			invites: invites.list().map(toInvite),
+			invites: (await invites.list()).map(toInvite),
 			roles: roles.list,
 			twoFactorRequired: (getSetting.get(twoFactorRequiredKey) as { value: string } | undefined)?.value === 'true',
 		});
@@ -126,10 +126,10 @@ export function createUsers(
 		return invite(c, email, role, null);
 	});
 
-	const deleteInvitesId = handles('/invites/:id', (c) => {
-		const found = invites.get(c.req.param('id'));
+	const deleteInvitesId = handles('/invites/:id', async (c) => {
+		const found = await invites.get(c.req.param('id'));
 		note(c, { action: 'user.invite_revoke', collection: 'users', details: { email: found?.email } });
-		return invites.revoke(c.req.param('id')) ? c.body(null, 204) : c.json({ error: 'not_found' }, 404);
+		return (await invites.revoke(c.req.param('id'))) ? c.body(null, 204) : c.json({ error: 'not_found' }, 404);
 	});
 
 	const patchId = handles('/:id', async (c) => {

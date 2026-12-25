@@ -66,6 +66,7 @@ versions has a git tag or a GitHub release.
 
 ### Changed
 
+- Sign-in (API): brace-auth is 0.6.0 (from 0.3.0) and Hino is 0.29.0 (from 0.28.0). brace-auth now answers with promises, since it also runs on Postgres and MySQL, and the code that asks it awaits them; brace-cms itself stays on SQLite. The database gets brace-auth's new tables (`auth_tickets`, `auth_limits`, `auth_api_keys`) and columns by itself at the next start, and open sessions stay open. A signed-in user can now list and end their sessions (`GET` and `DELETE /api/auth/sessions`, `DELETE /api/auth/sessions/:id`) and change their password (`POST /api/auth/password`). A wrong password or code is counted before it is checked, so tries made at the same moment cannot all be checked.
 - Rich text is machine translated a paragraph at a time, with its bold and links marked, instead of piece by piece, so sentences stay whole. (API)
 - Requests to the translation provider go through the same guard as webhooks: public addresses only (except your own `openai.baseUrl`), no redirects, and a limit on the answer. (API)
 - **Breaking:** confirming a visitor's email takes the password chosen at sign-up: `POST /api/visitors/verify/confirm` `{ token, password }`, so your confirmation page has to ask for it. Before, someone who signed up with another person's address could sign in once the owner opened the link. (API)

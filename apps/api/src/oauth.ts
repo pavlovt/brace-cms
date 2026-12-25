@@ -78,7 +78,7 @@ export function createVisitorOAuth(
 			const name = c.req.param('provider') ?? '';
 			const provider = providers[name];
 			const state = params.get('state') ?? '';
-			const flow = provider ? oauth.flows.take(state) : undefined;
+			const flow = provider ? await oauth.flows.take(state) : undefined;
 			if (!flow || flow.audience !== 'visitor' || flow.provider !== name || !flow.return_to)
 				return c.json({ error: 'oauth_failed' }, 400);
 			const back = new URL(flow.return_to);
@@ -104,7 +104,7 @@ export function createVisitorOAuth(
 			const vouched = !!who.email && (who.emailVerified || (provider.type === 'microsoft' && !!provider.trustEmail));
 			const id = visitors.signInWith(name, who, vouched);
 			if (!id) return fail('no_account');
-			back.searchParams.set('code', tokens.issue('exchange', 'visitor', id, who.email ?? '', flow.binding_hash));
+			back.searchParams.set('code', await tokens.issue('exchange', 'visitor', id, who.email ?? '', flow.binding_hash));
 			return c.redirect(back.href, 303);
 		};
 		const getOauthProviderCallback = handles('/oauth/:provider/callback', (c) =>
@@ -121,10 +121,10 @@ export function createVisitorOAuth(
 
 		const postOauthExchange = handles('/oauth/exchange', async (c) => {
 			const body: any = await c.req.json().catch(() => null);
-			const used = tokens.consume(body?.code, 'exchange');
+			const used = await tokens.consume(body?.code, 'exchange');
 			if (!used || used.subject !== 'visitor' || used.extra !== hashToken(String(body?.binding ?? '')))
 				return c.json({ error: 'not_found' }, 404);
-			const session = visitors.sessionFor(used.subject_id);
+			const session = await visitors.sessionFor(used.subject_id);
 			return session ? c.json(session) : c.json({ error: 'not_found' }, 404);
 		});
 
