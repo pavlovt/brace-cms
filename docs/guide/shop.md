@@ -93,7 +93,7 @@ The keys are never in the config, which goes into git. `shop.stripe` names the e
 them, as `ai.apiKeyEnv` does for the AI key. With a `shop` in the config the server will not start without both,
 and says which one is missing. `shop.stripe.secretKey` is refused, so a key cannot be committed by accident.
 
-```
+```sh
 STRIPE_SECRET_KEY=sk_live_...        # opens checkouts and makes refunds
 STRIPE_WEBHOOK_SECRET=whsec_...      # checks that a webhook comes from Stripe
 ```
@@ -513,7 +513,7 @@ Other events are answered `200` and ignored, so subscribing to more does no harm
 
 To try it on your computer, with test keys, let the Stripe CLI forward the events:
 
-```
+```sh
 stripe listen --forward-to localhost:4000/api/shop/stripe
 ```
 

@@ -1,5 +1,5 @@
 import { resolve } from '$app/paths';
-import { guides } from '#lib/guides.js';
+import { guides } from '#lib/server/guides.js';
 
 export const prerender = true;
 // the file is sitemap.xml, not sitemap.xml/index.html

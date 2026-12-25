@@ -3,6 +3,9 @@
 	import { buttonVariants } from '#lib/components/ui/button/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { localizeHref } from '#lib/paraglide/runtime.js';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
 
 	const features = [
 		{ title: m.feature_model_title, text: m.feature_model_text, guide: 'content-model' },
@@ -15,33 +18,6 @@
 		{ title: m.feature_shop_title, text: m.feature_shop_text, guide: 'shop' },
 		{ title: m.feature_deploy_title, text: m.feature_deploy_text, guide: 'flags' },
 	];
-
-	/**
-	 * A whole <pre> block as HTML. BraceML puts the children of <pre> on indented lines of their
-	 * own, and that whitespace would show (BUGS.md).
-	 */
-	const code = (text: string) =>
-		`<pre class="overflow-x-auto rounded-lg border bg-muted p-4 text-sm" dir="ltr"><code>${text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</code></pre>`;
-
-	const install = '$ npm install @brace-cms/cms';
-	const run = '$ npx brace-cms\nbrace-cms on http://localhost:4000';
-	const config = `// cms.config.ts
-import { defineConfig } from '@brace-cms/cms';
-
-export default defineConfig({
-	collections: [
-		{
-			slug: 'posts',
-			useAsTitle: 'title',
-			access: { read: 'public' },
-			fields: [
-				{ name: 'title', type: 'text', required: true },
-				{ name: 'slug', type: 'slug' },
-				{ name: 'body', type: 'richText' },
-			],
-		},
-	],
-});`;
 </script>
 
 <template lang="braceml">
@@ -62,9 +38,9 @@ export default defineConfig({
 				p class="text-sm text-muted-foreground" '{m.hero_facts()}'
 			}
 			div class="grid min-w-0 content-center gap-3" {
-				@html code(install)
-				@html code(config)
-				@html code(run)
+				@html data.install
+				@html data.config
+				@html data.run
 			}
 		}
 	}

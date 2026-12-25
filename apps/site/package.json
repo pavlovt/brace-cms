@@ -29,6 +29,7 @@
     "marked": "^17.0.6",
     "mode-watcher": "^1.1.0",
     "shadcn-svelte": "^1.8.2",
+    "shiki": "^4.8.2",
     "svelte": "^5.57.3",
     "tailwind-variants": "^3.3.0",
     "tailwindcss": "^4.3.5",

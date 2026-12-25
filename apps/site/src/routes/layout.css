@@ -128,3 +128,11 @@
 		@apply font-sans;
 	}
 }
+
+/* highlighted code: Shiki writes the colours of both themes on every token (lib/server/highlight.ts) */
+.shiki span {
+	color: var(--shiki-light);
+}
+.dark .shiki span {
+	color: var(--shiki-dark);
+}
