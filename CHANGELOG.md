@@ -93,6 +93,7 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- Security: an upload that starts with a row of comments and is no SVG (`<!---->` thirty times, some 200 bytes) no longer keeps the server busy for seconds, or with more comments for good, answering nobody meanwhile. Anyone who may upload media could send one: an admin, editor or author, a role with `media`, or a write key for every collection. The check that tells an SVG from its first 1,024 bytes took time that doubled with each comment; it now takes a fraction of a millisecond and knows the same files. The WordPress import and the AI alt text use the same check. (API)
 - Admin: on a narrow screen, a table that is wider than the page shows a shadow at the edge where columns are hidden, so that the columns and buttons at the far side (Disable and Delete on Visitors, for one) are not missed. It still scrolls sideways. (admin)
 - A required text, textarea or rich text field no longer takes a value of nothing but spaces or other white space; it is refused as "Required", like an empty one. Values with more in them are stored as typed. An entry that already holds such a value is refused at its next save until the field is filled in; the stock the shop takes is still counted on it. (schema, API)
 - Admin: signing in, the one-time code, the reset and sign-in links by email and their pages no longer replace the page with an error when the server can't be reached: the form stays as typed and says so. (admin)
