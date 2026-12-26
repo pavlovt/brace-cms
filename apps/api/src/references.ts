@@ -141,10 +141,9 @@ export function syncReferences(db: DatabaseSync, config: Config) {
 		db.exec('BEGIN');
 		try {
 			db.exec('DELETE FROM entry_refs');
-			const fill = db.prepare(
-				`${insertFor('e').replace('FROM json_each', 'FROM main.entries e, json_each')} WHERE e.rowid > ? AND e.rowid <= ?`,
-			);
-			eachBatchOfEntries(db, (after, last) => void fill.run(after, last));
+			const fill = insertFor('e').replace('FROM json_each', 'FROM main.entries e, json_each');
+			// with exec(), as a slow batch is no hint for an index that is missing (`warnWhenSlow`)
+			eachBatchOfEntries(db, (after, last) => db.exec(`${fill} WHERE e.rowid > ${after} AND e.rowid <= ${last}`));
 			db.prepare(
 				`INSERT INTO settings (key, value) VALUES ('references_index', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
 			).run(wanted);

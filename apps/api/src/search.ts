@@ -110,10 +110,12 @@ export function syncSearch(db: DatabaseSync, config: Config) {
 			db.exec(
 				`CREATE VIRTUAL TABLE entries_search USING fts5(${names}, content='', contentless_delete=1, tokenize='${tokenizer}')`,
 			);
-			const fill = db.prepare(
-				`INSERT INTO entries_search (rowid, ${names}) SELECT rowid, ${values('entries')} FROM entries WHERE rowid > ? AND rowid <= ?`,
+			// with exec(), as a slow batch is no hint for an index that is missing (`warnWhenSlow`)
+			eachBatchOfEntries(db, (after, last) =>
+				db.exec(
+					`INSERT INTO entries_search (rowid, ${names}) SELECT rowid, ${values('entries')} FROM entries WHERE rowid > ${after} AND rowid <= ${last}`,
+				),
 			);
-			eachBatchOfEntries(db, (after, last) => void fill.run(after, last));
 			db.prepare(
 				`INSERT INTO settings (key, value) VALUES ('search_index', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
 			).run(wanted);
