@@ -29,9 +29,10 @@ test.describe('flags', () => {
 		await expect(banner.getByText('Public', { exact: true })).toBeVisible();
 		await expect(banner.getByRole('switch', { name: 'showBanner' })).toBeVisible();
 		await expect(rowOf(page, 'newCheckout').getByText('Production', { exact: true })).toBeVisible();
-		await expect(rowOf(page, 'bannerText').getByText('Welcome', { exact: true })).toBeVisible();
-		// a flag that has no entry yet shows the config's default
-		await expect(banner.getByText('Default from the config')).toBeVisible();
+		// a flag that has no entry yet shows the config's default; no test changes this one, as they do the others
+		const secret = rowOf(page, 'webhookSecret');
+		await expect(secret.getByText('abc', { exact: true })).toBeVisible();
+		await expect(secret.getByText('Default from the config')).toBeVisible();
 	});
 
 	test('a switch publishes the change, which GET /api/flags shows', async ({ page, api }) => {
