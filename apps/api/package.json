@@ -8,7 +8,8 @@
     "start": "tsx src/server.ts",
     "test": "vitest run",
     "bench": "tsx bench/bench.ts",
-    "check": "tsc -p ."
+    "bench:http": "node --import tsx bench/http/run.ts",
+    "check": "tsc -p . && tsc -p bench/http"
   },
   "dependencies": {
     "@brace-cms/schema": "workspace:*",

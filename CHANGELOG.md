@@ -196,6 +196,10 @@ versions has a git tag or a GitHub release.
 
 ### Infrastructure
 
+- `pnpm bench:http` (API) measures requests over HTTP with many connections, on up to a million posts with media,
+  versions, languages, webhooks and automations: this version against the same code on Hino 0.29.0 and `main` on plain
+  Hono. It lists the statements of each request with their query plans, and takes CPU profiles. See
+  `apps/api/bench/http/README.md`.
 - API: Hino 0.45.0, from `vendor/hinojs-0.45.0.tgz`. Its new limit of 1 MiB for a request body is off, so uploads and
   long entries work as before.
 - A `.qa-gard` folder: how [qa-gard](https://github.com/pavlovt/qa-gard) tests the admin on a throwaway

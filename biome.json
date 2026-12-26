@@ -10,6 +10,7 @@
 			"packages/*/src/**/*.{ts,js,mjs}",
 			"scripts/**/*.{ts,js,mjs}",
 			"*.{ts,js,mjs,json}",
+			"!apps/api/bench/load",
 			"!**/fixtures",
 			"!**/paraglide",
 			"!**/.svelte-kit",
