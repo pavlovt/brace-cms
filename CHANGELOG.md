@@ -94,6 +94,8 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- API: indexes for the media library, newest first, and for clearing out old webhook deliveries. They are made at the next
+  start.
 - API: the dashboard reads the newest entries of each collection from an index. It read and sorted every entry, and looked
   up every scheduled entry to show ten.
 - API: a page after a cursor (`after`) starts at the cursor. It read the list from its front up to there, so the deeper the

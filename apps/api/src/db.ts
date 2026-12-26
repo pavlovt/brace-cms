@@ -512,6 +512,9 @@ export function openDb(
 	ensureIndex(db, 'visitor_sessions_visitor', 'ON visitor_sessions (visitor_id)');
 	ensureIndex(db, 'visitor_sessions_expires', 'ON visitor_sessions (expires_at)');
 	ensureIndex(db, 'automation_runs_created', 'ON automation_runs (created_at)');
+	ensureIndex(db, 'webhook_deliveries_created', 'ON webhook_deliveries (created_at)');
+	// the media library, newest first
+	ensureIndex(db, 'media_created', 'ON media (created_at DESC, id)');
 	warnWhenSlow(db);
 	return db;
 }

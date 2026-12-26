@@ -321,6 +321,16 @@ describe('indexes for lookups', () => {
 			['sessions_user', 'DELETE FROM sessions WHERE user_id = ?', 'u'],
 			['sessions_expires', 'DELETE FROM sessions WHERE expires_at <= ?', 'now'],
 			[
+				'webhook_deliveries_created',
+				"SELECT id FROM webhook_deliveries WHERE status != 'pending' AND created_at < ? LIMIT 500",
+				'then',
+			],
+			[
+				'media_created',
+				'SELECT * FROM media WHERE (site IS NULL OR site = ?) AND private = 0 ORDER BY created_at DESC, id LIMIT 40',
+				'main',
+			],
+			[
 				'automation_runs_created',
 				"DELETE FROM automation_runs WHERE id IN (SELECT id FROM automation_runs WHERE status != 'pending' AND created_at < ? LIMIT 100)",
 				'then',
@@ -329,6 +339,7 @@ describe('indexes for lookups', () => {
 		for (const [index, sql, ...args] of lookups) {
 			const plan = planOf(db, sql, ...args);
 			expect(plan, sql).toMatch(new RegExp(`USING (COVERING )?INDEX ${index}\\b`));
+			expect(plan, sql).not.toContain('TEMP B-TREE');
 			expect(plan, sql).not.toMatch(
 				/SCAN (release_items|redirects|webhook_attempts|webhook_deliveries|sessions|visitor_sessions|automation_runs)\b/,
 			);
