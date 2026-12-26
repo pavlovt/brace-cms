@@ -5,12 +5,11 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fork } from 'node:child_process';
 import { parseArgs } from 'node:util';
-import { type LoadVariant, type MeasuredServer, runLoad, startServer } from '../load/index.js';
+import { type LoadVariant, type MeasuredServer, problemsOf, runLoad, startServer } from '../load/index.js';
 import type { CpuProfile } from '../load/profile.js';
 import { shares } from './profile.ts';
 import {
 	findings,
-	isValid,
 	type Listed,
 	listedOf,
 	type Round,
@@ -244,14 +243,7 @@ async function main() {
 		}
 	}
 
-	const problems = [
-		...new Set(
-			all.flatMap(({ load }) => [
-				...load.errorSamples,
-				...(load.errors || isValid(load) ? [] : ['A server did not hold the rate']),
-			]),
-		),
-	];
+	const problems = [...new Set(all.flatMap(({ load }) => problemsOf(load)))];
 	const result = {
 		valid: problems.length === 0,
 		problems,

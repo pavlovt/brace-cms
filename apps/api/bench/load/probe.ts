@@ -89,9 +89,8 @@ export function serveProbe({ url, stop, counters = () => ({}), answers = {} }: P
     } catch (error) {
       message = { failed: String(error) }
     }
-    process.send!(message, () => {
-      if (ask === 'stop') process.exit()
-    })
+    // After `stop` the measuring process ends this one: see server.ts.
+    process.send!(message)
   })
   // The measuring process has died, so nobody else would end this one.
   process.on('disconnect', () => process.exit())

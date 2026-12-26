@@ -33,6 +33,11 @@ export interface LoadOptions {
   /** In milliseconds. What is on its way at the end is waited for. */
   duration: number
   /**
+   * With a rate: how long the requests that still wait for a connection when the time is up may take to
+   * be sent, in milliseconds. They count, because they waited the longest. Default 10000.
+   */
+  drain?: number
+  /**
    * Requests per second. Without it each connection sends the next request when it has the answer:
    * that finds the most a server can do, and its latency is mostly the queue. With it requests start
    * by the clock, and one that had to wait for a connection has waited, which is in its latency.
@@ -69,12 +74,81 @@ export interface LoadResult {
   errors: number
   /** The first few. */
   errorSamples: string[]
+  /** Whether it was the generator that was slow: see `problemsOf()`. */
+  generator: {
+    /** The share of the time in which it worked. Near 1 it could not send faster. */
+    busy: number
+    /** Only with a rate. */
+    schedule?: Schedule
+  }
+}
+
+export interface Schedule {
+  /** Requests that should have been sent. */
+  due: number
+  /** How many of them still waited for a connection when the time was up. */
+  behind: number
+  /** How many had not been sent at the end of `drain` either. They are in no latency. */
+  unsent: number
   /**
-   * Whether the generator was the limit. `busy` is the share of the time in which it worked, for a run
-   * without a rate: near 1 it could not send faster. `behind` is how many requests of a rate had
-   * not been sent when the time was up, because all the connections were taken.
+   * Milliseconds that requests were sent later than possible, because this process did something else
+   * while they were due and a connection was free, or while the answer that frees one was there.
    */
-  generator: { busy?: number; behind?: number }
+  late: { p99: number; max: number }
+}
+
+/** Why a result says nothing about the server. Empty for a good one. */
+export function problemsOf({ errors, errorSamples, total, generator }: LoadResult): string[] {
+  const problems = errors > 0 ? [`${errors} errors, such as ${errorSamples.join(', ')}`] : []
+  const { schedule } = generator
+  if (!schedule) return problems
+  const { due, behind, unsent, late } = schedule
+  // What is late is in the latency too, where it looks as if the server had been slow.
+  const slow = late.p99 > Math.max(1, total.latency.p99 / 10)
+  if (slow) {
+    problems.push(
+      `The load generator was the limit: it sent up to ${late.max.toFixed(1)} ms late (p99 ${late.p99.toFixed(1)})`,
+    )
+  }
+  // A few may wait at any moment. A hundredth of the requests is a hundredth of the time.
+  if (behind > due / 100 || unsent > 0) {
+    problems.push(
+      `The rate was not held${slow ? '' : ' by the server'}: ${behind} of ${due} requests waited at the end` +
+        (unsent > 0 ? `, and ${unsent} were never sent` : ''),
+    )
+  }
+  return problems
+}
+
+/** First in, first out. `shift()` of an array moves all that is behind, and a backlog is long. */
+export class Fifo<T> {
+  #items: Array<T | undefined> = []
+  #head = 0
+
+  get length(): number {
+    return this.#items.length - this.#head
+  }
+
+  push(item: T): void {
+    this.#items.push(item)
+  }
+
+  shift(): T | undefined {
+    if (this.length === 0) return undefined
+    const item = this.#items[this.#head]
+    this.#items[this.#head++] = undefined
+    // Moved only when half is empty, so each item is moved about once.
+    if (this.#head > 1024 && this.#head * 2 > this.#items.length) {
+      this.#items = this.#items.slice(this.#head)
+      this.#head = 0
+    }
+    return item
+  }
+
+  clear(): void {
+    this.#items = []
+    this.#head = 0
+  }
 }
 
 /** Numbers from 0 to 1 that are the same for the same start value (mulberry32). */
@@ -177,6 +251,8 @@ interface Ticket {
   kind: Kind
   /** When it was sent, or should have been. */
   start: number
+  /** With a rate: how late the generator noticed that it was due, with a connection free. */
+  late: number
 }
 
 /** A server closes a connection that was idle for some seconds: Node after five. */
@@ -191,6 +267,7 @@ class Connection {
   constructor(
     private readonly to: { host: string; port: number; timeout: number },
     private readonly ended: (connection: Connection, ticket: Ticket, status: number | string) => void,
+    private readonly worked: () => void,
   ) {}
 
   async open(): Promise<void> {
@@ -232,6 +309,7 @@ class Connection {
       this.#end(status)
     })
     socket.on('data', (data: Buffer) => {
+      this.worked()
       try {
         reader.push(data)
       } catch (error) {
@@ -282,6 +360,7 @@ export function summary(latencies: number[], duration: number): RequestResult {
 /** Runs the load in this process. `runLoad()` runs it in one of its own, which is what a measurement needs. */
 export async function generate(options: LoadOptions): Promise<LoadResult> {
   const { requests, connections: size, duration, rate, seed = 1, timeout = 30_000 } = options
+  const { drain = 10_000 } = options
   const url = new URL(options.url)
   if (url.protocol !== 'http:') throw new Error('The load goes over plain HTTP only')
   if (requests.length === 0) throw new Error('There is no request to send')
@@ -302,9 +381,12 @@ export async function generate(options: LoadOptions): Promise<LoadResult> {
   const errorSamples: string[] = []
   let running = 0
   let over = false
-  let behind = 0
-  const free: Connection[] = []
-  const waiting: Ticket[] = []
+  const free = new Fifo<Connection>()
+  const waiting = new Fifo<Ticket>()
+  const lates: number[] = []
+  /** With a rate: when the event loop last came round, and whether it had anything to do since. */
+  let lastPass = 0
+  let active = false
   let finish = () => {}
   const finished = new Promise<void>((resolve) => {
     finish = resolve
@@ -312,6 +394,8 @@ export async function generate(options: LoadOptions): Promise<LoadResult> {
 
   const send = (connection: Connection, ticket: Ticket, now: number) => {
     running++
+    active = true
+    if (rate !== undefined) lates.push(ticket.late)
     connection.send(ticket, now)
   }
   const ended = (connection: Connection, { kind, start }: Ticket, outcome: number | string) => {
@@ -324,53 +408,84 @@ export async function generate(options: LoadOptions): Promise<LoadResult> {
     }
     if (rate === undefined) {
       // After a hundred errors there is nothing left to measure, and a dead server ends the run.
-      if (!over && errors < 100) return send(connection, { kind: choose(), start: now }, now)
+      if (!over && errors < 100) return send(connection, { kind: choose(), start: now, late: 0 }, now)
     } else {
       const next = waiting.shift()
-      if (next) return send(connection, next, now)
+      if (next) {
+        // The answer may have been there since the last pass, and nobody looked.
+        next.late = Math.max(next.late, now - Math.max(next.start, lastPass))
+        return send(connection, next, now)
+      }
       free.push(connection)
     }
-    if ((over || errors >= 100) && running === 0) finish()
+    // With a rate the next pass of the loop sees the end.
+    if (rate === undefined && running === 0) finish()
   }
 
+  const worked = () => {
+    active = true
+  }
   const to = { host: url.hostname, port: Number(url.port || 80), timeout }
-  const connections = Array.from({ length: size }, () => new Connection(to, ended))
+  const connections = Array.from({ length: size }, () => new Connection(to, ended, worked))
   await Promise.all(connections.map((connection) => connection.open()))
 
   const begin = performance.now()
   const before = performance.eventLoopUtilization()
+  let busy = 0
+  let schedule: Schedule | undefined
   if (rate === undefined) {
-    for (const connection of connections) send(connection, { kind: choose(), start: begin }, begin)
+    for (const connection of connections) send(connection, { kind: choose(), start: begin, late: 0 }, begin)
     const timer = setTimeout(() => {
       over = true
     }, duration)
     await finished
     clearTimeout(timer)
+    busy = performance.eventLoopUtilization(before).utilization
   } else {
-    free.push(...connections)
+    for (const connection of connections) free.push(connection)
     const due = Math.floor((duration / 1000) * rate)
-    let sent = 0
-    const tick = () => {
+    let made = 0
+    let behind = 0
+    let unsent = 0
+    lastPass = begin
+    // Once in each pass of the event loop, without a pause: a timer may be 15 ms late.
+    const pass = () => {
       const now = performance.now()
-      for (; sent < due && errors < 100; sent++) {
-        const start = begin + (sent / rate) * 1000
+      // The loop is never idle here, so its own utilization is always 1. A pass in which nothing
+      // happened is short; a long one was held up by something else, such as another process.
+      if (active || now - lastPass > 1) busy += now - lastPass
+      active = false
+      const wasFree = free.length > 0
+      for (; made < due; made++) {
+        const start = begin + (made / rate) * 1000
         if (start > now) break
-        const ticket = { kind: choose(), start }
+        const ticket = { kind: choose(), start, late: wasFree ? now - start : 0 }
         const connection = free.shift()
         if (connection) send(connection, ticket, now)
         else waiting.push(ticket)
       }
-      if (sent < due && errors < 100) return void setImmediate(tick) // a timer may be 15 ms late
-      behind = waiting.length
-      over = true
-      waiting.length = 0
-      if (running === 0) finish()
+      lastPass = now
+      if (!over && made === due && now >= begin + duration) {
+        over = true
+        behind = waiting.length
+      }
+      // A dead server ends the run too.
+      if (errors >= 100 || (over && now > begin + duration + drain)) {
+        over = true
+        made = due
+        unsent += waiting.length
+        waiting.clear()
+      }
+      if (over && running === 0 && waiting.length === 0) finish()
+      else setImmediate(pass)
     }
-    tick()
+    pass()
     await finished
+    busy /= performance.now() - begin
+    const { p99, max } = summary(lates, 0).latency
+    schedule = { due, behind, unsent, late: { p99, max } }
   }
   const elapsed = performance.now() - begin
-  const { utilization } = performance.eventLoopUtilization(before)
   for (const connection of connections) connection.close()
 
   return {
@@ -382,6 +497,6 @@ export async function generate(options: LoadOptions): Promise<LoadResult> {
     requests: Object.fromEntries(kinds.map(({ name, latencies }) => [name, summary(latencies, elapsed)])),
     errors,
     errorSamples,
-    generator: rate === undefined ? { busy: utilization } : { behind },
+    generator: { busy, ...(schedule && { schedule }) },
   }
 }

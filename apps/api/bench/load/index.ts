@@ -15,8 +15,9 @@ export type {
   LoadResult,
   LoadVariant,
   RequestResult,
+  Schedule,
 } from './generator.js'
-export { random } from './generator.js'
+export { problemsOf, random } from './generator.js'
 export type { Cost } from './probe.js'
 export { type MeasuredServer, startServer } from './server.js'
 

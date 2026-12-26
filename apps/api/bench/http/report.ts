@@ -1,5 +1,5 @@
 // From the rounds to one line for each request and variant, and what the statements of a request say.
-import type { Cost, LoadResult } from '../load/index.js';
+import { type Cost, type LoadResult, problemsOf } from '../load/index.js';
 
 export interface Round {
 	load: LoadResult;
@@ -58,9 +58,7 @@ export function medianOf(values: number[]): Value {
 	return { median, min: sorted[0], max: sorted[sorted.length - 1] };
 }
 
-/** Some requests of a rate may wait when the time is up, as at any moment. */
-export const isValid = ({ errors, generator, total }: LoadResult) =>
-	errors === 0 && (generator.behind ?? 0) <= total.count / 100;
+export const isValid = (load: LoadResult) => problemsOf(load).length === 0;
 
 export function rowOf(request: string, variant: string, rounds: Round[]): Row {
 	const over = (get: (round: Round) => number) => medianOf(rounds.map(get));
