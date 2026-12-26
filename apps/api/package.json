@@ -15,8 +15,8 @@
     "@brace-cms/schema": "workspace:*",
     "@hono/node-server": "^2.1.11",
     "brace-auth": "^0.6.0",
-    "brace-i18n": "file:../../vendor/brace-i18n-0.3.0.tgz",
-    "hinojs": "file:../../vendor/hinojs-0.45.0.tgz",
+    "brace-i18n": "^0.3.0",
+    "hinojs": "^0.48.0",
     "hono": "^5.0.0",
     "valibot": "^1.5.0"
   },

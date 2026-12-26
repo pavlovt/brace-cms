@@ -9,8 +9,8 @@ export default defineConfig({
 	clean: true,
 	// node:sqlite only exists with the prefix
 	removeNodeProtocol: false,
-	// the workspace packages are TypeScript source, so they go into the bundle; so do Hino and brace-i18n, which
-	// are not on npm yet and are installed from vendor/ (docs/hino-plan.md)
+	// the workspace packages are TypeScript source, so they go into the bundle; so do brace-auth, Hino and
+	// brace-i18n
 	noExternal: ['@brace-cms/schema', '@brace-cms/api', 'brace-auth', 'hinojs', 'brace-i18n'],
 	// loaded only when the config translates with Claude
 	external: ['@anthropic-ai/sdk'],

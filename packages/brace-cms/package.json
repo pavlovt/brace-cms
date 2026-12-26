@@ -94,9 +94,9 @@
     "@brace-cms/api": "workspace:*",
     "@brace-cms/schema": "workspace:*",
     "@types/node": "^26.6.6",
-    "brace-i18n": "file:../../vendor/brace-i18n-0.3.0.tgz",
+    "brace-i18n": "^0.3.0",
     "esbuild": "^0.28.2",
-    "hinojs": "file:../../vendor/hinojs-0.45.0.tgz",
+    "hinojs": "^0.48.0",
     "tsup": "^9.0.0",
     "typescript": "^6.0.3",
     "vitest": "^5.0.5"

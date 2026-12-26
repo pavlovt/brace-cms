@@ -29,13 +29,11 @@ of this file is the plan as it was written; this section says what happened.
 - **Realtime keeps `streamSSE`** inside its handler and not `@Sse()`.
 - **Hino's body limit is off** (`bodyLimit: false` in `bootHino`). Since 0.31 it is 1 MiB for every controller, and an
   upload or a long entry has more. Forms, the shop and the uploads keep `bodyLimit()` of Hono.
-- **Hino is bundled into `@brace-cms/cms`** from `vendor/hinojs-0.45.0.tgz` (first `hino-0.25.0.tgz`), as `brace-auth` is bundled, so the
-  package can be published before Hino is on npm. When it is on npm: depend on it, delete `vendor/`.
-  `vendor/brace-i18n-0.3.0.tgz` (translation) is there for the same reason and goes the same way.
+- **Hino comes from npm** since 0.48.0 (`hinojs`), and is bundled into `@brace-cms/cms`, as `brace-auth` is. Before that
+  it was a tarball in `vendor/`. brace-i18n (translation) went the same way with 0.3.0, so `vendor/` is gone.
 
 ## Still missing in Hino
 
-- **On npm** (gap 2). Not blocking any more, see above.
 - **Middleware of a controller that needs the route's path.** The two checks in front of the collection
   routes (`withCollection`, `inThisSite`) had to read the entry's id from the path by position, since a
   middleware given to `@Use()` on a class runs for every route under different parameter names. Middleware

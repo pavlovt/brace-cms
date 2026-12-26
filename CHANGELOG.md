@@ -94,6 +94,8 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- CLI: `brace-cms build` works without `@anthropic-ai/sdk` installed. It stopped with `Could not resolve
+  "@anthropic-ai/sdk"` since translation with Claude was added; now only translating with Claude asks for the package.
 - API: indexes for the media library, newest first, and for clearing out old webhook deliveries. They are made at the next
   start.
 - API: the dashboard reads the newest entries of each collection from an index. It read and sorted every entry, and looked
@@ -209,7 +211,8 @@ versions has a git tag or a GitHub release.
   versions, languages, webhooks and automations: this version against the same code on Hino 0.29.0 and `main` on plain
   Hono. It lists the statements of each request with their query plans, and takes CPU profiles. See
   `apps/api/bench/http/README.md`.
-- API: Hino 0.45.0, from `vendor/hinojs-0.45.0.tgz`. Its new limit of 1 MiB for a request body is off, so uploads and
+- API, admin: brace-i18n 0.3.0 comes from npm and no longer from a tarball in `vendor/`. The code is the same.
+- API: Hino 0.48.0, from npm and no longer from a tarball in `vendor/`. Its new limit of 1 MiB for a request body is off, so uploads and
   long entries work as before.
 - A `.qa-gard` folder: how [qa-gard](https://github.com/pavlovt/qa-gard) tests the admin on a throwaway
   database, with five flows and five fixed bugs of the last hunt put back behind `BRACE_SEEDED_BUG`, to measure
