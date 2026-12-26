@@ -39,6 +39,12 @@ Before the rounds, each request is sent once to a server that lists its statemen
 reports a table that is read whole, a sort without an index, a statement that ran five times or more, and one that
 held up the process for 20 ms or more.
 
+Requests that read every row on purpose (`scans` in `requests.ts`) are listed, and put under load only when `--only`
+names them. With a million posts some others take seconds too, such as `search` and `where an author is used`: with
+64 connections they run into the generator's limit of 30 seconds, and the table says INVALID. Give those fewer
+`--connections`, and longer rounds. The first start with a million posts took 19 minutes on a busy computer, and
+each variant needs 20 GB for its copy.
+
 The table shows the median of the rounds with half of the way from the lowest to the highest behind it. Where the
 rounds of two variants overlap, there is no difference. The JSON in `<data>/results` has every round, the machine,
 the versions, the commits and the date. Use a computer that does nothing else, and at least five rounds.

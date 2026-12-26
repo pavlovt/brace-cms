@@ -32,6 +32,8 @@ export interface Row {
 	statements: Value;
 	generatorBusy: number;
 	rounds: number;
+	/** With errors, or a rate that was not held, the times of the row mean nothing. */
+	valid: boolean;
 }
 
 /** One statement as it ran. */
@@ -56,6 +58,10 @@ export function medianOf(values: number[]): Value {
 	return { median, min: sorted[0], max: sorted[sorted.length - 1] };
 }
 
+/** Some requests of a rate may wait when the time is up, as at any moment. */
+export const isValid = ({ errors, generator, total }: LoadResult) =>
+	errors === 0 && (generator.behind ?? 0) <= total.count / 100;
+
 export function rowOf(request: string, variant: string, rounds: Round[]): Row {
 	const over = (get: (round: Round) => number) => medianOf(rounds.map(get));
 	const each = (total: number, { load }: Round) => (load.total.count ? total / load.total.count : 0);
@@ -72,6 +78,7 @@ export function rowOf(request: string, variant: string, rounds: Round[]): Row {
 		loopMax: over(({ cost }) => cost.eventLoopDelay.max),
 		statements: over((round) => each(round.cost.counters.statements ?? 0, round)),
 		rounds: rounds.length,
+		valid: rounds.every(({ load }) => isValid(load)),
 		generatorBusy: Math.max(...rounds.map(({ load }) => load.generator.busy ?? 0)),
 	};
 }
@@ -87,6 +94,7 @@ function show({ median, min, max }: Value, digits: number, divide = 1): string {
  * their medians say.
  */
 function against(row: Row, base: Row): string {
+	if (!row.valid || !base.valid) return 'INVALID';
 	if (row === base) return 'base';
 	if (row.rounds < 3) return 'too few rounds';
 	const overlap = row.rps.min <= base.rps.max && base.rps.min <= row.rps.max;

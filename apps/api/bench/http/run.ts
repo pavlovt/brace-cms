@@ -1,5 +1,5 @@
 // Measures the API over HTTP with many connections: see README.md. Run: pnpm bench:http [-- --size=10000]
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { cpus, platform, release, tmpdir, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -8,7 +8,17 @@ import { parseArgs } from 'node:util';
 import { type LoadVariant, type MeasuredServer, runLoad, startServer } from '../load/index.js';
 import type { CpuProfile } from '../load/profile.js';
 import { shares } from './profile.ts';
-import { findings, type Listed, listedOf, type Round, type Row, rowOf, type Statement, table } from './report.ts';
+import {
+	findings,
+	isValid,
+	type Listed,
+	listedOf,
+	type Round,
+	type Row,
+	rowOf,
+	type Statement,
+	table,
+} from './report.ts';
 import { type BenchRequest, requestsOf } from './requests.ts';
 import { countsOf, seedVersion } from './seed.ts';
 import { git, prepare, type Variant, type VariantName, variantNames } from './variants.ts';
@@ -176,7 +186,11 @@ async function main() {
 		return { load, cost };
 	};
 
-	const scenarios = [...known, 'mixed'].filter((name) => !wanted || wanted.includes(name));
+	// those that read everything on purpose take seconds with much data: under load only when they are asked for
+	const everything = new Set(
+		requestsOf(settings.size, { session: '', key: '' }).flatMap((one) => (one.scans ? [one.name] : [])),
+	);
+	const scenarios = [...known, 'mixed'].filter((name) => (wanted ? wanted.includes(name) : !everything.has(name)));
 	const pairs = scenarios.map((name) => ({ name, on: variants.filter((one) => loadOf(name, one).length) }));
 	console.log(
 		`\n${settings.size.toLocaleString('en')} posts, ${settings.connections} connections, ` +
@@ -234,8 +248,7 @@ async function main() {
 		...new Set(
 			all.flatMap(({ load }) => [
 				...load.errorSamples,
-				// some may wait when the time is up, as at any moment
-				...((load.generator.behind ?? 0) > load.total.count / 100 ? ['A server did not hold the rate'] : []),
+				...(load.errors || isValid(load) ? [] : ['A server did not hold the rate']),
 			]),
 		),
 	];
@@ -282,7 +295,7 @@ async function main() {
 		console.log(`The load generator was ${Math.round(busiest * 100)}% busy: it may have been the limit.`);
 	if (settings.rounds < 5) console.log('Fewer than five rounds: not a result to publish.');
 	if (problems.length) {
-		console.error(`INVALID, the times mean nothing:\n  ${problems.join('\n  ')}`);
+		console.error(`INVALID, the times of these requests mean nothing:\n  ${problems.join('\n  ')}`);
 		process.exitCode = 1;
 	}
 }

@@ -3,6 +3,7 @@
 //
 // BENCH_SEED=<posts>  makes the database first, and ends when the application has made its indexes
 // BENCH_LIST=1        remembers the statements of each request, with their time and query plan
+import type { Server } from 'node:http';
 import { join } from 'node:path';
 import { DatabaseSync, StatementSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
@@ -106,6 +107,9 @@ const plansOf = (list: Statement[]) =>
 	});
 
 const server = serve({ fetch: app.fetch, port: Number(BENCH_PORT), hostname: '127.0.0.1' }, ({ port }) => {
+	// Node closes a connection that was idle for five seconds. A slow statement holds up the process for longer than
+	// that when many wait for it, and Node then closes connections whose next request has already arrived
+	(server as Server).keepAliveTimeout = 120_000;
 	if (BENCH_LIST) listed = [];
 	serveProbe({
 		url: `http://127.0.0.1:${port}`,
