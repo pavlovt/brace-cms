@@ -7,13 +7,25 @@ import { countsOf, isLive } from './seed.ts';
 export interface BenchRequest extends LoadRequest {
 	/** Why `main` can't be compared, or true. */
 	same: true | string;
-	/** It writes rows, which are taken out after each round. */
+	/** It writes rows. After each round the server undoes it (`reset` in `server.ts`). */
 	writes?: boolean;
+	/** Why two servers with the same code answer it differently. The bodies of all other reads are compared. */
+	own?: string;
 	/** It reads every row on purpose, so its query plan is not a fault. */
 	scans?: string;
 }
 
 const brace = 'the session is read by another version of brace-auth (0.2 on main, 0.6 here)';
+const made = 'each server makes the admin and the key of the benchmark itself';
+
+/** The posts that the writes change: the server keeps a copy of them, to put them back. */
+export const changedBy = (requests: BenchRequest[]) => [
+	...new Set(
+		requests
+			.filter((one) => one.writes)
+			.flatMap((one) => one.variants.flatMap(({ path }) => /^\/api\/posts\/([^/]+)/.exec(path)?.[1] ?? [])),
+	),
+];
 
 export function requestsOf(posts: number, { session, key }: { session: string; key: string }): BenchRequest[] {
 	const counts = countsOf(posts);
@@ -37,7 +49,10 @@ export function requestsOf(posts: number, { session, key }: { session: string; k
 		body: JSON.stringify(body),
 	});
 	const cursor = (rank: number) => Buffer.from(JSON.stringify([rank, `p${rank}`])).toString('base64url');
-	/** Entries of the older half: a write moves one to the front, where the lists would meet it. */
+	/**
+	 * Entries of the older half. Until the reset a patch or a publish moves them to the front of the lists that are
+	 * sorted by when that happened.
+	 */
 	const older = many(() => Math.floor(posts / 2) + below(Math.floor(posts / 2)));
 	const terms = ['database backup', 'mountain forest', 'invoice payment', 'winter evening', 'museum library'];
 
@@ -78,7 +93,7 @@ export function requestsOf(posts: number, { session, key }: { session: string; k
 		{ name: 'list, page 50', same: true, variants: [get('/api/posts?sort=rank&limit=20&page=50&total=0')] },
 		{
 			name: 'list, after a cursor',
-			same: true,
+			same: 'the page starts at the cursor here, and main reads the list from its front',
 			weight: 2,
 			variants: many(() => get(`/api/posts?sort=rank&limit=20&total=0&after=${cursor(below(posts))}`)),
 		},
@@ -128,7 +143,7 @@ export function requestsOf(posts: number, { session, key }: { session: string; k
 			writes: true,
 			variants: older.map((i) => write('POST', `/api/posts/p${i}/publish`, {})),
 		},
-		{ name: 'who am I', same: brace, variants: [get('/api/auth/me', session)] },
+		{ name: 'who am I', same: brace, own: made, variants: [get('/api/auth/me', session)] },
 		{ name: 'dashboard', same: brace, variants: [get('/api/dashboard', session)] },
 		{ name: 'drafts in the admin', same: brace, variants: [get('/api/posts?draft=1&limit=20', session)] },
 		{
@@ -138,7 +153,7 @@ export function requestsOf(posts: number, { session, key }: { session: string; k
 			variants: [get('/api/media/folders')],
 		},
 		{ name: 'media tags', same: true, scans: 'counts the files of every tag', variants: [get('/api/media/tags')] },
-		{ name: 'audit log', same: brace, variants: [get('/api/audit?limit=50', session)] },
+		{ name: 'audit log', same: brace, own: made, variants: [get('/api/audit?limit=50', session)] },
 		{ name: 'trash', same: brace, variants: [get('/api/trash', session)] },
 		{ name: 'webhook deliveries', same: brace, variants: [get('/api/webhooks/w1/deliveries', session)] },
 		{ name: 'automations', same: brace, variants: [get('/api/automations', session)] },

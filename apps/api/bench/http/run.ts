@@ -3,21 +3,13 @@ import { copyFileSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } 
 import { cpus, platform, release, tmpdir, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { createHash } from 'node:crypto';
 import { fork } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { type LoadVariant, type MeasuredServer, problemsOf, runLoad, startServer } from '../load/index.js';
 import type { CpuProfile } from '../load/profile.js';
 import { shares } from './profile.ts';
-import {
-	findings,
-	type Listed,
-	listedOf,
-	type Round,
-	type Row,
-	rowOf,
-	type Statement,
-	table,
-} from './report.ts';
+import { findings, type Listed, listedOf, type Round, type Row, rowOf, type Statement, table } from './report.ts';
 import { type BenchRequest, requestsOf } from './requests.ts';
 import { countsOf, seedVersion } from './seed.ts';
 import { git, prepare, type Variant, type VariantName, variantNames } from './variants.ts';
@@ -70,7 +62,9 @@ const envOf = (variant: Variant, file: string) => ({ BENCH_VARIANT: variant.fold
 
 async function start(variant: Variant, file: string, more: Record<string, string> = {}) {
 	const port = ports ? ports++ : 0;
-	const server = await startServer(serverFile, { env: { ...envOf(variant, file), BENCH_PORT: String(port), ...more } });
+	const server = await startServer(serverFile, {
+		env: { ...envOf(variant, file), BENCH_PORT: String(port), BENCH_SIZE: String(settings.size), ...more },
+	});
 	running.push(server);
 	return server;
 }
@@ -103,6 +97,35 @@ async function ask(server: MeasuredServer, { method = 'GET', path, headers = {},
 	return { status: answer.status, text: await answer.text() };
 }
 
+/** What the variants answered to each read before the first write, and which one said it first. */
+const answers = new Map<string, { hash: string; bytes: number; by: string }>();
+
+/**
+ * Sends some of each read, and says which bodies are not those from before the first write, or not those of another
+ * variant. `main` is held to the requests it is measured with, and the variants of this checkout to all of them.
+ */
+async function differences(server: MeasuredServer, requests: BenchRequest[], variant: Variant, when: string) {
+	const found: string[] = [];
+	for (const request of requests) {
+		if (request.writes || request.own || !measured(request, variant)) continue;
+		for (const one of request.variants.slice(0, request.scans ? 1 : 5)) {
+			const { status, text } = await ask(server, one);
+			const hash = createHash('sha256').update(`${status} ${text}`).digest('hex');
+			const known = answers.get(`${request.name} ${one.path}`);
+			if (!known) answers.set(`${request.name} ${one.path}`, { hash, bytes: text.length, by: variant.name });
+			else if (known.hash !== hash)
+				found.push(
+					`${request.name}: ${variant.name} answers GET ${one.path} ${when} with another body ` +
+						`(${text.length} characters) than ${known.by} did before any write (${known.bytes})`,
+				);
+		}
+	}
+	return found;
+}
+const stopAt = (found: string[]) => {
+	if (found.length) throw new Error(`The answers differ, so the times can't be compared:\n  ${found.join('\n  ')}`);
+};
+
 const measured = (request: BenchRequest, variant: Variant) => variant.name !== 'hono' || request.same === true;
 
 async function main() {
@@ -130,15 +153,22 @@ async function main() {
 	const statements: Record<string, Record<string, Listed>> = {};
 	const lines: string[] = [];
 	const refused: string[] = [];
+	const different: string[] = [];
 	let known: string[] = [];
 	const wanted = values.only?.split(',');
 	const chosen = (request: BenchRequest) => !wanted || wanted.includes(request.name);
+	/** What is compared, whatever was chosen: all the reads, but one that reads every row only when it was. */
+	const reads = (requests: BenchRequest[]) => requests.filter((one) => (one.scans ? chosen(one) : true));
 	for (const variant of variants) {
 		const server = await start(variant, fileOf(variant), { BENCH_LIST: '1' });
 		const requests = requestsOf(settings.size, await server.ask('tokens'));
 		known = requests.map(({ name }) => name);
 		statements[variant.name] = {};
-		for (const request of requests.filter((one) => chosen(one) && measured(one, variant))) {
+		const asked = requests.filter((one) => chosen(one) && measured(one, variant));
+		// the writes come last, and the answers are compared in front of them and once they are undone
+		const writes = asked.filter((one) => one.writes);
+		for (const request of [...asked.filter((one) => !one.writes), ...writes]) {
+			if (request === writes[0]) different.push(...(await differences(server, reads(requests), variant, 'at first')));
 			await server.ask('statements');
 			const answer = await ask(server, request.variants[0]);
 			if (answer.status !== (request.status ?? 200))
@@ -150,11 +180,14 @@ async function main() {
 			if (variant === variants[0]) lines.push(...findings(request.name, listed, request.scans));
 		}
 		await server.ask('reset');
+		different.push(...(await differences(server, reads(requests), variant, 'after the list')));
 		await server.stop();
 	}
 	if (refused.length) throw new Error(`These requests don't answer as they should:\n  ${refused.join('\n  ')}`);
 	const unknown = (wanted ?? []).filter((name) => name !== 'mixed' && !known.includes(name));
 	if (unknown.length) throw new Error(`--only: no ${unknown.join(', ')}. There are ${known.join('; ')}; mixed`);
+
+	stopAt(different);
 
 	const servers = new Map<Variant, { server: MeasuredServer; requests: BenchRequest[] }>();
 	for (const variant of variants) {
@@ -200,6 +233,14 @@ async function main() {
 		for (const { name, on } of pairs)
 			for (const variant of on) await run(name, variant, settings.warmup, settings.seed);
 
+	const compared = async (when: string) => {
+		const found: string[] = [];
+		for (const [variant, { server, requests }] of servers)
+			found.push(...(await differences(server, reads(requests), variant, when)));
+		return found;
+	};
+	if (settings.rounds || values.profile) stopAt(await compared('after the warm-up'));
+
 	const rounds = new Map<string, Round[]>();
 	const keyOf = (name: string, variant: Variant) => `${name}\n${variant.name}`;
 	for (let round = 0; round < settings.rounds; round++) {
@@ -244,6 +285,8 @@ async function main() {
 	}
 
 	const problems = [...new Set(all.flatMap(({ load }) => problemsOf(load)))];
+	// the rounds are written down all the same, as invalid
+	if (all.length) problems.push(...(await compared('at the end')));
 	const result = {
 		valid: problems.length === 0,
 		problems,
@@ -263,6 +306,8 @@ async function main() {
 		notOnHono: requestsOf(settings.size, { session: '', key: '' }).flatMap(({ name, same }) =>
 			same === true ? [] : [{ name, why: same }],
 		),
+		/** How many answers were the same in every variant, before and after the writes. */
+		comparedAnswers: answers.size,
 		findings: lines,
 		statements,
 		results: rows,

@@ -13,10 +13,13 @@ It compares three variants. Each has a folder of its own under `--data`, and all
 - `hino`: the code of this checkout, with the Hino it has installed.
 - `hino-0.29`: the same code with Hino 0.29.0, from the git history, without `bodyLimit: false`, which 0.29 does
   not know.
-- `hono`: the branch `main`, on plain Hono, installed from its own lockfile. It gets only the requests whose code is
-  the same on both branches. `requests.ts` says which are not, and why; compare again when a branch changes them.
+- `hono`: the branch `main`, on plain Hono, installed from its own lockfile. It gets only the requests whose code and
+  statements are the same on both branches. `requests.ts` says which are not, and why, such as a page after a cursor,
+  which this branch reads in another way. Compare again when a branch changes them. Its database is the one that
+  the first variant made, with the same indexes.
 
-`mixed` is all the reads that every variant answers with the same code, by their weight.
+`mixed` is all the reads that every variant answers with the same code, by their weight, without those that read
+every row on purpose.
 
 | Option | Default | |
 | --- | --- | --- |
@@ -28,12 +31,17 @@ It compares three variants. Each has a folder of its own under `--data`, and all
 | `--rate` | | requests per second. Without it, each connection sends the next request when it has an answer |
 | `--seed` | 1 | the start value of the data and of the order of the requests |
 | `--profile` | | a CPU profile of each request, with the shares of the CMS, Hino, Hono, `node:sqlite` and others |
-| `--port` | any | the first port of the servers |
+| `--port` | any | the first port of the servers. A fixed one may be taken: Windows gives those from 49152 to clients |
 | `--data` | `brace-cms-bench` in the temporary folder | data, copies, variants and results. `--fresh` makes the data again |
 
 The database of a size is made once and kept for ten days: a million posts take a while and much of the disk.
-Every run works on a copy for each variant, and what the writes add is taken out after each round. Webhooks are
-answered inside of the process, so nothing leaves the machine.
+Every run works on a copy for each variant, and what the writes add, change or drop is undone after each round.
+Webhooks are answered inside of the process, so nothing leaves the machine.
+
+The variants have to give the same answers. The run compares the bodies of up to five requests of each read before the
+first write, after the writes were undone, after the warm-up and at the end: `hono` for what it is measured with, the
+other two for all but `who am I` and the audit log, which name what each server made itself. A difference stops the
+run; at the end it makes the result INVALID.
 
 Before the rounds, each request is sent once to a server that lists its statements with their query plans. The run
 reports a table that is read whole, a sort without an index, a statement that ran five times or more, and one that

@@ -2,6 +2,7 @@
 // `src/server.ts` starts it. It answers the measuring process over the channel between them (`load/probe.ts`).
 //
 // BENCH_SEED=<posts>  makes the database first, and ends when the application has made its indexes
+// BENCH_SIZE=<posts>  the posts in the database, which say what the writes will change
 // BENCH_LIST=1        remembers the statements of each request, with their time and query plan
 import type { Server } from 'node:http';
 import { join } from 'node:path';
@@ -9,10 +10,12 @@ import { DatabaseSync, StatementSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { serveProbe } from '../load/probe.js';
 import { model } from './config.ts';
+import { changedBy, requestsOf } from './requests.ts';
 import { seed } from './seed.ts';
 import type { Statement } from './report.ts';
 
-const { BENCH_VARIANT = '', BENCH_DB = '', BENCH_PORT = '0', BENCH_SEED, BENCH_START = '1', BENCH_LIST } = process.env;
+const { BENCH_VARIANT = '', BENCH_DB = '', BENCH_PORT = '0', BENCH_SEED, BENCH_START = '1' } = process.env;
+const { BENCH_SIZE = '0', BENCH_LIST } = process.env;
 /** What `variant-entry.ts` takes from the application of the variant. */
 type Entry = Pick<typeof import('../../src/index.ts'), 'createApp' | 'openDb'> &
 	Pick<typeof import('@brace-cms/schema'), 'defineConfig'> &
@@ -90,6 +93,30 @@ const last = (table: string) =>
 	(db.prepare(`SELECT coalesce(max(rowid), 0) AS id FROM ${table}`).get() as { id: number }).id;
 const before = grows.map((table) => [table, last(table)] as const);
 
+/** The posts that the writes change, with their versions, of which a write drops the oldest. */
+const changed = JSON.stringify(changedBy(requestsOf(Number(BENCH_SIZE), { session, key })));
+const kept = (['entries', 'versions'] as const).map((table) => {
+	const id = table === 'entries' ? 'id' : 'entry_id';
+	db.prepare(
+		`CREATE TEMP TABLE kept_${table} AS SELECT rowid AS kept_row, * FROM main.${table}
+		 WHERE collection = 'posts' AND ${id} IN (SELECT value FROM json_each(?))`,
+	).run(changed);
+	db.exec(`CREATE UNIQUE INDEX temp.kept_${table}_row ON kept_${table} (kept_row)`);
+	const columns = (db.prepare(`PRAGMA main.table_info(${table})`).all() as { name: string }[]).map((one) => one.name);
+	return { table, columns };
+});
+
+/** Puts back what a write has changed or dropped. The triggers of the CMS bring its search and references along. */
+function restore() {
+	for (const { table, columns } of kept) {
+		const of = (name: string) => columns.map((column) => `${name}.${column}`).join(', ');
+		db.exec(`UPDATE main.${table} SET ${columns.map((column) => `${column} = kept.${column}`).join(', ')}
+			FROM temp.kept_${table} AS kept WHERE ${table}.rowid = kept.kept_row AND (${of(table)}) IS NOT (${of('kept')})`);
+		db.exec(`INSERT INTO main.${table} (rowid, ${columns.join(', ')}) SELECT kept_row, ${of('kept')}
+			FROM temp.kept_${table} AS kept WHERE kept_row NOT IN (SELECT rowid FROM main.${table})`);
+	}
+}
+
 const plansOf = (list: Statement[]) =>
 	list.map((statement) => {
 		let plan = explained.get(statement.sql);
@@ -132,9 +159,12 @@ const server = serve({ fetch: app.fetch, port: Number(BENCH_PORT), hostname: '12
 				if (BENCH_LIST) listed = [];
 				return answer;
 			},
-			/** Takes out what the requests have added, so that every round meets the same tables. */
+			/** Undoes what the requests have written, so that every round meets the same tables. */
 			reset() {
+				db.exec('BEGIN IMMEDIATE');
 				for (const [table, id] of before) db.prepare(`DELETE FROM ${table} WHERE rowid > ?`).run(id);
+				restore();
+				db.exec('COMMIT');
 				db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
 			},
 		},
