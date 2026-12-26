@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { eachFieldDeep, richTextFiles, rowFields, type Config, type Field } from '@brace-cms/schema';
-import { entriesStamp, type Row } from './db.ts';
+import { eachBatchOfEntries, entriesStamp, type Row } from './db.ts';
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -141,7 +141,10 @@ export function syncReferences(db: DatabaseSync, config: Config) {
 		db.exec('BEGIN');
 		try {
 			db.exec('DELETE FROM entry_refs');
-			db.exec(insertFor('e').replace('FROM json_each', 'FROM main.entries e, json_each'));
+			const fill = db.prepare(
+				`${insertFor('e').replace('FROM json_each', 'FROM main.entries e, json_each')} WHERE e.rowid > ? AND e.rowid <= ?`,
+			);
+			eachBatchOfEntries(db, (after, last) => void fill.run(after, last));
 			db.prepare(
 				`INSERT INTO settings (key, value) VALUES ('references_index', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
 			).run(wanted);

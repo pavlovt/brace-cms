@@ -1,7 +1,7 @@
 // Full-text search: an FTS5 index over the text of every entry, kept current by triggers.
 import type { DatabaseSync } from 'node:sqlite';
 import { isEmpty, localeInfo, richTextToText, type Config, type Field } from '@brace-cms/schema';
-import { entriesStamp } from './db.ts';
+import { eachBatchOfEntries, entriesStamp } from './db.ts';
 
 /** Trigrams match any part of a word, and so also Arabic with its attached articles. */
 const tokenizer = 'trigram remove_diacritics 1';
@@ -110,7 +110,10 @@ export function syncSearch(db: DatabaseSync, config: Config) {
 			db.exec(
 				`CREATE VIRTUAL TABLE entries_search USING fts5(${names}, content='', contentless_delete=1, tokenize='${tokenizer}')`,
 			);
-			db.exec(`INSERT INTO entries_search (rowid, ${names}) SELECT rowid, ${values('entries')} FROM entries`);
+			const fill = db.prepare(
+				`INSERT INTO entries_search (rowid, ${names}) SELECT rowid, ${values('entries')} FROM entries WHERE rowid > ? AND rowid <= ?`,
+			);
+			eachBatchOfEntries(db, (after, last) => void fill.run(after, last));
 			db.prepare(
 				`INSERT INTO settings (key, value) VALUES ('search_index', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
 			).run(wanted);

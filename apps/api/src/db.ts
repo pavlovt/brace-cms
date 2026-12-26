@@ -17,6 +17,23 @@ export function inBatches(db: DatabaseSync, step: () => number): void {
 }
 
 /**
+ * Runs `step` for all entries, `batchSize` of them at a time: those with a `rowid` above `after` and up to `last`.
+ * A statement that hands entries to a function of ours must go through here, since `node:sqlite` keeps every value
+ * it has handed over in memory until the statement ends.
+ */
+export function eachBatchOfEntries(db: DatabaseSync, step: (after: number, last: number) => void): void {
+	const next = db.prepare(
+		'SELECT max(rowid) AS last FROM (SELECT rowid FROM main.entries WHERE rowid > ? ORDER BY rowid LIMIT ?)',
+	);
+	for (let after = Number.MIN_SAFE_INTEGER; ; ) {
+		const { last } = next.get(after, batchSize) as { last: number | null };
+		if (last === null) return;
+		step(after, last);
+		after = last;
+	}
+}
+
+/**
  * Runs `fn`, which mustn't await, as one SQLite transaction: all of its writes happen or none. Inside a
  * transaction already open (the caller's) it just runs, so callers may nest it.
  */

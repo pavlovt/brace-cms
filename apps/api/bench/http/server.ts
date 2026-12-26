@@ -63,7 +63,7 @@ const app = await createApp({
 });
 if (BENCH_SEED) {
 	console.log(`  the indexes of the application: ${Math.round((performance.now() - began) / 1000)} s`);
-	db.exec('ANALYZE; PRAGMA journal_mode = WAL');
+	db.exec('PRAGMA journal_mode = WAL');
 	db.close();
 	process.exit(0);
 }
