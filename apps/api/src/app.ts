@@ -3275,6 +3275,8 @@ export async function createApp({
 		// after a cursor: the entries that sort after the one it names, by the sort and then the id
 		let rowsWhere = whereSql;
 		const rowsParams = [...whereParams];
+		/** The entries without a value come last in a descending sort, and are read once the others run out. */
+		let emptyAfter = false;
 		if (after !== undefined) {
 			if (ranked)
 				return c.json(
@@ -3304,18 +3306,24 @@ export async function createApp({
 					: ` AND (${orderBy} IS NOT NULL OR (${orderBy} IS NULL AND id > ?))`;
 				rowsParams.push(id);
 			} else {
-				rowsWhere += ` AND (${orderBy} ${desc ? '<' : '>'} ? OR (${orderBy} = ? AND id ${desc ? '<' : '>'} ?)${desc ? ` OR ${orderBy} IS NULL` : ''})`;
+				// the first comparison is where the index starts; with only the second, which has an OR, SQLite reads
+				// the list from its front up to the cursor
+				const than = desc ? '<' : '>';
+				rowsWhere += ` AND ${orderBy} ${than}= ? AND (${orderBy} ${than} ? OR id ${than} ?)`;
 				rowsParams.push(value, value, id);
+				emptyAfter = desc;
 			}
 		}
 		// one more than asked for tells whether there is a next page, and the sort value goes into its cursor
-		const rows = db
-			.prepare(
-				`SELECT entries.*, ${ranked ? 'NULL' : orderBy} AS cursor_key FROM ${from} WHERE ${rowsWhere} ORDER BY ${orderBy} ${desc ? 'DESC, id DESC' : 'ASC, id'} LIMIT ? OFFSET ?`,
-			)
-			.all(...rowsParams, limit + 1, after === undefined ? (page - 1) * limit : 0) as unknown as (Row & {
-			cursor_key: string | number | null;
-		})[];
+		const read = (condition: string, params: SQLInputValue[], count: number, offset = 0) =>
+			db
+				.prepare(
+					`SELECT entries.*, ${ranked ? 'NULL' : orderBy} AS cursor_key FROM ${from} WHERE ${condition} ORDER BY ${orderBy} ${desc ? 'DESC, id DESC' : 'ASC, id'} LIMIT ? OFFSET ?`,
+				)
+				.all(...params, count, offset) as unknown as (Row & { cursor_key: string | number | null })[];
+		const rows = read(rowsWhere, rowsParams, limit + 1, after === undefined ? (page - 1) * limit : 0);
+		if (emptyAfter && rows.length <= limit)
+			rows.push(...read(`${whereSql} AND ${orderBy} IS NULL`, whereParams, limit + 1 - rows.length));
 		const more = rows.length > limit ? rows.slice(0, limit) : undefined;
 		const shown = more ?? rows;
 		const last = shown.at(-1);

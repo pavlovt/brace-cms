@@ -180,6 +180,23 @@ describe('indexes for lookups', () => {
 		expect(pages).toEqual([['Post 3', 'Post 2'], ['Post 1']]);
 	});
 
+	it('starts at the cursor, in both directions, and not at the front of the list', async () => {
+		const { plans: found } = await plans(async (call) => {
+			for (const sort of ['rating', '-rating', 'publishedAt', '-publishedAt']) {
+				const first = (await (await call(`/api/posts?sort=${sort}&limit=1&total=0`)).json()) as { next: string };
+				const second = await call(`/api/posts?sort=${sort}&limit=1&total=0&after=${first.next}`);
+				expect(((await second.json()) as { docs: unknown[] }).docs.length).toBe(1);
+			}
+		});
+		// the page and then the one after it, for each sort
+		const after = found.filter((_, i) => i % 2);
+		expect(after.length).toBe(4);
+		for (const plan of after) {
+			expect(plan).toMatch(/SEARCH entries USING INDEX \w+ \(collection=\? AND (site=\? AND )?\S+[<>]\?\)/);
+			expect(plan).not.toContain('TEMP B-TREE');
+		}
+	});
+
 	it('finds a published entry by its slug through an index', async () => {
 		const { plans: found } = await plans(async (call) => {
 			expect((await call('/api/posts?where[slug][eq]=post-1')).status).toBe(200);

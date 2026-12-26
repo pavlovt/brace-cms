@@ -94,6 +94,8 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- API: a page after a cursor (`after`) starts at the cursor. It read the list from its front up to there, so the deeper the
+  page, the slower it was: some 200 ms in the middle of 100,000 entries, during which every other request waited.
 - API: the server ran out of memory at the start, and stopped, when it built the search index or the index of references
   for a large database (seen with a million entries), as it does after an update or a change of the fields. `node:sqlite`
   keeps what a statement hands to a function until the statement ends; the indexes are now built 500 entries at a time.
