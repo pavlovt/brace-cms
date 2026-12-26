@@ -25,7 +25,7 @@ every row on purpose.
 | --- | --- | --- |
 | `--size` | 10000 | posts; everything else grows with them (`countsOf` in `seed.ts`) |
 | `--variants` | all | the first is what the others are compared with |
-| `--only` | all | names of requests, or `mixed`, with commas; the table lists them |
+| `--only` | all | names of requests, or `mixed`, with commas and no space behind them: `--only="list, no total,search"` |
 | `--rounds`, `--duration`, `--warmup` | 5, 10, 3 | rounds, and seconds. `--rounds=0` only lists the statements |
 | `--connections` | 64 | |
 | `--rate` | | requests per second. Without it, each connection sends the next request when it has an answer |
@@ -48,7 +48,8 @@ reports a table that is read whole, a sort without an index, a statement that ra
 held up the process for 20 ms or more.
 
 Requests that read every row on purpose (`scans` in `requests.ts`) are listed, and put under load only when `--only`
-names them. With a million posts some others take seconds too, such as `search` and `where an author is used`: with
+names them. With 100,000 posts `search` runs into the generator's limit of 30 seconds with 64 connections: use
+`--connections=32`. With a million posts some others take seconds too, such as `search` and `where an author is used`: with
 64 connections they run into the generator's limit of 30 seconds, and the table says INVALID. Give those fewer
 `--connections`, and longer rounds. The first start with a million posts took 19 minutes on a busy computer, and
 each variant needs 20 GB for its copy.

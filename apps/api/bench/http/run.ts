@@ -155,7 +155,8 @@ async function main() {
 	const refused: string[] = [];
 	const different: string[] = [];
 	let known: string[] = [];
-	const wanted = values.only?.split(',');
+	// some names have a comma themselves, with a space behind it
+	const wanted = values.only?.split(/,(?! )/);
 	const chosen = (request: BenchRequest) => !wanted || wanted.includes(request.name);
 	/** What is compared, whatever was chosen: all the reads, but one that reads every row only when it was. */
 	const reads = (requests: BenchRequest[]) => requests.filter((one) => (one.scans ? chosen(one) : true));
