@@ -136,6 +136,9 @@ export const bootHino = (
 		validateResponses: false,
 		mapError: [...mappers, mapError],
 		renderProblem,
+		// Hino's own is 1 MiB for every controller, and an upload or a long entry has more. Forms, the shop and the
+		// uploads have limits of their own (`bodyLimit()` of Hono)
+		bodyLimit: false,
 	});
 
 /**

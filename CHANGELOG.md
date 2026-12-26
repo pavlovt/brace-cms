@@ -196,6 +196,8 @@ versions has a git tag or a GitHub release.
 
 ### Infrastructure
 
+- API: Hino 0.45.0, from `vendor/hinojs-0.45.0.tgz`. Its new limit of 1 MiB for a request body is off, so uploads and
+  long entries work as before.
 - A `.qa-gard` folder: how [qa-gard](https://github.com/pavlovt/qa-gard) tests the admin on a throwaway
   database, with five flows and five fixed bugs of the last hunt put back behind `BRACE_SEEDED_BUG`, to measure
   whether the flows notice them. Off unless that variable names a bug; never set it outside that measurement.

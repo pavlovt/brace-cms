@@ -27,7 +27,9 @@ of this file is the plan as it was written; this section says what happened.
   (`app.use('/api/keys/*', adminsOnly)`) also stays, in front of the controllers, so a path is guarded twice.
   Removing the path middleware is possible once nothing but controllers answers under those paths.
 - **Realtime keeps `streamSSE`** inside its handler and not `@Sse()`.
-- **Hino is bundled into `@brace-cms/cms`** from `vendor/hinojs-0.29.0.tgz` (first `hino-0.25.0.tgz`), as `brace-auth` is bundled, so the
+- **Hino's body limit is off** (`bodyLimit: false` in `bootHino`). Since 0.31 it is 1 MiB for every controller, and an
+  upload or a long entry has more. Forms, the shop and the uploads keep `bodyLimit()` of Hono.
+- **Hino is bundled into `@brace-cms/cms`** from `vendor/hinojs-0.45.0.tgz` (first `hino-0.25.0.tgz`), as `brace-auth` is bundled, so the
   package can be published before Hino is on npm. When it is on npm: depend on it, delete `vendor/`.
   `vendor/brace-i18n-0.3.0.tgz` (translation) is there for the same reason and goes the same way.
 
