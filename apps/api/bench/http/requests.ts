@@ -130,7 +130,7 @@ export function requestsOf(posts: number, { session, key }: { session: string; k
 		},
 		{ name: 'who am I', same: brace, variants: [get('/api/auth/me', session)] },
 		{ name: 'dashboard', same: brace, variants: [get('/api/dashboard', session)] },
-		{ name: 'drafts in the admin', same: brace, variants: [get('/api/posts?status=draft&limit=20', session)] },
+		{ name: 'drafts in the admin', same: brace, variants: [get('/api/posts?draft=1&limit=20', session)] },
 		{
 			name: 'media folders',
 			same: true,
@@ -147,6 +147,12 @@ export function requestsOf(posts: number, { session, key }: { session: string; k
 			same: true,
 			scans: 'collects the tags of every entry',
 			variants: [get('/api/posts/tags/tags', key)],
+		},
+		{
+			name: 'drafts, by a missing translation',
+			same: 'only here, and not on main',
+			scans: 'the state of a translation is worked out for each entry',
+			variants: [get('/api/posts?draft=1&translation=bg:missing&limit=20', key)],
 		},
 		{
 			name: 'translations of a collection',
