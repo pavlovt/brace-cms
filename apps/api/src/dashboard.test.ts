@@ -60,4 +60,42 @@ describe('the dashboard', () => {
 		// authors publish only their own
 		expect(theirs.scheduled).toEqual([]);
 	});
+
+	it('shows the ten newest entries of all collections, and the next ten scheduled, and looks up no more', async () => {
+		const db = openDb(':memory:');
+		const app = await createApp({ config, db });
+		const setup = await app.request('/api/auth/setup', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ email: 'admin@example.com', password: 'correct horse' }),
+		});
+		const { token } = (await setup.json()) as { token: string };
+		const day = (i: number) => new Date(Date.UTC(2090, 0, 1 + i)).toISOString();
+		const entry = db.prepare(
+			'INSERT INTO entries (id, collection, data, created_at, updated_at, site) VALUES (?, ?, ?, ?, ?, ?)',
+		);
+		const schedule = db.prepare(
+			"INSERT INTO schedules (collection, entry_id, action, at, created_at) VALUES (?, ?, 'publish', ?, '2026')",
+		);
+		for (let i = 0; i < 30; i++) {
+			const slug = i % 2 ? 'posts' : 'secrets';
+			entry.run(`e${i}`, slug, JSON.stringify({ title: `Entry ${i}` }), day(i), day(i), i % 3 ? 'one' : 'two');
+			schedule.run(slug, `e${i}`, day(60 - i));
+		}
+		db.prepare(
+			"INSERT INTO releases (id, name, status, scheduled_at, created_at) VALUES ('r', 'Spring', 'open', ?, '2026')",
+		).run(day(33));
+		const titles = (list: { title: string }[]) => list.map((one) => one.title);
+		const res = await app.request('/api/dashboard', { headers: { authorization: `Bearer ${token}` } });
+		const shown = (await res.json()) as { recent: { title: string }[]; scheduled: { title: string }[] };
+		const mine = Array.from({ length: 30 }, (_, i) => 29 - i).filter((i) => i % 3);
+		expect(titles(shown.recent)).toEqual(mine.slice(0, 10).map((i) => `Entry ${i}`));
+		// in the order of their time, with the release among them
+		expect(titles(shown.scheduled)).toEqual([
+			'Entry 29',
+			'Entry 28',
+			'Spring',
+			...mine.slice(2, 9).map((i) => `Entry ${i}`),
+		]);
+	});
 });

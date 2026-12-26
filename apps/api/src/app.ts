@@ -2675,15 +2675,17 @@ export async function createApp({
 		};
 		/** The newest entries of the site, among these collections, that also meet `more`. */
 		const newest = async (collections: Collection[], more = '') => {
-			if (!collections.length) return [];
-			const marks = collections.map(() => '?').join(', ');
-			const rows = db
-				.prepare(
-					`SELECT * FROM entries WHERE collection IN (${marks}) AND (site IS NULL OR site = ?) ${more} ORDER BY updated_at DESC LIMIT 10`,
-				)
-				.all(...collections.map((x) => x.slug), site) as unknown as Row[];
+			// the index has the entries of one collection and site in order; asked for several at once, SQLite would
+			// read all of their entries and sort them
+			const newestOf = db.prepare(
+				`SELECT * FROM entries WHERE collection = ? AND site IS ? ${more} ORDER BY updated_at DESC, id DESC LIMIT 10`,
+			);
+			const rows = collections.flatMap(({ slug }) =>
+				(site === null ? [null] : [null, site]).flatMap((of) => newestOf.all(slug, of) as unknown as Row[]),
+			);
+			rows.sort((a, b) => (a.updated_at < b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : 0));
 			return Promise.all(
-				rows.map(async (row) => {
+				rows.slice(0, 10).map(async (row) => {
 					const latest = db
 						.prepare('SELECT author FROM versions WHERE collection = ? AND entry_id = ? ORDER BY id DESC LIMIT 1')
 						.get(row.collection, row.id) as { author: string | null } | undefined;
@@ -2711,6 +2713,8 @@ export async function createApp({
 			const row = collection && (getRow.get(item.collection, item.entryId) as Row | undefined);
 			if (!row || (row.site !== null && row.site !== site) || !userMay(user, row.collection, 'publish', row)) continue;
 			scheduled.push({ ...(await titled(row)), action: item.action, at: item.at });
+			// they come in the order of their time, and ten are shown
+			if (scheduled.length === 10) break;
 		}
 		if (roles.of(user.role).releases) {
 			const releasesDue = db

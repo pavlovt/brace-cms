@@ -197,6 +197,23 @@ describe('indexes for lookups', () => {
 		}
 	});
 
+	it('finds the newest entries of the dashboard without reading the rest', async () => {
+		const several = defineConfig({
+			collections: [
+				{ slug: 'posts', fields },
+				{ slug: 'pages', fields: [{ name: 'title', type: 'text' }] },
+			],
+		});
+		const { plans: found } = await plans(async (call) => {
+			expect((await call('/api/dashboard')).status).toBe(200);
+		}, several);
+		expect(found.length).toBeGreaterThan(0);
+		for (const plan of found) {
+			expect(plan).not.toContain('SCAN entries');
+			expect(plan).not.toContain('TEMP B-TREE');
+		}
+	});
+
 	it('finds a published entry by its slug through an index', async () => {
 		const { plans: found } = await plans(async (call) => {
 			expect((await call('/api/posts?where[slug][eq]=post-1')).status).toBe(200);

@@ -94,6 +94,8 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- API: the dashboard reads the newest entries of each collection from an index. It read and sorted every entry, and looked
+  up every scheduled entry to show ten.
 - API: a page after a cursor (`after`) starts at the cursor. It read the list from its front up to there, so the deeper the
   page, the slower it was: some 200 ms in the middle of 100,000 entries, during which every other request waited.
 - API: the server ran out of memory at the start, and stopped, when it built the search index or the index of references
