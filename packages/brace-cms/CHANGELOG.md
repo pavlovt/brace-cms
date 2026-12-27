@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.57.1
+
+### Patch Changes
+
+- 4240906: A program made by `brace-cms build --binary` with Node 26 starts. It stopped with `No such built-in module`.
+
 ## 0.57.0
 
 ### Minor Changes
