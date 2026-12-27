@@ -1,5 +1,19 @@
 # brace-cms
 
+## 0.57.0
+
+### Minor Changes
+
+- 73be223: Sign-in: brace-auth 0.6.0 and Hino 0.29.0. A signed-in user can list and end their sessions and change their password (`/api/auth/sessions`, `/api/auth/password`). The database gets brace-auth's new tables and columns by itself at the next start; open sessions stay open.
+
+### Patch Changes
+
+- 3a632de: `brace-cms build` works again without `@anthropic-ai/sdk` installed, which only translating with Claude needs.
+- bc90a4c: Hino 0.48.0, from npm. Nothing changes for a site.
+- 8426f35: Large databases: the server no longer runs out of memory while it builds its indexes at the start. Pages after a cursor are fast however deep they are. The dashboard no longer reads every entry. Neither do the media library and the clean-up of webhook deliveries read all they have.
+- cb9f151: Security: a small upload that starts with a row of comments and is no SVG no longer keeps the server busy for seconds or longer (ReDoS in the SVG check, open to anyone who may upload media).
+- db71101: Admin: on a narrow screen, a table that is wider than the page shows a shadow at the edge where columns are hidden.
+
 ## 0.56.4
 
 ### Patch Changes
