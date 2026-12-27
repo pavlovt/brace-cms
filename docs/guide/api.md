@@ -121,6 +121,10 @@ Singletons ignore `where`.
 Published reads (one entry or a list) carry a weak `ETag` and answer a matching `If-None-Match` with `304`, so a
 client or CDN that revalidates gets no body. They are `Cache-Control: private, no-cache` and `Vary: Authorization`.
 
+So is every other answer to a caller who sent a token or is signed in by another way, and every answer of the
+sign-in routes, unless it says more (secrets and exports are `private, no-store`): a shared cache never keeps what
+one person was told.
+
 To let a CDN or browser keep a public collection without asking each time, set `cache` on it:
 
 ```ts

@@ -1939,6 +1939,18 @@ export async function createApp({
 		c.header('referrer-policy', 'same-origin');
 	});
 
+	// an answer that depends on who asks stays out of shared caches; a route that says how it is cached keeps that
+	app.use('/api/*', async (c, next) => {
+		await next();
+		if (c.res.headers.has('cache-control')) return;
+		// the sign-in routes find the session themselves, so no principal is set on them
+		const signIn = /^\/api\/(auth|visitors)\//.test(c.req.path);
+		const known = (c.get('principal')?.type ?? 'anonymous') !== 'anonymous';
+		if (!signIn && !known && c.req.header('authorization') === undefined) return;
+		c.header('cache-control', 'private, no-cache');
+		c.header('vary', 'Authorization', { append: true });
+	});
+
 	// an `invalid` answer also names each message by a code and its parameters (`details`), for a
 	// client that shows them in another language; `issues` stays as it is
 	app.use('*', async (c, next) => {

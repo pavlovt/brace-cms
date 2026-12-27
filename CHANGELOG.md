@@ -7,94 +7,31 @@ setup. Dates are release dates.
 `@brace-cms/cms` and `@brace-cms/create` (`npm create @brace-cms`) are published, with the same version. The short release notes of
 `@brace-cms/cms`, written by Changesets, are in [packages/brace-cms/CHANGELOG.md](packages/brace-cms/CHANGELOG.md). The roadmap is in [ROADMAP.md](ROADMAP.md).
 
-Only 0.1.0 is on npm so far. 0.1.1 to 0.4.0 are versioned in git but not published yet, and none of the
-versions has a git tag or a GitHub release.
+Not every version is on npm: one that is not went out as part of the next one that is. Each version published from
+0.5.0 on has a git tag and a GitHub release.
 
 ## Unreleased
 
-### Added
+## 0.57.2 - 2026-12-27
 
-- Reviewing translations (API, admin): a machine translation, or a value that is out of date, can be marked as reviewed as it is, per field or for a whole language (`POST /api/:collection/:id/translations`; logged as `entry.approve_translation`, no new version). An entry shows the status of each localized field, with the default language's text under it.
-- Translations of a whole collection (API, admin): lists show how many entries are missing, out of date or to review in each language and filter by it (`GET /api/:collection/translations`, `?translation=bg:missing`), and the bulk actions `translate` and `approve` work on the ticked entries. Fields with an `access.read` rule are left out of the counts and the filter.
-- Translating again (API, admin): `POST …/translate` takes `outdated: true` and `fields`, which replace values. A change a person makes while the provider works is kept.
-- More translation providers (schema, API): `translation` takes `claude`, `openai` (any server with that API, such as Ollama) or your own `translate` function besides `deepl`, and a `glossary` and `context` for all of them. The work is done by the new package `brace-i18n`, bundled into `@brace-cms/cms`.
-- Links to your own screens in the admin's navigation (schema, API, admin): `admin.links` in the config takes a `label` (a text, or one per language of the admin), a `url`, the `roles` that see it (default: everyone signed in) and `newTab`. The `url` is a path on the same origin or an `https:` URL; `defineConfig` refuses anything else, such as `javascript:`, `//host` or backslashes. `GET /api/auth/me` has the signed-in user's `links`. brace-cms never requests the address, and hiding a link protects nothing: the screen checks the caller itself. Docs: [Links from the admin to your screens](docs/guide/integration.md#links-from-the-admin-to-your-screens).
-- Digital downloads in the shop (schema, API): `productFields({ downloads: true })` adds a `downloads` field of private files to a product, read by users only. An order that is paid or fulfilled gives its buyer links to the files its products have now: `GET /api/shop/orders` lists `downloads` (`filename`, `mimeType`, `size`, `url`, `expiresAt`, `remaining`) with each of a visitor's orders (only in a shop whose products have the field), and the confirmation email holds full links when `url` is in the config, which is how a guest gets them. A link is signed for one file and one order and asks the order each time: a full refund or a cancel ends it (`404`), and each order may download a file `shop.downloads.times` times (default 10, then `410 used_up`; a `HEAD` is not counted). Emailed links work for `shop.downloads.days` days (default 7). `defineConfig` refuses a `downloads` field that is not private, not `many`, localized or without a read rule. Docs: [Digital downloads](docs/guide/shop.md#digital-downloads).
-- Attachments (admin, CLI): an upload field for several files of any kind lists them by name, size and type, and files dropped onto any upload field are uploaded to the library and attached (an image without alt text waits in the library). `npm create @brace-cms` gives pages and posts an `attachments` field.
-- Files in the rich text editor (admin): the toolbar has an Image tool, which picks an image from the media library and asks for its alt text (with an image selected, it changes the alt text), and a Link to a file tool, which links the selected words, or the file's name, to a file of the library. A file pasted or dropped into the text is uploaded to the library and put in: an image after its alt text is given, any other file as a link.
-- Images and files in rich text (schema, API): a rich text document may hold an `image` node, `{ media, src, alt, width?, height? }`, which names a file of the media library by its id and its own address and needs alt text; anything else is refused, and so is a file that is missing, of another site, not an image or private (`no_file`, `file_type`, `private_file`). `renderRichText` writes it as `<img … loading="lazy">`, and its new `uploads` option puts the address of the brace-cms server in front of images and of links to files (`/uploads/…`). A file that a text shows or links to can't be deleted while the text holds it, like one in an upload field (the references index is rebuilt once on the next start). `richTextFiles(doc)` lists them.
-- Private files in the admin: the media library marks private files with a lock, a file's details have a Private box (its address then shows a signed link, with a note that it stops working), and files can be uploaded as private. An upload field with `private: true` offers private files only in the picker and makes the files uploaded there private.
-- Private files in entries (API, schema, admin): `depth` fills a private file in only for a signed-in caller (a user, an API key, a visitor, a hook) who may read the entry and the field, with a signed link as its `url`; for an anonymous caller or a preview link the file is `null`, as if it were not there, so no response a cache may keep holds a link. An upload field with `private: true` takes private files only (`not_private` otherwise).
-- Private files (API, schema): a file of the media library can be marked private, on upload (`private=1`) or with `PATCH /api/media/:id` (`{ "private": true }`). It is then no longer served at its plain address: only a link signed for that one file opens it, `/uploads/<id>/<filename>?expires=…&sig=…`, which stops working one to two hours after it was made; anything else is a `404`, and the answer is `cache-control: private, no-store`. Private files are listed (`GET /api/media`, `/folders`, `/tags`, `/:id`) only for those who may change media, who get the signed link as `url` and may filter with `private=1` or `private=0`. A private image is never sent to the AI provider for alt text (`409 private_file`), and exports and imports keep the mark. `Media` has a `private` field.
-- `brace-cms check [--json]` (CLI): loads and validates the content model alone, with no database or environment, and prints the collections and their fields, or `{ ok: false, error }`. Exit 0 valid, 1 invalid, 2 could not run. Projects made with `npm create @brace-cms` get a `check` script. (CLI)
-- The MCP server (API): `describe_collection` lists the fields of the collections a key may read (names, types, select options, relation targets; fields with an `access.read` rule are left out), `list_entries` and `get_entry` take `select` and `depth`, and `search_entries` takes `limit`, `page`, `select` and `depth`. (API)
-- `llms.txt`, the reference for AI assistants, ships in the package (`dist/llms.txt`, also `@brace-cms/cms/llms.txt`) and is served at `/llms.txt` on the documentation site; `npm create @brace-cms` writes an `AGENTS.md` that points to it and lists the commands. (CLI, docs, create)
-- Shop in several languages: `POST /api/shop/checkout` takes a `locale` (one of `localization.locales`), and `{locale}` in `shop.successUrl` and `shop.cancelUrl` becomes it, or the default locale. The titles sent to Stripe are in that language, and so is Stripe's page where Stripe has the language. Orders still record the titles in the language of the checkout. (schema, API)
-- `cache.purge` config option: Cloudflare, Fastly or an address of your own (such as Varnish) to purge cache tags through, with tokens read from environment variables at send time; purges are sent, retried and logged through the webhooks' delivery queue. Nothing triggers a purge yet. (schema, API)
-- Public cached reads and anonymous `GET /api/redirects` carry `Cache-Tag` and `Surrogate-Key` headers (`collection:`, `list:`, `entry:`, `brace`) for purging a CDN by tag; an entry hidden by a rule leaves no tag. (API)
-- `DELETE /api/backups/:name` for admins (logged as `backup.delete`) and a `backups.keep` option (default 14, `false` keeps all) that deletes the oldest backups after each new one. (API, schema)
-- Validation issues carry a code and parameters: the API's `invalid` answers add `details` next to `issues` (which is unchanged), `CmsError.details` carries them for clients, and the admin shows them in English, Bulgarian and Arabic; custom `validate` messages stay as written. (schema, API, admin)
-- `--host` / `HOST` for `start` and the single-file build; `start` and the single-file build stop gracefully on SIGINT/SIGTERM (open requests get 10 seconds, then the database is closed, and the `dev` parent forwards the signal). (CLI)
-- Leaving an entry with changes that are not saved (typed in the last two seconds, refused by the autosave, or in a new entry) asks whether to save them, leave without saving or keep editing. Closing or reloading the tab shows the browser's own warning. (admin) ([48fe285])
-- The same question for the automation editor, the content model builder, the forms that add a webhook, API key, user or redirect, and a file's details in the media library, also when they are closed. (admin) ([aa22f90])
-- Cache invalidation (API): with `cache.purge` set, publishing, unpublishing or deleting a published entry, moving a published entry in an orderable collection, adding or removing a redirect, and a change of locales or sites purge the CDN by tag, once per batch and after the commit. Entries that embed the changed one are purged too. A failing CDN never fails a save. A `url` purge header can use `{tags}`.
-- Environment variables (API, schema): the config and modules can declare the variables they need with `env` (type, `required`, `secret`, description). `createApp` checks them at boot and stops with one error that lists every missing or malformed variable and where it is declared, never showing a value. A configured `cache.purge` provider now requires its token variable to be set.
-- Feature flags, first part (schema): `flags` in the config declares flags (boolean, string, number or JSON) and is validated by `defineConfig`; `withSystemCollections` and `flagsCollection` build the `feature-flags` system collection. Nothing serves flags yet.
-- Cache purge from the admin and the API: a `cache` permission (built-in admins, or `cache: true` on a custom role), `GET /api/configuration/cache` (state and recent purges) and `POST /api/configuration/cache/purge` (everything, or one collection). The admin gets a Configuration section with a Cache tab and a Purge cache button on cached collection lists. `configuration` is now a reserved collection slug.
-- A `purge` automation action (`{ purge: { tags, collections } }`): saved only by roles with the `cache` permission, and it runs only when its `as` role has it.
-- `brace-cms doctor` (CLI, API): checks a deploy before it goes live: the declared environment variables, that the database can be written, the storage, an SMTP handshake (no mail is sent), enabled webhooks and the cache purge provider. One line per check, `--json` for scripts, exit 0 when all pass, 1 when one fails, 2 when it can't run.
-- Feature flags (API, schema): with `flags` in the config, `GET /api/flags` returns the flags for a site and locale, from the config defaults and the published entries of a `feature-flags` system collection (overrides per site and locale). Anonymous callers get only public flags, cached for 10 seconds and tagged `flags`; the `flags` tag is purged when a flag is published. Editors and authors can read flags but not change them, releases leave system collections out, and `cms.schema.json` never holds the collection. See the new flags guide.
-- Typed flags (schema client, CLI): `brace-cms types` writes a `flags` member into the generated schema type and leaves system collections out; the client gets `readFlags({ site, locale })`, typed from it.
-- Flags in the admin's data (API): `GET /api/configuration/flags` lists every flag (config default, entry, effective value, last change, last read, stale after 30 days without a read, a warning when a value looks like a secret) and `GET /api/configuration/flags/export` downloads them as JSON. Reads of `GET /api/flags` are tracked in memory and saved once a minute.
-- Environment status over the API: `GET /api/configuration/environment` returns the declared variables (a value only for set, non-secret ones), the config values that must be set and the flags, for admins and for API keys made with the new `environment` option (`POST /api/keys { environment: true }`, admins only). The key opens nothing else. The response carries the brace-cms version. (API)
-- `brace-cms config diff <url-a> <url-b>` (CLI): compares the environment status of two deployments (variables only on one side, set or missing, differing non-secret values, config values, flags); tokens come from `CMS_TOKEN_A` and `CMS_TOKEN_B`, secrets are never printed, exit 0 equal, 1 different, 2 error; `--ignore NAME` skips variables. The server and the single-file build now pass their version to the environment route. (CLI)
-- Flags tab in the admin (admin): Configuration > Flags lists every flag with its effective value, switches for boolean flags, a confirm for `production` flags, last change and last read, a stale badge, a warning when a value looks like a secret, a New flag form and an export. Editors and authors see it read-only. System collections no longer show in the sidebar, the dashboard or the builder.
-- Environment tab in the admin (admin): Configuration > Environment (admins only) shows the declared variables with their status, the config values that must be set and the flags in force; secrets show as hidden and never with a value or length. The API keys page has a checkbox for the `environment` option. This completes the environment checks.
-- AI assistance, first part (API, schema): `ai: { provider, model, baseUrl?, apiKeyEnv?, roles?, limits?, timeout? }` in the config (OpenAI-compatible or Anthropic; the key is read from an environment variable and never stored) and an `ai: false` flag per field. `POST /api/:collection/ai/seo` and `/:id/ai/seo` suggest an SEO title and description from the values you post, for signed-in users in `ai.roles`; hidden and `ai: false` fields are never sent. Request limits per user (10 a minute, 200 a day by default) can be set in `GET/PUT /api/configuration[/ai]` and `PUT /api/users/:id/ai`; `/api/auth/me` reports them. See the new AI guide.
-- AI assistance, drafts and alt text (API): `POST /api/:collection/ai/draft` fills the empty text, number, select, date and tag fields of a new entry from a prompt (nothing is stored; invalid answers are dropped and listed), and `POST /api/media/:id/ai/alt` describes a raster image in a given language. Both follow the same gate, limits and audit as the SEO endpoint. Images are sent to the provider; the guide says so.
-- AI assistance in the admin (admin): a Suggest SEO button in the SEO group with Undo, a Draft with AI sheet on new entries (fills only empty fields), Suggest alt text in the media details, a Configuration > AI tab (provider, key variable status, default limits) and per-user AI limits on the Users page. AI results change the form like typing, so unsaved-changes protection works as before. This completes AI assistance.
-- **Schema, API, admin:** a `money` field. It stores `{ amount, currency }`: the amount as a whole number of the smallest unit (cents), never a decimal, and a three-letter currency code, which the field can fix with `currency`. `min` and `max` limit the amount. Lists filter with `where[price.amount][gte]=1000` and `where[price.currency][eq]=EUR`, and sort with `sort=price.amount`. The admin has an amount input that follows the currency's decimals and a currency picker, and the issue messages, builder, diff view, types, OpenAPI and docs know the field. It is refused in forms and never sent to an AI provider.
-- **API, schema, admin:** settings from the admin. The string flags `emailFrom` and `siteUrl` are applied by brace-cms itself: they replace `email.from` as the sender of its mail and `url` in the links of its password-reset and magic-link mails, checked on save and on use, and never public. The Flags tab marks them. This completes the feature flags phase.
-- **CLI:** `brace-cms doctor` has a `warn` result that doesn't change the exit code and a new `ai` check: with `ai` in the config and its key variable unset it warns, since the key is optional. `--json` results carry `warn: true`.
-- The Backups page has a Delete button with a confirmation, for `DELETE /api/backups/:name`. (admin)
-- **Schema, API:** the shop's data model, behind a new `shop` config. `productFields()` gives a product collection a price, a unique SKU, stock and variants; `ordersCollection()` gives an admin-only orders collection with state, lines, totals and refunds. `defineConfig` checks both against the `shop` settings (currency, success and cancel URLs, notice addresses, shipping countries), `shop` is a reserved slug, and the Stripe keys are read from environment variables (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, or the names set in `shop.stripe`), which the boot check and the Environment tab list. Checkout, the Stripe webhook and refunds follow.
-- **API:** `POST /api/shop/checkout`, on when `shop` is configured. It takes products and quantities, reads the prices from the published entries (never from the request), reserves stock for 35 minutes in one transaction, and opens a Stripe Checkout session; the visitor is sent to Stripe's hosted page. Rate limits per address, a cap on open checkouts, and a refusal when stock is short (`409 out_of_stock`). No order is made yet; that comes from Stripe's webhook.
-- **API:** `POST /api/shop/stripe`, the shop's Stripe webhook. It checks Stripe's signature on the raw body (300 s tolerance, test or live key matching the event) and makes the order only from a paid `checkout.session.completed` or `async_payment_succeeded`, once however often Stripe retries. In the same transaction it lowers the stock of the product or variant (never below zero; a shortfall is written on the order) and closes the checkout's reservations. Expired and failed sessions free their stock, `charge.refunded` raises the order's `refunded` and marks it `refunded` when it is full, and the customer and the `shop.notify` addresses get an email. An amount that differs from the checkout is still recorded, with a note.
-- **API, admin:** shop refunds and orders. `POST /api/shop/orders/:id/refund` (admin only) refunds all or part of an order through Stripe, with an idempotency key so a double click is one refund, and records it without double counting the webhook. `POST /api/shop/orders/:id/cancel` cancels a paid order and puts its stock back. `GET /api/shop/orders` lets a signed-in visitor list their own orders, with a safe set of fields. The order page in the admin gets an Order panel with the state, the refunded amount, and Refund and Cancel buttons with confirmations; `/api/auth/me` carries the shop's collection names and currency.
-- **API:** a visitor's data export now carries their shop orders and checkouts, and deleting a visitor account keeps the orders but clears the link to the visitor. Completed checkouts older than 90 days lose their email, address and visitor link. `shop.maxPerCustomer` (default 10) limits how many units of one product an address or visitor can hold in open checkouts, and addresses are counted by their IPv6 /64.
-- **API, admin:** the shop is finished (built into core behind `shop`, see the Shop guide). After a security review: cancelling an order puts back exactly the stock the webhook took, once; refunds use the checkout's own payment and cap at what was charged; a pending Stripe refund is recorded only once it succeeds; open checkouts are also capped per IPv6 /48, with a share kept for signed-in callers. Subscriptions are not covered. The home page lists the AI, shop and production features.
+### Fixed
 
-### Changed
+- API: every answer to a signed-in caller that did not say how it may be cached is now `Cache-Control: private, no-cache` with `Vary: Authorization` (the dashboard, the lists of collections, sites and locales, the OpenAPI document, the sign-in routes, drafts and the rest), so a shared cache never keeps what one person was told. Public reads and anonymous answers are as before.
 
-- Sign-in (API): brace-auth is 0.6.0 (from 0.3.0) and Hino is 0.29.0 (from 0.28.0). brace-auth now answers with promises, since it also runs on Postgres and MySQL, and the code that asks it awaits them; brace-cms itself stays on SQLite. The database gets brace-auth's new tables (`auth_tickets`, `auth_limits`, `auth_api_keys`) and columns by itself at the next start, and open sessions stay open. A signed-in user can now list and end their sessions (`GET` and `DELETE /api/auth/sessions`, `DELETE /api/auth/sessions/:id`) and change their password (`POST /api/auth/password`). A wrong password or code is counted before it is checked, so tries made at the same moment cannot all be checked.
-- Rich text is machine translated a paragraph at a time, with its bold and links marked, instead of piece by piece, so sentences stay whole. (API)
-- Requests to the translation provider go through the same guard as webhooks: public addresses only (except your own `openai.baseUrl`), no redirects, and a limit on the answer. (API)
-- **Breaking:** confirming a visitor's email takes the password chosen at sign-up: `POST /api/visitors/verify/confirm` `{ token, password }`, so your confirmation page has to ask for it. Before, someone who signed up with another person's address could sign in once the owner opened the link. (API)
-- The routes are Hino controllers (API): every route of the API except the sign-in routes of `brace-auth` is a method of a [Hino](https://github.com/pavlovt/hino) controller behind a guard, registered on the same Hono app, and a controller route without a guard stops the boot. The paths and the answers are the same, errors included (`{ "error": "code" }`), and measured in process so is the speed. `createApp` of the API and `close()` of `createCms` now return a promise: `await cms.close()`. Hino is bundled into `@brace-cms/cms` until it is on npm. See [docs/hino-plan.md](docs/hino-plan.md).
-- The `ETag` of a draft, and the `If-Match` checked against it, is now the draft's revision (`"7"`). Each write of the draft raises it (save, autosave, translation, restored version, trash restore, import); publishing, unpublishing and stage moves leave it as it is. Two writes in one millisecond no longer share a tag. The `updatedAt` tags of 0.18 and before are accepted until 0.21.0. A `revision` column is added to `entries` and `trash` when the database opens; older versions ignore it. The admin reads the new tag. (API, admin)
-- The newest 50 publish versions of each entry are kept (`versions.keepPublished`, `false` keeps all); older ones are deleted when the entry is published. Finished webhook deliveries and their tries are deleted after 30 days (`webhooks.keepDays`, `false` keeps all); pending ones never. (API, schema)
-- Payloads of `entry.publish` and of automations' webhooks leave out fields with an `access.read` rule, since a webhook has no reader to check. (API)
-- Backups made with `POST /api/backups` run in a worker thread, so the server keeps answering during a long copy, and a failed backup leaves no file behind. (API)
-- A field's `access.read` rule always receives the stored document, with relations and uploads as ids, also when the read has `depth`; a hidden relation or upload field is never loaded, and each related row's rules run once per read. (API)
-- Deleting a media file that entries still use (in drafts, published copies or the trash, at any depth) is refused with `409` and the list of those entries, which the media library shows. (API, admin)
-- The focal point can be set with the arrow keys and Enter no longer pins it to the corner; the rich text toolbar is one tab stop; the builder's field buttons sit outside the `<summary>`; confirmations and the link and embed questions are dialogs, not the browser's; failed requests show a message and buttons wait while a request is sent. (admin)
-- Reading a list with `depth` or a tree path looks up files, related entries and parent pages in a few batched queries instead of one per entry, and a field hidden by `access.read` no longer has its relations or files loaded. (API)
-- `sharp` is an optional peer dependency of `@brace-cms/cms`; new projects use `NodeNext`, guard the S3 storage block with `S3_BUCKET`, and their `cms.config.ts` type-checks. (CLI, scaffold)
-- Lookups of published entries by a unique field or slug, a tree's parent, and descending lists, and the purges of release items, redirects, webhook attempts, visitor sessions and automation runs, now use an index instead of scanning or sorting; the indexes are upgraded when the database is opened. Entries with an equal sort value now come out by descending id in a descending sort. (API)
-- A required `many` relation or upload now refuses `[]` (`422`), and a validation error for a `null` or non-object group, row or body reads `Required` or `Must be an object` instead of `Unknown field`. (schema, API)
-- SVG uploads are a download unless asked for as an image (`Sec-Fetch-Dest: image`); the API and the admin send `nosniff` and `Referrer-Policy: same-origin`, and the admin `X-Frame-Options: SAMEORIGIN`; backup downloads are written to the audit log. (API, admin)
-- Turning two-factor on or off, removing a passkey and unlinking a provider now ask for the password again (a sign-in under 10 minutes old for an account without one) and end the account's other sessions and pending code steps, from brace-auth 0.2.0. This holds for admin users and for site visitors (`POST /api/visitors/two-factor/enable|disable`, `DELETE /api/visitors/passkeys/:id`); calls without `password` now get `401`. The account page has the password fields. (API, admin)
-- Proxy headers and the client address: `X-Forwarded-For`, `X-Forwarded-Host` and `X-Forwarded-Proto` are trusted only with `trustProxy`, which is now `true` (one proxy hop) or a number of hops, read from the right. A loopback address is no longer trusted by itself, so behind any proxy, TLS included, set `trustProxy`: without it the admin takes an `https` page for plain HTTP, signing in fails with "Cross-site POST form submissions are forbidden" and the session cookie is not secure. The same-origin check of the proxied login compares the scheme and honours `Sec-Fetch-Site`, `brace-cms start` sets adapter-node's address header from `trustProxy`, and the form and login rate limiters are bounded LRU stores that keep a locked key. (API, admin, CLI, schema)
-- Preview tokens are now scoped to a single `{ collection, id, site, exp }` entry instead of granting global draft reads, `populate` and `treePath` return only published data for related/ancestor entries on preview tokens, `POST /api/:collection/:id/preview` checks entry-level read and update permissions, and `POST /api/preview/rotate` lets admins revoke all active preview tokens by rotating `preview_secret`. Existing 1-hour preview links from earlier versions stop working. (API)
-- Sign-in, two-factor login, invites, passkeys and sign-in through providers now come from the [brace-auth](https://github.com/pavlovt/brace-auth) library, which other projects can use too. Nothing changes for users, except that an invite keeps its role in a JSON `data` column instead of a `role` column: databases are migrated when the server starts, and an older version can't add invites to a migrated database. (API)
-- API: `If-Match` no longer accepts the `updatedAt` tags of 0.18 and before (promised until 0.21.0); a request that sends one gets `412`. Use the `ETag` the API returns, which names the revision.
-- The boot check of 0.21.0 refuses more than the `cache.purge` token: a core variable that does not fit its type (`PORT` must be a port number, `CMS_API_URL` and `ORIGIN` URLs, `XFF_DEPTH` a number), and an empty S3 key, `email.smtp.host`, DeepL key, form captcha secret or purge zone, service or URL. A host that sets `PORT` to a named pipe (such as iisnode) needs another way to start. (API)
-- The AI key variable is declared but not required at boot: a deployment with `ai` configured and no key starts, and the AI buttons answer `ai_key` until it is set. (API)
-- **API:** a webhook, or an automation's webhook action, no longer carries the entry of a collection whose `access.read` is a function, nor of the shop's orders: the payload has the collection and id only, since a webhook has no reader to ask. Collections that are public or have no read rule are unchanged.
+## 0.57.1 - 2026-12-27
 
 ### Fixed
 
 - CLI: a program made by `brace-cms build --binary` with Node 26 starts. It stopped with `No such built-in module`.
+
+## 0.57.0 - 2026-12-27
+
+### Changed
+
+- Sign-in (API): brace-auth is 0.6.0 (from 0.3.0) and Hino is 0.29.0 (from 0.28.0). brace-auth now answers with promises, since it also runs on Postgres and MySQL, and the code that asks it awaits them; brace-cms itself stays on SQLite. The database gets brace-auth's new tables (`auth_tickets`, `auth_limits`, `auth_api_keys`) and columns by itself at the next start, and open sessions stay open. A signed-in user can now list and end their sessions (`GET` and `DELETE /api/auth/sessions`, `DELETE /api/auth/sessions/:id`) and change their password (`POST /api/auth/password`). A wrong password or code is counted before it is checked, so tries made at the same moment cannot all be checked.
+
+### Fixed
+
 - CLI: `brace-cms build` works without `@anthropic-ai/sdk` installed. It stopped with `Could not resolve
   "@anthropic-ai/sdk"` since translation with Claude was added; now only translating with Claude asks for the package.
 - API: indexes for the media library, newest first, and for clearing out old webhook deliveries. They are made at the next
@@ -106,15 +43,85 @@ versions has a git tag or a GitHub release.
 - API: the server ran out of memory at the start, and stopped, when it built the search index or the index of references
   for a large database (seen with a million entries), as it does after an update or a change of the fields. `node:sqlite`
   keeps what a statement hands to a function until the statement ends; the indexes are now built 500 entries at a time.
-- Security: an upload that starts with a row of comments and is no SVG (`<!---->` thirty times, some 200 bytes) no longer keeps the server busy for seconds, or with more comments for good, answering nobody meanwhile. Anyone who may upload media could send one: an admin, editor or author, a role with `media`, or a write key for every collection. The check that tells an SVG from its first 1,024 bytes took time that doubled with each comment; it now takes a fraction of a millisecond and knows the same files. The WordPress import and the AI alt text use the same check. (API)
 - Admin: on a narrow screen, a table that is wider than the page shows a shadow at the edge where columns are hidden, so that the columns and buttons at the far side (Disable and Delete on Visitors, for one) are not missed. It still scrolls sideways. (admin)
+
+### Docs
+
+- The documentation and the tour on the website have the layout that the documentation of every project has: the navigation on the left with a search and an advanced search above it, and the theme button at the top right. The guides no longer have the "On this page" list. (site)
+- Code on the docs site is highlighted, in the guides and on the front page, in the light and the dark theme. The colours are made when the site is built, so the pages load no script for it. (site)
+- A security policy, [SECURITY.md](SECURITY.md): how to report a vulnerability in private, what a report should say, what to expect and which versions get fixes.
+
+### Infrastructure
+
+- `pnpm bench:http` (API) measures requests over HTTP with many connections, on up to a million posts with media,
+  versions, languages, webhooks and automations: this version against the same code on Hino 0.29.0 and `main` on plain
+  Hono. It lists the statements of each request with their query plans, and takes CPU profiles. See
+  `apps/api/bench/http/README.md`.
+- API, admin: brace-i18n 0.3.0 comes from npm and no longer from a tarball in `vendor/`. The code is the same.
+- API: Hino 0.48.0, from npm and no longer from a tarball in `vendor/`. Its new limit of 1 MiB for a request body is off, so uploads and
+  long entries work as before.
+
+## 0.56.4 - 2026-12-24
+
+### Fixed
+
 - A required text, textarea or rich text field no longer takes a value of nothing but spaces or other white space; it is refused as "Required", like an empty one. Values with more in them are stored as typed. An entry that already holds such a value is refused at its next save until the field is filled in; the stock the shop takes is still counted on it. (schema, API)
 - Admin: signing in, the one-time code, the reset and sign-in links by email and their pages no longer replace the page with an error when the server can't be reached: the form stays as typed and says so. (admin)
 - An entry whose required relation points at a deleted entry can no longer be published by `POST …/publish`, a save with `publish=1`, the bulk Publish or a scheduled publish, as the editor's Publish button and releases already refused it. (API)
 - A redirect back to its own path that only adds `#…` or `?…`, directly or through other redirects, is refused as a circle. A redirect from a path with a query may still go to the path without it. (API)
+
+### Infrastructure
+
+- A `.qa-gard` folder: how [qa-gard](https://github.com/pavlovt/qa-gard) tests the admin on a throwaway
+  database, with five flows and five fixed bugs of the last hunt put back behind `BRACE_SEEDED_BUG`, to measure
+  whether the flows notice them. Off unless that variable names a bug; never set it outside that measurement.
+  (testing)
+- API: Hino 0.28.0 (the package is now `hinojs`), from `vendor/hinojs-0.28.0.tgz`. The sign-in routers of
+  brace-auth are mounted by Hino with its `mount` option, open and listed in `app.mounts()`, where they were
+  plain routes that `requireGuards` could not see. They answer as before.
+- API: brace-auth 0.3.0. It adds cookie sessions as an option; the API keeps bearer tokens, so nothing changes.
+
+## 0.56.3 - 2026-12-24
+
+### Fixed
+
 - Machine translation has size limits: a text over 50,000 characters is not sent and the translate action says so, a translation far longer than its text is not saved, and no more than 5 MB of a provider's response is read. (API)
+
+## 0.56.2 - 2026-12-24
+
+### Fixed
+
 - Machine translation: an unusable answer, such as an empty one, no longer wipes a value or saves the source text in its place; the field is left as it is. With `brace-i18n` 0.2.0 also: long runs of spaces and deeply nested rich text no longer stall or crash a translation, and glossary terms are found in Chinese, Japanese and Thai. (API)
+
+## 0.56.1 - 2026-12-24
+
+### Fixed
+
 - AI assistance with Anthropic works with Claude Opus 5.5 and 5.6, Sonnet 5.5 and 5.6 and Fable 5.1 and 5.2, which refuse the forced tool the request used: the answer is now asked for with structured outputs, with room for the model's thinking, and a refusal or an answer out of shape is named in the error. (API)
+
+## 0.56.0 - 2026-12-24
+
+### Added
+
+- Reviewing translations (API, admin): a machine translation, or a value that is out of date, can be marked as reviewed as it is, per field or for a whole language (`POST /api/:collection/:id/translations`; logged as `entry.approve_translation`, no new version). An entry shows the status of each localized field, with the default language's text under it.
+- Translations of a whole collection (API, admin): lists show how many entries are missing, out of date or to review in each language and filter by it (`GET /api/:collection/translations`, `?translation=bg:missing`), and the bulk actions `translate` and `approve` work on the ticked entries. Fields with an `access.read` rule are left out of the counts and the filter.
+- Translating again (API, admin): `POST …/translate` takes `outdated: true` and `fields`, which replace values. A change a person makes while the provider works is kept.
+- More translation providers (schema, API): `translation` takes `claude`, `openai` (any server with that API, such as Ollama) or your own `translate` function besides `deepl`, and a `glossary` and `context` for all of them. The work is done by the new package `brace-i18n`, bundled into `@brace-cms/cms`.
+
+### Changed
+
+- Rich text is machine translated a paragraph at a time, with its bold and links marked, instead of piece by piece, so sentences stay whole. (API)
+- Requests to the translation provider go through the same guard as webhooks: public addresses only (except your own `openai.baseUrl`), no redirects, and a limit on the answer. (API)
+- **Breaking:** confirming a visitor's email takes the password chosen at sign-up: `POST /api/visitors/verify/confirm` `{ token, password }`, so your confirmation page has to ask for it. Before, someone who signed up with another person's address could sign in once the owner opened the link. (API)
+
+### Infrastructure
+
+- `pnpm i18n:check`, also in CI, fails when a text of the admin or the site is missing in a language; `i18n:translate` fills it in by machine and marks it to review.
+
+## 0.55.0 - 2026-12-23
+
+### Fixed
+
 - Text typed while a refused save was on its way is no longer lost, and a late or queued autosave no longer touches the entry opened meanwhile. (admin)
 - Only an ended session signs you out; a rate limit or a server error is shown and the session stays. The login page no longer says a link is on its way when the request was refused. (admin)
 - A save without a readable entry is refused instead of clearing every optional field, and a bulk change of a number to text no longer clears it. (admin)
@@ -143,103 +150,634 @@ versions has a git tag or a GitHub release.
 - `import` and `seed` with `--dry-run` no longer create a database at a path that has none. (CLI)
 - `rename` says nothing was moved and exits 1 when its input ends without an answer. (CLI)
 - A port above 65535 is refused by `start`, `dev` and the single-file build. (CLI)
+
+### Infrastructure
+
+- The tests of `create-brace-cms` load again. (create)
+
+## 0.54.0 - 2026-12-23
+
+### Changed
+
+- The routes are Hino controllers (API): every route of the API except the sign-in routes of `brace-auth` is a method of a [Hino](https://github.com/pavlovt/hino) controller behind a guard, registered on the same Hono app, and a controller route without a guard stops the boot. The paths and the answers are the same, errors included (`{ "error": "code" }`), and measured in process so is the speed. `createApp` of the API and `close()` of `createCms` now return a promise: `await cms.close()`. Hino is bundled into `@brace-cms/cms` until it is on npm. See [docs/hino-plan.md](docs/hino-plan.md).
+
+## 0.52.1 - 2026-12-25
+
+### Fixed
+
+- Security: an upload that starts with a row of comments and is no SVG (`<!---->` thirty times, some 200 bytes) no longer keeps the server busy for seconds, or with more comments for good, answering nobody meanwhile. Anyone who may upload media could send one: an admin, editor or author, a role with `media`, or a write key for every collection. The check that tells an SVG from its first 1,024 bytes took time that doubled with each comment; it now takes a fraction of a millisecond and knows the same files. The WordPress import and the AI alt text use the same check. (API)
+
+## 0.52.0 - 2026-12-22
+
+### Added
+
+- Links to your own screens in the admin's navigation (schema, API, admin): `admin.links` in the config takes a `label` (a text, or one per language of the admin), a `url`, the `roles` that see it (default: everyone signed in) and `newTab`. The `url` is a path on the same origin or an `https:` URL; `defineConfig` refuses anything else, such as `javascript:`, `//host` or backslashes. `GET /api/auth/me` has the signed-in user's `links`. brace-cms never requests the address, and hiding a link protects nothing: the screen checks the caller itself. Docs: [Links from the admin to your screens](docs/guide/integration.md#links-from-the-admin-to-your-screens).
+
+### Docs
+
+- The roadmap plans a way from the admin to a company's own screens, which stay in the company's app: links in the admin's navigation (`admin.links`, per role), then a framed page with a short-lived token scoped to the link, the user and the site, and pages described as data only with the plugin API. Custom components inside the admin are not planned. (roadmap)
+- A guide to [adding brace-cms to an app or a site](docs/guide/integration.md) that already exists: inside a Node app with `createCms` (`node:http`, Express, Hono), beside an app behind a proxy, or read from a site on another host, with a recipe for SvelteKit, Next.js, Nuxt and Angular and how sign-in sits next to the app's own. Getting started, the deployment guide, the package README, `llms.txt` and the documentation site's home page point to it. Tests cover what it shows of `createCms`. (docs, site)
+
+### Infrastructure
+
+- The release workflow no longer fails when there is a changeset: Changesets ran `@biomejs/biome` as a command to format the changelogs, which Biome doesn't format anyway, so its formatting is off. (release)
+
+## 0.51.2 - 2026-12-19
+
+### Fixed
+
+- **API:** `GET /api/trash` and `GET /api/releases/:id` no longer show the title of an entry that the caller may not read, or the title taken from a field the caller may not read. The entry is listed by its id; in a release the `status` is hidden too when the entry itself is unreadable. A role that may delete or publish it can still restore or release it.
+- **Admin:** a release no longer shows a "Draft" badge for an entry whose status the API hides because the caller may not read it.
+
+### Docs
+
+- **Docs:** the API and access guides say that `depth` with `?draft=1` fills in a related entry as a draft only for a caller who may read that collection's drafts, and that a release lists an entry the caller may not read by its id.
+
+## 0.51.1 - 2026-12-19
+
+### Fixed
+
+- **API:** `depth` no longer fills in the draft of an entry in a public collection for a caller who may not read that collection's drafts (a role or write key that may read the posts' drafts but not the authors' drafts, with `?draft=1`). The caller gets the published copy, or nothing for an entry never published. It applies to single entries, lists and the MCP tools that use them.
+- **API:** `GET /api/:collection/:id/references` of a shared entry no longer lists the entries of a site that the caller's role may not use, which `?site=` could ask for.
+
+## 0.51.0 - 2026-12-19
+
+### Added
+
+- Digital downloads in the shop (schema, API): `productFields({ downloads: true })` adds a `downloads` field of private files to a product, read by users only. An order that is paid or fulfilled gives its buyer links to the files its products have now: `GET /api/shop/orders` lists `downloads` (`filename`, `mimeType`, `size`, `url`, `expiresAt`, `remaining`) with each of a visitor's orders (only in a shop whose products have the field), and the confirmation email holds full links when `url` is in the config, which is how a guest gets them. A link is signed for one file and one order and asks the order each time: a full refund or a cancel ends it (`404`), and each order may download a file `shop.downloads.times` times (default 10, then `410 used_up`; a `HEAD` is not counted). Emailed links work for `shop.downloads.days` days (default 7). `defineConfig` refuses a `downloads` field that is not private, not `many`, localized or without a read rule. Docs: [Digital downloads](docs/guide/shop.md#digital-downloads).
+
+## 0.50.0 - 2026-12-19
+
+### Added
+
+- Attachments (admin, CLI): an upload field for several files of any kind lists them by name, size and type, and files dropped onto any upload field are uploaded to the library and attached (an image without alt text waits in the library). `npm create @brace-cms` gives pages and posts an `attachments` field.
+
+### Docs
+
+- The media guide covers attachments and a download list for a site, images and links to files in rich text, and private files; the security guide lists the rules private files keep; the API reference and `llms.txt` have the new parameters.
+
+## 0.49.0 - 2026-12-19
+
+### Added
+
+- Files in the rich text editor (admin): the toolbar has an Image tool, which picks an image from the media library and asks for its alt text (with an image selected, it changes the alt text), and a Link to a file tool, which links the selected words, or the file's name, to a file of the library. A file pasted or dropped into the text is uploaded to the library and put in: an image after its alt text is given, any other file as a link.
+
+## 0.48.0 - 2026-12-19
+
+### Added
+
+- Images and files in rich text (schema, API): a rich text document may hold an `image` node, `{ media, src, alt, width?, height? }`, which names a file of the media library by its id and its own address and needs alt text; anything else is refused, and so is a file that is missing, of another site, not an image or private (`no_file`, `file_type`, `private_file`). `renderRichText` writes it as `<img … loading="lazy">`, and its new `uploads` option puts the address of the brace-cms server in front of images and of links to files (`/uploads/…`). A file that a text shows or links to can't be deleted while the text holds it, like one in an upload field (the references index is rebuilt once on the next start). `richTextFiles(doc)` lists them.
+
+## 0.47.1 - 2026-12-19
+
+### Added
+
+- Private files in the admin: the media library marks private files with a lock, a file's details have a Private box (its address then shows a signed link, with a note that it stops working), and files can be uploaded as private. An upload field with `private: true` offers private files only in the picker and makes the files uploaded there private.
+
+## 0.47.0 - 2026-12-19
+
+### Added
+
+- Private files in entries (API, schema, admin): `depth` fills a private file in only for a signed-in caller (a user, an API key, a visitor, a hook) who may read the entry and the field, with a signed link as its `url`; for an anonymous caller or a preview link the file is `null`, as if it were not there, so no response a cache may keep holds a link. An upload field with `private: true` takes private files only (`not_private` otherwise).
+
+## 0.46.0 - 2026-12-19
+
+### Added
+
+- Private files (API, schema): a file of the media library can be marked private, on upload (`private=1`) or with `PATCH /api/media/:id` (`{ "private": true }`). It is then no longer served at its plain address: only a link signed for that one file opens it, `/uploads/<id>/<filename>?expires=…&sig=…`, which stops working one to two hours after it was made; anything else is a `404`, and the answer is `cache-control: private, no-store`. Private files are listed (`GET /api/media`, `/folders`, `/tags`, `/:id`) only for those who may change media, who get the signed link as `url` and may filter with `private=1` or `private=0`. A private image is never sent to the AI provider for alt text (`409 private_file`), and exports and imports keep the mark. `Media` has a `private` field.
+
+## 0.45.0 - 2026-12-19
+
+### Added
+
+- `brace-cms check [--json]` (CLI): loads and validates the content model alone, with no database or environment, and prints the collections and their fields, or `{ ok: false, error }`. Exit 0 valid, 1 invalid, 2 could not run. Projects made with `npm create @brace-cms` get a `check` script. (CLI)
+- The MCP server (API): `describe_collection` lists the fields of the collections a key may read (names, types, select options, relation targets; fields with an `access.read` rule are left out), `list_entries` and `get_entry` take `select` and `depth`, and `search_entries` takes `limit`, `page`, `select` and `depth`. (API)
+- `llms.txt`, the reference for AI assistants, ships in the package (`dist/llms.txt`, also `@brace-cms/cms/llms.txt`) and is served at `/llms.txt` on the documentation site; `npm create @brace-cms` writes an `AGENTS.md` that points to it and lists the commands. (CLI, docs, create)
+
+### Fixed
+
 - The MCP server's `list_entries` told assistants to filter with `equals`, which the API refuses, and turned a bare value into `equals`; both are `eq` now, and the description lists every operator. (API)
+
+### Docs
+
+- A guide for working with AI assistants: the MCP tools, a client configuration, `llms.txt` and `brace-cms check`. (docs)
+- `examples/store`: a bilingual (English and Spanish) coffee shop with a blog, search, a contact form and content pages, built on one brace-cms backend with SvelteKit, Next.js, Nuxt and Angular (server-rendered), and one Playwright suite that all four pass. The React, Vue and Angular sites use re-runes (`persisted` cart, `resource` for the lists), and SvelteKit, Nuxt and Angular write their templates in BraceML. The shop guide links to it. (examples)
+
+## 0.44.0 - 2026-12-18
+
+### Added
+
+- Shop in several languages: `POST /api/shop/checkout` takes a `locale` (one of `localization.locales`), and `{locale}` in `shop.successUrl` and `shop.cancelUrl` becomes it, or the default locale. The titles sent to Stripe are in that language, and so is Stripe's page where Stripe has the language. Orders still record the titles in the language of the checkout. (schema, API)
+
+## 0.43.4 - 2026-12-18
+
+### Fixed
+
 - On a phone the admin's top bar was 16 px wider than a 375 px screen on every page, so Log out was cut off and the page scrolled sideways, and the menu stayed open over the page after a link in it was used. The bar now fits and wraps, and the menu closes after each link. (admin)
+
+## 0.43.3 - 2026-12-18
+
+### Fixed
+
 - The list of a collection no longer shows, or sorts by, a field the role can't read: no column, no choice in Columns, and `?sort=` naming one falls back to the default order instead of an error page. (admin)
 - The account page lists a user's passkeys again, with their Remove button: the admin's passkey relay turned the list into an object. (admin)
+
+### Infrastructure
+
+- More end-to-end tests of the admin: passkeys (with a virtual authenticator), field access, the author role, the other field types of a page, Preview and Live preview, the leave question on keys, webhooks, users, redirects, automations and the content model editor, the flag switch over a newer draft, the AI page after a session ended, a visitor's two-factor login, variant prices and the SKU rule, four more pages in the smoke list, a save from the old page after someone took the entry over, the `emailFrom` and `siteUrl` settings in the mail, a visitor deleted who has an order, and the admin on a 375 px screen. (admin e2e)
+- `pnpm check` of the admin compiles the translations first, so it passes on a clean checkout, where CI failed on the missing `src/lib/paraglide`. (admin)
+
+## 0.43.2 - 2026-12-18
+
+### Fixed
+
 - A variable declared in `env` whose name looks like a secret (`key`, `secret`, `token`, `password`) is treated as secret unless it says `secret: false`, so forgetting the flag doesn't show it to admins. (API)
+
+## 0.43.1 - 2026-12-18
+
+### Fixed
+
 - Settings applied from the admin (`emailFrom`, `siteUrl`): only an admin user may create, change, publish or delete them, since a role or key that may change flags could otherwise point password-reset links at its own host; `emailFrom` is a bare address (a display name broke the SMTP envelope); they take no per-site or per-locale overrides. (API, schema)
 - The Flags tab's switch no longer publishes a draft that someone saved after the page was loaded; it answers that the flag changed. (admin)
 - The AI configuration page shows "invalid values" only for a refusal of the values, and sends an expired session to the login page. (admin)
+
+## 0.43.0 - 2026-12-18
+
+### Added
+
+- The Backups page has a Delete button with a confirmation, for `DELETE /api/backups/:name`. (admin)
+
+## 0.42.3 - 2026-12-18
+
+### Infrastructure
+
+- The admin `sessions` table has indexes on `user_id` and `expires_at`, so removing a user and sweeping expired sessions don't scan it. (API)
+
+## 0.42.2 - 2026-12-18
+
+### Fixed
+
 - A stock count the shop takes at a sale or puts back on a cancel no longer writes a `save` version of the product, so sales don't push editors' saves out of the 100 versions the history keeps. (API, shop)
+
+## 0.42.1 - 2026-12-18
+
+### Fixed
+
 - A comment, a schedule or another answer of the entry page made edits that were not saved count as saved, so leaving the page did not ask. (admin)
-- A write whose entry changed while its rules, hooks or checks ran is refused with `409 conflict` (`412 stale` with `If-Match`) instead of overwriting or publishing an unchecked draft (PATCH, bulk set, release, publish, stage, restore, delete). An automatic slug taken meanwhile gets the next suffix instead of a 400; a relation or file deleted meanwhile is refused with 400. Versions, redirects and webhook deliveries are written in the entry's transaction, and webhooks are sent only after it commits. (API)
+
+## 0.42.0 - 2026-12-18
+
+### Added
+
+- **CLI:** `brace-cms doctor` has a `warn` result that doesn't change the exit code and a new `ai` check: with `ai` in the config and its key variable unset it warns, since the key is optional. `--json` results carry `warn: true`.
+
+## 0.41.0 - 2026-12-18
+
+### Added
+
+- **API, schema, admin:** settings from the admin. The string flags `emailFrom` and `siteUrl` are applied by brace-cms itself: they replace `email.from` as the sender of its mail and `url` in the links of its password-reset and magic-link mails, checked on save and on use, and never public. The Flags tab marks them. This completes the feature flags phase.
+
+## 0.40.0 - 2026-12-18
+
+### Added
+
+- **API, admin:** the shop is finished (built into core behind `shop`, see the Shop guide). After a security review: cancelling an order puts back exactly the stock the webhook took, once; refunds use the checkout's own payment and cap at what was charged; a pending Stripe refund is recorded only once it succeeds; open checkouts are also capped per IPv6 /48, with a share kept for signed-in callers. Subscriptions are not covered. The home page lists the AI, shop and production features.
+
+### Changed
+
+- **API:** a webhook, or an automation's webhook action, no longer carries the entry of a collection whose `access.read` is a function, nor of the shop's orders: the payload has the collection and id only, since a webhook has no reader to ask. Collections that are public or have no read rule are unchanged.
+
+### Fixed
+
+- **API:** a visitor's data export no longer includes an order whose published copy names another visitor.
+
+### Docs
+
+- **Docs:** a Security guide section on the shop, a step-by-step shop setup, and the roadmap's shop section marked done.
+
+## 0.39.0 - 2026-12-18
+
+### Added
+
+- **API:** a visitor's data export now carries their shop orders and checkouts, and deleting a visitor account keeps the orders but clears the link to the visitor. Completed checkouts older than 90 days lose their email, address and visitor link. `shop.maxPerCustomer` (default 10) limits how many units of one product an address or visitor can hold in open checkouts, and addresses are counted by their IPv6 /64.
+
+### Fixed
+
+- **API:** shop fixes from the review. A stock write that kept conflicting no longer makes the order without taking the stock; Stripe tries again. Delayed payments (SEPA and similar) keep their stock for up to 14 days instead of 35 minutes. A paid session whose id was not saved is found by its own checkout id, and a refund that arrives before its order is retried. A stock change no longer moves a product's `publishedAt` or adds a publish version, a guest's address and browser are not kept in the audit log, and a variant that was deleted before payment is noted on the order.
+
+## 0.38.0 - 2026-12-18
+
+### Added
+
+- **API, admin:** shop refunds and orders. `POST /api/shop/orders/:id/refund` (admin only) refunds all or part of an order through Stripe, with an idempotency key so a double click is one refund, and records it without double counting the webhook. `POST /api/shop/orders/:id/cancel` cancels a paid order and puts its stock back. `GET /api/shop/orders` lets a signed-in visitor list their own orders, with a safe set of fields. The order page in the admin gets an Order panel with the state, the refunded amount, and Refund and Cancel buttons with confirmations; `/api/auth/me` carries the shop's collection names and currency.
+
+## 0.37.0 - 2026-12-18
+
+### Added
+
+- **API:** `POST /api/shop/stripe`, the shop's Stripe webhook. It checks Stripe's signature on the raw body (300 s tolerance, test or live key matching the event) and makes the order only from a paid `checkout.session.completed` or `async_payment_succeeded`, once however often Stripe retries. In the same transaction it lowers the stock of the product or variant (never below zero; a shortfall is written on the order) and closes the checkout's reservations. Expired and failed sessions free their stock, `charge.refunded` raises the order's `refunded` and marks it `refunded` when it is full, and the customer and the `shop.notify` addresses get an email. An amount that differs from the checkout is still recorded, with a note.
+
+## 0.36.0 - 2026-12-18
+
+### Added
+
+- **API:** `POST /api/shop/checkout`, on when `shop` is configured. It takes products and quantities, reads the prices from the published entries (never from the request), reserves stock for 35 minutes in one transaction, and opens a Stripe Checkout session; the visitor is sent to Stripe's hosted page. Rate limits per address, a cap on open checkouts, and a refusal when stock is short (`409 out_of_stock`). No order is made yet; that comes from Stripe's webhook.
+
+## 0.35.0 - 2026-12-18
+
+### Added
+
+- **Schema, API:** the shop's data model, behind a new `shop` config. `productFields()` gives a product collection a price, a unique SKU, stock and variants; `ordersCollection()` gives an admin-only orders collection with state, lines, totals and refunds. `defineConfig` checks both against the `shop` settings (currency, success and cancel URLs, notice addresses, shipping countries), `shop` is a reserved slug, and the Stripe keys are read from environment variables (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, or the names set in `shop.stripe`), which the boot check and the Environment tab list. Checkout, the Stripe webhook and refunds follow.
+
+## 0.34.0 - 2026-12-18
+
+### Added
+
+- **Schema, API, admin:** a `money` field. It stores `{ amount, currency }`: the amount as a whole number of the smallest unit (cents), never a decimal, and a three-letter currency code, which the field can fix with `currency`. `min` and `max` limit the amount. Lists filter with `where[price.amount][gte]=1000` and `where[price.currency][eq]=EUR`, and sort with `sort=price.amount`. The admin has an amount input that follows the currency's decimals and a currency picker, and the issue messages, builder, diff view, types, OpenAPI and docs know the field. It is refused in forms and never sent to an AI provider.
+
+### Fixed
+
+- **Schema, API:** a request body with a key that every object has (`constructor`, `toString`) crashed the validation with a 500. It is now refused as an unknown field with a 400.
+
+## 0.33.0 - 2026-12-18
+
+### Added
+
+- AI assistance in the admin (admin): a Suggest SEO button in the SEO group with Undo, a Draft with AI sheet on new entries (fills only empty fields), Suggest alt text in the media details, a Configuration > AI tab (provider, key variable status, default limits) and per-user AI limits on the Users page. AI results change the form like typing, so unsaved-changes protection works as before. This completes AI assistance.
+
+## 0.32.1 - 2026-12-18
+
+### Changed
+
+- The AI key variable is declared but not required at boot: a deployment with `ai` configured and no key starts, and the AI buttons answer `ai_key` until it is set. (API)
+
+### Fixed
+
+- AI suggestions on a localized site read localized rich text and group fields (they were left out of the prompt unless the request used `?locale=all`); what is sent is capped at 32,000 characters of JSON, `email` fields are not sent, zero-width and bidirectional-control characters are removed from answers, and an `http:` provider address to a public host is refused when an API key is sent. (API, schema)
+
+## 0.32.0 - 2026-12-18
+
+### Added
+
+- AI assistance, drafts and alt text (API): `POST /api/:collection/ai/draft` fills the empty text, number, select, date and tag fields of a new entry from a prompt (nothing is stored; invalid answers are dropped and listed), and `POST /api/media/:id/ai/alt` describes a raster image in a given language. Both follow the same gate, limits and audit as the SEO endpoint. Images are sent to the provider; the guide says so.
+
+## 0.31.0 - 2026-12-18
+
+### Added
+
+- AI assistance, first part (API, schema): `ai: { provider, model, baseUrl?, apiKeyEnv?, roles?, limits?, timeout? }` in the config (OpenAI-compatible or Anthropic; the key is read from an environment variable and never stored) and an `ai: false` flag per field. `POST /api/:collection/ai/seo` and `/:id/ai/seo` suggest an SEO title and description from the values you post, for signed-in users in `ai.roles`; hidden and `ai: false` fields are never sent. Request limits per user (10 a minute, 200 a day by default) can be set in `GET/PUT /api/configuration[/ai]` and `PUT /api/users/:id/ai`; `/api/auth/me` reports them. See the new AI guide.
+
+## 0.30.0 - 2026-12-18
+
+### Added
+
+- Environment tab in the admin (admin): Configuration > Environment (admins only) shows the declared variables with their status, the config values that must be set and the flags in force; secrets show as hidden and never with a value or length. The API keys page has a checkbox for the `environment` option. This completes the environment checks.
+
+## 0.29.0 - 2026-12-18
+
+### Added
+
+- Flags tab in the admin (admin): Configuration > Flags lists every flag with its effective value, switches for boolean flags, a confirm for `production` flags, last change and last read, a stale badge, a warning when a value looks like a secret, a New flag form and an export. Editors and authors see it read-only. System collections no longer show in the sidebar, the dashboard or the builder.
+
+## 0.28.0 - 2026-12-18
+
+### Added
+
+- `brace-cms config diff <url-a> <url-b>` (CLI): compares the environment status of two deployments (variables only on one side, set or missing, differing non-secret values, config values, flags); tokens come from `CMS_TOKEN_A` and `CMS_TOKEN_B`, secrets are never printed, exit 0 equal, 1 different, 2 error; `--ignore NAME` skips variables. The server and the single-file build now pass their version to the environment route. (CLI)
+
+## 0.27.0 - 2026-12-18
+
+### Added
+
+- Environment status over the API: `GET /api/configuration/environment` returns the declared variables (a value only for set, non-secret ones), the config values that must be set and the flags, for admins and for API keys made with the new `environment` option (`POST /api/keys { environment: true }`, admins only). The key opens nothing else. The response carries the brace-cms version. (API)
+
+## 0.26.1 - 2026-12-18
+
+### Changed
+
+- The boot check of 0.21.0 refuses more than the `cache.purge` token: a core variable that does not fit its type (`PORT` must be a port number, `CMS_API_URL` and `ORIGIN` URLs, `XFF_DEPTH` a number), and an empty S3 key, `email.smtp.host`, DeepL key, form captcha secret or purge zone, service or URL. A host that sets `PORT` to a named pipe (such as iisnode) needs another way to start. (API)
+
+### Fixed
+
+- `brace-cms export`, `import` and `seed` carry the entries of the `feature-flags` system collection; before, export left them out and import refused them. (API, CLI)
+- A cache purge also covers the lists of the collections that embed the changed entry, so a response whose tag header was shortened (over 8000 bytes) no longer keeps stale data. (API)
+
+## 0.26.0 - 2026-12-18
+
+### Added
+
+- Flags in the admin's data (API): `GET /api/configuration/flags` lists every flag (config default, entry, effective value, last change, last read, stale after 30 days without a read, a warning when a value looks like a secret) and `GET /api/configuration/flags/export` downloads them as JSON. Reads of `GET /api/flags` are tracked in memory and saved once a minute.
+
+## 0.25.0 - 2026-12-18
+
+### Added
+
+- Typed flags (schema client, CLI): `brace-cms types` writes a `flags` member into the generated schema type and leaves system collections out; the client gets `readFlags({ site, locale })`, typed from it.
+
+## 0.24.0 - 2026-12-18
+
+### Added
+
+- Feature flags (API, schema): with `flags` in the config, `GET /api/flags` returns the flags for a site and locale, from the config defaults and the published entries of a `feature-flags` system collection (overrides per site and locale). Anonymous callers get only public flags, cached for 10 seconds and tagged `flags`; the `flags` tag is purged when a flag is published. Editors and authors can read flags but not change them, releases leave system collections out, and `cms.schema.json` never holds the collection. See the new flags guide.
+
+## 0.23.0 - 2026-12-18
+
+### Added
+
+- `brace-cms doctor` (CLI, API): checks a deploy before it goes live: the declared environment variables, that the database can be written, the storage, an SMTP handshake (no mail is sent), enabled webhooks and the cache purge provider. One line per check, `--json` for scripts, exit 0 when all pass, 1 when one fails, 2 when it can't run.
+
+### Changed
+
+- API: `If-Match` no longer accepts the `updatedAt` tags of 0.18 and before (promised until 0.21.0); a request that sends one gets `412`. Use the `ETag` the API returns, which names the revision.
+
+## 0.22.0 - 2026-12-18
+
+### Added
+
+- Cache purge from the admin and the API: a `cache` permission (built-in admins, or `cache: true` on a custom role), `GET /api/configuration/cache` (state and recent purges) and `POST /api/configuration/cache/purge` (everything, or one collection). The admin gets a Configuration section with a Cache tab and a Purge cache button on cached collection lists. `configuration` is now a reserved collection slug.
+- A `purge` automation action (`{ purge: { tags, collections } }`): saved only by roles with the `cache` permission, and it runs only when its `as` role has it.
+
+## 0.21.0 - 2026-12-18
+
+### Added
+
+- Environment variables (API, schema): the config and modules can declare the variables they need with `env` (type, `required`, `secret`, description). `createApp` checks them at boot and stops with one error that lists every missing or malformed variable and where it is declared, never showing a value. A configured `cache.purge` provider now requires its token variable to be set.
+- Feature flags, first part (schema): `flags` in the config declares flags (boolean, string, number or JSON) and is validated by `defineConfig`; `withSystemCollections` and `flagsCollection` build the `feature-flags` system collection. Nothing serves flags yet.
+
+## 0.20.0 - 2026-12-18
+
+### Added
+
+- Cache invalidation (API): with `cache.purge` set, publishing, unpublishing or deleting a published entry, moving a published entry in an orderable collection, adding or removing a redirect, and a change of locales or sites purge the CDN by tag, once per batch and after the commit. Entries that embed the changed one are purged too. A failing CDN never fails a save. A `url` purge header can use `{tags}`.
+
+### Infrastructure
+
+- Linting and formatting with [Biome](https://biomejs.dev) (`biome.json`, one root dev dependency): `pnpm lint` runs in CI and `pnpm format` / `pnpm format:check` cover TypeScript, JavaScript and JSON (not `.svelte`, Markdown or generated files). Two names that shadowed globals were renamed (`escape` in the rich-text HTML, `valueOf` in a test).
+- Tests for the argument parsing, environment settings and exit codes of the CLI (help, version, unknown options and commands, invalid ports, `--db` and `CMS_DB`, import, seed, export, backup, `reset-two-factor`). The API tests and the admin e2e specs wait for the result (`vi.waitFor`, a mail that arrives, the network going idle) instead of sleeping for a set time, except where a call must not happen or a clock tick is needed. (CLI, API tests, admin e2e)
+- The benchmark (`pnpm bench`, API) runs on a file-backed WAL database in a temporary folder instead of memory, and times a filter on an unindexed field, publishing, sign-in and session lookup, and reads sent together with writes.
+
+## 0.19.2 - 2026-12-18
+
+### Fixed
+
+- Editing without losing work, second round: JSON that is not valid in a language that is not on show (or in a row that was removed) no longer slips past the save, the autosave and the leave question, and a language tab with such JSON is marked; a save after the session ended keeps the form and says to sign in again instead of treating the login redirect as stored; a failed autosave is not sent again after a manual save, a reload or for another entry, nor while a save is on its way; the rows of a locked or read-only entry can't be dragged; moving the stage and restoring a version wait for an autosave on its way instead of getting a conflict; taking over an entry keeps what was typed before the lock was seen; the delete buttons of visitors and automations wait for the answer, and the forms of the entry page wait one by one. (admin)
+
+### Docs
+
+- The guide says the entry lock is enforced only in the admin's browser, so `If-Match` is the only protection against overwriting. (API, admin)
+
+## 0.19.1 - 2026-12-18
+
+### Fixed
+
 - A write's `ETag` names the revision that write made, not the entry as it is when the answer is sent, so a client that saved while another write came in (an after hook was still running) no longer gets the other write's tag and overwrites it with its next save. A publish, or a release, is refused with `409 stage` when the entry was moved to another stage while its rules ran. An automatic slug is made again in the transaction also when a `beforeChange` hook changed the data. A `412 stale` adds the current `revision` and sets the current `ETag`. An entry brought back by an import continues its revision instead of starting at 1 again, and `brace-cms rename` and the builder raise the revision of the entries whose values they move or delete. (API)
+
+## 0.19.0 - 2026-12-17
+
+### Changed
+
+- The `ETag` of a draft, and the `If-Match` checked against it, is now the draft's revision (`"7"`). Each write of the draft raises it (save, autosave, translation, restored version, trash restore, import); publishing, unpublishing and stage moves leave it as it is. Two writes in one millisecond no longer share a tag. The `updatedAt` tags of 0.18 and before are accepted until 0.21.0. A `revision` column is added to `entries` and `trash` when the database opens; older versions ignore it. The admin reads the new tag. (API, admin)
+
+### Fixed
+
+- A write whose entry changed while its rules, hooks or checks ran is refused with `409 conflict` (`412 stale` with `If-Match`) instead of overwriting or publishing an unchecked draft (PATCH, bulk set, release, publish, stage, restore, delete). An automatic slug taken meanwhile gets the next suffix instead of a 400; a relation or file deleted meanwhile is refused with 400. Versions, redirects and webhook deliveries are written in the entry's transaction, and webhooks are sent only after it commits. (API)
+
+## 0.18.0 - 2026-12-17
+
+### Added
+
+- `cache.purge` config option: Cloudflare, Fastly or an address of your own (such as Varnish) to purge cache tags through, with tokens read from environment variables at send time; purges are sent, retried and logged through the webhooks' delivery queue. Nothing triggers a purge yet. (schema, API)
+
+## 0.17.0 - 2026-12-17
+
+### Added
+
+- Public cached reads and anonymous `GET /api/redirects` carry `Cache-Tag` and `Surrogate-Key` headers (`collection:`, `list:`, `entry:`, `brace`) for purging a CDN by tag; an entry hidden by a rule leaves no tag. (API)
+
+## 0.16.0 - 2026-12-17
+
+### Changed
+
+- The newest 50 publish versions of each entry are kept (`versions.keepPublished`, `false` keeps all); older ones are deleted when the entry is published. Finished webhook deliveries and their tries are deleted after 30 days (`webhooks.keepDays`, `false` keeps all); pending ones never. (API, schema)
+- Payloads of `entry.publish` and of automations' webhooks leave out fields with an `access.read` rule, since a webhook has no reader to check. (API)
+
+### Fixed
+
 - Autosaves squash for 10 minutes from the first autosave of a run, so a long editing session no longer collapses into one version. (API)
+
+## 0.15.0 - 2026-12-17
+
+### Added
+
+- `DELETE /api/backups/:name` for admins (logged as `backup.delete`) and a `backups.keep` option (default 14, `false` keeps all) that deletes the oldest backups after each new one. (API, schema)
+
+### Changed
+
+- Backups made with `POST /api/backups` run in a worker thread, so the server keeps answering during a long copy, and a failed backup leaves no file behind. (API)
+
+### Fixed
+
 - The search index and the table of references are rebuilt on start after `brace-cms rename` or a move to a site wrote entries without the server's triggers. (API, CLI)
+
+## 0.14.0 - 2026-12-17
+
+### Added
+
+- Validation issues carry a code and parameters: the API's `invalid` answers add `details` next to `issues` (which is unchanged), `CmsError.details` carries them for clients, and the admin shows them in English, Bulgarian and Arabic; custom `validate` messages stay as written. (schema, API, admin)
+
+## 0.13.0 - 2026-12-17
+
+### Changed
+
+- A field's `access.read` rule always receives the stored document, with relations and uploads as ids, also when the read has `depth`; a hidden relation or upload field is never loaded, and each related row's rules run once per read. (API)
+- Deleting a media file that entries still use (in drafts, published copies or the trash, at any depth) is refused with `409` and the list of those entries, which the media library shows. (API, admin)
+
+## 0.12.4 - 2026-12-17
+
+### Fixed
+
 - Deleting a trash entry for good, forgetting a visitor, and deleting an automation, webhook or release happen in one transaction, so a crash can't leave half-deleted rows; the admin's unpublish, stage move and version restore send `If-Match`, so a stale page gets a conflict message instead of overwriting. (API, admin)
+
+## 0.12.3 - 2026-12-17
+
+### Fixed
+
 - A Mastodon embed is rendered as a frame only when its server is in `embeds.mastodon`: pass `mastodon` to `renderRichText(doc, { embeds: true, mastodon })` and `embedFrame(embed, { mastodon })`, otherwise it stays a link. (schema)
+
+## 0.12.2 - 2026-12-17
+
+### Changed
+
+- The focal point can be set with the arrow keys and Enter no longer pins it to the corner; the rich text toolbar is one tab stop; the builder's field buttons sit outside the `<summary>`; confirmations and the link and embed questions are dialogs, not the browser's; failed requests show a message and buttons wait while a request is sent. (admin)
+
+### Fixed
+
 - Arabic layout: side panels, close buttons, table headings, select check marks, tooltips and the mobile menu follow the reading direction, and select lists are no longer left-to-right. (admin)
 - Rich text is read-only when the entry is; a failed save, publish or stage keeps the form and shows a message instead of the error page; the autosave shows which field is wrong and retries when you are back online; switching language keeps JSON that is not valid yet; a locked entry is read-only from the first paint. (admin)
+
+## 0.12.1 - 2026-12-17
+
+### Changed
+
+- Reading a list with `depth` or a tree path looks up files, related entries and parent pages in a few batched queries instead of one per entry, and a field hidden by `access.read` no longer has its relations or files loaded. (API)
+
+## 0.12.0 - 2026-12-17
+
+### Added
+
+- `--host` / `HOST` for `start` and the single-file build; `start` and the single-file build stop gracefully on SIGINT/SIGTERM (open requests get 10 seconds, then the database is closed, and the `dev` parent forwards the signal). (CLI)
+
+### Changed
+
+- `sharp` is an optional peer dependency of `@brace-cms/cms`; new projects use `NodeNext`, guard the S3 storage block with `S3_BUCKET`, and their `cms.config.ts` type-checks. (CLI, scaffold)
+
+### Fixed
+
 - A config error thrown by `defineConfig` is reported cleanly; empty `CMS_DB`, `PORT` and `CMS_API_URL` count as unset, and a trailing slash of `CMS_API_URL` is stripped; `build --binary` checks `postject` first, creates the output folder, removes a failed copy and finds optional packages in the working directory; `cms.close()` stops the webhook and scheduler timers, which no longer touch a closed database. (CLI, API)
+
+## 0.11.1 - 2026-12-17
+
+### Changed
+
+- Lookups of published entries by a unique field or slug, a tree's parent, and descending lists, and the purges of release items, redirects, webhook attempts, visitor sessions and automation runs, now use an index instead of scanning or sorting; the indexes are upgraded when the database is opened. Entries with an equal sort value now come out by descending id in a descending sort. (API)
+
+## 0.11.0 - 2026-12-17
+
+### Changed
+
+- A required `many` relation or upload now refuses `[]` (`422`), and a validation error for a `null` or non-object group, row or body reads `Required` or `Must be an object` instead of `Unknown field`. (schema, API)
+
+### Fixed
+
 - A group, array or blocks field whose `condition` is false is no longer filled with `{}`/`[]` or checked for required subfields and `minRows`; a field's own `validate` skips fields whose condition is false and now also runs inside localized groups, arrays and blocks. (schema, API)
+
+## 0.10.0 - 2026-12-17
+
+### Changed
+
+- SVG uploads are a download unless asked for as an image (`Sec-Fetch-Dest: image`); the API and the admin send `nosniff` and `Referrer-Policy: same-origin`, and the admin `X-Frame-Options: SAMEORIGIN`; backup downloads are written to the audit log. (API, admin)
+
+### Fixed
+
 - Rich text embeds are written as a sandboxed `<iframe>` that brace-cms builds from the link on the provider's own host, never from the stored embed code (a stored `<script>` or `onerror` ran on the site); `embedFrame()` does the same for embed fields. Bluesky and Mastodon posts are now fixed-size frames. (API, schema)
+
+## 0.9.0 - 2026-12-17
+
+### Changed
+
+- Turning two-factor on or off, removing a passkey and unlinking a provider now ask for the password again (a sign-in under 10 minutes old for an account without one) and end the account's other sessions and pending code steps, from brace-auth 0.2.0. This holds for admin users and for site visitors (`POST /api/visitors/two-factor/enable|disable`, `DELETE /api/visitors/passkeys/:id`); calls without `password` now get `401`. The account page has the password fields. (API, admin)
+
+## 0.8.0 - 2026-12-14
+
+### Fixed
+
 - Server-side request forgery: webhooks, automations' calls, oEmbed lookups and the WordPress image download now go through one `safeFetch` helper that refuses loopback, private, link-local, carrier-grade NAT, cloud metadata (`169.254.169.254`) and reserved addresses, in every spelling (`2130706433`, `[::ffff:127.0.0.1]`, NAT64, 6to4), connects to the very address it checked (no DNS rebinding), checks every redirect by the same rules and drops credentials on a redirect to another site. This changes behaviour: a webhook or automation aimed at an intranet address now fails with "… is a private address" unless the new config option `webhooks.allowPrivate: true` is set, which also covers oEmbed and the import. These calls don't use `HTTP_PROXY`, so a server that reaches the internet only through a proxy can't make them. (API, schema)
+
+## 0.7.2 - 2026-12-14
+
+### Infrastructure
+
+- The admin's templates type-check clean with `braceml check` (BraceML's own type check, which runs `svelte-check` on the compiled templates): `ActionResult` and `SubmitFunction` come from `$app/forms` as in SvelteKit 3, `page.url.searchParams` is copied as text, the textarea binds through a function, and the embed field's stored link is `$state`. Found by trying BraceML's unreleased changes. (admin)
+
+## 0.7.1 - 2026-12-14
+
+### Fixed
+
 - Publishing a release runs each item's collection `access.publish` rule for the caller and validates each entry it publishes (fields, relations and custom validators). If any item fails, nothing is published and the answer is `422` with the failing items, which the admin reports. The rule is also checked when an item is added to a release (`403`) and, for every item, when a release is scheduled (`422`), since a scheduled release runs without a caller. (API, admin)
+
+## 0.7.0 - 2026-12-14
+
+### Changed
+
+- Proxy headers and the client address: `X-Forwarded-For`, `X-Forwarded-Host` and `X-Forwarded-Proto` are trusted only with `trustProxy`, which is now `true` (one proxy hop) or a number of hops, read from the right. A loopback address is no longer trusted by itself, so behind any proxy, TLS included, set `trustProxy`: without it the admin takes an `https` page for plain HTTP, signing in fails with "Cross-site POST form submissions are forbidden" and the session cookie is not secure. The same-origin check of the proxied login compares the scheme and honours `Sec-Fetch-Site`, `brace-cms start` sets adapter-node's address header from `trustProxy`, and the form and login rate limiters are bounded LRU stores that keep a locked key. (API, admin, CLI, schema)
+
+## 0.6.1 - 2026-12-14
+
+### Fixed
+
 - Hardened image uploads and `sharp` variants: enforce a 50-megapixel ceiling on upload (`413`) and in `sharp` (`limitInputPixels`), reject zero/unreadable raster dimensions, extract `cover` crops before resizing to avoid extreme aspect-ratio dimension explosions, cap concurrent variant jobs at 2, and clean up unique `.tmp` files in `finally` without counting them toward `maxCachedVariants`. (API)
+
+### Docs
+
+- `AGENTS.md` has security rules for new read and write paths, request values used as object keys, scoped tokens, outbound requests, proxy headers and limits on what strangers can spend. (repo)
+- The roadmap plans three more features after 1.0: cache invalidation (tags and purging for a CDN in front of public collections), feature flags and non-secret settings, and environment checks (declared variables, a boot check, `brace-cms doctor`). Secrets stay out of the database. (roadmap)
+
+### Infrastructure
+
+- Guard tests for the audit's recurring mistakes: `field-access.test.ts` checks that a field with `access.read` reaches an anonymous reader through none of the read paths (list, one, `select`, `where`, `sort` and its cursor, `?q=`, relation depth, versions); `guards.test.ts` fails when a file that is not on the reviewed list makes outbound requests, or when a workspace package has no `check` script. (API)
+
+## 0.6.0 - 2026-12-14
+
+### Changed
+
+- Preview tokens are now scoped to a single `{ collection, id, site, exp }` entry instead of granting global draft reads, `populate` and `treePath` return only published data for related/ancestor entries on preview tokens, `POST /api/:collection/:id/preview` checks entry-level read and update permissions, and `POST /api/preview/rotate` lets admins revoke all active preview tokens by rotating `preview_secret`. Existing 1-hour preview links from earlier versions stop working. (API)
+
+## 0.5.7 - 2026-12-13
+
+### Fixed
+
 - Sorting by a field with `access.read` now returns `400`, `?q=` skips title fields with `access.read`, `?sort=constructor` (and other prototype keys) returns `400` instead of a SQL error, and MCP tools refuse reserved collection sub-route names as entry IDs. (API)
-- Adding a comment, scheduling, moving the stage and the other actions on an entry's page no longer replace edits that are not saved yet with the stored ones. If someone else changed the entry meanwhile, the save is refused as before instead of overwriting it. (admin) ([d515a6e])
+
+## 0.5.6 - 2026-12-13
+
+### Infrastructure
+
+- Type-check the admin app (`svelte-kit sync && tsc --noEmit`) in `pnpm check`, and fix unnarrowed `ApiResult` checks and SvelteKit 3 `Handle` import in the admin server code. (admin)
+
+## 0.5.5 - 2026-12-12
+
+### Fixed
+
 - File sizes under a kilobyte read "272 bytes" instead of "272 byte", and the second card of the login page (reset and sign-in links) no longer has twice the space at its top. (admin)
+
+## 0.5.4 - 2026-12-12
+
+### Fixed
+
 - Signing in with a provider (Google, Microsoft, GitHub, Apple, OIDC) and linking one on the account page no longer end in a 500 error: SvelteKit 3 refuses to redirect to another site unless told to. (admin)
+
+## 0.5.3 - 2026-12-12
+
+### Fixed
+
 - Saying no to "Delete this visitor?" (or "Turn off two-factor") no longer does it anyway, and saying yes updates the list. (admin)
 - "Clear filters" in the audit log resets the Action menu, so the next search is not filtered by the old action. (admin)
 - A new field in the content model builder stays open while its name is typed, instead of closing after the first letter. (admin)
 - The details of a file in the media library keep the space before the size ("101 bytes · 40 × 30"). (admin)
 - Every admin page has one `main` landmark instead of two nested ones. (admin)
 - Deleting a form submission returns to the list with its filter and page, and creating an automation says "Saved". (admin)
-- Buttons in the lists of webhooks, API keys and redirects (test, turn off, delete, revoke) no longer reset the ticked boxes of the form above, or empty it after a failed save. A new key stays on screen after another one is revoked. (admin)
-- Editing without losing work, second round: JSON that is not valid in a language that is not on show (or in a row that was removed) no longer slips past the save, the autosave and the leave question, and a language tab with such JSON is marked; a save after the session ended keeps the form and says to sign in again instead of treating the login redirect as stored; a failed autosave is not sent again after a manual save, a reload or for another entry, nor while a save is on its way; the rows of a locked or read-only entry can't be dragged; moving the stage and restoring a version wait for an autosave on its way instead of getting a conflict; taking over an entry keeps what was typed before the lock was seen; the delete buttons of visitors and automations wait for the answer, and the forms of the entry page wait one by one. (admin)
-- `brace-cms export`, `import` and `seed` carry the entries of the `feature-flags` system collection; before, export left them out and import refused them. (API, CLI)
-- A cache purge also covers the lists of the collections that embed the changed entry, so a response whose tag header was shortened (over 8000 bytes) no longer keeps stale data. (API)
-- AI suggestions on a localized site read localized rich text and group fields (they were left out of the prompt unless the request used `?locale=all`); what is sent is capped at 32,000 characters of JSON, `email` fields are not sent, zero-width and bidirectional-control characters are removed from answers, and an `http:` provider address to a public host is refused when an API key is sent. (API, schema)
-- **Schema, API:** a request body with a key that every object has (`constructor`, `toString`) crashed the validation with a 500. It is now refused as an unknown field with a 400.
-- **API:** shop fixes from the review. A stock write that kept conflicting no longer makes the order without taking the stock; Stripe tries again. Delayed payments (SEPA and similar) keep their stock for up to 14 days instead of 35 minutes. A paid session whose id was not saved is found by its own checkout id, and a refund that arrives before its order is retried. A stock change no longer moves a product's `publishedAt` or adds a publish version, a guest's address and browser are not kept in the audit log, and a variant that was deleted before payment is noted on the order.
-- **API:** a visitor's data export no longer includes an order whose published copy names another visitor.
-- **API:** `depth` no longer fills in the draft of an entry in a public collection for a caller who may not read that collection's drafts (a role or write key that may read the posts' drafts but not the authors' drafts, with `?draft=1`). The caller gets the published copy, or nothing for an entry never published. It applies to single entries, lists and the MCP tools that use them.
-- **API:** `GET /api/:collection/:id/references` of a shared entry no longer lists the entries of a site that the caller's role may not use, which `?site=` could ask for.
-- **API:** `GET /api/trash` and `GET /api/releases/:id` no longer show the title of an entry that the caller may not read, or the title taken from a field the caller may not read. The entry is listed by its id; in a release the `status` is hidden too when the entry itself is unreadable. A role that may delete or publish it can still restore or release it.
-- **Admin:** a release no longer shows a "Draft" badge for an entry whose status the API hides because the caller may not read it.
+
+## 0.5.2 - 2026-12-10
 
 ### Docs
 
-- The documentation and the tour on the website have the layout that the documentation of every project has: the navigation on the left with a search and an advanced search above it, and the theme button at the top right. The guides no longer have the "On this page" list. (site)
-- Code on the docs site is highlighted, in the guides and on the front page, in the light and the dark theme. The colours are made when the site is built, so the pages load no script for it. (site)
-- A security policy, [SECURITY.md](SECURITY.md): how to report a vulnerability in private, what a report should say, what to expect and which versions get fixes.
-- **Docs:** the API and access guides say that `depth` with `?draft=1` fills in a related entry as a draft only for a caller who may read that collection's drafts, and that a release lists an entry the caller may not read by its id.
-- The media guide covers attachments and a download list for a site, images and links to files in rich text, and private files; the security guide lists the rules private files keep; the API reference and `llms.txt` have the new parameters.
-- A guide for working with AI assistants: the MCP tools, a client configuration, `llms.txt` and `brace-cms check`. (docs)
-- `examples/store`: a bilingual (English and Spanish) coffee shop with a blog, search, a contact form and content pages, built on one brace-cms backend with SvelteKit, Next.js, Nuxt and Angular (server-rendered), and one Playwright suite that all four pass. The React, Vue and Angular sites use re-runes (`persisted` cart, `resource` for the lists), and SvelteKit, Nuxt and Angular write their templates in BraceML. The shop guide links to it. (examples)
-- `AGENTS.md` has security rules for new read and write paths, request values used as object keys, scoped tokens, outbound requests, proxy headers and limits on what strangers can spend. (repo)
-- The roadmap plans a way from the admin to a company's own screens, which stay in the company's app: links in the admin's navigation (`admin.links`, per role), then a framed page with a short-lived token scoped to the link, the user and the site, and pages described as data only with the plugin API. Custom components inside the admin are not planned. (roadmap)
-- The roadmap plans three more features after 1.0: cache invalidation (tags and purging for a CDN in front of public collections), feature flags and non-secret settings, and environment checks (declared variables, a boot check, `brace-cms doctor`). Secrets stay out of the database. (roadmap)
 - The docs site has a `sitemap.xml`, a canonical link on every page and, for each guide, a description taken from its intro, so search engines index it. The packages' `homepage` is the docs site. (site)
-- The guide says the entry lock is enforced only in the admin's browser, so `If-Match` is the only protection against overwriting. (API, admin)
-- **Docs:** a Security guide section on the shop, a step-by-step shop setup, and the roadmap's shop section marked done.
-- A guide to [adding brace-cms to an app or a site](docs/guide/integration.md) that already exists: inside a Node app with `createCms` (`node:http`, Express, Hono), beside an app behind a proxy, or read from a site on another host, with a recipe for SvelteKit, Next.js, Nuxt and Angular and how sign-in sits next to the app's own. Getting started, the deployment guide, the package README, `llms.txt` and the documentation site's home page point to it. Tests cover what it shows of `createCms`. (docs, site)
 
 ### Infrastructure
 
-- `pnpm bench:http` (API) measures requests over HTTP with many connections, on up to a million posts with media,
-  versions, languages, webhooks and automations: this version against the same code on Hino 0.29.0 and `main` on plain
-  Hono. It lists the statements of each request with their query plans, and takes CPU profiles. See
-  `apps/api/bench/http/README.md`.
-- API, admin: brace-i18n 0.3.0 comes from npm and no longer from a tarball in `vendor/`. The code is the same.
-- API: Hino 0.48.0, from npm and no longer from a tarball in `vendor/`. Its new limit of 1 MiB for a request body is off, so uploads and
-  long entries work as before.
-- A `.qa-gard` folder: how [qa-gard](https://github.com/pavlovt/qa-gard) tests the admin on a throwaway
-  database, with five flows and five fixed bugs of the last hunt put back behind `BRACE_SEEDED_BUG`, to measure
-  whether the flows notice them. Off unless that variable names a bug; never set it outside that measurement.
-  (testing)
-- API: Hino 0.28.0 (the package is now `hinojs`), from `vendor/hinojs-0.28.0.tgz`. The sign-in routers of
-  brace-auth are mounted by Hino with its `mount` option, open and listed in `app.mounts()`, where they were
-  plain routes that `requireGuards` could not see. They answer as before.
-- API: brace-auth 0.3.0. It adds cookie sessions as an option; the API keeps bearer tokens, so nothing changes.
-- `pnpm i18n:check`, also in CI, fails when a text of the admin or the site is missing in a language; `i18n:translate` fills it in by machine and marks it to review.
-- The tests of `create-brace-cms` load again. (create)
-- The release workflow no longer fails when there is a changeset: Changesets ran `@biomejs/biome` as a command to format the changelogs, which Biome doesn't format anyway, so its formatting is off. (release)
-- More end-to-end tests of the admin: passkeys (with a virtual authenticator), field access, the author role, the other field types of a page, Preview and Live preview, the leave question on keys, webhooks, users, redirects, automations and the content model editor, the flag switch over a newer draft, the AI page after a session ended, a visitor's two-factor login, variant prices and the SKU rule, four more pages in the smoke list, a save from the old page after someone took the entry over, the `emailFrom` and `siteUrl` settings in the mail, a visitor deleted who has an order, and the admin on a 375 px screen. (admin e2e)
-- `pnpm check` of the admin compiles the translations first, so it passes on a clean checkout, where CI failed on the missing `src/lib/paraglide`. (admin)
-- The admin `sessions` table has indexes on `user_id` and `expires_at`, so removing a user and sweeping expired sessions don't scan it. (API)
-- Linting and formatting with [Biome](https://biomejs.dev) (`biome.json`, one root dev dependency): `pnpm lint` runs in CI and `pnpm format` / `pnpm format:check` cover TypeScript, JavaScript and JSON (not `.svelte`, Markdown or generated files). Two names that shadowed globals were renamed (`escape` in the rich-text HTML, `valueOf` in a test).
-- Tests for the argument parsing, environment settings and exit codes of the CLI (help, version, unknown options and commands, invalid ports, `--db` and `CMS_DB`, import, seed, export, backup, `reset-two-factor`). The API tests and the admin e2e specs wait for the result (`vi.waitFor`, a mail that arrives, the network going idle) instead of sleeping for a set time, except where a call must not happen or a clock tick is needed. (CLI, API tests, admin e2e)
-- The admin's templates type-check clean with `braceml check` (BraceML's own type check, which runs `svelte-check` on the compiled templates): `ActionResult` and `SubmitFunction` come from `$app/forms` as in SvelteKit 3, `page.url.searchParams` is copied as text, the textarea binds through a function, and the embed field's stored link is `$state`. Found by trying BraceML's unreleased changes. (admin)
-- Type-check the admin app (`svelte-kit sync && tsc --noEmit`) in `pnpm check`, and fix unnarrowed `ApiResult` checks and SvelteKit 3 `Handle` import in the admin server code. (admin)
+- A trial of [TanStack Oracles](https://tanstack.com/blog/introducing-tanstack-oracles) in `apps/api/src/content-lifecycle.oracle.test.ts`: generated sequences of creating, editing, deleting, restoring, reading and listing entries, checked against a small model of what each should answer. It runs with the other tests. (API)
+
+## 0.5.1 - 2026-12-10
+
+### Added
+
+- Leaving an entry with changes that are not saved (typed in the last two seconds, refused by the autosave, or in a new entry) asks whether to save them, leave without saving or keep editing. Closing or reloading the tab shows the browser's own warning. (admin) ([48fe285])
+- The same question for the automation editor, the content model builder, the forms that add a webhook, API key, user or redirect, and a file's details in the media library, also when they are closed. (admin) ([aa22f90])
+
+### Changed
+
+- Sign-in, two-factor login, invites, passkeys and sign-in through providers now come from the [brace-auth](https://github.com/pavlovt/brace-auth) library, which other projects can use too. Nothing changes for users, except that an invite keeps its role in a JSON `data` column instead of a `role` column: databases are migrated when the server starts, and an older version can't add invites to a migrated database. (API)
+
+### Fixed
+
+- Adding a comment, scheduling, moving the stage and the other actions on an entry's page no longer replace edits that are not saved yet with the stored ones. If someone else changed the entry meanwhile, the save is refused as before instead of overwriting it. (admin) ([d515a6e])
+- Buttons in the lists of webhooks, API keys and redirects (test, turn off, delete, revoke) no longer reset the ticked boxes of the form above, or empty it after a failed save. A new key stays on screen after another one is revoked. (admin)
+
+### Infrastructure
+
 - End-to-end tests of the admin with Playwright, in `apps/admin/e2e`: `pnpm build && pnpm e2e` runs them in Chromium against the built package, with a content model that turns on every part of the admin, a fresh database and a mail server of their own. CI runs them too. (admin)
 - Hono 5 and brace-auth 0.1.1, which supports it. Nothing changes for users. (API)
-- A trial of [TanStack Oracles](https://tanstack.com/blog/introducing-tanstack-oracles) in `apps/api/src/content-lifecycle.oracle.test.ts`: generated sequences of creating, editing, deleting, restoring, reading and listing entries, checked against a small model of what each should answer. It runs with the other tests. (API)
 - A `.node-version` file naming Node 24, so fnm and other version managers switch to it in the repo. Older Node lacks the full-text search SQLite module and the server fails to start. (CLI)
-- Guard tests for the audit's recurring mistakes: `field-access.test.ts` checks that a field with `access.read` reaches an anonymous reader through none of the read paths (list, one, `select`, `where`, `sort` and its cursor, `?q=`, relation depth, versions); `guards.test.ts` fails when a file that is not on the reviewed list makes outbound requests, or when a workspace package has no `check` script. (API)
-- The benchmark (`pnpm bench`, API) runs on a file-backed WAL database in a temporary folder instead of memory, and times a filter on an unindexed field, publishing, sign-in and session lookup, and reads sent together with writes.
 
 ## 0.5.0 - 2026-12-07
 

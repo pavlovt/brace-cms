@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.57.2
+
+### Patch Changes
+
+- API: answers to a signed-in caller that did not say how they may be cached are `Cache-Control: private, no-cache` with `Vary: Authorization`, so a shared cache never keeps them.
+
 ## 0.57.1
 
 ### Patch Changes

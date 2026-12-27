@@ -66,11 +66,61 @@ describe('HTTP caching of published reads', () => {
 		expect((await app.request(`/api/posts/${id}`)).headers.get('vary')).toContain('Authorization');
 	});
 
-	it('leaves drafts to their own version tag', async () => {
+	it('leaves drafts their own version tag, and keeps them out of shared caches', async () => {
 		const { app, as, id } = await setup();
 		const draft = await app.request(`/api/posts/${id}?draft=1`, { headers: as });
 		expect(draft.headers.get('etag')).toMatch(/^"/);
-		expect(draft.headers.get('cache-control')).toBeNull();
+		expect(draft.headers.get('cache-control')).toBe('private, no-cache');
+	});
+
+	it('marks every answer to a signed-in caller as private', async () => {
+		const { app, as } = await setup();
+		for (const path of [
+			'/api/auth/me',
+			'/api/dashboard',
+			'/api/collections',
+			'/api/locales',
+			'/api/sites',
+			'/api/openapi.json',
+			'/api/redirects',
+			'/api/users',
+			'/api/nothing-here',
+		]) {
+			const res = await app.request(path, { headers: as });
+			expect(res.headers.get('cache-control'), path).toBe('private, no-cache');
+			expect(res.headers.get('vary'), path).toContain('Authorization');
+		}
+		// a token that is refused, and a caller who is known by something else than a token
+		const refused = await app.request('/api/collections', { headers: { authorization: 'Bearer nonsense' } });
+		expect(refused.status).toBe(401);
+		expect(refused.headers.get('cache-control')).toBe('private, no-cache');
+	});
+
+	it('marks the answers to an outside login as private', async () => {
+		const app = await createApp({
+			config: defineConfig({
+				collections: config.collections,
+				auth: {
+					resolveUser: ({ request }) => {
+						const email = request.headers.get('x-user');
+						return email ? { email, role: 'editor' } : null;
+					},
+				},
+			}),
+			db: openDb(':memory:'),
+		});
+		for (const path of ['/api/auth/me', '/api/dashboard', '/api/collections']) {
+			const res = await app.request(path, { headers: { 'x-user': 'eve@example.com' } });
+			expect(res.status, path).toBe(200);
+			expect(res.headers.get('cache-control'), path).toBe('private, no-cache');
+		}
+	});
+
+	it('leaves the cache headers of an anonymous caller as they were', async () => {
+		const { app } = await setup();
+		for (const path of ['/api/collections', '/api/redirects']) {
+			expect((await app.request(path)).headers.get('cache-control'), path).toBeNull();
+		}
 	});
 
 	it('refuses a cache on a collection that is not public', () => {
