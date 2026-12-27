@@ -57,7 +57,7 @@ first: security, then editing, then the publishing workflow.
 | Media library | Payload uploads, Strapi | Uploads stored on disk, with alt text (required for images), size and dimensions. Fields of type `upload`. |
 | Image variants on request | DatoCMS (imgix), Contentful Images API | `/media/:id?w=800&format=webp`, cached on disk. Needs `sharp`, the first native dependency, so it's optional. |
 | Focal point | Payload, Sanity hotspot | Crops keep the chosen point in the frame. |
-| Rich text as structured JSON | Sanity Portable Text, Payload Lexical | Stored as a document tree, not HTML. Helpers render HTML. Editor: Tiptap/ProseMirror. The editor mounts with an action until BraceML supports `{@attach}`. |
+| Rich text as structured JSON | Sanity Portable Text, Payload Lexical | Stored as a document tree, not HTML. Helpers render HTML. Editor: Tiptap/ProseMirror. The editor mounts with an action. |
 | Blocks field (page builder) | Payload blocks, Strapi dynamic zones, Prismic slices | An ordered list of typed blocks; reordering by drag-and-drop. |
 | Group and array fields | Payload, Strapi components | Nested fields and repeaters. |
 | More field types | | `slug` (filled from the title, unique), `email`, `url`, `json`, `color`, `datetime`. |
@@ -83,7 +83,7 @@ move an entry between stages depends on roles.
 | Releases | Strapi Releases, Sanity content releases, Contentful Launch | Group changes to several entries and publish them together. |
 | Webhooks | All of them | On publish, unpublish and delete, with retries and a delivery log in the admin. Lets a static site rebuild itself. |
 
-## Milestone: documentation site on pavlovt.github.io (built; live after the next push)
+## Milestone: documentation site on pavlovt.github.io (done)
 
 **Goal:** someone who has never seen brace-cms can learn it from a website, the way BraceML is
 learned from [its site](https://pavlovt.github.io/braceml/). It comes after 0.4, once drafts,

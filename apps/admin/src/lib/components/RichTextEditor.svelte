@@ -365,7 +365,7 @@
 				}
 			}
 		}
-		// an action, since BraceML has no {@attach} yet (BUGS.md)
+		// the editor lives as long as this element
 		div use:mount
 
 		MediaPicker(
