@@ -191,6 +191,7 @@ versions has a git tag or a GitHub release.
 
 ### Docs
 
+- The documentation and the tour on the website have the layout that the documentation of every project has: the navigation on the left with a search and an advanced search above it, and the theme button at the top right. The guides no longer have the "On this page" list. (site)
 - Code on the docs site is highlighted, in the guides and on the front page, in the light and the dark theme. The colours are made when the site is built, so the pages load no script for it. (site)
 - A security policy, [SECURITY.md](SECURITY.md): how to report a vulnerability in private, what a report should say, what to expect and which versions get fixes.
 - **Docs:** the API and access guides say that `depth` with `?draft=1` fills in a related entry as a draft only for a caller who may read that collection's drafts, and that a release lists an entry the caller may not read by its id.
