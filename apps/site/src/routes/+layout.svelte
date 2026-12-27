@@ -29,6 +29,8 @@
 	);
 	let canonical = $derived(`https://pavlovt.github.io${page.url.pathname}`);
 	const isCurrent = (href: string) => current === href || current.startsWith(href.replace(/\/?$/, '/'));
+	// the documentation has the layout that the documentation of every project has, its own header too
+	let documentation = $derived(isCurrent(resolve('/docs')) || isCurrent(resolve('/tour')));
 </script>
 
 <template lang="braceml">
@@ -40,6 +42,9 @@
 
 	ModeWatcher
 
+	if documentation {
+		@render children()
+	} else {
 	div class="flex min-h-dvh flex-col bg-background text-foreground" {
 		header class="border-b" {
 			nav class="mx-auto flex max-w-7xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3" aria-label={m.nav_main()} {
@@ -85,5 +90,6 @@
 				a href=https://pavlovt.github.io/ class="hover:text-foreground" 'pavlovt.github.io'
 			}
 		}
+	}
 	}
 </template>

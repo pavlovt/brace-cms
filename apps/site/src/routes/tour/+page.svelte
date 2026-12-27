@@ -1,7 +1,11 @@
 <script lang="ts">
 	import { asset, resolve } from '$app/paths';
+	import Docs from '#lib/components/Docs.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { localizeHref } from '#lib/paraglide/runtime.js';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
 
 	// made by scripts/screenshots.mjs, in light and dark
 	const screens = [
@@ -21,8 +25,8 @@
 <template lang="braceml">
 	svelte:head > title '{m.nav_tour()} · brace-cms'
 
-	div class="mx-auto w-full max-w-6xl px-4 py-8" {
-		h1 class="text-3xl font-semibold tracking-tight" '{m.tour_title()}'
+	Docs guides={data.guides} {
+		h1 '{m.tour_title()}'
 		p class="mt-2 max-w-2xl text-muted-foreground" '{m.tour_intro()}'
 
 		ol class="mt-10 grid gap-16" {
