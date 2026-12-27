@@ -35,6 +35,8 @@ test('12.50 is typed, stored as 1250 cents, and shown again as 12.50', async ({ 
 	await expect
 		.poll(async () => (await api('GET', `/api/products/${id}?draft=1`)).price)
 		.toEqual({ amount: 123450, currency: 'EUR' });
+	// and the page has loaded what was stored, which would replace a change made at that very moment
+	await expect(field(page, 'Price')).toHaveValue('1234.50');
 	await field(page, 'Price').fill('');
 	await page.getByRole('button', { name: 'Save draft' }).click();
 	await expect.poll(async () => (await api('GET', `/api/products/${id}?draft=1`)).price ?? null).toBeNull();
