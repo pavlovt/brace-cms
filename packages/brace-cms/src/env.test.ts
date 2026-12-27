@@ -14,6 +14,9 @@ describe('settings from the environment', () => {
 		expect(portOf(undefined, { PORT: '' })).toBe(4000);
 		expect(portOf('', {})).toBe(4000);
 		expect(portOf('abc', {})).toBeNaN();
+		expect(portOf('65535', {})).toBe(65535);
+		expect(portOf('70000', {})).toBeNaN();
+		expect(portOf(undefined, { PORT: '65536' })).toBeNaN();
 	});
 
 	it('strip trailing slashes from the address of the API, and fall back to this computer', () => {

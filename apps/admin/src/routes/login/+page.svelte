@@ -7,11 +7,15 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { keepForm } from '#lib/unanswered.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
 	const id = $props.id();
+	// the last submit of the code step, and of the form for a link by email, got no answer
+	let codeDown = $state(false);
+	let linkDown = $state(false);
 </script>
 
 <template lang="braceml">
@@ -29,8 +33,10 @@
 				CardDescription '{m.login_code_intro()}'
 			}
 			CardContent class="grid gap-2" {
-				form method=POST action="?/code" class="grid gap-4" use:enhance {
-					if form && 'message' in form {
+				form method=POST action="?/code" class="grid gap-4" use:enhance={keepForm((down) => (codeDown = down))} {
+					if codeDown {
+						p role=alert class="text-sm text-destructive" '{m.server_unreachable()}'
+					} else if form && 'message' in form {
 						p role=alert class="text-sm text-destructive" '{form.message}'
 					}
 					div class="grid gap-2" {
@@ -42,7 +48,7 @@
 				if data.passkeys {
 					PasskeyLogin second
 				}
-				form method=POST action="?/restart" class="text-center" use:enhance {
+				form method=POST action="?/restart" class="text-center" use:enhance={keepForm((down) => (codeDown = down))} {
 					Button type=submit variant=link '{m.login_start_over()}'
 				}
 			}
@@ -72,9 +78,11 @@
 			}
 			if data.passwordReset {
 				Card > CardContent class="grid gap-3" {
-					form method=POST class="grid gap-3" use:enhance={() => async ({ update }) => update({ reset: false })} {
+					form method=POST class="grid gap-3" use:enhance={keepForm((down) => (linkDown = down), { reset: false })} {
 						p class="text-sm text-muted-foreground" '{m.link_forgot()}'
-						if form && 'linkMessage' in form {
+						if linkDown {
+							p role=alert class="text-sm text-destructive" '{m.server_unreachable()}'
+						} else if form && 'linkMessage' in form {
 							p role=status class="text-sm" '{form.linkMessage}'
 						}
 						Label for="{id}-link-email" class="sr-only" '{m.link_email()}'

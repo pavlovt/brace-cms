@@ -29,10 +29,10 @@ const collections = [
 const purge = { provider: 'url' as const, url: 'http://localhost:9/purge' };
 const config = defineConfig({ collections, cache: { purge } });
 
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let db: DatabaseSync;
 let token: string;
-const apps: ReturnType<typeof createApp>[] = [];
+const apps: Awaited<ReturnType<typeof createApp>>[] = [];
 afterEach(() => {
 	for (const one of apps.splice(0)) one.close();
 });
@@ -48,7 +48,7 @@ const cdn = (ok = true) =>
 
 async function start(cfg: Config = config, fetchFn = cdn()) {
 	db = openDb(':memory:');
-	app = createApp({ config: cfg, db, webhookFetch: fetchFn });
+	app = await createApp({ config: cfg, db, webhookFetch: fetchFn });
 	apps.push(app);
 	token = '';
 	token = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body.token;
@@ -289,24 +289,24 @@ describe('purging on change', () => {
 });
 
 describe('purging everything after the locales or the sites change', () => {
-	const boot = (localization: Config['localization'], sites?: Config['sites']) => {
-		const one = createApp({ config: defineConfig({ collections, localization, sites, cache: { purge } }), db });
+	const boot = async (localization: Config['localization'], sites?: Config['sites']) => {
+		const one = await createApp({ config: defineConfig({ collections, localization, sites, cache: { purge } }), db });
 		apps.push(one);
 		one.close();
 	};
 
 	it('purges brace at the first start with other locales or sites, and not before', async () => {
 		db = openDb(':memory:');
-		boot({ locales: ['en'] });
+		await boot({ locales: ['en'] });
 		// the first start has nothing to compare with
 		expect(purges()).toEqual([]);
-		boot({ locales: ['en'] });
+		await boot({ locales: ['en'] });
 		expect(purges()).toEqual([]);
-		boot({ locales: ['en', 'bg'] });
+		await boot({ locales: ['en', 'bg'] });
 		expect(purges()).toEqual([['brace']]);
-		boot({ locales: ['en', 'bg'] });
+		await boot({ locales: ['en', 'bg'] });
 		expect(purges()).toEqual([['brace']]);
-		boot({ locales: ['en', 'bg'] }, [{ name: 'main' }, { name: 'shop' }]);
+		await boot({ locales: ['en', 'bg'] }, [{ name: 'main' }, { name: 'shop' }]);
 		expect(purges()).toEqual([['brace'], ['brace']]);
 	});
 });

@@ -2,8 +2,9 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import * as esbuild from 'esbuild';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { build, makeExecutable, missingPeers, peerResolver, wrapper } from './build.ts';
+import { build, makeExecutable, missingPeers, optionalSdk, peerResolver, wrapper } from './build.ts';
 
 // postject is an optional package; here it is not installed
 vi.mock('postject', () => {
@@ -89,6 +90,50 @@ describe('build --binary', () => {
 });
 
 describe('app.mjs', () => {
+	/** Builds a program that loads the SDK only on demand, as brace-i18n does, and runs it away from node_modules. */
+	const run = async (dir: string) => {
+		writeFileSync(
+			join(dir, 'claude.mjs'),
+			"import { name } from '@anthropic-ai/sdk';\nimport { helper } from '@anthropic-ai/sdk/helpers/json-schema';\nexport const found = name + helper;",
+		);
+		writeFileSync(
+			join(dir, 'entry.mjs'),
+			"console.log('started');\nconsole.log(await import('./claude.mjs').then((m) => m.found, (e) => e.code));",
+		);
+		const outfile = join(temp(), 'app.mjs');
+		await esbuild.build({
+			entryPoints: [join(dir, 'entry.mjs')],
+			outfile,
+			bundle: true,
+			platform: 'node',
+			format: 'esm',
+			logLevel: 'silent',
+			...wrapper(false),
+			plugins: [optionalSdk],
+		});
+		// pnpm sets NODE_PATH for the tests, and through it the program would find the packages of this repository
+		const ran = spawnSync(process.execPath, [outfile], { encoding: 'utf8', env: { ...process.env, NODE_PATH: '' } });
+		expect(ran.stderr).toBe('');
+		return ran.stdout.trim().split('\n');
+	};
+
+	it('is made and starts without the SDK of Claude, which is missed only when it is used', async () => {
+		expect(await run(temp())).toEqual(['started', 'MODULE_NOT_FOUND']);
+	});
+
+	it('has the SDK of Claude in it when that is installed', async () => {
+		const dir = temp();
+		const sdk = join(dir, 'node_modules', '@anthropic-ai', 'sdk');
+		mkdirSync(join(sdk, 'helpers'), { recursive: true });
+		writeFileSync(
+			join(sdk, 'package.json'),
+			'{"name":"@anthropic-ai/sdk","type":"module","exports":{".":"./index.js","./helpers/json-schema":"./helpers/json-schema.js"}}',
+		);
+		writeFileSync(join(sdk, 'index.js'), "export const name = 'sdk';");
+		writeFileSync(join(sdk, 'helpers', 'json-schema.js'), "export const helper = '+helper';");
+		expect(await run(dir)).toEqual(['started', 'sdk+helper']);
+	});
+
 	it('keeps import.meta.url, and takes its require from it', () => {
 		const { define, banner } = wrapper(false);
 		expect(define).toEqual({});

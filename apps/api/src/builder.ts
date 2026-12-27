@@ -1,11 +1,22 @@
 // The content-type builder: reads and writes cms.schema.json, which cms.config.ts imports. Only
 // mounted under `brace-cms dev`, which restarts the server after the file changes.
+import { allow, handles } from './engine.ts';
+import { Controller, createToken, inject, UseGuards, Get, Post, Put } from 'hinojs';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+	accessSync,
+	constants,
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { Hono } from 'hono';
+import type { Context } from 'hono';
 import {
 	defineConfig,
 	fromSchema,
@@ -438,14 +449,11 @@ export function createBuilder({ config, db, schemaFile }: { config: Config; db: 
 		return { old, written, renames, removals, removedCollections, renaming };
 	}
 
-	const routes = new Hono();
+	/** What a change that is refused answers; any other error is not the builder's. */
+	const mapError = (e: unknown, c: Context): Response | undefined =>
+		e instanceof Refused ? c.json({ error: e.code, message: e.message, ...e.details }, e.status) : undefined;
 
-	routes.onError((e, c) => {
-		if (e instanceof Refused) return c.json({ error: e.code, message: e.message, ...e.details }, e.status);
-		throw e;
-	});
-
-	routes.get('/', (c) => {
+	const getRoot = handles('/', (c) => {
 		const value = text();
 		const file = parse(value);
 		return c.json({
@@ -458,7 +466,7 @@ export function createBuilder({ config, db, schemaFile }: { config: Config; db: 
 		});
 	});
 
-	routes.post('/preview', async (c) => {
+	const postPreview = handles('/preview', async (c) => {
 		const { renames, removals, renaming } = plan(await c.req.json().catch(() => null));
 		const localized = localizedFields(config);
 		tryRefusal(() => tryOnCopy(db, renaming, removals, localized));
@@ -491,16 +499,23 @@ export function createBuilder({ config, db, schemaFile }: { config: Config; db: 
 		}
 	}
 
-	routes.put('/', async (c) => {
+	const putRoot = handles('/', async (c) => {
 		const body = await c.req.json().catch(() => null);
 		// no await from here on, so nothing else changes the file or the database in between
 		const { old, written, renames, removals, removedCollections, renaming } = plan(body);
 		const localized = localizedFields(config);
 		tryRefusal(() => tryOnCopy(db, renaming, removals, localized));
-		applyChanges(db, renaming, removals, localized);
 		const value = `${JSON.stringify({ ...old, collections: written }, null, '\t')}\n`;
+		// the new file is made before the database changes, so that a file that can't be written leaves both as they were
+		if (existsSync(schemaFile)) accessSync(schemaFile, constants.W_OK);
 		const temporary = `${schemaFile}.tmp`;
 		writeFileSync(temporary, value);
+		try {
+			applyChanges(db, renaming, removals, localized);
+		} catch (e) {
+			rmSync(temporary, { force: true });
+			throw e;
+		}
 		renameSync(temporary, schemaFile);
 		note(c, {
 			action: 'schema.update',
@@ -514,5 +529,30 @@ export function createBuilder({ config, db, schemaFile }: { config: Config; db: 
 		return c.json({ current: hash(value) });
 	});
 
-	return { routes };
+	const handlers = { getRoot, postPreview, putRoot };
+
+	return { handlers, mapError };
+}
+
+export const BUILDER = createToken<ReturnType<typeof createBuilder>>('builder');
+
+@Controller('api/builder')
+@UseGuards(allow('admins'))
+export class BuilderController {
+	private handlers = inject(BUILDER).handlers;
+
+	@Get()
+	getRoot(_: unknown, c: Context) {
+		return this.handlers.getRoot(c);
+	}
+
+	@Post('preview')
+	postPreview(_: unknown, c: Context) {
+		return this.handlers.postPreview(c);
+	}
+
+	@Put()
+	putRoot(_: unknown, c: Context) {
+		return this.handlers.putRoot(c);
+	}
 }

@@ -1,0 +1,12 @@
+id: past-last-page
+title: A bookmark past the last page
+goal: An old bookmark that points far past the last page of the posts still opens the list
+role: admin
+steps:
+  - id: open
+    do: >-
+      Open the path /posts?page=99999999999999999999, exactly as written, with nothing before /posts.
+      The step is done once the address is opened, whatever it then shows
+checks:
+  - id: list
+    expect: The page of the posts list is shown, empty or with posts, and it is not an error page

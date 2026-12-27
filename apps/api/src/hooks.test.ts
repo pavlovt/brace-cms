@@ -13,7 +13,7 @@ import { createApp } from './app.ts';
 import { openDb } from './db.ts';
 import { runHook } from './hooks.ts';
 
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let db: DatabaseSync;
 let token: string;
 let sent: string[];
@@ -54,7 +54,7 @@ async function start(hooks: CollectionHooks = {}, endpoints: Endpoint[] = [], mo
 		sent.push(JSON.parse(String(init.body)).event);
 		return new Response(null, { status: 200 });
 	}) as unknown as typeof fetch;
-	app = createApp({ config: custom, db, webhookFetch });
+	app = await createApp({ config: custom, db, webhookFetch });
 	token = '';
 	token = ((await (await send('POST', '/api/auth/setup', admin)).json()) as { token: string }).token;
 	const events = ['entry.publish', 'entry.unpublish', 'entry.delete', 'entry.stage'];

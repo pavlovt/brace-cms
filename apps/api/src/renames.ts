@@ -13,26 +13,47 @@ export function pendingRenames(db: DatabaseSync, config: Config): Rename[] {
 			if (!from) return [];
 			// both names are checked by defineConfig, so they are safe inside a JSON path
 			const path = `$.${from}`;
+			// a null under the old name is no value: there is nothing to move, and no reason to stop the server
+			const holds = (column: string) => `coalesce(json_type(${column}, '${path}'), 'null') <> 'null'`;
 			const count = (sql: string) => (db.prepare(sql).get(collection.slug) as { n: number }).n;
 			// those in the trash too, so a restore finds them under the new name
 			const entries = ['entries', 'trash'].reduce(
 				(n, table) =>
 					n +
 					count(
-						`SELECT count(*) AS n FROM ${table} WHERE collection = ? AND (json_type(data, '${path}') IS NOT NULL OR json_type(published, '${path}') IS NOT NULL)`,
+						`SELECT count(*) AS n FROM ${table} WHERE collection = ? AND (${holds('data')} OR ${holds('published')})`,
 					),
 				0,
 			);
-			const versions = count(
-				`SELECT count(*) AS n FROM versions WHERE collection = ? AND json_type(data, '${path}') IS NOT NULL`,
-			);
+			const versions = count(`SELECT count(*) AS n FROM versions WHERE collection = ? AND ${holds('data')}`);
 			return entries || versions ? [{ collection: collection.slug, from, to: field.name, entries, versions }] : [];
 		}),
 	);
 }
 
+/** Removes the nulls left under old names: they are no values, and a save refuses a field the config doesn't have. */
+function dropEmptyOldNames(db: DatabaseSync, config: Config) {
+	const stored = [
+		['entries', 'data'],
+		['entries', 'published'],
+		['trash', 'data'],
+		['trash', 'published'],
+		['versions', 'data'],
+	];
+	for (const collection of config.collections) {
+		for (const { renamedFrom: from } of collection.fields) {
+			if (!from) continue;
+			for (const [table, column] of stored)
+				db.prepare(
+					`UPDATE ${table} SET ${column} = json_remove(${column}, '$.${from}') WHERE collection = ? AND json_type(${column}, '$.${from}') = 'null'`,
+				).run(collection.slug);
+		}
+	}
+}
+
 /** Stops the server rather than let it treat a renamed field as a new, empty one. */
 export function checkRenames(db: DatabaseSync, config: Config) {
+	dropEmptyOldNames(db, config);
 	const [first] = pendingRenames(db, config);
 	if (!first) return;
 	throw new Error(
@@ -54,11 +75,13 @@ export function applyRenames(db: DatabaseSync, config: Config): Rename[] {
 				`collection "${collection}": an entry has values under both "${from}" and "${to}", so nothing was moved`,
 			);
 		}
+		// of the two keys, the one that goes: the new one makes way for a value, a null under the old name never does
+		const dropped = doc[from] == null && to in doc ? from : to;
 		// in place, so the keys keep their order
 		return JSON.stringify(
 			Object.fromEntries(
 				Object.entries(doc)
-					.filter(([name]) => name !== to || doc[from] == null)
+					.filter(([name]) => name !== dropped)
 					.map(([name, value]) => [name === from ? to : name, value]),
 			),
 		);

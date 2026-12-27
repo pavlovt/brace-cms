@@ -46,18 +46,18 @@ const put = (
 		.run(id, collection, JSON.stringify(data), 'x', 'x', published && JSON.stringify(published));
 
 describe('the table of references', () => {
-	it('is built for entries that were there before the app started', () => {
+	it('is built for entries that were there before the app started', async () => {
 		const db = openDb(':memory:');
-		createApp({ config, db });
+		await createApp({ config, db });
 		db.exec("DELETE FROM settings WHERE key = 'references_index'");
 		put(db, 'p1', 'posts', { title: 'x', author: 'a1' });
-		createApp({ config, db });
+		await createApp({ config, db });
 		expect(refs(db)).toEqual(['authors:a1<-p1']);
 	});
 
-	it('follows creating, editing, publishing and deleting', () => {
+	it('follows creating, editing, publishing and deleting', async () => {
 		const db = openDb(':memory:');
-		createApp({ config, db });
+		await createApp({ config, db });
 		put(db, 'p1', 'posts', { author: 'a1' });
 		expect(refs(db)).toEqual(['authors:a1<-p1']);
 		db.prepare("UPDATE entries SET data = ? WHERE id = 'p1'").run(JSON.stringify({ author: 'a2' }));
@@ -71,9 +71,9 @@ describe('the table of references', () => {
 		expect(refs(db)).toEqual([]);
 	});
 
-	it('finds relations in blocks and localized fields, and not ids in text', () => {
+	it('finds relations in blocks and localized fields, and not ids in text', async () => {
 		const db = openDb(':memory:');
-		createApp({ config, db });
+		await createApp({ config, db });
 		put(db, 'p1', 'posts', {
 			title: 'a1',
 			guest: { en: 'a2', bg: 'a3' },
@@ -84,7 +84,7 @@ describe('the table of references', () => {
 
 	it('answers what points to an entry', async () => {
 		const db = openDb(':memory:');
-		const app = createApp({ config, db });
+		const app = await createApp({ config, db });
 		put(db, 'a1', 'authors', { name: 'A' });
 		put(db, 'p1', 'posts', { author: 'a1' });
 		const setup = await app.request('/api/auth/setup', {
@@ -99,12 +99,12 @@ describe('the table of references', () => {
 });
 
 describe('the derived tables', () => {
-	it('are rebuilt on start after another process wrote entries without the triggers', () => {
+	it('are rebuilt on start after another process wrote entries without the triggers', async () => {
 		const dir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
 		try {
 			const file = join(dir, 'cms.db');
 			const server = openDb(file);
-			createApp({ config, db: server });
+			await createApp({ config, db: server });
 			put(server, 'p1', 'posts', { title: 'rhubarb', author: 'a1' });
 			server.close();
 
@@ -119,7 +119,7 @@ describe('the derived tables', () => {
 
 			const db = openDb(file);
 			try {
-				createApp({ config, db });
+				await createApp({ config, db });
 				expect(refs(db)).toEqual(['authors:a1<-p2', 'authors:a2<-p1']);
 				const found = (word: string) =>
 					db
@@ -138,7 +138,7 @@ describe('the derived tables', () => {
 		}
 	});
 
-	it('follow a single entry that moves to a site', () => {
+	it('follow a single entry that moves to a site', async () => {
 		const dir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
 		const collections = (shared: boolean) => [
 			{ slug: 'authors', shared, fields: [{ name: 'name', type: 'text' as const }] },
@@ -147,12 +147,12 @@ describe('the derived tables', () => {
 		try {
 			const file = join(dir, 'cms.db');
 			const before = openDb(file);
-			createApp({ config: defineConfig({ collections: collections(false) }), db: before });
+			await createApp({ config: defineConfig({ collections: collections(false) }), db: before });
 			put(before, 'home', 'home', { author: 'a1' });
 			before.close();
 			const db = openDb(file);
 			try {
-				createApp({
+				await createApp({
 					config: defineConfig({
 						sites: [{ name: 'main', domains: ['main.example.com'] }],
 						collections: collections(true),

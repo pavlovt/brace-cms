@@ -7,12 +7,14 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { localizeHref } from '#lib/paraglide/runtime.js';
+	import { unanswered } from '#lib/unanswered.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
 	const id = $props.id();
 	let busy = $state(false);
+	let down = $state(false);
 	let issues = $derived<Record<string, string[]>>(form?.issues ?? {});
 	// the link stopped working while the page was open, or the email got an account meanwhile
 	let gone = $derived(!data.invite || form?.status === 404);
@@ -40,14 +42,20 @@
 					class="grid gap-4"
 					use:enhance={() => {
 						busy = true;
-						return async ({ update }) => {
+						down = false;
+						return async ({ result, update }) => {
 							busy = false;
-							await update();
+							// no answer: the form stays, with what was typed
+							if (unanswered(result)) down = true;
+							else await update();
 						};
 					}}
 				) {
 					if form?.status === 409 {
 						p role=alert class="text-sm text-destructive" '{m.invite_email_taken()}'
+					}
+					if down {
+						p role=alert class="text-sm text-destructive" '{m.server_unreachable()}'
 					}
 					input type=email name=email autocomplete=username value={data.invite?.email} hidden readonly
 					div class="grid gap-2" {

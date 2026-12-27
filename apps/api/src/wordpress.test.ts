@@ -23,6 +23,12 @@ describe('WordPress HTML', () => {
 		);
 	});
 
+	it('leaves what only looks like an entity or a mark as it is', () => {
+		const { html: out, doc } = html('<p>&constructor; &toString; <constructor>a</constructor></p>');
+		expect(out).toBe('<p>&amp;constructor; &amp;toString; a</p>');
+		expect(JSON.stringify(doc)).not.toContain('marks');
+	});
+
 	it('reads the paragraphs of the classic editor', () => {
 		expect(html('First line\nsecond\n\nNew paragraph').html).toBe('<p>First line<br>second</p><p>New paragraph</p>');
 	});

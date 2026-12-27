@@ -1,9 +1,11 @@
+import { allow, allowBy, handles } from './engine.ts';
+import { Controller, createToken, inject, UseGuards, Delete, Get, Post } from 'hinojs';
 import { createReadStream, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { Worker } from 'node:worker_threads';
 import type { DatabaseSync } from 'node:sqlite';
-import { Hono } from 'hono';
+import type { Context, MiddlewareHandler } from 'hono';
 import { note } from './audit.ts';
 
 /** Names the admin can make and download; anything else is refused, so a name can't leave the folder. */
@@ -83,12 +85,12 @@ export async function backupInWorker(db: DatabaseSync, file: string) {
 /** Making, listing, downloading and deleting backups; the caller only mounts these for admins. */
 export function createBackups(db: DatabaseSync, { keep = 14 }: { keep?: number | false } = {}) {
 	const dir = backupDir(db);
-	const routes = new Hono();
 
-	routes.use('*', async (c, next) => {
+	/** A database in memory has no file to copy. */
+	const available: MiddlewareHandler = async (c, next) => {
 		if (!dir) return c.json({ error: 'not_available', message: 'The database is in memory' }, 404);
 		await next();
-	});
+	};
 
 	const list = () =>
 		existsSync(dir!)
@@ -101,9 +103,9 @@ export function createBackups(db: DatabaseSync, { keep = 14 }: { keep?: number |
 					.sort((a, b) => b.name.localeCompare(a.name))
 			: [];
 
-	routes.get('/', (c) => c.json(list()));
+	const getRoot = handles('/', (c) => c.json(list()));
 
-	routes.post('/', async (c) => {
+	const postRoot = handles('/', async (c) => {
 		const name = backupName();
 		await backupInWorker(db, join(dir!, name));
 		note(c, { action: 'backup.create', collection: 'backups', details: { name } });
@@ -128,7 +130,7 @@ export function createBackups(db: DatabaseSync, { keep = 14 }: { keep?: number |
 	const fileOf = (name: string) =>
 		namePattern.test(name) && existsSync(join(dir!, name)) ? join(dir!, name) : undefined;
 
-	routes.delete('/:name', (c) => {
+	const deleteName = handles('/:name', (c) => {
 		const name = c.req.param('name');
 		const file = fileOf(name);
 		if (!file) return c.json({ error: 'not_found' }, 404);
@@ -137,7 +139,7 @@ export function createBackups(db: DatabaseSync, { keep = 14 }: { keep?: number |
 		return c.body(null, 204);
 	});
 
-	routes.get('/:name', (c) => {
+	const getName = handles('/:name', (c) => {
 		const name = c.req.param('name');
 		const file = fileOf(name);
 		if (!file) return c.json({ error: 'not_found' }, 404);
@@ -149,5 +151,38 @@ export function createBackups(db: DatabaseSync, { keep = 14 }: { keep?: number |
 		});
 	});
 
-	return { routes };
+	const handlers = { getRoot, postRoot, deleteName, getName };
+
+	return { handlers, available };
+}
+
+export const BACKUPS = createToken<ReturnType<typeof createBackups>>('backups');
+
+@Controller('api/backups')
+@UseGuards(
+	allow('admins'),
+	allowBy(BACKUPS, (backups) => backups.available),
+)
+export class BackupsController {
+	private handlers = inject(BACKUPS).handlers;
+
+	@Get()
+	getRoot(_: unknown, c: Context) {
+		return this.handlers.getRoot(c);
+	}
+
+	@Post()
+	postRoot(_: unknown, c: Context) {
+		return this.handlers.postRoot(c);
+	}
+
+	@Delete(':name')
+	deleteName(_: unknown, c: Context) {
+		return this.handlers.deleteName(c);
+	}
+
+	@Get(':name')
+	getName(_: unknown, c: Context) {
+		return this.handlers.getName(c);
+	}
 }

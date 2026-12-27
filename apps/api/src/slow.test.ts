@@ -15,7 +15,7 @@ const slowClock = (step: number) => {
 describe('work that takes long', () => {
 	it('warns about a slow request, with its method and path', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-		const app = createApp({ config: defineConfig({ collections: [] }), db: openDb(':memory:') });
+		const app = await createApp({ config: defineConfig({ collections: [] }), db: openDb(':memory:') });
 		await app.request('/api/health');
 		expect(warn).not.toHaveBeenCalled();
 		slowClock(150);

@@ -1,0 +1,25 @@
+# Bugs of the 2026-12-23 hunt (qa-bug-hunt), fixed in 0.55.0 and put back behind BRACE_SEEDED_BUG
+# to measure whether the flows notice them: `pnpm measure <this repository>` in qa-gard. Only bugs
+# that open no access rule are used.
+start: node .qa-gard/start.mjs
+bugs:
+  - id: slug-marks-lost
+    what: The automatic slug of a Hindi title loses its vowel signs (hunt finding 14)
+    env: { BRACE_SEEDED_BUG: slug-marks-lost }
+    caughtBy: [hindi-title]
+  - id: slug-japanese-refused
+    what: A Japanese title with ー cannot be saved, as the slug made from it is refused (hunt finding 13)
+    env: { BRACE_SEEDED_BUG: slug-japanese-refused }
+    caughtBy: [japanese-title]
+  - id: link-refused-says-sent
+    what: The login page says a link was sent for an address the API refused (hunt finding 28)
+    env: { BRACE_SEEDED_BUG: link-refused-says-sent }
+    caughtBy: [mistyped-link]
+  - id: visitor-search-newest-only
+    what: Searching visitor accounts looks through the newest 500 only (hunt finding 16)
+    env: { BRACE_SEEDED_BUG: visitor-search-newest-only }
+    caughtBy: [find-old-visitor]
+  - id: huge-page-error
+    what: A huge page number is answered with a server error (hunt finding 17)
+    env: { BRACE_SEEDED_BUG: huge-page-error }
+    caughtBy: [past-last-page]

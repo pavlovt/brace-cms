@@ -40,7 +40,7 @@ async function listed(n: number) {
 		}
 		return statement;
 	};
-	const app = createApp({ config, db });
+	const app = await createApp({ config, db });
 	const at = new Date().toISOString();
 	const insert = db.prepare(
 		'INSERT INTO entries (id, collection, data, created_at, updated_at, published, published_at) VALUES (?, ?, ?, ?, ?, ?, ?)',

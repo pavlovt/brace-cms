@@ -164,14 +164,24 @@ describe('an openai-compatible provider', () => {
 });
 
 describe('an anthropic provider', () => {
-	it('gets /v1/messages with a forced tool, the key in x-api-key, and gives the tool input and the tokens', async () => {
+	const reply = (body: unknown, stop = 'end_turn') => {
+		answer = (_req, res) =>
+			json(res, 200, {
+				content: [{ type: 'text', text: typeof body === 'string' ? body : JSON.stringify(body) }],
+				stop_reason: stop,
+			});
+	};
+	const askAnthropic = (schema: Record<string, unknown> = ask.schema.schema) =>
+		createAiClient(anthropic(), { env: {} })({ ...ask, schema: { name: 'draft', schema } });
+
+	it('gets /v1/messages with a JSON schema, the key in x-api-key, and gives the parsed answer and the tokens', async () => {
 		answer = (_req, res) =>
 			json(res, 200, {
 				content: [
-					{ type: 'text', text: 'Here you go' },
-					{ type: 'tool_use', name: 'seo', input: { title: 'T', description: 'D' } },
+					{ type: 'thinking', thinking: '', signature: 'x' },
+					{ type: 'text', text: '{"title":"T","description":"D"}' },
 				],
-				stop_reason: 'tool_use',
+				stop_reason: 'end_turn',
 				usage: { input_tokens: 30, output_tokens: 9 },
 			});
 		const result = await createAiClient(anthropic({ apiKeyEnv: 'ANTHROPIC_KEY' }), { env: { ANTHROPIC_KEY: KEY } })(
@@ -183,20 +193,95 @@ describe('an anthropic provider', () => {
 		expect(request.headers['x-api-key']).toBe(KEY);
 		expect(request.headers['anthropic-version']).toBe('2023-06-01');
 		expect(request.headers.authorization).toBeUndefined();
+		// no tool_choice: the newer models answer a forced tool with a 400; room for thinking on top of the 1024
 		expect(request.body).toEqual({
 			model: 'claude-haiku-4-5',
-			max_tokens: 1024,
+			max_tokens: 1024 + 4096,
 			system: 'Be brief.',
 			messages: [{ role: 'user', content: ask.user }],
-			tools: [{ name: 'seo', description: 'Give the answer.', input_schema: { type: 'object' } }],
-			tool_choice: { type: 'tool', name: 'seo' },
+			output_config: { format: { type: 'json_schema', schema: { type: 'object' } } },
 		});
 	});
 
-	it('takes an answer without the tool as a failure', async () => {
-		answer = (_req, res) =>
-			json(res, 200, { content: [{ type: 'text', text: 'I will not' }], stop_reason: 'end_turn' });
-		expect((await failure(() => createAiClient(anthropic(), { env: {} })(ask))).code).toBe('ai_bad_answer');
+	it('says why there is no answer: a refusal, a broken schema, a cut-off; even when the text parses', async () => {
+		for (const [stop, why] of [
+			['refusal', 'was a refusal'],
+			['schema_enforcement_failed', 'did not match the asked shape'],
+			['max_tokens', 'was cut off'],
+			['model_context_window_exceeded', 'was cut off'],
+			['tool_use', 'has no result'],
+		]) {
+			reply({ title: 'T' }, stop);
+			const e = await failure(() => askAnthropic());
+			expect(e.code, stop).toBe('ai_bad_answer');
+			expect(e.message, stop).toContain(why);
+		}
+		for (const text of ['I will not', '[1,2]', '']) {
+			reply(text);
+			expect((await failure(() => askAnthropic())).code, text).toBe('ai_bad_answer');
+		}
+		answer = (_req, res) => json(res, 200, { content: [], stop_reason: 'end_turn' });
+		expect((await failure(() => askAnthropic())).message).toContain('has no result');
+	});
+
+	const object = (properties: Record<string, unknown>) => ({
+		type: 'object',
+		properties,
+		required: Object.keys(properties),
+		additionalProperties: false,
+	});
+	const many = (n: number, prefix: string, property: Record<string, unknown>) =>
+		Object.fromEntries(Array.from({ length: n }, (_, i) => [`${prefix}${i}`, property]));
+	const sent = () => seen.at(-1)?.body.output_config.format.schema;
+	const unions = (schema: any) =>
+		Object.values<any>(schema.properties).filter((p) => p.anyOf || Array.isArray(p.type)).length;
+
+	it('sends a choice that may be null as anyOf', async () => {
+		reply({ kind: null });
+		const { value } = await askAnthropic(
+			object({ kind: { type: ['string', 'null'], enum: ['a', 'b', null], description: 'Kind' } }),
+		);
+		expect(value).toEqual({ kind: null });
+		expect(sent().properties.kind).toEqual({
+			anyOf: [{ type: 'string', enum: ['a', 'b'] }, { type: 'null' }],
+			description: 'Kind',
+		});
+	});
+
+	it('keeps to 16 values that may be null: other texts and lists are empty instead, and come back as null', async () => {
+		reply({ t0: '', t1: 'Text', kind: '', list: [], n0: null, n1: 0 });
+		const { value } = await askAnthropic(
+			object({
+				...many(14, 't', { type: ['string', 'null'], description: 'Text' }),
+				kind: { type: ['string', 'null'], enum: ['a', null], description: 'Kind' },
+				list: { type: ['array', 'null'], items: { type: 'string' }, description: 'List' },
+				...many(2, 'n', { type: ['number', 'null'], description: 'Number' }),
+			}),
+		);
+		expect(value).toEqual({ t0: null, t1: 'Text', kind: null, list: null, n0: null, n1: 0 });
+		const schema = sent();
+		expect(unions(schema)).toBe(2);
+		expect(schema.required).toHaveLength(18);
+		expect(schema.properties.t0.type).toBe('string');
+		expect(schema.properties.t0.description).toMatch(/empty/);
+		expect(schema.properties.kind).toMatchObject({ type: 'string', enum: ['a', ''] });
+		expect(schema.properties.list).toMatchObject({ type: 'array', items: { type: 'string' } });
+		expect(schema.properties.n0.type).toEqual(['number', 'null']);
+	});
+
+	it('leaves numbers and switches over the 16 optional, listed after the required ones', async () => {
+		reply({ n0: 1 });
+		await askAnthropic(
+			object({
+				...many(18, 'n', { type: ['number', 'null'], description: 'Number' }),
+				title: { type: ['string', 'null'], description: 'Title' },
+			}),
+		);
+		const schema = sent();
+		expect(unions(schema)).toBe(16);
+		expect(schema.required).toHaveLength(17);
+		expect(schema.properties.n17).toEqual({ type: 'number', description: 'Number' });
+		expect(Object.keys(schema.properties).slice(-2)).toEqual(['n16', 'n17']);
 	});
 });
 

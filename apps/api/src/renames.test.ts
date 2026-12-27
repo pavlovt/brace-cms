@@ -13,9 +13,9 @@ const after = withFields(
 	{ name: 'note', type: 'text' },
 );
 
-const seeded = () => {
+const seeded = async () => {
 	const db = openDb(':memory:');
-	createApp({ config: before, db });
+	await createApp({ config: before, db });
 	const result = importData(db, before, {
 		entries: [
 			{ collection: 'pages', id: 'p', data: { title: { en: 'Home', bg: 'Начало' }, note: 'n' }, published: true },
@@ -31,25 +31,25 @@ const stored = (db: ReturnType<typeof openDb>) => {
 };
 
 describe('field renames', () => {
-	it('keeps the server from starting until the values are moved', () => {
-		const db = seeded();
-		expect(() => createApp({ config: after, db })).toThrow(/brace-cms rename/);
+	it('keeps the server from starting until the values are moved', async () => {
+		const db = await seeded();
+		await expect(() => createApp({ config: after, db })).rejects.toThrow(/brace-cms rename/);
 		expect(pendingRenames(db, after)).toEqual([
 			{ collection: 'pages', from: 'title', to: 'heading', entries: 1, versions: 2 },
 		]);
 	});
 
-	it('moves drafts, published copies and versions, localized values included', () => {
-		const db = seeded();
+	it('moves drafts, published copies and versions, localized values included', async () => {
+		const db = await seeded();
 		applyRenames(db, after);
 		for (const doc of stored(db)) expect(doc).toEqual({ heading: { en: 'Home', bg: 'Начало' }, note: 'n' });
-		expect(() => createApp({ config: after, db })).not.toThrow();
+		await expect(createApp({ config: after, db })).resolves.toBeDefined();
 		for (const doc of stored(db)) expect(doc.heading).toEqual({ en: 'Home', bg: 'Начало' });
 		expect(pendingRenames(db, after)).toEqual([]);
 	});
 
-	it('raises the revision of the entries it writes, and leaves the others', () => {
-		const db = seeded();
+	it('raises the revision of the entries it writes, and leaves the others', async () => {
+		const db = await seeded();
 		importData(db, before, { entries: [{ collection: 'pages', id: 'q', data: { note: 'only' } }] });
 		const revisions = () => db.prepare('SELECT id, revision FROM entries ORDER BY id').all();
 		const was = revisions();
@@ -60,11 +60,36 @@ describe('field renames', () => {
 		]);
 	});
 
-	it('moves nothing when an entry has both names', () => {
-		const db = seeded();
+	it('moves nothing when an entry has both names', async () => {
+		const db = await seeded();
 		db.exec(`UPDATE entries SET data = json_set(data, '$.heading', 'x')`);
 		expect(() => applyRenames(db, after)).toThrow(/both/);
 		expect(stored(db)[1]).toHaveProperty('title');
+	});
+
+	it('keeps the value under the new name when the old name is null in the same entry', async () => {
+		const db = await seeded();
+		db.exec(`UPDATE entries SET data = '{"heading":"kept","title":null}', published = NULL`);
+		applyRenames(db, after);
+		const row = db.prepare('SELECT data FROM entries').get() as { data: string };
+		expect(JSON.parse(row.data)).toEqual({ heading: 'kept' });
+	});
+
+	it('is not pending for a null under the old name, and the entry can still be saved', async () => {
+		const db = await seeded();
+		applyRenames(db, after);
+		db.exec(`UPDATE entries SET data = json_set(data, '$.title', NULL), published = NULL`);
+		expect(pendingRenames(db, after)).toEqual([]);
+		const app = await createApp({ config: after, db });
+		const call = (method: string, path: string, body: unknown, token?: string) =>
+			app.request(path, {
+				method,
+				headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+				body: JSON.stringify(body),
+			});
+		const setup = await call('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' });
+		const { token } = (await setup.json()) as { token: string };
+		expect((await call('PATCH', '/api/pages/p', { note: 'saved' }, token)).status).toBe(200);
 	});
 
 	it('is checked in the config', () => {

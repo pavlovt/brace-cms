@@ -166,3 +166,7 @@ export function createSlidingLimiter({
 		},
 	};
 }
+
+/** A list's `page` from the query: a whole number from 1, capped so that its OFFSET stays one SQLite takes. */
+export const pageOf = (asked: string | undefined) =>
+	Math.min(Math.max(Math.trunc(Number(asked)) || 1, 1), 1_000_000_000);

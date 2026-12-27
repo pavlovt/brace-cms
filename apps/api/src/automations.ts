@@ -1,26 +1,29 @@
 // Automations: when something happens, check the conditions, then run the actions one by one. The
 // conditions are checked as it happens; the actions run afterwards, from a table, so a restart
 // doesn't lose them.
+
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { Hono, type Context } from 'hono';
 import {
-	checkAutomation,
-	emailAllowed,
-	kindOf,
-	localeInfo,
-	slugify,
 	type Automation,
 	type AutomationAction,
 	type AutomationEvent,
 	type Collection,
 	type Config,
+	checkAutomation,
+	emailAllowed,
 	type FilterKind,
+	kindOf,
+	localeInfo,
+	slugify,
 } from '@brace-cms/schema';
+import { Controller, createToken, Delete, Get, inject, Patch, Post, UseGuards } from 'hinojs';
+import type { Context } from 'hono';
 import { note } from './audit.ts';
+import type { User } from './auth.ts';
 import { collectionTag, listTag, tagPattern } from './cache.ts';
 import { batchSize, inBatches, transaction } from './db.ts';
-import type { User } from './auth.ts';
+import { allow, handles } from './engine.ts';
 
 /**
  * Whether a call to another server (a webhook, or an automation's) leaves an entry of the collection out whole. It
@@ -293,6 +296,25 @@ export function createAutomations(
 		};
 	}
 
+	/**
+	 * The trigger as it may leave the CMS, in a mail or a call to another server. Nobody there can have their rights
+	 * checked, so fields with an access.read rule stay out, and the whole entry of a collection with one (sealedForWebhooks).
+	 */
+	function outward(trigger: Trigger) {
+		const values = valuesOf(trigger);
+		const { changed, depth, ...data } = trigger as Stored;
+		const collection = trigger.entry ? config.collections.find((c) => c.slug === trigger.collection) : undefined;
+		const sealed = collection !== undefined && sealedForWebhooks(config, collection);
+		const guarded = collection?.fields.filter((f) => f.access?.read).map((f) => f.name);
+		if (sealed) values.entry = {};
+		else if (guarded?.length) {
+			const entry = Object.fromEntries(Object.entries(trigger.entry!).filter(([name]) => !guarded.includes(name)));
+			data.entry = entry;
+			values.entry = flat(entry, fieldsOf(trigger));
+		}
+		return { values, data, sealed };
+	}
+
 	const usersWith = db.prepare('SELECT email FROM users WHERE role = ?');
 
 	/** An action with its placeholders filled in, and why it may not run, if it may not. */
@@ -314,27 +336,17 @@ export function createAutomations(
 				else reason = `"${one}" is not an allowed address`;
 			}
 			if (!to.size) reason ??= 'there is nobody to send to';
+			const sent = outward(trigger).values;
 			// a subject is one line, whatever the entry says
-			const subject = String(render(action.email.subject, values)).replace(/[\r\n]+/g, ' ');
-			return { type, reason, rendered: { to: [...to], subject, text: String(render(action.email.text, values)) } };
+			const subject = String(render(action.email.subject, sent)).replace(/[\r\n]+/g, ' ');
+			return { type, reason, rendered: { to: [...to], subject, text: String(render(action.email.text, sent)) } };
 		}
 		if ('webhook' in action) {
-			const { changed, depth, ...data } = trigger as Stored;
-			// a call to another server has no reader whose rights could be checked: fields with an access.read rule stay
-			// out, and the whole entry of a collection with one (sealedForWebhooks)
-			const collection = trigger.entry ? config.collections.find((c) => c.slug === trigger.collection) : undefined;
-			const guarded = collection?.fields.filter((f) => f.access?.read).map((f) => f.name);
-			const sealed = collection !== undefined && sealedForWebhooks(config, collection);
-			if (sealed) values.entry = {};
-			else if (guarded?.length) {
-				const entry = Object.fromEntries(Object.entries(trigger.entry!).filter(([name]) => !guarded.includes(name)));
-				data.entry = entry;
-				values.entry = flat(entry, fieldsOf(trigger));
-			}
+			const { values: sent, data, sealed } = outward(trigger);
 			const body =
 				action.webhook.body === undefined
 					? { automation: definition.name, ...data, ...(sealed ? { entry: null } : {}) }
-					: render(action.webhook.body, values);
+					: render(action.webhook.body, sent);
 			return { type, reason: undefined, rendered: { url: action.webhook.url, body } };
 		}
 		if ('purge' in action) {
@@ -543,13 +555,10 @@ export function createAutomations(
 	}
 	const invalid = (c: Context, issues: string[]) => c.json({ error: 'invalid', issues: { '': issues } }, 400);
 
-	/** Managing automations, for admins, and running one by hand; app.ts checks who may. */
-	const routes = new Hono();
-
-	routes.get('/', (c) => c.json(all().map(view)));
+	const getRoot = handles('/', (c) => c.json(all().map(view)));
 
 	/** The automations someone can start on an entry of this collection. */
-	routes.get('/manual', async (c) => {
+	const getManual = handles('/manual', async (c) => {
 		const collection = c.req.query('collection') ?? '';
 		if (!(await mayRun(c, collection, null))) return c.json({ error: 'forbidden' }, 403);
 		const manual = enabled().filter(
@@ -558,7 +567,7 @@ export function createAutomations(
 		return c.json(manual.map((a) => ({ id: a.id, name: a.definition.name })));
 	});
 
-	routes.post('/', async (c) => {
+	const postRoot = handles('/', async (c) => {
 		const input = await c.req.json();
 		const user = (c.get('principal' as never) as { user?: User }).user;
 		const issues = problems(input, null, user?.role);
@@ -574,7 +583,7 @@ export function createAutomations(
 	});
 
 	/** Tries a definition against an entry or submission data: what would happen, with nothing done. */
-	routes.post('/test', async (c) => {
+	const postTest = handles('/test', async (c) => {
 		const body: any = await c.req.json();
 		const definition = (typeof body?.automation === 'string' ? find(body.automation)?.definition : body?.automation) as
 			| Automation
@@ -617,7 +626,7 @@ export function createAutomations(
 		});
 	});
 
-	routes.patch('/:id', async (c) => {
+	const patchId = handles('/:id', async (c) => {
 		const found = find(c.req.param('id'));
 		if (!found) return c.json({ error: 'not_found' }, 404);
 		if (found.source === 'config') return c.json({ error: 'read_only' }, 409);
@@ -641,7 +650,7 @@ export function createAutomations(
 		return c.json(view(find(found.id)!));
 	});
 
-	routes.delete('/:id', (c) => {
+	const deleteId = handles('/:id', (c) => {
 		const found = find(c.req.param('id'));
 		if (!found) return c.json({ error: 'not_found' }, 404);
 		if (found.source === 'config') return c.json({ error: 'read_only' }, 409);
@@ -665,7 +674,7 @@ export function createAutomations(
 	});
 
 	/** The definition as a file for cms.config.ts or another installation. */
-	routes.get('/:id/export', (c) => {
+	const getIdExport = handles('/:id/export', (c) => {
 		const found = find(c.req.param('id'));
 		if (!found) return c.json({ error: 'not_found' }, 404);
 		c.header('content-disposition', `attachment; filename="${slugify(found.definition.name) || 'automation'}.json"`);
@@ -673,7 +682,7 @@ export function createAutomations(
 	});
 
 	/** The newest 50 runs. */
-	routes.get('/:id/runs', (c) => {
+	const getIdRuns = handles('/:id/runs', (c) => {
 		const found = find(c.req.param('id'));
 		if (!found) return c.json({ error: 'not_found' }, 404);
 		return c.json(
@@ -693,7 +702,7 @@ export function createAutomations(
 		);
 	});
 
-	routes.post('/:id/run', async (c) => {
+	const postIdRun = handles('/:id/run', async (c) => {
 		const found = find(c.req.param('id'));
 		if (!found || found.definition.on.event !== 'manual' || found.definition.enabled === false)
 			return c.json({ error: 'not_found' }, 404);
@@ -722,5 +731,60 @@ export function createAutomations(
 		return c.json({ run: runId }, 202);
 	});
 
-	return { routes, trigger, start, tick };
+	const handlers = { getRoot, getManual, postRoot, postTest, patchId, deleteId, getIdExport, getIdRuns, postIdRun };
+
+	return { handlers, trigger, start, tick };
+}
+
+export const AUTOMATIONS = createToken<ReturnType<typeof createAutomations>>('automations');
+
+@Controller('api/automations')
+@UseGuards(allow('automationUsers'))
+export class AutomationsController {
+	private handlers = inject(AUTOMATIONS).handlers;
+
+	@Get()
+	getRoot(_: unknown, c: Context) {
+		return this.handlers.getRoot(c);
+	}
+
+	@Get('manual')
+	getManual(_: unknown, c: Context) {
+		return this.handlers.getManual(c);
+	}
+
+	@Post()
+	postRoot(_: unknown, c: Context) {
+		return this.handlers.postRoot(c);
+	}
+
+	@Post('test')
+	postTest(_: unknown, c: Context) {
+		return this.handlers.postTest(c);
+	}
+
+	@Patch(':id')
+	patchId(_: unknown, c: Context) {
+		return this.handlers.patchId(c);
+	}
+
+	@Delete(':id')
+	deleteId(_: unknown, c: Context) {
+		return this.handlers.deleteId(c);
+	}
+
+	@Get(':id/export')
+	getIdExport(_: unknown, c: Context) {
+		return this.handlers.getIdExport(c);
+	}
+
+	@Get(':id/runs')
+	getIdRuns(_: unknown, c: Context) {
+		return this.handlers.getIdRuns(c);
+	}
+
+	@Post(':id/run')
+	postIdRun(_: unknown, c: Context) {
+		return this.handlers.postIdRun(c);
+	}
 }

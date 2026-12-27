@@ -37,7 +37,7 @@ const configWith = (over: Partial<Config> = {}, products = productsWith()) =>
 
 type Sent = { url: string; headers: Headers; form: URLSearchParams };
 
-const apps: ReturnType<typeof createApp>[] = [];
+const apps: Awaited<ReturnType<typeof createApp>>[] = [];
 afterEach(() => {
 	for (const one of apps.splice(0)) one.close();
 	vi.restoreAllMocks();
@@ -62,7 +62,7 @@ async function start(config: Config = configWith(), extra: { sendEmail?: (m: Mes
 		return stripe.reply();
 	}) as typeof fetch;
 	const db = openDb(':memory:');
-	const app = createApp({
+	const app = await createApp({
 		config,
 		db,
 		env,
@@ -721,7 +721,7 @@ describe('POST /api/shop/checkout', () => {
 
 	it('does not exist without a shop in the config', async () => {
 		const config = defineConfig({ collections: [productsWith()] });
-		const app = createApp({ config, db: openDb(':memory:') });
+		const app = await createApp({ config, db: openDb(':memory:') });
 		apps.push(app);
 		const res = await app.request('/api/shop/checkout', {
 			method: 'POST',
@@ -770,7 +770,9 @@ describe('who may check out', () => {
 		await send('POST', '/api/visitors/signup', { email, password: 'visitor-pass-1', profile: {} });
 		await new Promise((resolve) => setImmediate(resolve));
 		const token = decodeURIComponent(mails.at(-1)?.text.match(/t=([\w%-]+)/)?.[1] ?? '');
-		expect((await send('POST', '/api/visitors/verify/confirm', { token })).status).toBe(200);
+		expect((await send('POST', '/api/visitors/verify/confirm', { token, password: 'visitor-pass-1' })).status).toBe(
+			200,
+		);
 		const login = await send('POST', '/api/visitors/login', { email, password: 'visitor-pass-1' });
 		const visitor = login.body.token as string;
 		const res = await checkout(one(mug), { token: visitor });

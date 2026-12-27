@@ -1,4 +1,5 @@
 // The `environment` option of API keys, and the guard that lets them in with admins.
+import { Hono } from 'hono';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,13 +19,13 @@ const config = defineConfig({
 });
 
 const password = 'correct horse';
-const apps: ReturnType<typeof createApp>[] = [];
+const apps: Awaited<ReturnType<typeof createApp>>[] = [];
 afterEach(() => {
 	for (const one of apps.splice(0)) one.close();
 });
 
 async function start() {
-	const app = createApp({ config, db: openDb(':memory:') });
+	const app = await createApp({ config, db: openDb(':memory:') });
 	apps.push(app);
 	const send = async (method: string, path: string, body?: unknown, as = '', raw?: string) => {
 		const res = await app.request(path, {
@@ -132,7 +133,7 @@ describe('the environment option of a key', () => {
 		const keys = createKeys(db, ['posts']);
 		const make = async (body: object) =>
 			(
-				await keys.routes.request('/', {
+				await new Hono().post('/', keys.handlers.create).request('/', {
 					method: 'POST',
 					headers: { 'content-type': 'application/json' },
 					body: JSON.stringify(body),

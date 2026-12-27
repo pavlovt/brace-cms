@@ -1,9 +1,11 @@
 // Accounts for the people who visit a site (members areas, gated content), kept apart from the admin's users: their
 // own tables, their own session tokens (`bv_…`), no roles, and no way to write entries. Access rules can name them.
+import { allow, handles } from './engine.ts';
+import { Controller, createToken, inject, UseGuards, Delete, Get, Patch, Post } from 'hinojs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { validate, type Collection, type Config, type Field } from '@brace-cms/schema';
-import { Hono, type Context } from 'hono';
+import { seededBug, validate, type Collection, type Config, type Field } from '@brace-cms/schema';
+import type { Context } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
 import { bearer, emailSchema, hashPassword, hashToken, verifyPassword } from './auth.ts';
@@ -65,7 +67,6 @@ export function createVisitors(
 	},
 ) {
 	const settings = config.visitors;
-	const routes = new Hono();
 	const fields: Field[] = settings?.fields ?? [];
 	const asCollection = { slug: 'visitors', fields } as Collection;
 	const links = settings?.links;
@@ -239,8 +240,8 @@ export function createVisitors(
 		for (const [key, old] of tickets) if (old.id === id) tickets.delete(key);
 	};
 	/** What a sign-in gives: a session, or a ticket for the code step when the visitor has two-factor login on. */
-	const signedIn = (row: Row, verified = row.email_verified_at !== null) =>
-		twoFactor.enabled(row.id)
+	const signedIn = async (row: Row, verified = row.email_verified_at !== null) =>
+		(await twoFactor.enabled(row.id))
 			? { twoFactor: true, ticket: newTicket(row.id) }
 			: { token: startSession(row.id), visitor: { ...toVisitor(row), verified } };
 	/** The visitor with an id, unless they are gone or disabled. */
@@ -266,10 +267,10 @@ export function createVisitors(
 		return c.json(directSession(person.id));
 	};
 	/** The visitor a ticket of the code step is for, when it can still be used and two-factor login is on. */
-	const ticketVisitor = (ticket: unknown) => {
+	const ticketVisitor = async (ticket: unknown) => {
 		const found = tickets.get(hashToken(typeof ticket === 'string' ? ticket : ''));
 		const row = found && found.until > Date.now() ? (byId.get(found.id) as Row | undefined) : undefined;
-		return row && !row.disabled_at && twoFactor.enabled(row.id) ? { id: row.id, email: row.email } : undefined;
+		return row && !row.disabled_at && (await twoFactor.enabled(row.id)) ? { id: row.id, email: row.email } : undefined;
 	};
 	/** Ends the code step with a passkey. */
 	const finishTicket = (c: Context, ticket: string, person: { id: string; email: string }, via: string) => {
@@ -285,7 +286,7 @@ export function createVisitors(
 		return c.json(directSession(person.id));
 	};
 	/** A new session for a visitor, as a login gives. */
-	const sessionFor = (id: string) => {
+	const sessionFor = async (id: string) => {
 		const row = byId.get(id) as Row | undefined;
 		return row && !row.disabled_at ? signedIn(row) : null;
 	};
@@ -337,7 +338,6 @@ export function createVisitors(
 
 	if (!settings)
 		return {
-			routes,
 			forToken,
 			enabled: false,
 			attachShop,
@@ -362,7 +362,7 @@ export function createVisitors(
 			: { ok: false as const, issues: result.issues };
 	};
 
-	routes.post('/signup', async (c) => {
+	const postSignup = handles('/signup', async (c) => {
 		if (settings.signup === false) return c.json({ error: 'signup_closed' }, 403);
 		const body = await asked(c);
 		const parsed = v.safeParse(v.object({ email: emailSchema, password: passwordSchema }), body);
@@ -390,21 +390,37 @@ export function createVisitors(
 			send(
 				email,
 				'Confirm your email',
-				`Confirm your email address to finish signing up:\n\n${link(links!.verify, tokens.issue('verify', 'visitor', id, email))}\n`,
+				`Confirm your email address to finish signing up:\n\n${link(links!.verify, await tokens.issue('verify', 'visitor', id, email))}\n`,
 			);
 			note(c, { action: 'visitor.signup', actor: email, collection: 'visitors', entryId: id });
 		}
 		return c.json({ ok: true }, 202);
 	});
 
-	routes.post('/verify/confirm', async (c) => {
-		const used = tokens.consume((await asked(c)).token, 'verify');
-		if (used?.subject !== 'visitor') return c.json({ error: 'not_found' }, 404);
-		verify.run(new Date().toISOString(), used.subject_id);
+	const postVerifyConfirm = handles('/verify/confirm', async (c) => {
+		const body = await asked(c);
+		const found = await tokens.find(body.token, 'verify');
+		const row = found?.subject === 'visitor' ? (byId.get(found.subject_id) as Row | undefined) : undefined;
+		if (!row) return c.json({ error: 'not_found' }, 404);
+		// Anyone can sign up with someone else's address and a password of their own. The link alone would hand them a
+		// confirmed account, so it takes the password of the sign-up too, which the owner of the address doesn't know.
+		if (!row.email_verified_at) {
+			if (typeof body.password !== 'string' || !body.password) return invalid(c, { password: ['Required'] });
+			const wait = failures.blocked(`email:${row.email}`);
+			if (wait) return tooMany(c, wait);
+			if (!(await verifyPassword(body.password, row.password_hash))) {
+				failures.hit(`email:${row.email}`);
+				return c.json({ error: 'invalid_credentials' }, 401);
+			}
+			failures.clear(`email:${row.email}`);
+		}
+		// used up only now, so a mistyped password doesn't cost the link
+		if (!(await tokens.consume(body.token, 'verify'))) return c.json({ error: 'not_found' }, 404);
+		verify.run(new Date().toISOString(), row.id);
 		return c.json({ ok: true });
 	});
 
-	routes.post('/login', async (c) => {
+	const postLogin = handles('/login', async (c) => {
 		const body = await asked(c);
 		const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
 		const password = typeof body.password === 'string' ? body.password : '';
@@ -423,25 +439,25 @@ export function createVisitors(
 			failures.clear(`email:${email}`);
 			return c.json({ error: 'not_verified' }, 403);
 		}
-		if (twoFactor.enabled(row.id)) {
+		if (await twoFactor.enabled(row.id)) {
 			// the failures are kept: the right password mustn't buy more guesses at the code
 			note(c, { action: 'visitor.login_password', actor: row.email, collection: 'visitors', entryId: row.id });
-			return c.json(signedIn(row));
+			return c.json(await signedIn(row));
 		}
 		failures.clear(`email:${email}`);
 		note(c, { action: 'visitor.login', actor: row.email, collection: 'visitors', entryId: row.id });
-		return c.json(signedIn(row));
+		return c.json(await signedIn(row));
 	});
 
-	routes.post('/login/code', async (c) => {
+	const postLoginCode = handles('/login/code', async (c) => {
 		const body = await asked(c);
 		const key = hashToken(typeof body.ticket === 'string' ? body.ticket : '');
 		const ticket = tickets.get(key);
 		const row = ticket && ticket.until > Date.now() ? (byId.get(ticket.id) as Row | undefined) : undefined;
-		if (!row || row.disabled_at || !twoFactor.enabled(row.id)) return c.json({ error: 'login_expired' }, 401);
+		if (!row || row.disabled_at || !(await twoFactor.enabled(row.id))) return c.json({ error: 'login_expired' }, 401);
 		const wait = failures.blocked(`email:${row.email}`);
 		if (wait) return tooMany(c, wait);
-		const used = twoFactor.useCode(row.id, body.code);
+		const used = await twoFactor.useCode(row.id, body.code);
 		if (!used) {
 			failures.hit(`email:${row.email}`);
 			note(c, {
@@ -466,18 +482,18 @@ export function createVisitors(
 		return c.json({ token: startSession(row.id), visitor: toVisitor(row) });
 	});
 
-	routes.post('/logout', (c) => {
+	const postLogout = handles('/logout', (c) => {
 		const token = tokenOf(c);
 		if (token.startsWith(visitorPrefix)) deleteSession.run(hashToken(token));
 		return c.body(null, 204);
 	});
 
-	routes.get('/me', (c) => {
+	const getMe = handles('/me', (c) => {
 		const visitor = visitorOf(c);
 		return visitor ? c.json(visitor) : c.json({ error: 'unauthorized' }, 401);
 	});
 
-	routes.patch('/me', async (c) => {
+	const patchMe = handles('/me', async (c) => {
 		const visitor = visitorOf(c);
 		if (!visitor) return c.json({ error: 'unauthorized' }, 401);
 		const body = await asked(c);
@@ -488,7 +504,7 @@ export function createVisitors(
 		return c.json({ ...visitor, profile: merged });
 	});
 
-	routes.post('/password', async (c) => {
+	const postPassword = handles('/password', async (c) => {
 		const visitor = visitorOf(c);
 		if (!visitor) return c.json({ error: 'unauthorized' }, 401);
 		const body = await asked(c);
@@ -517,7 +533,7 @@ export function createVisitors(
 		subject: string,
 		intro: string,
 	) =>
-		routes.post(path, async (c) => {
+		handles(path, async (c) => {
 			if (!template) return c.json({ error: 'not_found' }, 404);
 			const parsed = v.safeParse(v.object({ email: emailSchema }), await asked(c));
 			if (!parsed.success) return invalid(c, v.flatten(parsed.issues).nested);
@@ -526,17 +542,17 @@ export function createVisitors(
 			if (wait) return tooMany(c, wait);
 			const row = byEmail.get(email) as Row | undefined;
 			if (row && !row.disabled_at)
-				send(email, subject, `${intro}\n\n${link(template, tokens.issue(kind, 'visitor', row.id, email))}\n`);
+				send(email, subject, `${intro}\n\n${link(template, await tokens.issue(kind, 'visitor', row.id, email))}\n`);
 			return c.json({ ok: true }, 202);
 		});
-	linkRequest(
+	const postPasswordReset = linkRequest(
 		'/password-reset',
 		'reset',
 		links?.reset,
 		'Reset your password',
 		'Open this link to choose a new password. It works once, for 30 minutes. If it was not you, ignore this email.',
 	);
-	linkRequest(
+	const postMagicLink = linkRequest(
 		'/magic-link',
 		'magic',
 		links?.magic,
@@ -544,12 +560,12 @@ export function createVisitors(
 		'Open this link to sign in. It works once, for 15 minutes. If it was not you, ignore this email.',
 	);
 
-	routes.post('/password-reset/confirm', async (c) => {
+	const postPasswordResetConfirm = handles('/password-reset/confirm', async (c) => {
 		const body = await asked(c);
 		const parsed = v.safeParse(v.object({ password: passwordSchema }), body);
 		if (!parsed.success) return invalid(c, v.flatten(parsed.issues).nested);
 		const hash = await hashPassword(parsed.output.password);
-		const used = tokens.consume(body.token, 'reset');
+		const used = await tokens.consume(body.token, 'reset');
 		const row = used?.subject === 'visitor' ? (byId.get(used.subject_id) as Row | undefined) : undefined;
 		if (!row || row.disabled_at) return c.json({ error: 'not_found' }, 404);
 		setPassword.run(hash, row.id);
@@ -558,13 +574,13 @@ export function createVisitors(
 		deleteSessionsOf.run(row.id);
 		// a passkey added by whoever held a session must not outlive the reset
 		db.prepare('DELETE FROM visitor_passkeys WHERE visitor_id = ?').run(row.id);
-		tokens.revoke('visitor', row.id);
+		await tokens.revoke('visitor', row.id);
 		note(c, { action: 'visitor.password_reset', actor: row.email, collection: 'visitors', entryId: row.id });
 		return c.json({ ok: true });
 	});
 
-	routes.post('/magic-link/confirm', async (c) => {
-		const used = links?.magic ? tokens.consume((await asked(c)).token, 'magic') : undefined;
+	const postMagicLinkConfirm = handles('/magic-link/confirm', async (c) => {
+		const used = links?.magic ? await tokens.consume((await asked(c)).token, 'magic') : undefined;
 		const row = used?.subject === 'visitor' ? (byId.get(used.subject_id) as Row | undefined) : undefined;
 		if (!row || row.disabled_at) return c.json({ error: 'not_found' }, 404);
 		claim(row);
@@ -576,7 +592,7 @@ export function createVisitors(
 			entryId: row.id,
 			details: { magicLink: true },
 		});
-		return c.json(signedIn(row, true));
+		return c.json(await signedIn(row, true));
 	});
 
 	// A visitor's own two-factor login, as the admin's users have: the same codes and limits.
@@ -587,10 +603,10 @@ export function createVisitors(
 			return 'brace-cms';
 		}
 	})();
-	routes.get('/two-factor', (c) => {
+	const getTwoFactor = handles('/two-factor', async (c) => {
 		const visitor = visitorOf(c);
 		if (!visitor) return c.json({ error: 'unauthorized' }, 401);
-		const row = twoFactor.state(visitor.id)!;
+		const row = (await twoFactor.state(visitor.id))!;
 		return c.json({
 			enabled: !!row.totp_enabled_at,
 			enabledAt: row.totp_enabled_at,
@@ -601,11 +617,11 @@ export function createVisitors(
 					: null,
 		});
 	});
-	routes.post('/two-factor/setup', (c) => {
+	const postTwoFactorSetup = handles('/two-factor/setup', async (c) => {
 		const visitor = visitorOf(c);
 		if (!visitor) return c.json({ error: 'unauthorized' }, 401);
-		if (twoFactor.enabled(visitor.id)) return c.json({ error: 'already_enabled' }, 409);
-		const setup = twoFactor.otpSetup(visitor.email, twoFactor.begin(visitor.id), issuer);
+		if (await twoFactor.enabled(visitor.id)) return c.json({ error: 'already_enabled' }, 409);
+		const setup = twoFactor.otpSetup(visitor.email, await twoFactor.begin(visitor.id), issuer);
 		note(c, { action: 'visitor.two_factor_setup', actor: visitor.email, collection: 'visitors', entryId: visitor.id });
 		return c.json(setup);
 	});
@@ -617,13 +633,13 @@ export function createVisitors(
 		path: string,
 		action: string,
 		wanted: 'on' | 'off',
-		run: (c: Context, visitor: Visitor) => Response,
+		run: (c: Context, visitor: Visitor) => Response | Promise<Response>,
 		sensitive = true,
 	) =>
-		routes.post(path, async (c) => {
+		handles(path, async (c) => {
 			const visitor = visitorOf(c);
 			if (!visitor) return c.json({ error: 'unauthorized' }, 401);
-			const row = twoFactor.state(visitor.id)!;
+			const row = (await twoFactor.state(visitor.id))!;
 			if (wanted === 'on' && !row.totp_enabled_at) return c.json({ error: 'not_enabled' }, 409);
 			if (wanted === 'off' && row.totp_enabled_at) return c.json({ error: 'already_enabled' }, 409);
 			if (!row.totp_secret) return c.json({ error: 'no_setup' }, 409);
@@ -634,7 +650,7 @@ export function createVisitors(
 				const denied = await confirm(c, visitor, body.password);
 				if (denied) return denied;
 			}
-			if (!twoFactor.useCode(visitor.id, body.code)) {
+			if (!(await twoFactor.useCode(visitor.id, body.code))) {
 				failures.hit(`email:${visitor.email}`);
 				note(c, {
 					action: 'visitor.two_factor_failed',
@@ -652,25 +668,30 @@ export function createVisitors(
 			}
 			return run(c, visitor);
 		});
-	withCode('/two-factor/enable', 'visitor.two_factor_enable', 'off', (c, visitor) => {
-		twoFactor.turnOn(visitor.id);
-		return c.json({ backupCodes: twoFactor.newBackupCodes(visitor.id) });
+	const postTwoFactorEnable = withCode('/two-factor/enable', 'visitor.two_factor_enable', 'off', async (c, visitor) => {
+		await twoFactor.turnOn(visitor.id);
+		return c.json({ backupCodes: await twoFactor.newBackupCodes(visitor.id) });
 	});
-	withCode(
+	const postTwoFactorBackupCodes = withCode(
 		'/two-factor/backup-codes',
 		'visitor.backup_codes',
 		'on',
-		(c, visitor) => c.json({ backupCodes: twoFactor.newBackupCodes(visitor.id) }),
+		async (c, visitor) => c.json({ backupCodes: await twoFactor.newBackupCodes(visitor.id) }),
 		false,
 	);
-	withCode('/two-factor/disable', 'visitor.two_factor_disable', 'on', (c, visitor) => {
-		twoFactor.reset(visitor.id);
-		return c.body(null, 204);
-	});
+	const postTwoFactorDisable = withCode(
+		'/two-factor/disable',
+		'visitor.two_factor_disable',
+		'on',
+		async (c, visitor) => {
+			await twoFactor.reset(visitor.id);
+			return c.body(null, 204);
+		},
+	);
 
 	// A visitor's own data: to take with them, or to have removed. Deleting asks for the password again, or, for
 	// someone who has none, a session started in the last 10 minutes.
-	routes.get('/me/export', async (c) => {
+	const getMeExport = handles('/me/export', async (c) => {
 		const visitor = visitorOf(c);
 		if (!visitor) return c.json({ error: 'unauthorized' }, 401);
 		note(c, {
@@ -683,7 +704,7 @@ export function createVisitors(
 		const data = exportOf(visitor.id);
 		return c.json(data && (await withShop(c, data)));
 	});
-	routes.delete('/me', async (c) => {
+	const deleteMe = handles('/me', async (c) => {
 		const visitor = visitorOf(c);
 		if (!visitor) return c.json({ error: 'unauthorized' }, 401);
 		const denied = await confirm(c, visitor, (await asked(c)).password);
@@ -696,32 +717,43 @@ export function createVisitors(
 	});
 
 	// for admins
-	routes.get('/:id/export', async (c) => {
+	const getIdExport = handles('/:id/export', async (c) => {
 		if (!isAdmin(c)) return c.json({ error: 'forbidden' }, 403);
 		const data = exportOf(c.req.param('id'));
 		if (!data) return c.json({ error: 'not_found' }, 404);
 		note(c, { action: 'privacy.export', collection: 'visitors', entryId: data.account.id, always: true });
 		return c.json(await withShop(c, data));
 	});
-	routes.get('/', (c) => {
+	const getRoot = handles('/', async (c) => {
 		if (!isAdmin(c)) return c.json({ error: 'forbidden' }, 403);
 		const search = (c.req.query('search') ?? '').toLowerCase();
-		const rows = db.prepare('SELECT * FROM visitors ORDER BY created_at DESC, id LIMIT 500').all() as unknown as Row[];
+		// searched before the limit, so an old account is found too
+		const found = db
+			.prepare(
+				'SELECT * FROM visitors WHERE instr(lower(email), ?) > 0 OR ? = 1 ORDER BY created_at DESC, id LIMIT 500',
+			)
+			.all(search, search ? 0 : 1) as unknown as Row[];
+		// the seeded bug: only the newest 500 are searched
+		const rows = seededBug('visitor-search-newest-only')
+			? (db.prepare('SELECT * FROM visitors ORDER BY created_at DESC, id LIMIT 500').all() as unknown as Row[]).filter(
+					(r) => !search || r.email.includes(search),
+				)
+			: found;
 		return c.json(
-			rows
-				.filter((r) => !search || r.email.includes(search))
-				.map((r) => ({
+			await Promise.all(
+				rows.map(async (r) => ({
 					id: r.id,
 					email: r.email,
 					verified: r.email_verified_at !== null,
 					disabled: r.disabled_at !== null,
 					createdAt: r.created_at,
-					twoFactor: twoFactor.enabled(r.id),
+					twoFactor: await twoFactor.enabled(r.id),
 					profile: JSON.parse(r.profile),
 				})),
+			),
 		);
 	});
-	routes.patch('/:id', async (c) => {
+	const patchId = handles('/:id', async (c) => {
 		if (!isAdmin(c)) return c.json({ error: 'forbidden' }, 403);
 		const row = byId.get(c.req.param('id')) as Row | undefined;
 		if (!row) return c.json({ error: 'not_found' }, 404);
@@ -739,15 +771,15 @@ export function createVisitors(
 		});
 		return c.json({ ok: true });
 	});
-	routes.delete('/:id/two-factor', (c) => {
+	const deleteIdTwoFactor = handles('/:id/two-factor', async (c) => {
 		if (!isAdmin(c)) return c.json({ error: 'forbidden' }, 403);
 		const row = byId.get(c.req.param('id')) as Row | undefined;
 		if (!row) return c.json({ error: 'not_found' }, 404);
-		twoFactor.reset(row.id);
+		await twoFactor.reset(row.id);
 		note(c, { action: 'visitor.two_factor_reset', collection: 'visitors', entryId: row.id });
 		return c.body(null, 204);
 	});
-	routes.delete('/:id', async (c) => {
+	const deleteId = handles('/:id', async (c) => {
 		if (!isAdmin(c)) return c.json({ error: 'forbidden' }, 403);
 		const row = byId.get(c.req.param('id')) as Row | undefined;
 		if (!row) return c.json({ error: 'not_found' }, 404);
@@ -757,8 +789,35 @@ export function createVisitors(
 		return c.body(null, 204);
 	});
 
+	const handlers = {
+		postPasswordReset,
+		postMagicLink,
+		postTwoFactorEnable,
+		postTwoFactorBackupCodes,
+		postTwoFactorDisable,
+		postSignup,
+		postVerifyConfirm,
+		postLogin,
+		postLoginCode,
+		postLogout,
+		getMe,
+		patchMe,
+		postPassword,
+		postPasswordResetConfirm,
+		postMagicLinkConfirm,
+		getTwoFactor,
+		postTwoFactorSetup,
+		getMeExport,
+		deleteMe,
+		getIdExport,
+		getRoot,
+		patchId,
+		deleteIdTwoFactor,
+		deleteId,
+	};
+
 	return {
-		routes,
+		handlers,
 		forToken,
 		enabled: true,
 		attachShop,
@@ -773,4 +832,133 @@ export function createVisitors(
 		confirm,
 		revokeTickets,
 	};
+}
+
+export const VISITORS = createToken<ReturnType<typeof createVisitors>>('visitors');
+
+@Controller('api/visitors')
+@UseGuards(allow('caller'))
+export class VisitorsController {
+	// listed only when the config has `visitors`: without it there are no routes
+	private handlers = inject(VISITORS).handlers!;
+
+	@Post('signup')
+	postSignup(_: unknown, c: Context) {
+		return this.handlers.postSignup(c);
+	}
+
+	@Post('verify/confirm')
+	postVerifyConfirm(_: unknown, c: Context) {
+		return this.handlers.postVerifyConfirm(c);
+	}
+
+	@Post('login')
+	postLogin(_: unknown, c: Context) {
+		return this.handlers.postLogin(c);
+	}
+
+	@Post('login/code')
+	postLoginCode(_: unknown, c: Context) {
+		return this.handlers.postLoginCode(c);
+	}
+
+	@Post('logout')
+	postLogout(_: unknown, c: Context) {
+		return this.handlers.postLogout(c);
+	}
+
+	@Get('me')
+	getMe(_: unknown, c: Context) {
+		return this.handlers.getMe(c);
+	}
+
+	@Patch('me')
+	patchMe(_: unknown, c: Context) {
+		return this.handlers.patchMe(c);
+	}
+
+	@Post('password')
+	postPassword(_: unknown, c: Context) {
+		return this.handlers.postPassword(c);
+	}
+
+	@Post('password-reset/confirm')
+	postPasswordResetConfirm(_: unknown, c: Context) {
+		return this.handlers.postPasswordResetConfirm(c);
+	}
+
+	@Post('magic-link/confirm')
+	postMagicLinkConfirm(_: unknown, c: Context) {
+		return this.handlers.postMagicLinkConfirm(c);
+	}
+
+	@Get('two-factor')
+	getTwoFactor(_: unknown, c: Context) {
+		return this.handlers.getTwoFactor(c);
+	}
+
+	@Post('two-factor/setup')
+	postTwoFactorSetup(_: unknown, c: Context) {
+		return this.handlers.postTwoFactorSetup(c);
+	}
+
+	@Get('me/export')
+	getMeExport(_: unknown, c: Context) {
+		return this.handlers.getMeExport(c);
+	}
+
+	@Delete('me')
+	deleteMe(_: unknown, c: Context) {
+		return this.handlers.deleteMe(c);
+	}
+
+	@Get(':id/export')
+	getIdExport(_: unknown, c: Context) {
+		return this.handlers.getIdExport(c);
+	}
+
+	@Get()
+	getRoot(_: unknown, c: Context) {
+		return this.handlers.getRoot(c);
+	}
+
+	@Patch(':id')
+	patchId(_: unknown, c: Context) {
+		return this.handlers.patchId(c);
+	}
+
+	@Delete(':id/two-factor')
+	deleteIdTwoFactor(_: unknown, c: Context) {
+		return this.handlers.deleteIdTwoFactor(c);
+	}
+
+	@Delete(':id')
+	deleteId(_: unknown, c: Context) {
+		return this.handlers.deleteId(c);
+	}
+
+	@Post('password-reset')
+	postPasswordReset(_: unknown, c: Context) {
+		return this.handlers.postPasswordReset(c);
+	}
+
+	@Post('magic-link')
+	postMagicLink(_: unknown, c: Context) {
+		return this.handlers.postMagicLink(c);
+	}
+
+	@Post('two-factor/enable')
+	postTwoFactorEnable(_: unknown, c: Context) {
+		return this.handlers.postTwoFactorEnable(c);
+	}
+
+	@Post('two-factor/backup-codes')
+	postTwoFactorBackupCodes(_: unknown, c: Context) {
+		return this.handlers.postTwoFactorBackupCodes(c);
+	}
+
+	@Post('two-factor/disable')
+	postTwoFactorDisable(_: unknown, c: Context) {
+		return this.handlers.postTwoFactorDisable(c);
+	}
 }

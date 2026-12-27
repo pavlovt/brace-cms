@@ -32,7 +32,7 @@ const base: Config = {
 };
 
 let db: ReturnType<typeof openDb>;
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let admin: string;
 let mails: Message[];
 let calls: { url: string; headers: Record<string, string>; body: any }[];
@@ -47,8 +47,8 @@ const send = async (method: string, path: string, body?: unknown, token = admin)
 	return { status: res.status, body: res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text };
 };
 
-const start = (automations: Automation[] = [], more: Partial<Config> = {}) => {
-	app = createApp({
+const start = async (automations: Automation[] = [], more: Partial<Config> = {}) => {
+	app = await createApp({
 		config: defineConfig({ ...base, ...more, automations }),
 		db,
 		sendEmail: async (_, message) => void mails.push(message),
@@ -64,7 +64,7 @@ const setup = async (automations: Automation[] = [], more: Partial<Config> = {})
 	mails = [];
 	calls = [];
 	admin = '';
-	start(automations, more);
+	await start(automations, more);
 	admin = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body.token;
 };
 
@@ -122,6 +122,18 @@ describe('conditions and placeholders', () => {
 });
 
 describe('automations', () => {
+	it('limited to a site runs for a form sent to that site', async () => {
+		await setup([mailOn('sent', { event: 'form.submitted', form: 'contact' }, { sites: ['shop'] })], {
+			sites: [{ name: 'main' }, { name: 'shop' }],
+		});
+		await send('POST', '/api/forms/contact?site=main', { name: 'Ann' }, '');
+		await settle();
+		expect(mails.length).toBe(0);
+		await send('POST', '/api/forms/contact?site=shop', { name: 'Bo' }, '');
+		await settle();
+		expect(mails.length).toBe(1);
+	});
+
 	it('start once for each thing that happens, and not for an autosave', async () => {
 		await setup([
 			mailOn('created', { event: 'entry.created', collection: 'posts' }),
@@ -279,7 +291,7 @@ describe('automations', () => {
 			JSON.stringify({ event: 'entry.created', collection: 'posts', id: 'x', site: null, user: null, depth: 1 }),
 			new Date().toISOString(),
 		);
-		start([mailOn('later', { event: 'entry.created', collection: 'posts' })]);
+		await start([mailOn('later', { event: 'entry.created', collection: 'posts' })]);
 		await settle();
 		expect(runs().map((r) => r.status)).toEqual(['success']);
 		expect(mails.length).toBe(1);
@@ -546,7 +558,7 @@ describe('the purge action', () => {
 					c.set('principal' as never, { type: 'user', user: { id: 'u1', email: 'u@example.com', role } } as never);
 					await next();
 				});
-				api.route('/', automations.routes);
+				api.post('/', automations.handlers.postRoot);
 				const name = `by ${role}`;
 				const res = await api.request('/', {
 					method: 'POST',

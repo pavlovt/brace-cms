@@ -22,7 +22,7 @@ const config = defineConfig({
 });
 
 let clock = Date.parse('2026-12-01T10:00:00Z');
-const apps: ReturnType<typeof createApp>[] = [];
+const apps: Awaited<ReturnType<typeof createApp>>[] = [];
 afterEach(() => {
 	for (const one of apps.splice(0)) one.close();
 	vi.useRealTimers();
@@ -31,7 +31,7 @@ afterEach(() => {
 
 /** An app on `db`, with its admin: the first start sets the admin up, later ones sign in. */
 async function start(cfg: Config = config, db: DatabaseSync = openDb(':memory:'), signUp = true) {
-	const app = createApp({
+	const app = await createApp({
 		config: cfg,
 		db,
 		now: () => clock,

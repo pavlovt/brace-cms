@@ -8,7 +8,7 @@ const config = defineConfig({
 	collections: [{ slug: 'posts', fields: [{ name: 'title', type: 'text' }] }],
 });
 
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 const send = async (method: string, path: string, body?: unknown, token = '', headers: Record<string, string> = {}) => {
 	const res = await app.request(path, {
 		method,
@@ -19,7 +19,7 @@ const send = async (method: string, path: string, body?: unknown, token = '', he
 	return { status: res.status, etag: res.headers.get('etag'), body: (text ? JSON.parse(text) : null) as any };
 };
 const setup = async () => {
-	app = createApp({ config, db: openDb(':memory:') });
+	app = await createApp({ config, db: openDb(':memory:') });
 	return (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body
 		.token as string;
 };

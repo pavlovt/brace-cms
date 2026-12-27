@@ -1,6 +1,8 @@
+import { allow, handles } from './engine.ts';
+import { Controller, createToken, inject, UseGuards, Delete, Get, Patch, Post } from 'hinojs';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { Hono, type Context } from 'hono';
+import type { Context } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
 import { transaction } from './db.ts';
@@ -160,10 +162,7 @@ export function createReleases(
 		issues: v.flatten(issues).nested,
 	});
 
-	/** Mounted for logged-in users only. */
-	const routes = new Hono();
-
-	routes.get('/', (c) => {
+	const getRoot = handles('/', (c) => {
 		const rows = db
 			.prepare(
 				'SELECT releases.*, (SELECT count(*) FROM release_items WHERE release_id = releases.id) AS items FROM releases ORDER BY status, created_at DESC',
@@ -172,7 +171,7 @@ export function createReleases(
 		return c.json(rows.map((row) => ({ ...toRelease(row), itemCount: row.items })));
 	});
 
-	routes.post('/', async (c) => {
+	const postRoot = handles('/', async (c) => {
 		const parsed = v.safeParse(v.object({ name }), await c.req.json());
 		if (!parsed.success) return c.json(invalid(parsed.issues), 400);
 		const id = randomUUID();
@@ -186,7 +185,7 @@ export function createReleases(
 		return c.json(toRelease(find(id)!), 201);
 	});
 
-	routes.get('/:id', async (c) => {
+	const getId = handles('/:id', async (c) => {
 		const row = find(c.req.param('id'));
 		if (!row) return c.json({ error: 'not_found' }, 404);
 		const listed = await Promise.all(
@@ -198,7 +197,7 @@ export function createReleases(
 		return c.json({ ...toRelease(row), items: listed });
 	});
 
-	routes.patch('/:id', async (c) => {
+	const patchId = handles('/:id', async (c) => {
 		const row = find(c.req.param('id'));
 		if (!row) return c.json({ error: 'not_found' }, 404);
 		const parsed = v.safeParse(v.object({ name }), await c.req.json());
@@ -213,7 +212,7 @@ export function createReleases(
 		return c.json(toRelease(find(row.id)!));
 	});
 
-	routes.delete('/:id', (c) => {
+	const deleteId = handles('/:id', (c) => {
 		const row = find(c.req.param('id'));
 		if (!row) return c.json({ error: 'not_found' }, 404);
 		if (row.status !== 'open')
@@ -227,7 +226,7 @@ export function createReleases(
 		return c.body(null, 204);
 	});
 
-	routes.post('/:id/items', async (c) => {
+	const postIdItems = handles('/:id/items', async (c) => {
 		const row = find(c.req.param('id'));
 		if (!row) return c.json({ error: 'not_found' }, 404);
 		if (row.status !== 'open') return c.json({ error: 'published' }, 409);
@@ -253,7 +252,7 @@ export function createReleases(
 		return c.json({ ok: true }, 201);
 	});
 
-	routes.delete('/:id/items/:collection/:entry', (c) => {
+	const deleteIdItemsCollectionEntry = handles('/:id/items/:collection/:entry', (c) => {
 		const item = { collection: c.req.param('collection'), id: c.req.param('entry') };
 		note(c, { action: 'release.item_remove', collection: 'releases', entryId: c.req.param('id'), details: { item } });
 		const { changes } = db
@@ -262,7 +261,7 @@ export function createReleases(
 		return changes ? c.body(null, 204) : c.json({ error: 'not_found' }, 404);
 	});
 
-	routes.post('/:id/publish', async (c) => {
+	const postIdPublish = handles('/:id/publish', async (c) => {
 		const row = find(c.req.param('id'));
 		if (!row) return c.json({ error: 'not_found' }, 404);
 		const result = await publish(row.id, {}, c);
@@ -279,7 +278,7 @@ export function createReleases(
 		return c.json(toRelease(find(row.id)!));
 	});
 
-	routes.post('/:id/schedule', async (c) => {
+	const postIdSchedule = handles('/:id/schedule', async (c) => {
 		const row = find(c.req.param('id'));
 		if (!row) return c.json({ error: 'not_found' }, 404);
 		if (row.status !== 'open') return c.json({ error: 'published' }, 409);
@@ -305,7 +304,7 @@ export function createReleases(
 		return c.json(toRelease(find(row.id)!));
 	});
 
-	routes.delete('/:id/schedule', (c) => {
+	const deleteIdSchedule = handles('/:id/schedule', (c) => {
 		const row = find(c.req.param('id'));
 		if (!row) return c.json({ error: 'not_found' }, 404);
 		db.prepare('UPDATE releases SET scheduled_at = NULL WHERE id = ?').run(row.id);
@@ -313,6 +312,19 @@ export function createReleases(
 		onScheduleChange();
 		return c.json(toRelease(find(row.id)!));
 	});
+
+	const handlers = {
+		getRoot,
+		postRoot,
+		getId,
+		patchId,
+		deleteId,
+		postIdItems,
+		deleteIdItemsCollectionEntry,
+		postIdPublish,
+		postIdSchedule,
+		deleteIdSchedule,
+	};
 
 	/** The open releases an entry is in, for the editor. */
 	const forEntry = (collection: string, entryId: string) =>
@@ -327,5 +339,63 @@ export function createReleases(
 	const removeEntry = (collection: string, entryId: string) =>
 		db.prepare('DELETE FROM release_items WHERE collection = ? AND entry_id = ?').run(collection, entryId);
 
-	return { routes, publish, forEntry, removeEntry };
+	return { handlers, publish, forEntry, removeEntry };
+}
+
+export const RELEASES = createToken<ReturnType<typeof createReleases>>('releases');
+
+@Controller('api/releases')
+@UseGuards(allow('publishers'))
+export class ReleasesController {
+	private handlers = inject(RELEASES).handlers;
+
+	@Get()
+	getRoot(_: unknown, c: Context) {
+		return this.handlers.getRoot(c);
+	}
+
+	@Post()
+	postRoot(_: unknown, c: Context) {
+		return this.handlers.postRoot(c);
+	}
+
+	@Get(':id')
+	getId(_: unknown, c: Context) {
+		return this.handlers.getId(c);
+	}
+
+	@Patch(':id')
+	patchId(_: unknown, c: Context) {
+		return this.handlers.patchId(c);
+	}
+
+	@Delete(':id')
+	deleteId(_: unknown, c: Context) {
+		return this.handlers.deleteId(c);
+	}
+
+	@Post(':id/items')
+	postIdItems(_: unknown, c: Context) {
+		return this.handlers.postIdItems(c);
+	}
+
+	@Delete(':id/items/:collection/:entry')
+	deleteIdItemsCollectionEntry(_: unknown, c: Context) {
+		return this.handlers.deleteIdItemsCollectionEntry(c);
+	}
+
+	@Post(':id/publish')
+	postIdPublish(_: unknown, c: Context) {
+		return this.handlers.postIdPublish(c);
+	}
+
+	@Post(':id/schedule')
+	postIdSchedule(_: unknown, c: Context) {
+		return this.handlers.postIdSchedule(c);
+	}
+
+	@Delete(':id/schedule')
+	deleteIdSchedule(_: unknown, c: Context) {
+		return this.handlers.deleteIdSchedule(c);
+	}
 }

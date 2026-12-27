@@ -43,6 +43,8 @@ export default defineConfig({
 		limits: { perMinute: 1000, perDay: 10000 },
 	},
 	localization: { locales: ['en', 'bg'] },
+	// a machine translation without a provider: the text with its language in front
+	translation: { translate: ({ texts, to }) => texts.map((text) => `[${to}] ${text}`) },
 	// the shop's products and orders; e2e/serve.mjs sets keys that open nothing, and no test reaches Stripe: the
 	// refunds themselves are in the API's tests, shop-orders.spec.ts shows the order panel and cancels
 	shop: {

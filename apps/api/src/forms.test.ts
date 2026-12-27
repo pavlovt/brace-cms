@@ -50,7 +50,7 @@ const config = defineConfig({
 });
 
 let db: ReturnType<typeof openDb>;
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let admin: string;
 let mails: Message[];
 let captchaCalls: URLSearchParams[];
@@ -77,7 +77,7 @@ beforeEach(async () => {
 	db = openDb(':memory:');
 	mails = [];
 	captchaCalls = [];
-	app = createApp({
+	app = await createApp({
 		config,
 		db,
 		sendEmail: async (_, message) => void mails.push(message),
@@ -141,7 +141,7 @@ describe('forms', () => {
 	});
 
 	it('limits forms by client address according to trustProxy', async () => {
-		const postAs = (target: ReturnType<typeof createApp>, xff: string, remote = '127.0.0.1') =>
+		const postAs = (target: Awaited<ReturnType<typeof createApp>>, xff: string, remote = '127.0.0.1') =>
 			target.request(
 				'/api/forms/guarded',
 				{
@@ -157,7 +157,7 @@ describe('forms', () => {
 		expect((await postAs(app, '203.0.113.3')).status).toBe(429);
 
 		// trustProxy on: rightmost hop isolates clients behind the proxy
-		const proxied = createApp({
+		const proxied = await createApp({
 			config: defineConfig({ ...config, trustProxy: true }),
 			db: openDb(':memory:'),
 			captchaFetch: (async () => Response.json({ success: true })) as typeof fetch,
@@ -196,7 +196,7 @@ describe('forms', () => {
 			`INSERT INTO submissions (id, form, data, created_at) VALUES ('old', 'guarded', '{}', ?), ('kept', 'contact', '{}', ?)`,
 		).run(old, old);
 		// the purge runs when the server starts
-		createApp({ config, db });
+		await createApp({ config, db });
 		expect([count('guarded'), count('contact')]).toEqual([0, 1]);
 	});
 
@@ -227,5 +227,23 @@ describe('forms', () => {
 		expect((await send('DELETE', `/api/forms/contact/submissions/${first.id}`, undefined, editor)).status).toBe(204);
 		expect((await send('GET', `/api/forms/contact/submissions/${first.id}`, undefined, editor)).status).toBe(404);
 		expect(count('contact')).toBe(1);
+	});
+});
+
+describe('a form with a field called site', () => {
+	it('keeps that field and the site it was sent to apart', async () => {
+		const both = defineConfig({
+			sites: [{ name: 'main' }, { name: 'shop' }],
+			collections: [],
+			forms: [{ slug: 'claim', fields: [{ name: 'site', type: 'text' }] }],
+		});
+		app = await createApp({ config: both, db: openDb(':memory:') });
+		admin = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body
+			.token;
+		expect((await send('POST', '/api/forms/claim?site=shop', { site: 'typed' })).status).toBe(201);
+		const rows = await send('GET', '/api/forms/claim/submissions?site=shop', undefined, admin);
+		expect(rows.body.docs[0]).toMatchObject({ site: 'typed', submissionSite: 'shop' });
+		const csv = await send('GET', '/api/forms/claim/submissions?site=shop&format=csv', undefined, admin);
+		expect(csv.body.split('\r\n')[0]).toBe('id,createdAt,submissionSite,site');
 	});
 });

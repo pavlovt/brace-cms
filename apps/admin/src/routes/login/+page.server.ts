@@ -1,3 +1,4 @@
+import { seededBug } from '@brace-cms/schema';
 import { fail, redirect } from '@sveltejs/kit';
 import { m } from '#lib/paraglide/messages.js';
 import { localizeHref } from '#lib/paraglide/runtime.js';
@@ -35,18 +36,25 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 
 const locked = (body: Record<string, unknown>) => m.login_locked({ minutes: Math.ceil(Number(body.retryAfter) / 60) });
 
-/** Asks for an email with a link. The answer is the same for any email, so it says nothing about who has an account. */
+/**
+ * Asks for an email with a link. The answer is the same for any address the API takes, so it says nothing about who
+ * has an account; a request it refuses is said to have failed.
+ */
 const emailed =
 	(path: string) =>
 	async ({ request }: { request: Request }) => {
 		const email = String((await request.formData()).get('email') ?? '');
 		const result = await api(path, { method: 'POST', body: { email } });
-		if (!result.ok && result.status === 429)
-			return fail(429, {
-				email,
-				linkMessage: m.link_limited({ minutes: Math.ceil(Number(result.body.retryAfter) / 60) }),
-			});
-		return { email, linkMessage: m.link_sent() };
+		// the seeded bug: any answer but 429 is said to have sent the link
+		if (result.ok || (seededBug('link-refused-says-sent') && result.status !== 429))
+			return { email, linkMessage: m.link_sent() };
+		const linkMessage =
+			result.status === 429
+				? m.link_limited({ minutes: Math.ceil(Number(result.body.retryAfter) / 60) })
+				: result.status === 400
+					? m.issue_invalid_email()
+					: m.something_wrong();
+		return fail(result.status, { email, linkMessage });
 	};
 
 export const actions: Actions = {

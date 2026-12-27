@@ -33,7 +33,7 @@ async function plans(
 		}
 		return statement;
 	};
-	const app = createApp({ config: cfg, db });
+	const app = await createApp({ config: cfg, db });
 	const setup = await app.request('/api/auth/setup', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
@@ -74,10 +74,10 @@ describe('indexes from the config', () => {
 		expect(names).toEqual(['idx_posts_category', 'idx_posts_rating', 'idxp_posts_category', 'idxp_posts_rating']);
 	});
 
-	it('drops the indexes of a field that stops asking for one', () => {
+	it('drops the indexes of a field that stops asking for one', async () => {
 		const db = openDb(':memory:');
-		createApp({ config, db });
-		createApp({
+		await createApp({ config, db });
+		await createApp({
 			config: defineConfig({
 				collections: [
 					{ slug: 'posts', fields: fields.map((f): Field => (f.name === 'category' ? { ...f, index: false } : f)) },
@@ -180,6 +180,40 @@ describe('indexes for lookups', () => {
 		expect(pages).toEqual([['Post 3', 'Post 2'], ['Post 1']]);
 	});
 
+	it('starts at the cursor, in both directions, and not at the front of the list', async () => {
+		const { plans: found } = await plans(async (call) => {
+			for (const sort of ['rating', '-rating', 'publishedAt', '-publishedAt']) {
+				const first = (await (await call(`/api/posts?sort=${sort}&limit=1&total=0`)).json()) as { next: string };
+				const second = await call(`/api/posts?sort=${sort}&limit=1&total=0&after=${first.next}`);
+				expect(((await second.json()) as { docs: unknown[] }).docs.length).toBe(1);
+			}
+		});
+		// the page and then the one after it, for each sort
+		const after = found.filter((_, i) => i % 2);
+		expect(after.length).toBe(4);
+		for (const plan of after) {
+			expect(plan).toMatch(/SEARCH entries USING INDEX \w+ \(collection=\? AND (site=\? AND )?\S+[<>]\?\)/);
+			expect(plan).not.toContain('TEMP B-TREE');
+		}
+	});
+
+	it('finds the newest entries of the dashboard without reading the rest', async () => {
+		const several = defineConfig({
+			collections: [
+				{ slug: 'posts', fields },
+				{ slug: 'pages', fields: [{ name: 'title', type: 'text' }] },
+			],
+		});
+		const { plans: found } = await plans(async (call) => {
+			expect((await call('/api/dashboard')).status).toBe(200);
+		}, several);
+		expect(found.length).toBeGreaterThan(0);
+		for (const plan of found) {
+			expect(plan).not.toContain('SCAN entries');
+			expect(plan).not.toContain('TEMP B-TREE');
+		}
+	});
+
 	it('finds a published entry by its slug through an index', async () => {
 		const { plans: found } = await plans(async (call) => {
 			expect((await call('/api/posts?where[slug][eq]=post-1')).status).toBe(200);
@@ -189,9 +223,9 @@ describe('indexes for lookups', () => {
 		expect(found.some((plan) => plan.includes('SCAN entries'))).toBe(false);
 	});
 
-	it('indexes the published copy of each locale of a unique localized field', () => {
+	it('indexes the published copy of each locale of a unique localized field', async () => {
 		const db = openDb(':memory:');
-		createApp({
+		await createApp({
 			config: defineConfig({
 				localization: { locales: ['en', 'bg'] },
 				collections: [
@@ -287,6 +321,16 @@ describe('indexes for lookups', () => {
 			['sessions_user', 'DELETE FROM sessions WHERE user_id = ?', 'u'],
 			['sessions_expires', 'DELETE FROM sessions WHERE expires_at <= ?', 'now'],
 			[
+				'webhook_deliveries_created',
+				"SELECT id FROM webhook_deliveries WHERE status != 'pending' AND created_at < ? LIMIT 500",
+				'then',
+			],
+			[
+				'media_created',
+				'SELECT * FROM media WHERE (site IS NULL OR site = ?) AND private = 0 ORDER BY created_at DESC, id LIMIT 40',
+				'main',
+			],
+			[
 				'automation_runs_created',
 				"DELETE FROM automation_runs WHERE id IN (SELECT id FROM automation_runs WHERE status != 'pending' AND created_at < ? LIMIT 100)",
 				'then',
@@ -295,18 +339,19 @@ describe('indexes for lookups', () => {
 		for (const [index, sql, ...args] of lookups) {
 			const plan = planOf(db, sql, ...args);
 			expect(plan, sql).toMatch(new RegExp(`USING (COVERING )?INDEX ${index}\\b`));
+			expect(plan, sql).not.toContain('TEMP B-TREE');
 			expect(plan, sql).not.toMatch(
 				/SCAN (release_items|redirects|webhook_attempts|webhook_deliveries|sessions|visitor_sessions|automation_runs)\b/,
 			);
 		}
 	});
 
-	it('replaces an index whose definition changed, when the database is opened and when the config is read', () => {
+	it('replaces an index whose definition changed, when the database is opened and when the config is read', async () => {
 		const dir = mkdtempSync(join(tmpdir(), 'brace-indexes-'));
 		const file = join(dir, 'cms.db');
 		try {
 			const first = openDb(file);
-			createApp({ config, db: first });
+			await createApp({ config, db: first });
 			// the definitions an older version made, or a changed config left behind
 			first.exec(`
 				DROP INDEX entries_order;
@@ -333,12 +378,12 @@ describe('indexes for lookups', () => {
 			// one the way an older version wrote it, with the definition still right, is not rebuilt
 			expect(rootOf(db, 'entries_order')).toEqual(order);
 			// the indexes of the config are made when the app reads it
-			createApp({ config, db });
+			await createApp({ config, db });
 			expect(sqlOf(db, 'idxp_posts_rating')).toBe(wanted.replace(/category/g, 'rating'));
 			expect(sqlOf(db, 'idx_posts_rating')).toContain('$.rating');
 			// and an index that is right is left alone
 			const before = db.prepare(`SELECT rootpage FROM sqlite_master WHERE name = 'idx_posts_rating'`).get();
-			createApp({ config, db });
+			await createApp({ config, db });
 			expect(db.prepare(`SELECT rootpage FROM sqlite_master WHERE name = 'idx_posts_rating'`).get()).toEqual(before);
 			db.close();
 		} finally {
@@ -346,13 +391,13 @@ describe('indexes for lookups', () => {
 		}
 	});
 
-	it('replaces a unique index whose definition changed', () => {
+	it('replaces a unique index whose definition changed', async () => {
 		const db = openDb(':memory:');
-		createApp({ config: withSlug, db });
+		await createApp({ config: withSlug, db });
 		db.exec(
 			`DROP INDEX uniq_posts_slug; CREATE UNIQUE INDEX uniq_posts_slug ON entries (json_extract(data, '$.slug'))`,
 		);
-		createApp({ config: withSlug, db });
+		await createApp({ config: withSlug, db });
 		expect(sqlOf(db, 'uniq_posts_slug')).toContain(`WHERE collection = 'posts'`);
 	});
 });

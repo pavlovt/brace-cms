@@ -20,7 +20,7 @@ import config from './fixtures/config.ts';
 import type { Authors, Schema } from './fixtures/cms-types.ts';
 import { kindOps } from './where.ts';
 
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let token: string;
 let cms: Client<Schema>;
 let anon: Client<Schema>;
@@ -39,7 +39,7 @@ const send = async (method: string, path: string, body: unknown) => {
 };
 
 beforeEach(async () => {
-	app = createApp({ config, db: openDb(':memory:') });
+	app = await createApp({ config, db: openDb(':memory:') });
 	const setup = await app.request('/api/auth/setup', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },

@@ -26,17 +26,22 @@ const config = defineConfig({
 	cache: { purge: { provider: 'url', url: 'http://localhost:9/purge' } },
 });
 
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let db: DatabaseSync;
 let admin: string;
-const apps: ReturnType<typeof createApp>[] = [];
+const apps: Awaited<ReturnType<typeof createApp>>[] = [];
 afterEach(() => {
 	for (const one of apps.splice(0)) one.close();
 });
 
 const start = async (cfg: Config = config, schemaFile?: string) => {
 	db = openDb(':memory:');
-	app = createApp({ config: cfg, db, schemaFile, webhookFetch: (async () => new Response(null)) as typeof fetch });
+	app = await createApp({
+		config: cfg,
+		db,
+		schemaFile,
+		webhookFetch: (async () => new Response(null)) as typeof fetch,
+	});
 	apps.push(app);
 	admin = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' }, '')).body
 		.token;

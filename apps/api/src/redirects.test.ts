@@ -21,7 +21,7 @@ const config = defineConfig({
 	],
 });
 
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let token: string;
 const send = async (method: string, path: string, body?: unknown, auth = true) => {
 	const res = await app.request(path, {
@@ -40,7 +40,7 @@ const list = async (auth = false) =>
 	(await send('GET', '/api/redirects', undefined, auth)).body.map((r: any) => `${r.from} ${r.to}`);
 
 beforeEach(async () => {
-	app = createApp({ config, db: openDb(':memory:') });
+	app = await createApp({ config, db: openDb(':memory:') });
 	token = '';
 	token = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' })).body.token;
 });
@@ -108,6 +108,7 @@ describe('redirects made by hand', () => {
 			{},
 			{ from: 'old', to: '/new' },
 			{ from: '/old', to: '//evil.example' },
+			{ from: '/old', to: '/\\evil.example' },
 			{ from: '/old', to: 'javascript:alert(1)' },
 			{ from: '/a', to: '/b', status: 307 },
 		]) {
@@ -122,5 +123,27 @@ describe('redirects made by hand', () => {
 		await rename('posts', post.id, { slug: 'two' });
 		expect((await add({ from: '/blog/two', to: '/blog/one' })).body.issues.to).toBeDefined();
 		expect((await add({ from: '/x', to: '/y' }, false)).status).toBe(401);
+	});
+
+	it('refuses one back to its own path, whatever follows # or ?', async () => {
+		const refused = [
+			{ from: '/y', to: '/y#top' },
+			{ from: '/y', to: '/y?a=1' },
+			{ from: '/y', to: '/y?a=1#top' },
+			{ from: '/y?a=1', to: '/y?a=1#top' },
+			{ from: '/y#top', to: '/y' },
+		];
+		for (const body of refused) expect((await add(body)).status, JSON.stringify(body)).toBe(400);
+		// another path, another site, and a source that names a query going to a different one
+		const allowed = [
+			{ from: '/a', to: '/b#top' },
+			{ from: '/c', to: 'https://example.com/c?a=1' },
+			{ from: '/d?page=1', to: '/d' },
+			{ from: '/e?page=1', to: '/e?page=2' },
+		];
+		for (const body of allowed) expect((await add(body)).status, JSON.stringify(body)).toBe(201);
+		// round in a circle through another one
+		expect((await add({ from: '/b', to: '/a?x=1' })).body.issues.to).toBeDefined();
+		expect((await add({ from: '/d', to: '/d?page=1' })).body.issues.to).toBeDefined();
 	});
 });

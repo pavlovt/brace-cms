@@ -1,8 +1,11 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { getConnInfo } from '@hono/node-server/conninfo';
-import { Hono, type Context } from 'hono';
+import { Controller, createToken, Get, inject, UseGuards } from 'hinojs';
+import type { Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { batchSize, inBatches } from './db.ts';
+import { allow, handles } from './engine.ts';
+import { pageOf } from './limits.ts';
 import { forwardedHop, trustedHops } from './proxy.ts';
 
 /** What a handler notes for the audit log; the middleware adds who, when and from where. */
@@ -171,9 +174,7 @@ export function createAudit(
 		);
 	});
 
-	/** Reading the log; the caller mounts this for admins only. */
-	const routes = new Hono();
-	routes.get('/', (c) => {
+	const getRoot = handles('/', (c) => {
 		const where: string[] = [];
 		const params: SQLInputValue[] = [];
 		const filters: [string, string][] = [
@@ -197,7 +198,7 @@ export function createAudit(
 			params.push(action);
 		}
 		const limit = Math.min(Math.max(Number(c.req.query('limit')) || 50, 1), maxLimit);
-		const page = Math.max(Number(c.req.query('page')) || 1, 1);
+		const page = pageOf(c.req.query('page'));
 		const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 		const { total } = db.prepare(`SELECT count(*) AS total FROM audit_log ${whereSql}`).get(...params) as {
 			total: number;
@@ -208,5 +209,20 @@ export function createAudit(
 		return c.json({ docs: rows.map(toEntry), total, page, limit });
 	});
 
-	return { write, middleware, routes, addressOf };
+	const handlers = { getRoot };
+
+	return { write, middleware, handlers, addressOf };
+}
+
+export const AUDIT = createToken<ReturnType<typeof createAudit>>('audit');
+
+@Controller('api/audit')
+@UseGuards(allow('admins'))
+export class AuditController {
+	private handlers = inject(AUDIT).handlers;
+
+	@Get()
+	getRoot(_: unknown, c: Context) {
+		return this.handlers.getRoot(c);
+	}
 }

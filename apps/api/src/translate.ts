@@ -1,91 +1,143 @@
-// Machine translation through DeepL: finds the text in a localized value and puts the translations back.
-import { rowFields, type Field, type RichTextNode, type TranslationConfig } from '@brace-cms/schema';
+// Machine translation of localized content, through the package `brace-i18n`: finds the text in a value, asks the
+// provider of `config.translation`, and says where each language of an entry stands.
+import { rowFields, type Collection, type Field, isEmpty, type TranslationConfig } from '@brace-cms/schema';
+import {
+	custom,
+	deepl,
+	needsReview,
+	openaiCompatible,
+	type ReviewLedger,
+	type RichNode,
+	richTextSegments,
+	type Segment,
+	type Status,
+	statusOf,
+	stringSegment,
+	TranslationFailed,
+	type Translator,
+	translateSegments,
+	worst,
+} from 'brace-i18n';
+import { safeFetch, type SafeInit } from './safe-fetch.ts';
 
-/** One string of a value, and how to replace it. */
-export type Text = { text: string; set: (translated: string) => void };
+export { type Segment, type Status, TranslationFailed };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** The strings of a field's value that are words to translate. `set` changes `holder[key]` in place. */
-export function textsOf(field: Field, holder: Record<string, unknown>, key: string, out: Text[] = []): Text[] {
+/** The words of a field's value, to translate. Setting one changes `holder[key]` in place. */
+export function segmentsOf(field: Field, holder: Record<string, unknown>, key: string, out: Segment[] = []): Segment[] {
 	const value = holder[key];
 	if (field.type === 'text' || field.type === 'textarea') {
-		if (typeof value === 'string' && value.trim()) out.push({ text: value, set: (t) => (holder[key] = t) });
+		const segment = stringSegment(holder, key);
+		if (segment) out.push(segment);
 	} else if (field.type === 'richText') {
-		if (isObject(value)) richTexts(value as unknown as RichTextNode, out);
+		if (isObject(value)) richTextSegments(value as RichNode, {}, out);
 	} else if (field.type === 'group') {
-		if (isObject(value)) for (const inner of field.fields) textsOf(inner, value, inner.name, out);
+		if (isObject(value)) for (const inner of field.fields) segmentsOf(inner, value, inner.name, out);
 	} else if (field.type === 'array' || field.type === 'blocks') {
 		for (const row of Array.isArray(value) ? value : []) {
-			if (isObject(row)) for (const inner of rowFields(field, row) ?? []) textsOf(inner, row, inner.name, out);
+			if (isObject(row)) for (const inner of rowFields(field, row) ?? []) segmentsOf(inner, row, inner.name, out);
 		}
 	}
 	return out;
 }
 
-/** Text node by node, so links and bold stay where they are. Code is left as written. */
-function richTexts(node: RichTextNode, out: Text[]) {
-	if (node.type === 'codeBlock' || node.marks?.some((m) => m.type === 'code')) return;
-	if (node.type === 'text' && node.text?.trim()) out.push({ text: node.text, set: (t) => (node.text = t) });
-	for (const child of node.content ?? []) richTexts(child, out);
-}
+/** The largest answer read from a provider. */
+const maxAnswerBytes = 5_000_000;
 
-/** The site's locale as DeepL names it. */
-function deeplCode(config: TranslationConfig, locale: string, target: boolean) {
-	// a source language has no region; a target one needs it for English and Portuguese
-	if (!target) return locale.split('-')[0].toUpperCase();
-	const own = config.deepl.locales?.[locale];
-	if (own) return own;
-	return { en: 'EN-US', pt: 'PT-PT' }[locale] ?? locale.toUpperCase();
-}
+/**
+ * Calls a provider: no redirects, a limit on the answer, and only public addresses, except for a `baseUrl`, which is
+ * the operator's own and may be private, such as a local Ollama.
+ */
+const guarded = (allowPrivate: boolean) =>
+	((input: string | URL | Request, init?: RequestInit) =>
+		safeFetch(input instanceof Request ? input.url : input, {
+			...(init as SafeInit),
+			redirect: 'error',
+			maxBytes: maxAnswerBytes,
+			allowPrivate,
+		})) as typeof fetch;
 
-export class TranslationFailed extends Error {}
-
-/** DeepL's limit of texts in one request. */
-const batch = 50;
-
-/** The texts in another language, in the same order. */
-export async function translate(
-	config: TranslationConfig,
-	texts: string[],
-	from: string,
-	to: string,
-	fetchFn: typeof fetch = fetch,
-) {
-	const { key } = config.deepl;
-	const host = key.endsWith(':fx') ? 'api-free.deepl.com' : 'api.deepl.com';
-	const out: string[] = [];
-	for (let at = 0; at < texts.length; at += batch) {
-		const text = texts.slice(at, at + batch);
-		let translations: { text: string }[];
+/** The provider the config names. `fetchFn` takes the place of the network in tests. */
+async function translatorOf(config: TranslationConfig, fetchFn?: typeof fetch): Promise<Translator> {
+	if (config.deepl) return deepl({ ...config.deepl, fetch: fetchFn ?? guarded(false) });
+	if (config.openai) return openaiCompatible({ ...config.openai, fetch: fetchFn ?? guarded(!!config.openai.baseUrl) });
+	if (config.claude) {
+		const { claude } = await import('brace-i18n/claude').catch(() => {
+			throw new TranslationFailed('unreachable', 'Translating with Claude needs the @anthropic-ai/sdk package');
+		});
+		return claude({ ...config.claude, fetch: fetchFn ?? guarded(false) });
+	}
+	const translate = config.translate!;
+	return custom(async (request) => {
 		try {
-			const res = await fetchFn(`https://${host}/v2/translate`, {
-				method: 'POST',
-				headers: { authorization: `DeepL-Auth-Key ${key}`, 'content-type': 'application/json' },
-				body: JSON.stringify({
-					text,
-					source_lang: deeplCode(config, from, false),
-					target_lang: deeplCode(config, to, true),
-				}),
-				signal: AbortSignal.timeout(30_000),
-			});
-			if (!res.ok) {
-				const why =
-					res.status === 403
-						? 'the key was refused'
-						: res.status === 456
-							? 'the character limit is used up'
-							: 'the request was refused';
-				throw new TranslationFailed(`DeepL answered ${res.status}: ${why}`);
-			}
-			translations = ((await res.json()) as { translations: { text: string }[] }).translations;
+			return await translate(request);
 		} catch (e) {
 			if (e instanceof TranslationFailed) throw e;
-			throw new TranslationFailed(`DeepL could not be reached: ${(e as Error).message}`);
+			throw new TranslationFailed('unreachable', `The translator failed: ${(e as Error)?.message ?? e}`);
 		}
-		if (translations?.length !== text.length) throw new TranslationFailed('DeepL answered with something unexpected');
-		out.push(...translations.map((t) => t.text));
+	});
+}
+
+/** Translates the segments in place. Throws `TranslationFailed`, before anything is changed. */
+export async function translate(
+	config: TranslationConfig,
+	segments: Segment[],
+	from: string,
+	to: string,
+	fetchFn?: typeof fetch,
+) {
+	const { glossary, context } = config;
+	return translateSegments(await translatorOf(config, fetchFn), segments, { from, to, glossary, context });
+}
+
+/** What the database keeps of an entry's languages. */
+export type LocaleRecord = { data: string; locale_changes: string | null; locale_review: string | null };
+export type LocaleState = { status: Status; fields: Record<string, Status> };
+
+const at = (value: unknown, code: string) => (isObject(value) && Object.hasOwn(value, code) ? value[code] : undefined);
+
+/** Where an entry stands in each of `codes`, for the localized fields given. */
+export function localeStates(
+	record: LocaleRecord,
+	fields: string[],
+	defaultLocale: string,
+	codes: string[],
+): Record<string, LocaleState> {
+	const data = JSON.parse(record.data) as Record<string, unknown>;
+	const changes: Record<string, Record<string, string>> = record.locale_changes
+		? JSON.parse(record.locale_changes)
+		: {};
+	const review: ReviewLedger = record.locale_review ? JSON.parse(record.locale_review) : {};
+	// a rich text document without words is empty here, which only the schema package can tell
+	const value = (name: string, code: string) => {
+		const own = at(data[name], code);
+		return isEmpty(own) ? null : own;
+	};
+	const out: Record<string, LocaleState> = {};
+	for (const code of codes) {
+		if (code === defaultLocale) continue;
+		const states: Record<string, Status> = {};
+		for (const name of fields) {
+			states[name] = statusOf({
+				source: value(name, defaultLocale),
+				target: value(name, code),
+				sourceChangedAt: at(changes[name], defaultLocale) as string | undefined,
+				targetChangedAt: at(changes[name], code) as string | undefined,
+				machine: needsReview(review, name, code),
+			});
+		}
+		out[code] = { status: worst(Object.values(states)), fields: states };
 	}
 	return out;
 }
+
+/**
+ * The localized fields whose status may be counted and filtered on for a whole collection. One with a read rule is
+ * left out, as in `sort`: the rule may differ per entry, and a count or a filter would tell what it hides.
+ */
+export const countedFields = (collection: Collection) =>
+	collection.fields.filter((f) => f.localized && !f.access?.read).map((f) => f.name);
+
+export const statuses: Status[] = ['missing', 'outdated', 'review', 'ok'];

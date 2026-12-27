@@ -1,60 +1,70 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
-import { Hono, type Context } from 'hono';
-import { cors } from 'hono/cors';
-import * as v from 'valibot';
-import { streamSSE } from 'hono/streaming';
-import { createMiddleware } from 'hono/factory';
 import {
-	coded,
-	detailsOf,
-	fillRowIds,
-	isEmpty,
-	isPerSite,
-	listEndpoints,
-	listHooks,
-	isUnique,
-	localeInfo,
-	localize,
-	publishStage,
-	richTextFiles,
-	rowFields,
-	slugify,
-	siteInfo,
-	slugSource,
-	textDirection,
-	validate,
-	validateCustom,
-	withSystemCollections,
-	flagsSlug,
-	type SettingKey,
-	aiKeyEnv,
-	isShopAdmin,
-	shopSecretKeyEnv,
-	shopWebhookSecretEnv,
-	aiLimitBounds,
-	defaultAiRoles,
 	type AccessArgs,
 	type AccessDoc,
 	type Action,
+	type AutomationEvent,
+	adminLinksFor,
+	aiKeyEnv,
+	aiLimitBounds,
+	builtInRoles,
 	type Collection,
 	type Config,
+	coded,
+	conditionMet,
+	defaultAiRoles,
+	detailsOf,
 	type Field,
+	fillRowIds,
+	flagsSlug,
 	type GroupField,
 	type HookInfo,
 	type HookKind,
-	builtInRoles,
 	type HookOperation,
 	type Issues,
+	isEmpty,
+	isPerSite,
+	isShopAdmin,
+	isUnique,
+	listEndpoints,
+	listHooks,
+	localeInfo,
+	localize,
 	type Permissions,
-	type WorkflowStage,
-	type AutomationEvent,
+	publishStage,
+	richTextFiles,
+	rowFields,
+	type SettingKey,
+	shopSecretKeyEnv,
+	shopWebhookSecretEnv,
+	seededBug,
+	siteInfo,
+	slugify,
+	slugSource,
+	textDirection,
 	themeCss,
-	adminLinksFor,
+	validate,
+	validateCustom,
+	type WorkflowStage,
+	withSystemCollections,
 } from '@brace-cms/schema';
+import { labelOf, userRealm } from 'brace-auth';
+import { createAuth, createOAuth, createPasskeys } from 'brace-auth/hono';
+import type { Class, ErrorMapper, Mount, Provider, Token } from 'hinojs';
+import { type Context, Hono, type MiddlewareHandler } from 'hono';
+import { cors } from 'hono/cors';
+import { createMiddleware } from 'hono/factory';
+import { routePath } from 'hono/route';
+import { streamSSE } from 'hono/streaming';
+import * as v from 'valibot';
 import {
+	type AiAnswer,
+	type AiAsk,
 	AiFailed,
+	type AiFetch,
+	aiLimitsKey,
 	altAnswer,
 	altAsk,
 	contentFits,
@@ -73,73 +83,95 @@ import {
 	seoAsk,
 	seoParts,
 	storedLimits,
-	type AiAnswer,
-	type AiAsk,
-	type AiFetch,
-	aiLimitsKey,
 } from './ai.ts';
-import { createAudit, note, type Actor } from './audit.ts';
-import { createAutomations, sealedForWebhooks, type Chain, type Trigger } from './automations.ts';
+import { type Actor, AUDIT, AuditController, createAudit, note } from './audit.ts';
 import { bearer, noteEvent, twoFactorRequiredKey, type User } from './auth.ts';
+import {
+	AUTOMATIONS,
+	AutomationsController,
+	type Chain,
+	createAutomations,
+	sealedForWebhooks,
+	type Trigger,
+} from './automations.ts';
+import { BACKUPS, BackupsController, createBackups } from './backup.ts';
+import { BUILDER, BuilderController, createBuilder } from './builder.ts';
 import { collectionTag, createPurger, entryTag, listTag, purgeSender, tagHeaders } from './cache.ts';
-import { createBackups } from './backup.ts';
-import { createBuilder } from './builder.ts';
-import { assertEnv, checkEnv, configValues, type Env as ProcessEnv } from './env.ts';
-import { createMailer, type SendEmail } from './email.ts';
-import { createVisitorOAuth, type OAuthClient } from './oauth.ts';
-import { createAuth, createOAuth, createPasskeys } from 'brace-auth/hono';
-import { labelOf, userRealm } from 'brace-auth';
-import type { WebAuthn } from './passkeys.ts';
-import { createTokens } from './tokens.ts';
-import { createVisitors, visitorPrefix, visitorRealm, type Visitor } from './visitors.ts';
-import { createForms } from './forms.ts';
-import { createShop } from './shop.ts';
-import { createDownloads } from './downloads.ts';
-import { createShopOrders } from './shop-orders.ts';
-import { createShopPrivacy } from './shop-privacy.ts';
-import { createShopWebhook, type ShopEntries } from './shop-webhook.ts';
+import { commentChange, createComments, newComment } from './comments.ts';
+import {
+	CORE,
+	type CoreHandlers,
+	coreControllers,
+	endpointController,
+	FlagsController,
+	lastController,
+} from './core.ts';
 import {
 	jsonPath,
+	type Row,
+	requestWork,
 	singleId,
-	syncLocalizedFields,
 	syncFieldIndexes,
+	syncLocalizedFields,
 	syncSites,
 	syncUniqueIndexes,
 	transaction,
 	uniqueIndexName,
-	requestWork,
-	type Row,
 	type Work,
 } from './db.ts';
-import { Cancel, createContext, runHook } from './hooks.ts';
-import { searchMatch, syncSearch } from './search.ts';
-import { createKeys, keyPrefix, type ApiKey } from './keys.ts';
-import { createMedia, typeAllowed } from './media.ts';
-import { createPreview, previewPrefix } from './preview.ts';
+import { createDownloads } from './downloads.ts';
+import { createMailer, type SendEmail } from './email.ts';
 import { createEmbeds } from './embeds.ts';
-import { generateOpenApi } from './openapi.ts';
-import { createOutside } from './outside.ts';
-import { forwardedHop, trustedHops } from './proxy.ts';
-import { createRealtime, type ChangeEvent } from './realtime.ts';
-import { createReferences, relationsIn, syncReferences, uploadsIn } from './references.ts';
-import { handleMcp } from './mcp.ts';
-import { createRedirects, hasPaths } from './redirects.ts';
-import { textsOf, translate, TranslationFailed, type Text } from './translate.ts';
-import { createTrash, type TrashRow } from './trash.ts';
-import { createLocks } from './locks.ts';
-import { commentChange, createComments, newComment } from './comments.ts';
-import { createViews } from './views.ts';
-import { checkRenames } from './renames.ts';
-import { inCycle, loadTree, move, pathIn, placeLast, syncOrder, treePath, type TreeRows } from './order.ts';
-import { createReleases } from './releases.ts';
-import { allows, coveredByAll, createRoles } from './roles.ts';
+import { ACCESS, bootHino, handles, routesOf } from './engine.ts';
+import { ENTRIES, ENTRY_GATE, EntriesController, type EntryHandlers } from './entries.ts';
+import { assertEnv, checkEnv, configValues, type Env as ProcessEnv } from './env.ts';
 import { createFlags } from './flags.ts';
 import { createFlagReads, createFlagsAdmin } from './flags-admin.ts';
+import { createForms, FORMS, FormSubmitController, FormsController } from './forms.ts';
+import { Cancel, createContext, runHook } from './hooks.ts';
+import { type ApiKey, createKeys, KEYS, KeysController, keyPrefix } from './keys.ts';
+import { pageOf } from './limits.ts';
+import { createLocks } from './locks.ts';
+import { handleMcp } from './mcp.ts';
+import { createMedia, MEDIA, MediaController, typeAllowed, UploadsController } from './media.ts';
+import { createVisitorOAuth, type OAuthClient, VISITOR_OAUTH, VisitorOAuthController } from './oauth.ts';
+import { generateOpenApi } from './openapi.ts';
+import { inCycle, loadTree, move, pathIn, placeLast, syncOrder, type TreeRows, treePath } from './order.ts';
+import { createOutside } from './outside.ts';
+import type { WebAuthn } from './passkeys.ts';
+import { createPreview, previewPrefix } from './preview.ts';
+import { forwardedHop, trustedHops } from './proxy.ts';
+import { type ChangeEvent, createRealtime } from './realtime.ts';
+import { createRedirects, hasPaths } from './redirects.ts';
+import { createReferences, relationsIn, syncReferences, uploadsIn } from './references.ts';
+import { createReleases, RELEASES, ReleasesController } from './releases.ts';
+import { checkRenames } from './renames.ts';
+import { allows, coveredByAll, createRoles } from './roles.ts';
 import { createScheduler } from './schedules.ts';
+import { searchMatch, syncSearch } from './search.ts';
 import { createSettings } from './settings.ts';
-import { createUsers } from './users.ts';
+import { createShop, SHOP, ShopController } from './shop.ts';
+import { createShopOrders, SHOP_ORDERS, ShopOrdersController } from './shop-orders.ts';
+import { createShopPrivacy } from './shop-privacy.ts';
+import { createShopWebhook, SHOP_WEBHOOK, type ShopEntries, ShopWebhookController } from './shop-webhook.ts';
+import { createTokens, upgradeTables } from './tokens.ts';
+import { approve } from 'brace-i18n';
+import {
+	countedFields,
+	localeStates,
+	type Segment,
+	segmentsOf,
+	type Status as LocaleStatus,
+	statuses,
+	TranslationFailed,
+	translate,
+} from './translate.ts';
+import { createTrash, type TrashRow } from './trash.ts';
+import { createUsers, USERS, UsersController } from './users.ts';
 import { createVersions, type VersionKind } from './versions.ts';
-import { createWebhooks } from './webhooks.ts';
+import { createViews } from './views.ts';
+import { createVisitors, VISITORS, type Visitor, VisitorsController, visitorPrefix, visitorRealm } from './visitors.ts';
+import { createWebhooks, WEBHOOKS, WebhooksController } from './webhooks.ts';
 import { filterSql, moneyPart, parseWhere } from './where.ts';
 
 export type Doc = Record<string, unknown> & { id: string; createdAt: string; updatedAt: string };
@@ -234,7 +266,7 @@ type Env = {
 /** The keys of a document that aren't fields, which `select` can name too. */
 const systemKeys = ['id', 'createdAt', 'updatedAt', 'publishedAt', 'status', 'createdBy', 'stage'];
 
-export function createApp({
+export async function createApp({
 	config,
 	db,
 	uploadsDir,
@@ -289,6 +321,22 @@ export function createApp({
 	/** The brace-cms version the environment page shows. Default: none. */
 	version?: string;
 }) {
+	const controllers: Class[] = [];
+	const provided: Provider[] = [];
+	const mappers: ErrorMapper[] = [];
+	// the routers that are not controllers: Hino mounts them, open, in front of the controllers
+	const mounts: Mount[] = [];
+	/** The handlers of the routes this file defines itself, which core.ts has as controllers. */
+	const core = {} as CoreHandlers;
+	const on = <P extends string>(
+		path: P,
+		handler: (c: Context<Env, P>) => Response | undefined | Promise<Response | undefined>,
+	) => handles<P, Env>(path, handler as (c: Context<Env, P>) => Response | Promise<Response>);
+	/** The routes of a module: what its controllers ask for, and the controllers. */
+	const wire = <T>(token: Token<T>, value: T, with_: Class[]) => {
+		provided.push({ provide: token, useValue: value });
+		controllers.push(...with_);
+	};
 	// before anything is opened: a missing or malformed variable stops the boot, with every problem in one error
 	assertEnv(config, env);
 	/** The config as written, for what writes it back (the builder): without the system collections. */
@@ -635,6 +683,22 @@ export function createApp({
 	);
 	const deleteRow = db.prepare('DELETE FROM entries WHERE collection = ? AND id = ?');
 	const setReview = db.prepare('UPDATE entries SET locale_review = ? WHERE collection = ? AND id = ?');
+	const setLocaleRecord = db.prepare(
+		'UPDATE entries SET locale_changes = ?, locale_review = ? WHERE collection = ? AND id = ?',
+	);
+	// for the list's `translation` filter; the names and codes come from the config
+	db.function('brace_translation', (slug, data, changes, review, code) => {
+		const collection = config.collections.find((other) => other.slug === slug);
+		if (!collection || !loc) return null;
+		const record = {
+			data: String(data),
+			locale_changes: changes as string | null,
+			locale_review: review as string | null,
+		};
+		return (
+			localeStates(record, countedFields(collection), loc.defaultLocale, [String(code)])[String(code)]?.status ?? null
+		);
+	});
 	const undoUpdate = db.prepare(
 		'UPDATE entries SET data = ?, updated_at = ?, published = ?, published_at = ?, stage = ?, locale_changes = ?, revision = ? WHERE collection = ? AND id = ?',
 	);
@@ -1032,6 +1096,53 @@ export function createApp({
 		return issues;
 	};
 
+	/** The value with every text of nothing but white space filled in, for a check that must not refuse it. */
+	const unblanked = (value: unknown): any => {
+		if (typeof value === 'string') return value !== '' && value.trim() === '' ? '-' : value;
+		if (Array.isArray(value)) return value.map(unblanked);
+		if (!isObject(value)) return value;
+		return Object.fromEntries(Object.entries(value).map(([key, each]) => [key, unblanked(each)]));
+	};
+
+	/**
+	 * An issue for every required relation that names an entry that is gone: a forced delete leaves the id behind.
+	 * A save checks every relation (`checkRelations`), but a publish takes the stored data as it is, which may no
+	 * longer fit the fields. A relation the caller may not read is only said to be required, without the id.
+	 */
+	const deletedRelations = (collection: Collection, data: Record<string, unknown>): Issues => {
+		const issues: Issues = {};
+		const visit = (fields: Field[], values: Record<string, unknown>, prefix: string, guarded: boolean) => {
+			for (const field of fields) {
+				if (!conditionMet(field.condition, values)) continue;
+				const value = values[field.name];
+				const hidden = guarded || !!field.access?.read;
+				const perLocale: [string, unknown][] =
+					field.localized && isObject(value)
+						? Object.entries(value).map(([code, each]) => [`${prefix}${field.name}.${code}`, each])
+						: [[prefix + field.name, value]];
+				for (const [path, each] of perLocale) {
+					if (field.type === 'group' && isObject(each)) visit(field.fields, each, `${path}.`, hidden);
+					if ((field.type === 'array' || field.type === 'blocks') && Array.isArray(each)) {
+						each.forEach((row, i) => {
+							if (isObject(row)) visit(rowFields(field, row) ?? [], row, `${path}.${i}.`, hidden);
+						});
+					}
+					if (field.type !== 'relation' || !field.required) continue;
+					for (const id of [each].flat()) {
+						if (typeof id !== 'string' || getRow.get(field.to, id)) continue;
+						(issues[path] ??= []).push(
+							hidden
+								? coded('Required', { code: 'required' })
+								: coded(`No ${field.to} entry with id "${id}"`, { code: 'no_entry', collection: field.to, id }),
+						);
+					}
+				}
+			}
+		};
+		visit(collection.fields, data, '', false);
+		return issues;
+	};
+
 	const rowsByIds = db.prepare('SELECT * FROM entries WHERE collection = ? AND id IN (SELECT value FROM json_each(?))');
 	/**
 	 * What a `depth` request will look up: `rows` by `collection\nid`, null for an id with no entry, `visible`
@@ -1381,12 +1492,15 @@ export function createApp({
 			// a live copy of its own is checked as a save is, and written as checked. The before hooks see the draft
 			// alone: what they work out from it reaches the live copy at the next publish
 			if (ch.live !== undefined) {
-				const live = validate(ch.collection, structuredClone(ch.live), { locales: loc });
+				// a sale is not refused for a text of spaces that was stored before such a text counted as missing:
+				// the write changes the count alone, and leaves the rest as it is stored
+				const checked = structuredClone(ch.live);
+				const live = validate(ch.collection, ch.stock ? unblanked(checked) : checked, { locales: loc });
 				if (!live.ok) {
 					const body = { error: 'invalid', issues: live.issues, collection: ch.collection.slug, id: ch.id };
 					return { ok: false, saved: false, status: 400, body };
 				}
-				ch.live = live.data;
+				if (!ch.stock) ch.live = live.data;
 			}
 			const before = ch.operation === 'delete' ? [] : hooksOf(ch.collection, 'beforeChange');
 			if (!before.length) continue;
@@ -1556,6 +1670,15 @@ export function createApp({
 									body: { error: 'stage', stage: needed, collection: slug, id: ch.id },
 								} satisfies Refusal,
 							};
+						}
+					}
+					// here for every way of publishing: the button, bulk, a schedule, a release and a save that publishes,
+					// which looks up only the relations it was sent. A create sends them all
+					if (publishes(ch) && ch.operation !== 'create') {
+						const issues = deletedRelations(ch.collection, ch.data);
+						if (Object.keys(issues).length) {
+							const body = { error: 'invalid', issues, collection: slug, id: ch.id };
+							throw { refusal: { ok: false, saved: false, status: 400, body } satisfies Refusal };
 						}
 					}
 					// another entry may have taken a slug made for this one, or gone, while the checks ran
@@ -1840,11 +1963,7 @@ export function createApp({
 			? Response.json({ error: 'unauthorized' }, { status: 401 })
 			: Response.json({ error: 'forbidden' }, { status: 403 });
 
-	app.onError((err, c) => {
-		if (err instanceof SyntaxError) return c.json({ error: 'invalid_json' }, 400);
-		console.error(err);
-		return c.json({ error: 'internal' }, 500);
-	});
+	// an error a handler throws is answered by Hino, as `mapError` of engine.ts says: `invalid_json` or `internal`
 
 	// who made a change, for the audit log
 	const actorOf = (p: Principal | undefined): Actor =>
@@ -1952,6 +2071,9 @@ export function createApp({
 	const roleNames = new Set<string>([...builtInRoles, ...Object.keys(config.roles ?? {})]);
 	const outside = createOutside(db, config, (role) => roleNames.has(role));
 	const theme = themeCss(config.admin);
+	// the tables and columns that brace-auth has got since this database was made: tickets, limits, bans, what a
+	// session says about itself. Nothing that is there changes.
+	await upgradeTables(db);
 	const tokens = createTokens(db);
 	const sendLink = (to: string, subject: string, text: string) => mail({ to: [to], subject, text }, 'sign-in');
 	const visitors = createVisitors(db, {
@@ -2065,49 +2187,51 @@ export function createApp({
 		onError: (message, error) => console.error(`brace-cms: ${message}`, error),
 	});
 	const visitorOAuth = createVisitorOAuth(config, { oauth, tokens, visitors });
-	app.route('/api/auth', auth.routes);
-	app.route('/api/auth', oauth.routes);
-	app.route(
-		'/api/auth',
-		createPasskeys(db, {
-			settings: config.auth?.passkeys && {
-				...config.auth.passkeys,
-				rpName: config.auth.passkeys.rpName ?? 'brace-cms',
-			},
-			realm: userRealm,
-			webauthn,
-			personById: (id) => db.prepare('SELECT id, email, role FROM users WHERE id = ?').get(id) as User | undefined,
-			sessionUser: (token) => auth.userForToken(token),
-			startSession: (c, user, via) => auth.signIn(c, user as User, via, true),
-			ticketUser: (ticket) => auth.ticketUser(ticket),
-			finishTicket: (c, ticket, user, via) => auth.finishTicket(c, ticket, user as User, via),
-			confirm: (c, user, password) => auth.confirm(c, user as User, password),
-			revokeTickets: (id) => auth.revokeTickets(id),
-			addressOf: audit.addressOf,
-			onEvent: noteEvent,
-		}).routes,
-	);
+	// Sign-in is brace-auth's: its routers decide access themselves, and answer before the caller is looked for
+	// (`signIn.answers` below), so a session that may only set up two-factor login still reaches them.
+	const userPasskeys = createPasskeys(db, {
+		settings: config.auth?.passkeys && {
+			...config.auth.passkeys,
+			rpName: config.auth.passkeys.rpName ?? 'brace-cms',
+		},
+		realm: userRealm,
+		webauthn,
+		personById: (id) => db.prepare('SELECT id, email, role FROM users WHERE id = ?').get(id) as User | undefined,
+		sessionUser: (token) => auth.userForToken(token),
+		startSession: (c, user, via) => auth.signIn(c, user as User, via, true),
+		ticketUser: (ticket) => auth.ticketUser(ticket),
+		finishTicket: (c, ticket, user, via) => auth.finishTicket(c, ticket, user as User, via),
+		confirm: (c, user, password) => auth.confirm(c, user as User, password),
+		revokeTickets: (id) => auth.revokeTickets(id),
+		addressOf: audit.addressOf,
+		onEvent: noteEvent,
+	});
 	// the passkeys of visitors, before the principal middleware like the admin's
-	app.route(
-		'/api/visitors',
-		createPasskeys(db, {
-			settings: config.visitors?.passkeys && {
-				...config.visitors.passkeys,
-				rpName: config.visitors.passkeys.rpName ?? 'brace-cms',
-			},
-			realm: visitorRealm,
-			webauthn,
-			personById: visitors.personById,
-			sessionUser: visitors.forToken,
-			startSession: visitors.signInDirect,
-			ticketUser: visitors.ticketVisitor,
-			finishTicket: visitors.finishTicket,
-			confirm: visitors.confirm,
-			revokeTickets: visitors.revokeTickets,
-			addressOf: audit.addressOf,
-			onEvent: noteEvent,
-		}).routes,
-	);
+	const visitorPasskeys = createPasskeys(db, {
+		settings: config.visitors?.passkeys && {
+			...config.visitors.passkeys,
+			rpName: config.visitors.passkeys.rpName ?? 'brace-cms',
+		},
+		realm: visitorRealm,
+		webauthn,
+		personById: visitors.personById,
+		sessionUser: visitors.forToken,
+		startSession: visitors.signInDirect,
+		ticketUser: visitors.ticketVisitor,
+		finishTicket: visitors.finishTicket,
+		confirm: visitors.confirm,
+		revokeTickets: visitors.revokeTickets,
+		addressOf: audit.addressOf,
+		onEvent: noteEvent,
+	});
+	const signIn = routesOf([
+		{
+			path: 'api/auth',
+			router: new Hono().route('/', auth.routes).route('/', oauth.routes).route('/', userPasskeys.routes),
+		},
+		{ path: 'api/visitors', router: visitorPasskeys.routes },
+	]);
+	mounts.push(...signIn.mounts);
 
 	const keys = createKeys(
 		db,
@@ -2118,6 +2242,8 @@ export function createApp({
 	app.use(
 		'/api/*',
 		createMiddleware<Env>(async (c, next) => {
+			// a route of the sign-in routers: they find the session themselves, as they did when they were mounted first
+			if (signIn.answers(c)) return next();
 			const token = bearer(c.req.header('authorization'));
 			// the site: ?site= first, then the host the API was reached through, then the first site
 			let site: string | null = null;
@@ -2165,9 +2291,9 @@ export function createApp({
 					if ('refused' in found) return c.json({ error: found.refused }, found.refused === 'no_role' ? 403 : 500);
 					principal = { type: 'user', user: found.user, site };
 				} else if (token) {
-					const user = auth.userForToken(token);
+					const user = await auth.userForToken(token);
 					// required but not set up yet: the session can only set it up, under /api/auth
-					if (user && auth.mustSetUpTwoFactor(user.id)) return c.json({ error: 'two_factor_setup' }, 403);
+					if (user && (await auth.mustSetUpTwoFactor(user.id))) return c.json({ error: 'two_factor_setup' }, 403);
 					if (user) principal = { type: 'user', user, site };
 				}
 			}
@@ -2193,34 +2319,44 @@ export function createApp({
 	});
 	// a release can publish entries of any collection, so it takes publish on all of them
 	const publishers = usersWith((perms) => perms.releases);
+	// anyone the middleware above let through: for routes whose handler decides the rest itself
+	const caller = createMiddleware<Env>(async (c, next) => {
+		// a controller outside /api would get here without one
+		if (!c.get('principal')) return c.json({ error: 'unauthorized' }, 401);
+		await next();
+	});
 	app.use('/api/keys/*', adminsOnly);
-	app.route('/api/keys', keys.routes);
-	app.route('/api/visitors', visitorOAuth);
-	app.route('/api/visitors', visitors.routes);
+	wire(KEYS, keys, [KeysController]);
+	if (visitorOAuth.handlers) {
+		provided.push({ provide: VISITOR_OAUTH, useValue: visitorOAuth });
+		controllers.push(VisitorOAuthController);
+	}
+	if (visitors.enabled) {
+		provided.push({ provide: VISITORS, useValue: visitors });
+		controllers.push(VisitorsController);
+	}
+	const users = createUsers(db, {
+		roles,
+		author: (c) => authorOf((c as unknown as C).get('principal')),
+		userId: (c) => userIdOf((c as unknown as C).get('principal')),
+	});
 	app.use('/api/users/*', adminsOnly);
-	app.route(
-		'/api/users',
-		createUsers(db, {
-			roles,
-			author: (c) => authorOf((c as unknown as C).get('principal')),
-			userId: (c) => userIdOf((c as unknown as C).get('principal')),
-		}).routes,
-	);
+	wire(USERS, users, [UsersController]);
 	app.use('/api/releases/*', publishers);
-	app.route('/api/releases', releases.routes);
-	app.get('/api/:collection/:id/releases', publishers, (c) =>
+	wire(RELEASES, releases, [ReleasesController]);
+	core.getCollectionIdReleases = on('/api/:collection/:id/releases', (c) =>
 		c.json(releases.forEntry(c.req.param('collection'), c.req.param('id'))),
 	);
 	app.use('/api/schedules', publishers);
-	app.get('/api/schedules', (c) => c.json(scheduler.all()));
+	core.getSchedules = on('/api/schedules', (c) => c.json(scheduler.all()));
 	app.use('/api/webhooks/*', adminsOnly);
-	app.route('/api/webhooks', webhooks.routes);
+	wire(WEBHOOKS, webhooks, [WebhooksController]);
 	app.use('/api/audit/*', adminsOnly);
-	app.route('/api/audit', audit.routes);
+	wire(AUDIT, audit, [AuditController]);
 	// the flags as the caller may read them, set below when the config has `flags`
 	let flagsOf: ((p: Principal, locale: string | null) => Promise<Record<string, unknown>>) | undefined;
 	// no cache tags and never stored: it differs by caller and holds the state of the server
-	app.get('/api/configuration/environment', environmentReaders, async (c) => {
+	core.getConfigurationEnvironment = on('/api/configuration/environment', async (c) => {
 		const settings: Record<string, unknown> = {};
 		if (flagsOf) settings.flags = await flagsOf(c.get('principal'), loc?.defaultLocale ?? null);
 		if (config.ai) settings.ai = { limits: aiDefaults() };
@@ -2254,12 +2390,12 @@ export function createApp({
 		};
 	};
 	// the settings page, for admins: site-wide values kept in the database
-	app.get('/api/configuration', adminsOnly, (c) => {
+	core.getConfiguration = on('/api/configuration', (c) => {
 		c.header('cache-control', 'private, no-store');
 		return c.json({ ai: aiSettings() });
 	});
 	// the AI limits for everyone without their own; what is left out (or null) comes from the config again
-	app.put('/api/configuration/ai', adminsOnly, async (c) => {
+	core.putConfigurationAi = on('/api/configuration/ai', async (c) => {
 		if (!config.ai) return c.json({ error: 'not_found' }, 404);
 		const parsed = parseLimits(await c.req.json(), false);
 		if (!parsed.ok) return c.json({ error: 'invalid', issues: parsed.issues }, 400);
@@ -2270,14 +2406,14 @@ export function createApp({
 	});
 	// `/api/configuration/*` holds the settings pages; this one is for roles with `cache`, users only
 	const cachers = usersWith((perms) => perms.cache);
-	app.get('/api/configuration/cache', cachers, (c) =>
+	core.getConfigurationCache = on('/api/configuration/cache', (c) =>
 		c.json({
 			configured: Boolean(config.cache?.purge),
 			provider: config.cache?.purge?.provider ?? null,
 			recent: webhooks.deliveriesOf('cache-purge', 50),
 		}),
 	);
-	app.post('/api/configuration/cache/purge', cachers, async (c) => {
+	core.postConfigurationCachePurge = on('/api/configuration/cache/purge', async (c) => {
 		if (!config.cache?.purge) return c.json({ error: 'cache_not_configured' }, 409);
 		const body = (await c.req.json().catch(() => ({}))) as { collection?: unknown } | null;
 		const wanted = body?.collection;
@@ -2292,13 +2428,13 @@ export function createApp({
 		note(c, { action: 'cache.purge', collection: wanted ?? null, details: { tags } });
 		return c.json({ queued: tags.length }, 202);
 	});
-	app.post('/api/preview/rotate', adminsOnly, (c) => {
+	core.postPreviewRotate = on('/api/preview/rotate', (c) => {
 		preview.rotate();
 		note(c, { action: 'preview.rotate', collection: 'preview' });
 		return c.json({ ok: true });
 	});
 	// the server code of the config, for admins to see what each part may do
-	app.get('/api/modules', adminsOnly, (c) => {
+	core.getModules = on('/api/modules', (c) => {
 		const listed = [null, ...(config.modules ?? [])].map((module) => {
 			const name = module?.name ?? null;
 			return {
@@ -2330,23 +2466,24 @@ export function createApp({
 		return c.json(listed.filter((m) => m.name !== null || m.hooks.length || m.endpoints.length));
 	});
 	if (schemaFile) {
+		const builder = createBuilder({ config: configAsWritten, db, schemaFile });
 		app.use('/api/builder/*', adminsOnly);
-		app.route('/api/builder', createBuilder({ config: configAsWritten, db, schemaFile }).routes);
+		mappers.push(builder.mapError);
+		wire(BUILDER, builder, [BuilderController]);
 	}
 	const forms = createForms(db, {
 		config,
 		mail,
-		emit: (data) => {
+		emit: (data, site) => {
 			webhooks.emit('form.submit', data);
 			const { form, submission } = data as unknown as { form: string; submission: NonNullable<Trigger['submission']> };
-			automations.trigger({ event: 'form.submitted', form, submission, site: null, user: null });
+			automations.trigger({ event: 'form.submitted', form, submission, site, user: null });
 		},
 		addressOf: audit.addressOf,
 		contextFor: (name, site, signal) => contextFor(name, null, null, site, signal),
 		captchaFetch,
 	});
 	// anyone may send a form; the rest of these routes are for those who read submissions
-	app.route('/api/forms', forms.submit);
 	const formReaders = createMiddleware<Env>(async (c, next) => {
 		if (c.req.method === 'POST') return next();
 		const p = c.get('principal');
@@ -2355,7 +2492,7 @@ export function createApp({
 		await next();
 	});
 	app.use('/api/forms/*', formReaders);
-	app.route('/api/forms', forms.routes);
+	wire(FORMS, forms, [FormSubmitController, FormsController]);
 	// the shop's checkout, open to anyone who may read the products; before /api/:collection, as `shop` is reserved
 	if (config.shop) {
 		const products = bySlug.get(config.shop.products)!;
@@ -2383,7 +2520,7 @@ export function createApp({
 			visible: (c, doc) => hideFields(c.get('principal') as Principal, products, doc),
 			stripeFetch,
 		});
-		app.route('/api/shop', shop.routes);
+		wire(SHOP, shop, [ShopController]);
 		const orders = bySlug.get(config.shop.orders)!;
 		// how the shop's webhook and an admin's refund or cancel read and write entries: through `change`, as an
 		// editor's save does
@@ -2451,7 +2588,7 @@ export function createApp({
 				return orderFiles(order, until).map((file) => ({ ...file, url: base + file.url }));
 			},
 		});
-		app.route('/api/shop', webhook.routes);
+		wire(SHOP_WEBHOOK, webhook, [ShopWebhookController]);
 		// an admin's refund and cancel, and a visitor's own orders
 		const shopOrders = createShopOrders(db, {
 			products,
@@ -2488,7 +2625,7 @@ export function createApp({
 			downloads: downloads?.sells ? (order) => orderFiles(order) : undefined,
 			stripeFetch,
 		});
-		app.route('/api/shop', shopOrders.routes);
+		wire(SHOP_ORDERS, shopOrders, [ShopOrdersController]);
 		// a visitor's orders go into their data export, and deleting the account unlinks them; old checkouts lose the buyer
 		visitors.attachShop(
 			createShopPrivacy(db, {
@@ -2509,23 +2646,24 @@ export function createApp({
 		await next();
 	});
 	app.use('/api/automations/*', automationUsers);
-	app.route('/api/automations', automations.routes);
+	wire(AUTOMATIONS, automations, [AutomationsController]);
+	const backups = createBackups(db, config.backups);
 	app.use('/api/backups/*', adminsOnly);
-	app.route('/api/backups', createBackups(db, config.backups).routes);
+	wire(BACKUPS, backups, [BackupsController]);
 
 	// public files are public to read; writing them, and seeing the private ones, takes a role with media, or a
 	// write key for every collection
-	app.use('/api/media/*', async (c, next) => {
+	const mediaUsers = createMiddleware<Env>(async (c, next) => {
 		const p = c.get('principal');
 		const allowed = c.req.method === 'GET' || mayManageMedia(p);
 		if (!allowed || (p.type === 'user' && !roles.mayUseSite(p.user.role, p.site))) return deny(p);
 		await next();
 	});
-	app.route('/api/media', media.routes);
-	app.route('/uploads', media.serve);
+	app.use('/api/media/*', mediaUsers);
+	wire(MEDIA, media, [MediaController, UploadsController]);
 
 	// what a signed-in user finds on opening the admin, from the collections their role reads
-	app.get('/api/dashboard', async (c) => {
+	core.getDashboard = on('/api/dashboard', async (c) => {
 		const p = c.get('principal');
 		if (p.type !== 'user') return deny(p);
 		const { user, site } = p;
@@ -2537,15 +2675,17 @@ export function createApp({
 		};
 		/** The newest entries of the site, among these collections, that also meet `more`. */
 		const newest = async (collections: Collection[], more = '') => {
-			if (!collections.length) return [];
-			const marks = collections.map(() => '?').join(', ');
-			const rows = db
-				.prepare(
-					`SELECT * FROM entries WHERE collection IN (${marks}) AND (site IS NULL OR site = ?) ${more} ORDER BY updated_at DESC LIMIT 10`,
-				)
-				.all(...collections.map((x) => x.slug), site) as unknown as Row[];
+			// the index has the entries of one collection and site in order; asked for several at once, SQLite would
+			// read all of their entries and sort them
+			const newestOf = db.prepare(
+				`SELECT * FROM entries WHERE collection = ? AND site IS ? ${more} ORDER BY updated_at DESC, id DESC LIMIT 10`,
+			);
+			const rows = collections.flatMap(({ slug }) =>
+				(site === null ? [null] : [null, site]).flatMap((of) => newestOf.all(slug, of) as unknown as Row[]),
+			);
+			rows.sort((a, b) => (a.updated_at < b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : 0));
 			return Promise.all(
-				rows.map(async (row) => {
+				rows.slice(0, 10).map(async (row) => {
 					const latest = db
 						.prepare('SELECT author FROM versions WHERE collection = ? AND entry_id = ? ORDER BY id DESC LIMIT 1')
 						.get(row.collection, row.id) as { author: string | null } | undefined;
@@ -2573,6 +2713,8 @@ export function createApp({
 			const row = collection && (getRow.get(item.collection, item.entryId) as Row | undefined);
 			if (!row || (row.site !== null && row.site !== site) || !userMay(user, row.collection, 'publish', row)) continue;
 			scheduled.push({ ...(await titled(row)), action: item.action, at: item.at });
+			// they come in the order of their time, and ten are shown
+			if (scheduled.length === 10) break;
 		}
 		if (roles.of(user.role).releases) {
 			const releasesDue = db
@@ -2589,17 +2731,18 @@ export function createApp({
 			const row = collection && (getRow.get(task.collection, task.entry_id) as Row | undefined);
 			if (!row || (row.site !== null && row.site !== site) || !userMay(user, row.collection, 'read', row)) continue;
 			tasks.push({ ...(await titled(row)), task: task.body, from: task.author_email, at: task.created_at });
+			if (tasks.length === 10) break;
 		}
 		return c.json({
 			recent: await newest(readable),
 			review,
 			scheduled: scheduled.slice(0, 10),
-			tasks: tasks.slice(0, 10),
+			tasks,
 		});
 	});
 
 	// the sites, for the admin's switcher and for sites that want to know their languages
-	app.get('/api/sites', (c) =>
+	core.getSites = on('/api/sites', (c) =>
 		c.json(
 			(sites?.sites ?? []).map((s) => ({
 				name: s.name,
@@ -2624,11 +2767,11 @@ export function createApp({
 		return listed;
 	};
 
-	app.get('/api/openapi.json', async (c) =>
+	core.getOpenapi = on('/api/openapi.json', async (c) =>
 		c.json(generateOpenApi(config, await readableCollections(c.get('principal')))),
 	);
 
-	app.get('/api/collections', async (c) => {
+	core.getCollections = on('/api/collections', async (c) => {
 		const listed = await readableCollections(c.get('principal'));
 		// functions stay on the server; the admin only needs to know there is a preview, and asks
 		// /access what the rules allow
@@ -2638,7 +2781,7 @@ export function createApp({
 	});
 
 	// the languages of the content, for the admin and for sites that build a language switcher
-	app.get('/api/locales', (c) =>
+	core.getLocales = on('/api/locales', (c) =>
 		c.json({
 			defaultLocale: loc?.defaultLocale ?? null,
 			// the languages of the site asked for
@@ -2659,7 +2802,7 @@ export function createApp({
 		const flagsAdmin = createFlagsAdmin({ config, db, reads: flagReads, now });
 		flagsOf = (p, locale) => flags.document(p, locale);
 		settingOf = flags.setting;
-		app.get('/api/flags', async (c) => {
+		core.getFlags = on('/api/flags', async (c) => {
 			const p = c.get('principal');
 			const asked = c.req.query('locale');
 			// the site was checked on arrival; the locale must be one of the site's, as for entries
@@ -2679,19 +2822,19 @@ export function createApp({
 			} else c.header('cache-control', 'private, no-cache');
 			return c.json(document);
 		});
-		// the admin's view of the flags and their export, for users who may read the flags collection
-		const flagReaders = usersWith(() => true);
+		// the admin's view of the flags and their export, for users who may read the flags collection: the
+		// controller lets any user in (`signedIn`), and `flagsFor` refuses one who may not read it
 		const flagsFor = async (p: Principal) => {
 			if (!(await canRead(p, flagsCollection))) return null;
 			return flags.document(p, loc?.defaultLocale ?? null);
 		};
-		app.get('/api/configuration/flags', flagReaders, async (c) => {
+		core.getConfigurationFlags = on('/api/configuration/flags', async (c) => {
 			const effective = await flagsFor(c.get('principal'));
 			if (!effective) return deny(c.get('principal'));
 			c.header('cache-control', 'private, no-store');
 			return c.json(flagsAdmin.list(effective));
 		});
-		app.get('/api/configuration/flags/export', flagReaders, async (c) => {
+		core.getConfigurationFlagsExport = on('/api/configuration/flags/export', async (c) => {
 			const effective = await flagsFor(c.get('principal'));
 			if (!effective) return deny(c.get('principal'));
 			const out = flagsAdmin.exported(effective);
@@ -2704,7 +2847,7 @@ export function createApp({
 	}
 
 	// open to all, as the site needs them to answer old addresses
-	app.get('/api/redirects', async (c) => {
+	core.getRedirects = on('/api/redirects', async (c) => {
 		const p = c.get('principal');
 		const locale = c.req.query('locale') ?? null;
 		const readable = new Set((await readableCollections(p)).map((collection) => collection.slug));
@@ -2712,13 +2855,13 @@ export function createApp({
 			for (const [name, value] of Object.entries(tagHeaders(new Set(['redirects'])))) c.header(name, value);
 		return c.json(redirects.list(p.site, locale, readable));
 	});
-	app.post('/api/redirects', publishers, async (c) => {
+	core.postRedirects = on('/api/redirects', async (c) => {
 		const p = c.get('principal');
 		const result = redirects.add(await c.req.json().catch(() => null), p.site, p.type === 'user' ? p.user.email : null);
 		if (!('issues' in result)) purgeLater(() => ['redirects']);
 		return 'issues' in result ? c.json({ error: 'invalid', issues: result.issues }, 400) : c.json(result.redirect, 201);
 	});
-	app.delete('/api/redirects/:id', publishers, (c) => {
+	core.deleteRedirectsId = on('/api/redirects/:id', (c) => {
 		if (!redirects.remove(c.req.param('id'), c.get('principal').site)) return c.json({ error: 'not_found' }, 404);
 		purgeLater(() => ['redirects']);
 		return c.json({ ok: true });
@@ -2743,7 +2886,7 @@ export function createApp({
 		trash.purge();
 		await next();
 	});
-	app.get('/api/trash', signedIn, async (c) => {
+	core.getTrash = on('/api/trash', async (c) => {
 		const p = c.get('principal');
 		const entries = [];
 		for (const row of trash.all()) {
@@ -2762,10 +2905,13 @@ export function createApp({
 		}
 		return c.json(entries);
 	});
-	app.post('/api/trash/:collection/:id/restore', signedIn, async (c) => {
+	core.postTrashCollectionIdRestore = on('/api/trash/:collection/:id/restore', async (c) => {
 		const { collection: slug, id } = c.req.param();
 		const found = await trashed(c, trash.find(slug, id));
 		if (!found) return c.json({ error: 'not_found' }, 404);
+		// it creates the entry again, so the create rules apply as well
+		const denied = may(c, 'create') ?? (await rule(c, 'create', { data: fieldsOf(toDoc(found.row, 'draft')) }));
+		if (denied) return denied;
 		try {
 			atomically(() => trash.restore(slug, id));
 		} catch (e) {
@@ -2793,7 +2939,7 @@ export function createApp({
 		return c.json({ ok: true });
 	});
 	// for good: only an admin
-	app.delete('/api/trash/:collection/:id', adminsOnly, async (c) => {
+	core.deleteTrashCollectionId = on('/api/trash/:collection/:id', async (c) => {
 		const { collection: slug, id } = c.req.param();
 		const found = await trashed(c, trash.find(slug, id));
 		if (!found) return c.json({ error: 'not_found' }, 404);
@@ -2801,7 +2947,7 @@ export function createApp({
 		note(c, { action: 'trash.delete', collection: slug, entryId: id, details: siteField(found.row), always: true });
 		return c.json({ ok: true });
 	});
-	app.delete('/api/trash', adminsOnly, async (c) => {
+	core.deleteTrash = on('/api/trash', async (c) => {
 		let total = 0;
 		for (const row of trash.all()) {
 			if (!(await trashed(c, row))) continue;
@@ -2820,12 +2966,12 @@ export function createApp({
 			? p.user
 			: undefined;
 	};
-	app.get('/api/views', signedIn, async (c) => {
+	core.getViews = on('/api/views', async (c) => {
 		const slug = c.req.query('collection') ?? '';
 		const user = await viewer(c, slug);
 		return user ? c.json(views.list(slug, user.id)) : c.json({ error: 'not_found' }, 404);
 	});
-	app.post('/api/views', signedIn, async (c) => {
+	core.postViews = on('/api/views', async (c) => {
 		const body = await c.req.json().catch(() => null);
 		const input = isObject(body) ? body : {};
 		const slug = String(input.collection ?? '');
@@ -2836,7 +2982,7 @@ export function createApp({
 		const result = views.add(input, slug, shared ? null : user.id);
 		return 'issues' in result ? c.json({ error: 'invalid', issues: result.issues }, 400) : c.json(result.view, 201);
 	});
-	app.delete('/api/views/:id', signedIn, (c) => {
+	core.deleteViewsId = on('/api/views/:id', (c) => {
 		const p = c.get('principal');
 		const view = views.find(c.req.param('id'));
 		// someone else's own view isn't there; a shared one takes an admin
@@ -2847,7 +2993,7 @@ export function createApp({
 		return c.json({ ok: true });
 	});
 
-	app.all('/api/mcp', async (c) => {
+	core.allMcp = on('/api/mcp', async (c) => {
 		// a page of another site must not reach it through someone's browser
 		const origin = c.req.header('origin');
 		if (origin && origin !== new URL(c.req.url).origin && !config.cors?.origins.includes(origin))
@@ -2966,27 +3112,51 @@ export function createApp({
 	api.use('/:collection/*', withCollection);
 
 	// an entry of another site doesn't exist for this one, in any route that names it
+	// The part of the path after the collection's name, which is the id in a route that names an entry. Read
+	// from the path and not as the parameter `id`, since it also runs in front of routes such as
+	// /:collection/publish, and in front of every route of the controller, under each one's own parameter names.
+	const afterCollection = (c: C): string | undefined => {
+		const at = routePath(c).split('/').indexOf(':collection');
+		const part = at < 0 ? undefined : c.req.path.split('/')[at + 1];
+		if (!part) return undefined;
+		try {
+			return decodeURIComponent(part);
+		} catch {
+			return part;
+		}
+	};
 	const inThisSite = createMiddleware<Env>(async (c, next) => {
 		const collection = c.get('collection');
 		const p = c.get('principal');
+		const id = afterCollection(c);
 		if (
 			!collection.single &&
 			p.type === 'preview' &&
-			!isPreviewFor(p, collection, c.req.param('id')) &&
+			!isPreviewFor(p, collection, id) &&
 			(c.get('view') === 'draft' || !(await canRead(p, collection)))
 		) {
 			return deny(p);
 		}
-		const row = perSite(collection)
-			? (getRow.get(collection.slug, c.req.param('id') ?? '') as Row | undefined)
-			: undefined;
+		const row = perSite(collection) ? (getRow.get(collection.slug, id ?? '') as Row | undefined) : undefined;
 		if (row && row.site !== p.site) return c.json({ error: 'not_found' }, 404);
 		await next();
 	});
 	api.use('/:collection/:id', inThisSite);
 	api.use('/:collection/:id/*', inThisSite);
+	/** The two above as one, for the controller of these routes: the second only where the path goes on. */
+	const entryGate = createMiddleware<Env>(async (c, next) => {
+		let found = false;
+		const refused = await withCollection(c, async () => {
+			found = true;
+		});
+		if (!found) return refused ?? c.res;
+		if (afterCollection(c) === undefined) return next();
+		return inThisSite(c, next);
+	});
+	/** The handlers of the routes of a collection, which entries.ts has as a controller. */
+	const entries = {} as EntryHandlers;
 
-	api.get('/:collection', async (c) => {
+	entries.getEntries = on('/:collection', async (c) => {
 		const collection = c.get('collection');
 		const p = c.get('principal');
 		if (collection.single) return readOne(c, singleIdOf(collection, p.site));
@@ -2994,7 +3164,10 @@ export function createApp({
 		if (p.type === 'preview' && (view === 'draft' || !(await canRead(p, collection)))) return deny(p);
 		const column = view === 'draft' ? 'data' : 'published';
 		const limit = Math.min(Math.max(Number(c.req.query('limit')) || 20, 1), maxLimit);
-		const page = Math.max(Number(c.req.query('page')) || 1, 1);
+		// the seeded bug: no upper bound, so a huge page makes an OFFSET SQLite refuses
+		const page = seededBug('huge-page-error')
+			? Math.max(Number(c.req.query('page')) || 1, 1)
+			: pageOf(c.req.query('page'));
 		const q = c.req.query('q')?.trim();
 		const after = c.req.query('after');
 		if (after !== undefined && c.req.query('page') !== undefined) {
@@ -3011,6 +3184,18 @@ export function createApp({
 		if (stage && view === 'draft' && collection.workflow) {
 			where.push('coalesce(stage, ?) = ?');
 			whereParams.push(collection.workflow.stages[0].name, stage);
+		}
+		// `translation=bg:missing`: the entries that stand there in that language; drafts only, like the stage
+		const translation = view === 'draft' ? c.req.query('translation') : undefined;
+		if (translation) {
+			const [code, status, ...rest] = translation.split(':');
+			const usable = loc && code !== loc.defaultLocale && siteLocales(p.site).includes(code);
+			if (!usable || rest.length || !statuses.includes(status as LocaleStatus) || !countedFields(collection).length) {
+				const must = `Must be another locale and one of ${statuses.join(', ')}, such as bg:missing`;
+				return c.json({ error: 'invalid', issues: { translation: [must] } }, 400);
+			}
+			where.push('brace_translation(collection, data, locale_changes, locale_review, ?) = ?');
+			whereParams.push(code, status);
 		}
 		const titleField = collection.fields.find((f) => f.name === collection.useAsTitle);
 		if (q && titleField && !titleField.access?.read) {
@@ -3094,6 +3279,8 @@ export function createApp({
 		// after a cursor: the entries that sort after the one it names, by the sort and then the id
 		let rowsWhere = whereSql;
 		const rowsParams = [...whereParams];
+		/** The entries without a value come last in a descending sort, and are read once the others run out. */
+		let emptyAfter = false;
 		if (after !== undefined) {
 			if (ranked)
 				return c.json(
@@ -3123,18 +3310,24 @@ export function createApp({
 					: ` AND (${orderBy} IS NOT NULL OR (${orderBy} IS NULL AND id > ?))`;
 				rowsParams.push(id);
 			} else {
-				rowsWhere += ` AND (${orderBy} ${desc ? '<' : '>'} ? OR (${orderBy} = ? AND id ${desc ? '<' : '>'} ?)${desc ? ` OR ${orderBy} IS NULL` : ''})`;
+				// the first comparison is where the index starts; with only the second, which has an OR, SQLite reads
+				// the list from its front up to the cursor
+				const than = desc ? '<' : '>';
+				rowsWhere += ` AND ${orderBy} ${than}= ? AND (${orderBy} ${than} ? OR id ${than} ?)`;
 				rowsParams.push(value, value, id);
+				emptyAfter = desc;
 			}
 		}
 		// one more than asked for tells whether there is a next page, and the sort value goes into its cursor
-		const rows = db
-			.prepare(
-				`SELECT entries.*, ${ranked ? 'NULL' : orderBy} AS cursor_key FROM ${from} WHERE ${rowsWhere} ORDER BY ${orderBy} ${desc ? 'DESC, id DESC' : 'ASC, id'} LIMIT ? OFFSET ?`,
-			)
-			.all(...rowsParams, limit + 1, after === undefined ? (page - 1) * limit : 0) as unknown as (Row & {
-			cursor_key: string | number | null;
-		})[];
+		const read = (condition: string, params: SQLInputValue[], count: number, offset = 0) =>
+			db
+				.prepare(
+					`SELECT entries.*, ${ranked ? 'NULL' : orderBy} AS cursor_key FROM ${from} WHERE ${condition} ORDER BY ${orderBy} ${desc ? 'DESC, id DESC' : 'ASC, id'} LIMIT ? OFFSET ?`,
+				)
+				.all(...params, count, offset) as unknown as (Row & { cursor_key: string | number | null })[];
+		const rows = read(rowsWhere, rowsParams, limit + 1, after === undefined ? (page - 1) * limit : 0);
+		if (emptyAfter && rows.length <= limit)
+			rows.push(...read(`${whereSql} AND ${orderBy} IS NULL`, whereParams, limit + 1 - rows.length));
 		const more = rows.length > limit ? rows.slice(0, limit) : undefined;
 		const shown = more ?? rows;
 		const last = shown.at(-1);
@@ -3569,10 +3762,14 @@ export function createApp({
 		});
 	};
 
+	/** The localized fields of an entry that the caller may read. */
+	const readableLocalized = (collection: Collection, rights: FieldRights) =>
+		collection.fields.filter((f) => f.localized && rights[f.name]?.read !== false).map((f) => f.name);
+
 	/**
 	 * How complete each other locale of an entry is, per localized field: `missing` when the default
 	 * locale has a value and it doesn't, `outdated` when the default locale changed after it did,
-	 * `review` when a machine translated it and no person has changed it since.
+	 * `review` when a machine translated it and no person has changed or approved it since.
 	 */
 	const translations = async (c: C, id: string) => {
 		const denied = writersOnly(c);
@@ -3581,96 +3778,180 @@ export function createApp({
 		const row = rowOf(c, id);
 		if (!row) return c.json({ error: 'not_found' }, 404);
 		const rights = await fieldRights(c.get('principal'), collection, toDoc(row, 'draft'));
-		const fields = collection.fields.filter((f) => f.localized && rights[f.name]?.read !== false);
+		const fields = readableLocalized(collection, rights);
 		if (!loc || !fields.length) return c.json({});
-		const data = JSON.parse(row.data) as Record<string, unknown>;
-		const changes: Record<string, Record<string, string>> = row.locale_changes ? JSON.parse(row.locale_changes) : {};
-		const review: Record<string, string[]> = row.locale_review ? JSON.parse(row.locale_review) : {};
-		type State = 'ok' | 'missing' | 'outdated' | 'review';
-		const out: Record<string, { status: State; fields: Record<string, State> }> = {};
-		for (const code of siteLocales(c.get('principal').site)) {
-			if (code === loc.defaultLocale) continue;
-			const states: Record<string, State> = {};
-			for (const field of fields) {
-				const base = changes[field.name]?.[loc.defaultLocale];
-				const mine = changes[field.name]?.[code];
-				states[field.name] = isEmpty(inLocale(data, field.name, loc.defaultLocale))
-					? 'ok'
-					: isEmpty(inLocale(data, field.name, code))
-						? 'missing'
-						: base && mine && base > mine
-							? 'outdated'
-							: review[field.name]?.includes(code)
-								? 'review'
-								: 'ok';
-			}
-			const all = Object.values(states);
-			out[code] = {
-				status: (['missing', 'outdated', 'review'] as const).find((s) => all.includes(s)) ?? 'ok',
-				fields: states,
-			};
+		return c.json(localeStates(row, fields, loc.defaultLocale, siteLocales(c.get('principal').site)));
+	};
+
+	/** How many entries of the collection are `missing`, `outdated`, `review` or `ok` in each other locale. */
+	const translationCounts = (c: C) => {
+		const denied = writersOnly(c);
+		if (denied) return denied;
+		const collection = c.get('collection');
+		const fields = countedFields(collection);
+		if (!loc || !fields.length) return c.json({});
+		const { site } = c.get('principal');
+		const codes = siteLocales(site).filter((code) => code !== loc.defaultLocale);
+		const out = Object.fromEntries(codes.map((code) => [code, { missing: 0, outdated: 0, review: 0, ok: 0 }]));
+		const rows = db
+			.prepare('SELECT data, locale_changes, locale_review FROM entries WHERE collection = ? AND site IS ?')
+			.iterate(collection.slug, perSite(collection) ? site : null) as Iterable<Row>;
+		for (const row of rows) {
+			const states = localeStates(row, fields, loc.defaultLocale, codes);
+			for (const code of codes) out[code][states[code].status]++;
 		}
 		return c.json(out);
 	};
 
+	/** The names in a request's `fields`, or an issue unless each is a localized field of the collection. */
+	const localizedNames = (collection: Collection, given: unknown, issues: Issues): string[] | undefined => {
+		if (given === undefined) return undefined;
+		const known = new Set(collection.fields.filter((f) => f.localized).map((f) => f.name));
+		if (Array.isArray(given) && given.length && given.every((name) => known.has(name))) return given;
+		issues.fields = ['Must be localized fields of the collection'];
+		return undefined;
+	};
+
 	/**
 	 * Fills the localized fields that are empty in `to` with a translation of their text in `from`,
-	 * and saves them as an update by the caller.
+	 * and saves them as an update by the caller. With `outdated` also the ones that are out of date, and
+	 * with `fields` exactly those, which replaces the values they have.
 	 */
 	const translateEntry = async (c: C, id: string) => {
 		const collection = c.get('collection');
 		const p = c.get('principal');
 		const row = rowOf(c, id);
 		if (!config.translation || !loc || !row) return c.json({ error: 'not_found' }, 404);
-		// asked before DeepL is, so nobody uses up the quota on an entry they can't change
+		// asked before the provider is, so nobody uses up the quota on an entry they can't change
 		const doc = toDoc(row, 'draft');
 		const denied = may(c, 'update', row) ?? (await rule(c, 'update', { doc, data: fieldsOf(doc) }));
 		if (denied) return denied;
 		const codes = siteLocales(p.site);
 		const body: unknown = await c.req.json();
-		const { from, to } = (isObject(body) ? body : {}) as { from?: unknown; to?: unknown };
+		const { from, to, fields: named, outdated } = (isObject(body) ? body : {}) as Record<string, unknown>;
 		const issues: Issues = {};
 		if (typeof from !== 'string' || !codes.includes(from)) issues.from = ['Must be one of the site’s locales'];
 		if (typeof to !== 'string' || !codes.includes(to) || to === from)
 			issues.to = ['Must be another of the site’s locales'];
+		if (outdated !== undefined && typeof outdated !== 'boolean') issues.outdated = ['Must be true or false'];
+		const only = localizedNames(collection, named, issues);
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
+		const target = to as string;
 
 		const rights = await fieldRights(p, collection, doc);
-		const input: Record<string, Record<string, unknown>> = {};
-		const texts: Text[] = [];
 		const data = JSON.parse(row.data) as Record<string, unknown>;
+		const states = localeStates(row, readableLocalized(collection, rights), loc.defaultLocale, codes)[target]?.fields;
+		const input: Record<string, Record<string, unknown>> = {};
+		const segments: Segment[] = [];
+		const fieldOf = new Map<Segment, string>();
 		for (const field of collection.fields) {
-			if (!field.localized || rights[field.name]?.update === false) continue;
+			if (!field.localized || rights[field.name]?.update === false || rights[field.name]?.read === false) continue;
+			if (only && !only.includes(field.name)) continue;
 			const source = inLocale(data, field.name, from as string);
-			if (isEmpty(source) || !isEmpty(inLocale(data, field.name, to as string))) continue;
-			const holder = { [to as string]: structuredClone(source) };
-			const found = textsOf(field, holder, to as string);
+			if (isEmpty(source)) continue;
+			const replace = only !== undefined || (outdated === true && states?.[field.name] === 'outdated');
+			if (!replace && !isEmpty(inLocale(data, field.name, target))) continue;
+			const holder = { [target]: structuredClone(source) };
+			const found = segmentsOf(field, holder, target);
 			if (!found.length) continue;
 			input[field.name] = holder;
-			texts.push(...found);
+			segments.push(...found);
+			for (const segment of found)
+				for (const piece of [segment, ...(segment.parts ?? [])]) fieldOf.set(piece, field.name);
 		}
-		if (!texts.length) return c.json({ translated: [] });
+		if (!segments.length) return c.json({ translated: [] });
+		let warnings: { source: string; expected: string }[];
 		try {
-			const done = await translate(
-				config.translation,
-				texts.map((t) => t.text),
-				from as string,
-				to as string,
-				translateFetch,
-			);
-			done.forEach((text, i) => texts[i].set(text));
+			const result = await translate(config.translation, segments, from as string, target, translateFetch);
+			warnings = result.warnings.map(({ source, expected }) => ({ source, expected }));
+			// a value is a copy of the source: with an unusable answer somewhere in it, it would be saved as a translation
+			for (const segment of result.failed) delete input[fieldOf.get(segment)!];
+			if (!Object.keys(input).length)
+				throw result.tooLong.length
+					? new TranslationFailed('refused', 'The text is too long to translate')
+					: new TranslationFailed('bad_answer', 'The translator gave no usable translation');
 		} catch (e) {
 			if (!(e instanceof TranslationFailed)) throw e;
+			// the message is for a person; what is underneath is for the operator
+			if (e.cause) console.error('brace-cms: a translation failed:', e.cause);
 			return c.json({ error: 'translation_failed', message: e.message }, 502);
 		}
-		// read again: a person may have written a value while DeepL was working, and theirs stays
+		// read again: a person may have written a value while the provider was working, and theirs stays
 		const existing = findDoc(collection.slug, id, 'draft');
 		if (!existing) return c.json({ error: 'not_found' }, 404);
-		const fields = Object.keys(input).filter((name) => isEmpty(inLocale(existing, name, to as string)));
+		const asItWas = (name: string) =>
+			JSON.stringify(inLocale(existing, name, target) ?? null) === JSON.stringify(inLocale(data, name, target) ?? null);
+		const fields = Object.keys(input).filter(asItWas);
 		if (!fields.length) return c.json({ translated: [] });
 		const values = Object.fromEntries(fields.map((name) => [name, input[name]]));
-		const saved = await update(c, existing, { input: values, machine: { locale: to as string, fields } });
-		return saved.ok ? c.json({ translated: fields }) : saved;
+		const saved = await update(c, existing, { input: values, machine: { locale: target, fields } });
+		return saved.ok ? c.json({ translated: fields, ...(warnings.length ? { warnings } : {}) }) : saved;
+	};
+
+	/**
+	 * A person says that the values of a locale are right as they are: a machine translation is no longer to
+	 * review, and one that was out of date is up to date. The text isn't changed, so it is no new version.
+	 */
+	const approveTranslations = async (c: C, id: string) => {
+		const collection = c.get('collection');
+		const p = c.get('principal');
+		const row = rowOf(c, id);
+		if (!loc || !row || !collection.fields.some((f) => f.localized)) return c.json({ error: 'not_found' }, 404);
+		const doc = toDoc(row, 'draft');
+		const denied = may(c, 'update', row) ?? (await rule(c, 'update', { doc, data: fieldsOf(doc) }));
+		if (denied) return denied;
+		const body: unknown = await c.req.json().catch(() => null);
+		const { locale, fields: named } = (isObject(body) ? body : {}) as Record<string, unknown>;
+		const issues: Issues = {};
+		const codes = siteLocales(p.site);
+		if (typeof locale !== 'string' || !codes.includes(locale) || locale === loc.defaultLocale)
+			issues.locale = ['Must be one of the site’s locales, and not the default one'];
+		const only = localizedNames(collection, named, issues);
+		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
+		const code = locale as string;
+		const rights = await fieldRights(p, collection, doc);
+		const readable = readableLocalized(collection, rights);
+		const ifMatch = c.req.header('if-match');
+
+		let refused: { status: 404 | 409 | 412; body: Record<string, unknown> } | undefined;
+		let approved: string[] = [];
+		atomically(() => {
+			const now = rowOf(c, id);
+			if (!now) refused = { status: 404, body: { error: 'not_found' } };
+			else if (ifMatch && !matches(ifMatch, now))
+				refused = { status: 412, body: { error: 'stale', updatedAt: now.updated_at, revision: now.revision } };
+			// written since the rules above were asked: they, and the person, were about another text
+			else if (now.revision !== row.revision) refused = { status: 409, body: { error: 'conflict' } };
+			if (refused || !now) return;
+			const states = localeStates(now, readable, loc.defaultLocale, [code])[code].fields;
+			approved = readable.filter(
+				(name) =>
+					rights[name]?.update !== false &&
+					(!only || only.includes(name)) &&
+					(states[name] === 'review' || states[name] === 'outdated'),
+			);
+			if (!approved.length) return;
+			const changes: Record<string, Record<string, string>> = now.locale_changes ? JSON.parse(now.locale_changes) : {};
+			const time = new Date().toISOString();
+			for (const name of approved) if (states[name] === 'outdated') changes[name] = { ...changes[name], [code]: time };
+			const review = approve(now.locale_review ? JSON.parse(now.locale_review) : {}, code, approved);
+			setLocaleRecord.run(
+				JSON.stringify(changes),
+				Object.keys(review).length ? JSON.stringify(review) : null,
+				collection.slug,
+				id,
+			);
+		});
+		if (refused) return c.json(refused.body, refused.status);
+		if (approved.length)
+			note(c, {
+				action: 'entry.approve_translation',
+				collection: collection.slug,
+				entryId: id,
+				details: { fields: approved.map((name) => `${name}.${code}`) },
+				always: true,
+			});
+		return c.json({ approved });
 	};
 
 	/** A link to the entry's page on the site, with a token that lets the site read drafts of that entry for an hour. */
@@ -3828,19 +4109,19 @@ export function createApp({
 		await next();
 	});
 
-	api.patch('/:collection', (c) => {
+	entries.patchEntries = on('/:collection', (c) => {
 		const collection = c.get('collection');
 		if (!collection.single) return c.json({ error: 'not_found' }, 404);
 		const id = singleIdOf(collection, c.get('principal').site);
 		const existing = findDoc(collection.slug, id, 'draft');
 		return existing ? update(c, existing) : create(c, id);
 	});
-	api.post('/:collection/publish', (c) =>
+	entries.postEntriesPublish = on('/:collection/publish', (c) =>
 		c.get('collection').single
 			? setLive(c, singleIdOf(c.get('collection'), c.get('principal').site), true)
 			: c.json({ error: 'not_found' }, 404),
 	);
-	api.post('/:collection/unpublish', (c) =>
+	entries.postEntriesUnpublish = on('/:collection/unpublish', (c) =>
 		c.get('collection').single
 			? setLive(c, singleIdOf(c.get('collection'), c.get('principal').site), false)
 			: c.json({ error: 'not_found' }, 404),
@@ -3942,8 +4223,11 @@ export function createApp({
 			create: doc ? false : await can('create', { data: {} }),
 			update,
 			delete: doc && !collection.single ? await can('delete', { doc }) : false,
-			// whether this entry can be machine translated
-			translate: update && !!config.translation && collection.fields.some((f) => f.localized),
+			// whether this entry can be machine translated; without one, whether entries of the collection may be
+			translate:
+				(doc ? update : writer && !may(c, 'update')) &&
+				!!config.translation &&
+				collection.fields.some((f) => f.localized),
 			publish: doc ? await can('publish', { doc }) : false,
 			fields: Object.fromEntries(
 				collection.fields.map((f) => [f.name, rights[f.name] ?? { read: true, update: true }]),
@@ -4162,39 +4446,48 @@ export function createApp({
 		}
 		return c.json({ alt });
 	};
-	app.post('/api/media/:id/ai/alt', (c) => describeImage(c, c.req.param('id')));
+	core.postMediaIdAiAlt = on('/api/media/:id/ai/alt', (c) => describeImage(c, c.req.param('id')));
 
 	const single = (handler: (c: C, id: string) => Response | Promise<Response>) => (c: C) =>
 		c.get('collection').single
 			? handler(c, singleIdOf(c.get('collection'), c.get('principal').site))
 			: c.json({ error: 'not_found' }, 404);
-	api.post('/:collection/translate', single(translateEntry));
-	api.post('/:collection/:id/translate', notSingle, (c) => translateEntry(c, c.req.param('id')));
+	entries.postEntriesTranslate = on('/:collection/translate', single(translateEntry));
+	entries.postEntryTranslate = on('/:collection/:id/translate', (c) => translateEntry(c, c.req.param('id')));
 	// for a new entry, or a singleton
-	api.post('/:collection/ai/seo', (c) =>
+	entries.postEntriesAiSeo = on('/:collection/ai/seo', (c) =>
 		suggestSeo(c, c.get('collection').single ? singleIdOf(c.get('collection'), c.get('principal').site) : null),
 	);
-	api.post('/:collection/:id/ai/seo', notSingle, (c) => suggestSeo(c, c.req.param('id')));
+	entries.postEntryAiSeo = on('/:collection/:id/ai/seo', (c) => suggestSeo(c, c.req.param('id')));
 	// a new entry, or a singleton's empty fields
-	api.post('/:collection/ai/draft', (c) =>
+	entries.postEntriesAiDraft = on('/:collection/ai/draft', (c) =>
 		draftEntry(c, c.get('collection').single ? singleIdOf(c.get('collection'), c.get('principal').site) : null),
 	);
-	api.post('/:collection/preview', single(previewLink));
-	api.post('/:collection/:id/preview', notSingle, (c) => previewLink(c, c.req.param('id')));
-	api.get('/:collection/schedule', single(listSchedules));
-	api.post('/:collection/schedule', single(addSchedule));
-	api.delete('/:collection/schedule/:schedule', single(removeSchedule));
-	api.get('/:collection/:id/schedule', notSingle, (c) => listSchedules(c, c.req.param('id')));
-	api.post('/:collection/:id/schedule', notSingle, (c) => addSchedule(c, c.req.param('id')));
-	api.delete('/:collection/:id/schedule/:schedule', notSingle, (c) => removeSchedule(c, c.req.param('id')));
-	api.get('/:collection/translations', single(translations));
-	api.get('/:collection/:id/translations', notSingle, (c) => translations(c, c.req.param('id')));
-	api.get('/:collection/:id/references', notSingle, (c) => usedIn(c, c.req.param('id')));
+	entries.postEntriesPreview = on('/:collection/preview', single(previewLink));
+	entries.postEntryPreview = on('/:collection/:id/preview', (c) => previewLink(c, c.req.param('id')));
+	entries.getEntriesSchedule = on('/:collection/schedule', single(listSchedules));
+	entries.postEntriesSchedule = on('/:collection/schedule', single(addSchedule));
+	entries.deleteEntriesScheduleSchedule = on('/:collection/schedule/:schedule', single(removeSchedule));
+	entries.getEntrySchedule = on('/:collection/:id/schedule', (c) => listSchedules(c, c.req.param('id')));
+	entries.postEntrySchedule = on('/:collection/:id/schedule', (c) => addSchedule(c, c.req.param('id')));
+	entries.deleteEntryScheduleSchedule = on('/:collection/:id/schedule/:schedule', (c) =>
+		removeSchedule(c, c.req.param('id')),
+	);
+	// a singleton's languages, or the counts of a collection
+	entries.getEntriesTranslations = on('/:collection/translations', (c) =>
+		c.get('collection').single
+			? translations(c, singleIdOf(c.get('collection'), c.get('principal').site))
+			: translationCounts(c),
+	);
+	entries.postEntriesTranslations = on('/:collection/translations', single(approveTranslations));
+	entries.postEntryTranslations = on('/:collection/:id/translations', (c) => approveTranslations(c, c.req.param('id')));
+	entries.getEntryTranslations = on('/:collection/:id/translations', (c) => translations(c, c.req.param('id')));
+	entries.getEntryReferences = on('/:collection/:id/references', (c) => usedIn(c, c.req.param('id')));
 	/**
 	 * Up to 20 values a tags field already has in drafts, the most used first, to pick from.
 	 * Registered before the entry routes.
 	 */
-	api.get('/:collection/tags/:field', async (c) => {
+	entries.getEntriesTagsField = on('/:collection/tags/:field', async (c) => {
 		const denied = writersOnly(c);
 		if (denied) return denied;
 		const collection = c.get('collection');
@@ -4216,33 +4509,40 @@ export function createApp({
 		return c.json(rows.map((row) => row.tag));
 	});
 
-	api.get('/:collection/events', (c) => {
+	entries.getEntriesEvents = on('/:collection/events', (c) => {
 		const collection = c.get('collection');
 		return events(c, collection.single ? singleIdOf(collection, c.get('principal').site) : null);
 	});
-	api.get('/:collection/:id/events', notSingle, (c) => events(c, c.req.param('id')));
-	api.get('/:collection/versions', single(listVersions));
-	api.get('/:collection/versions/:version', single(readVersion));
-	api.post('/:collection/versions/:version/restore', single(restore));
-	api.get('/:collection/:id/versions', notSingle, (c) => listVersions(c, c.req.param('id')));
-	api.get('/:collection/:id/versions/:version', notSingle, (c) => readVersion(c, c.req.param('id')));
-	api.post('/:collection/:id/versions/:version/restore', notSingle, (c) => restore(c, c.req.param('id')));
+	entries.getEntryEvents = on('/:collection/:id/events', (c) => events(c, c.req.param('id')));
+	entries.getEntriesVersions = on('/:collection/versions', single(listVersions));
+	entries.getEntriesVersionsVersion = on('/:collection/versions/:version', single(readVersion));
+	entries.postEntriesVersionsVersionRestore = on('/:collection/versions/:version/restore', single(restore));
+	entries.getEntryVersions = on('/:collection/:id/versions', (c) => listVersions(c, c.req.param('id')));
+	entries.getEntryVersionsVersion = on('/:collection/:id/versions/:version', (c) => readVersion(c, c.req.param('id')));
+	entries.postEntryVersionsVersionRestore = on('/:collection/:id/versions/:version/restore', (c) =>
+		restore(c, c.req.param('id')),
+	);
 
 	/**
 	 * One action on up to 100 entries. Each goes through the request that does it to one entry, with
 	 * the caller's headers, so access rules, hooks, versions and the audit log apply to each.
 	 */
-	api.post('/:collection/bulk', notSingle, async (c) => {
+	entries.postEntriesBulk = on('/:collection/bulk', async (c) => {
 		const body = await c.req.json().catch(() => null);
-		const { ids, action, stage, data } = (isObject(body) ? body : {}) as Record<string, unknown>;
+		const { ids, action, stage, data, locale, outdated } = (isObject(body) ? body : {}) as Record<string, unknown>;
 		const issues: Issues = {};
 		// ids go into a URL path
 		const usable = (id: unknown) => typeof id === 'string' && /^[\w.:-]{1,200}$/.test(id) && id !== '.' && id !== '..';
 		if (!Array.isArray(ids) || !ids.length || ids.length > maxLimit || !ids.every(usable))
 			issues.ids = [`Must be 1 to ${maxLimit} ids`];
-		const bulkActions = ['publish', 'unpublish', 'trash', 'stage', 'set'];
+		const bulkActions = ['publish', 'unpublish', 'trash', 'stage', 'set', 'translate', 'approve'];
 		if (!bulkActions.includes(action as string)) issues.action = [`Must be one of: ${bulkActions.join(', ')}`];
 		if (action === 'stage' && typeof stage !== 'string') issues.stage = ['Required'];
+		const languages = action === 'translate' || action === 'approve';
+		const others = siteLocales(c.get('principal').site).filter((code) => code !== loc?.defaultLocale);
+		if (languages && !others.includes(locale as string)) issues.locale = [`Must be one of: ${others.join(', ')}`];
+		if (action === 'translate' && outdated !== undefined && typeof outdated !== 'boolean')
+			issues.outdated = ['Must be true or false'];
 		if (action === 'set' && (!isObject(data) || !Object.keys(data).length)) issues.data = ['Must be the fields to set'];
 		if (Object.keys(issues).length) return c.json({ error: 'invalid', issues }, 400);
 
@@ -4263,7 +4563,11 @@ export function createApp({
 								? ['PATCH', '', data]
 								: action === 'stage'
 									? ['POST', '/stage', { stage }]
-									: ['POST', `/${action}`, undefined];
+									: action === 'translate'
+										? ['POST', '/translate', { from: loc!.defaultLocale, to: locale, outdated }]
+										: action === 'approve'
+											? ['POST', '/translations', { locale }]
+											: ['POST', `/${action}`, undefined];
 					const path = new URL(`${url.pathname.replace(/\/bulk$/, '')}/${id}${suffix}${url.search}`, url);
 					// other requests get their turn between entries
 					await new Promise((resolve) => setImmediate(resolve));
@@ -4287,10 +4591,10 @@ export function createApp({
 		return c.json({ results });
 	});
 
-	api.post('/:collection/:id/move', notSingle, (c) => moveEntry(c, c.req.param('id')));
-	api.post('/:collection/stage', single(moveStage));
-	api.post('/:collection/:id/stage', notSingle, (c) => moveStage(c, c.req.param('id')));
-	api.get('/:collection/access', (c) => {
+	entries.postEntryMove = on('/:collection/:id/move', (c) => moveEntry(c, c.req.param('id')));
+	entries.postEntriesStage = on('/:collection/stage', single(moveStage));
+	entries.postEntryStage = on('/:collection/:id/stage', (c) => moveStage(c, c.req.param('id')));
+	entries.getEntriesAccess = on('/:collection/access', (c) => {
 		const collection = c.get('collection');
 		// a singleton's one entry, or a new entry of a collection
 		const id = singleIdOf(collection, c.get('principal').site);
@@ -4324,31 +4628,31 @@ export function createApp({
 			? found
 			: { refused: deny(c.get('principal')) };
 	};
-	api.get('/:collection/:id/lock', (c) => {
+	entries.getEntryLock = on('/:collection/:id/lock', (c) => {
 		const found = locking(c);
 		if (found.refused) return found.refused;
 		return c.json({ lockedBy: locks.holder(found.row.collection, found.row.id) });
 	});
-	api.post('/:collection/:id/lock', (c) => {
+	entries.postEntryLock = on('/:collection/:id/lock', (c) => {
 		const found = locking(c);
 		if (found.refused) return found.refused;
 		const { collection, id } = found.row;
 		const took = locks.take(collection, id, found.user, c.req.query('takeover') === '1');
 		return c.json({ lockedBy: locks.holder(collection, id) }, took ? 200 : 409);
 	});
-	api.delete('/:collection/:id/lock', (c) => {
+	entries.deleteEntryLock = on('/:collection/:id/lock', (c) => {
 		const found = locking(c);
 		if (found.refused) return found.refused;
 		locks.release(found.row.collection, found.row.id, found.user.id);
 		return c.body(null, 204);
 	});
 
-	api.get('/:collection/:id/comments', (c) => {
+	entries.getEntryComments = on('/:collection/:id/comments', (c) => {
 		const found = commenting(c);
 		if (found.refused) return found.refused;
 		return c.json({ comments: comments.list(found.row.collection, found.row.id), people: peopleFor(c, found.row) });
 	});
-	api.post('/:collection/:id/comments', async (c) => {
+	entries.postEntryComments = on('/:collection/:id/comments', async (c) => {
 		const found = commenting(c);
 		if (found.refused) return found.refused;
 		const parsed = v.safeParse(newComment, await c.req.json());
@@ -4364,7 +4668,7 @@ export function createApp({
 		});
 		return c.json(comment, 201);
 	});
-	api.patch('/:collection/:id/comments/:comment', async (c) => {
+	entries.patchEntryCommentsComment = on('/:collection/:id/comments/:comment', async (c) => {
 		const found = commenting(c);
 		if (found.refused) return found.refused;
 		const existing = comments.find(found.row.collection, found.row.id, c.req.param('comment'));
@@ -4392,7 +4696,7 @@ export function createApp({
 		});
 		return c.json(comment);
 	});
-	api.delete('/:collection/:id/comments/:comment', (c) => {
+	entries.deleteEntryCommentsComment = on('/:collection/:id/comments/:comment', (c) => {
 		const found = commenting(c);
 		if (found.refused) return found.refused;
 		const existing = comments.find(found.row.collection, found.row.id, c.req.param('comment'));
@@ -4403,16 +4707,16 @@ export function createApp({
 		return c.body(null, 204);
 	});
 
-	api.get('/:collection/:id/access', notSingle, (c) => accessOf(c, c.req.param('id')));
-	api.get('/:collection/:id', notSingle, (c) => readOne(c, c.req.param('id')));
-	api.post('/:collection', notSingle, (c) => create(c, randomUUID()));
-	api.patch('/:collection/:id', notSingle, (c) => {
+	entries.getEntryAccess = on('/:collection/:id/access', (c) => accessOf(c, c.req.param('id')));
+	entries.getEntry = on('/:collection/:id', (c) => readOne(c, c.req.param('id')));
+	entries.postEntries = on('/:collection', (c) => create(c, randomUUID()));
+	entries.patchEntry = on('/:collection/:id', (c) => {
 		const existing = findDoc(c.get('collection').slug, c.req.param('id'), 'draft');
 		return existing ? update(c, existing) : c.json({ error: 'not_found' }, 404);
 	});
-	api.post('/:collection/:id/publish', notSingle, (c) => setLive(c, c.req.param('id'), true));
-	api.post('/:collection/:id/unpublish', notSingle, (c) => setLive(c, c.req.param('id'), false));
-	api.delete('/:collection/:id', notSingle, async (c) => {
+	entries.postEntryPublish = on('/:collection/:id/publish', (c) => setLive(c, c.req.param('id'), true));
+	entries.postEntryUnpublish = on('/:collection/:id/unpublish', (c) => setLive(c, c.req.param('id'), false));
+	entries.deleteEntry = on('/:collection/:id', async (c) => {
 		const collection = c.get('collection');
 		const row = rowOf(c, c.req.param('id'));
 		if (!row) return c.json({ error: 'not_found' }, 404);
@@ -4442,8 +4746,10 @@ export function createApp({
 		return outcome.ok ? c.body(null, 204) : c.json(outcome.body, outcome.status);
 	});
 
+	/** The endpoints of the config and its modules: a controller each. */
+	const endpointControllers: Class[] = [];
 	for (const { endpoint, module } of listEndpoints(config)) {
-		app.on(endpoint.method, `/api${endpoint.path}`, async (c) => {
+		const run = on(`/api${endpoint.path}`, async (c) => {
 			const p = c.get('principal');
 			const allowed =
 				endpoint.access === 'public' ||
@@ -4460,12 +4766,48 @@ export function createApp({
 			});
 			return out instanceof Response ? out : out === undefined ? c.body(null, 204) : c.json(out);
 		});
+		endpointControllers.push(endpointController(endpoint.method, endpoint.path, run));
 	}
+	// the rules the controllers name in `allow()`
+	provided.push({
+		provide: ACCESS,
+		useValue: new Map<string, MiddlewareHandler<Env>>([
+			['caller', caller],
+			['admins', adminsOnly],
+			['publishers', publishers],
+			['formReaders', formReaders],
+			['automationUsers', automationUsers],
+			['environmentReaders', environmentReaders],
+			['mediaUsers', mediaUsers],
+			['cachers', cachers],
+			['signedIn', signedIn],
+			['notSingle', notSingle],
+		]),
+	});
+	provided.push({ provide: CORE, useValue: core });
+	controllers.push(...coreControllers);
+	if (flagsOf) controllers.push(FlagsController);
+	// in this order: an endpoint is asked after the routes above, and before those of the collections
+	controllers.push(lastController, ...endpointControllers);
+	provided.push({ provide: ENTRIES, useValue: entries }, { provide: ENTRY_GATE, useValue: entryGate });
+	controllers.push(EntriesController);
+	// Hino registers the controllers here: behind the middleware above. It also answers an unknown path and a
+	// thrown error, in the shape the API has.
+	const hino = await bootHino(app, controllers, provided, mappers, mounts);
+	// The controller above has the routes of the collections. What is mounted here is only the two checks in
+	// front of them, for a path under a collection that has no route: they answer before it is found missing.
 	app.route('/api', api);
 	// last, as the actions are requests to the routes above
 	automations.start();
-	app.notFound((c) => c.json({ error: 'not_found' }, 404));
 	// what `close()` stops before the database is closed: the timers that would touch it
 	const onClose = [webhooks.stop, scheduler.stop, ...flagStops];
-	return Object.assign(app, { close: () => onClose.forEach((stop) => stop()) });
+	return Object.assign(app, {
+		/** The routers Hino mounted that are not controllers, each open: the sign-in routes. */
+		mounts: () => hino.mounts(),
+		/** The timers stop at once, so the database may be closed after the call; Hino's own closing can be awaited. */
+		close: (): Promise<void> => {
+			for (const stop of onClose) stop();
+			return hino.close();
+		},
+	});
 }

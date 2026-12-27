@@ -156,6 +156,8 @@ if (values.version) {
 }
 const command = positionals[0] ?? 'start';
 const dbPath = resolve(values.db || fromEnv('CMS_DB') || 'data/cms.db');
+/** For import and seed: a dry run must not create the database, so without one it works on an empty one in memory. */
+const openForImport = () => open(values['dry-run'] && !existsSync(dbPath) ? ':memory:' : dbPath);
 
 if (command === 'backup' && positionals.length <= 2) {
 	// openDb would create a new, empty database
@@ -396,7 +398,12 @@ if (command === 'rename') {
 		console.log(`${r.collection}: ${r.from} → ${r.to} (${r.entries} entries, ${r.versions} versions)`);
 	if (!values.yes) {
 		const prompt = createInterface({ input: process.stdin, output: process.stdout });
-		const answer = await prompt.question('Move these values? A backup first is a good idea. [y/N] ');
+		// stdin that ends leaves the question unanswered for good
+		const closed = new Promise<string>((done) => prompt.once('close', () => done('')));
+		const answer = await Promise.race([
+			prompt.question('Move these values? A backup first is a good idea. [y/N] '),
+			closed,
+		]);
 		prompt.close();
 		if (!/^y(es)?$/i.test(answer.trim())) fail('nothing was moved');
 	}
@@ -435,7 +442,7 @@ if (command === 'import' && values.from !== undefined) {
 	let result;
 	try {
 		const uploadsDir = join(dirname(dbPath), 'uploads');
-		result = await importWordpress(open(dbPath), config, read(positionals[1]), JSON.parse(read(values.map)), {
+		result = await importWordpress(openForImport(), config, read(positionals[1]), JSON.parse(read(values.map)), {
 			uploadsDir,
 			storage: createStorage(config.media?.storage, uploadsDir),
 			dryRun,
@@ -459,7 +466,7 @@ if (command === 'import' || command === 'seed') {
 	} catch (e) {
 		fail(`could not read ${file}: ${(e as Error).message}`);
 	}
-	const db = open(dbPath);
+	const db = openForImport();
 	if (command === 'seed' && !isEmptyDatabase(db)) {
 		console.log(`${dbPath} already has content, so it is not seeded.`);
 		process.exit(0);

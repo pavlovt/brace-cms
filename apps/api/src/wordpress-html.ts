@@ -33,7 +33,7 @@ const named: Record<string, string> = {
 
 export const decodeEntities = (text: string) =>
 	text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, name: string) => {
-		if (name[0] !== '#') return named[name] ?? whole;
+		if (name[0] !== '#') return Object.hasOwn(named, name) ? named[name] : whole;
 		const code = name[1] === 'x' || name[1] === 'X' ? parseInt(name.slice(2), 16) : Number(name.slice(1));
 		return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
 	});
@@ -198,7 +198,7 @@ export function htmlToRichText(html: string, isEmbed: (link: string) => boolean)
 				out.push(...block(node));
 			} else {
 				let next = marks;
-				const mark = markTags[tag];
+				const mark = Object.hasOwn(markTags, tag) ? markTags[tag] : undefined;
 				if (mark && !marks.some((m) => m.type === mark)) next = [...marks, { type: mark }];
 				if (tag === 'a' && attrs.href) {
 					if (isSafeHref(attrs.href))

@@ -2,9 +2,11 @@
 // out. A paid Checkout Session then makes the order, once: one transaction writes the order, takes the stock from the
 // products and claims the checkout; one whose payment takes days makes its checkout `processing` until then. A refunded
 // charge raises the order's `refunded`. See docs/guide/shop.md, "Webhook".
+import { allow, handles, chain } from './engine.ts';
+import { Controller, createToken, inject, UseGuards, Post } from 'hinojs';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { Hono, type Context } from 'hono';
+import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { formatMoney, type Collection, type ShopConfig } from '@brace-cms/schema';
 import { note } from './audit.ts';
@@ -714,11 +716,9 @@ export function createShopWebhook(
 	};
 
 	let warnedMode = false;
-	const routes = new Hono();
-	routes.post(
-		'/stripe',
+	const postStripe = chain(
 		bodyLimit({ maxSize: webhookLimits.bodyBytes, onError: (c) => c.json({ error: 'too_large' }, 413) }),
-		async (c: Context) => {
+		handles('/stripe', async (c: Context) => {
 			// the bytes as Stripe signed them, read once; nothing of them is looked at before the signature checks out
 			const raw = new Uint8Array(await c.req.arrayBuffer());
 			if (!verifySignature(raw, c.req.header('stripe-signature'), webhookSecret(), now()))
@@ -773,8 +773,23 @@ export function createShopWebhook(
 				actor: 'Stripe',
 			});
 			return c.json({ received: true });
-		},
+		}),
 	);
 
-	return { routes };
+	const handlers = { postStripe };
+
+	return { handlers };
+}
+
+export const SHOP_WEBHOOK = createToken<ReturnType<typeof createShopWebhook>>('shop_webhook');
+
+@Controller('api/shop')
+@UseGuards(allow('caller'))
+export class ShopWebhookController {
+	private handlers = inject(SHOP_WEBHOOK).handlers;
+
+	@Post('stripe')
+	postStripe(_: unknown, c: Context) {
+		return this.handlers.postStripe(c);
+	}
 }

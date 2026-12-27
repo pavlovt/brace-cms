@@ -1,4 +1,4 @@
-import { isHttpError, redirect } from '@sveltejs/kit';
+import { error, isHttpError, redirect } from '@sveltejs/kit';
 import { sequence, type Handle } from '@sveltejs/kit/hooks';
 import { deLocalizeUrl, getTextDirection, localizeHref } from '#lib/paraglide/runtime.js';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
@@ -77,7 +77,12 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 				const chosen = event.cookies.get(siteCookie);
 				event.locals.site =
 					event.locals.sites.find((s) => s.name === chosen)?.name ?? event.locals.sites[0]?.name ?? null;
-			} else if (event.locals.token) event.cookies.delete(sessionCookie, { path: '/' });
+			} else if (me.status === 401) {
+				if (event.locals.token) event.cookies.delete(sessionCookie, { path: '/' });
+			} else if (me.status === 429 || me.status >= 500) {
+				// the API could not answer, which says nothing about the session
+				error(me.status, `API error ${me.status}`);
+			}
 		}
 		if (!event.locals.user && !isPublic(path)) {
 			const status = await api<{ setupRequired: boolean }>('/api/auth/status');
@@ -88,7 +93,7 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 			redirect(303, localizeHref('/account'));
 		}
 	} catch (e) {
-		// api() throws a 503 when the API is down; the layout shows it instead of the page
+		// the API is down or failed; the layout shows that instead of the page
 		if (!isHttpError(e)) throw e;
 		event.locals.apiError = e.body.message;
 	}

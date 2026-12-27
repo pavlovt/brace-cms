@@ -16,7 +16,7 @@ export type ShutdownOptions = {
  */
 export function shutdownOn(
 	server: Server,
-	cms: { close: () => void },
+	cms: { close: () => void | Promise<void> },
 	{ graceMs = 10_000, signals = ['SIGINT', 'SIGTERM'], exit = (code) => process.exit(code) }: ShutdownOptions = {},
 ) {
 	let stopping: Promise<void> | undefined;
@@ -32,10 +32,10 @@ export function shutdownOn(
 			});
 			// keep-alive connections that wait for a next request would hold it up
 			server.closeIdleConnections();
-		}).then(() => {
+		}).then(async () => {
 			let code = 0;
 			try {
-				cms.close();
+				await cms.close();
 			} catch (e) {
 				console.error(`brace-cms: ${(e as Error).message}`);
 				code = 1;

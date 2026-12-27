@@ -10,7 +10,7 @@ import { openDb } from './db.ts';
 
 const config = defineConfig({ collections: [] });
 const dirs: string[] = [];
-const apps: ReturnType<typeof createApp>[] = [];
+const apps: Awaited<ReturnType<typeof createApp>>[] = [];
 afterEach(() => {
 	for (const one of apps.splice(0)) one.close();
 });
@@ -25,7 +25,7 @@ async function start() {
 	dirs.push(dir);
 	const db = openDb(':memory:');
 	const clock = { now: Date.UTC(2026, 11, 19, 12, 30) };
-	const app = createApp({ config, db, uploadsDir: dir, now: () => clock.now });
+	const app = await createApp({ config, db, uploadsDir: dir, now: () => clock.now });
 	apps.push(app);
 	const send = async (method: string, path: string, body?: unknown, as = '') => {
 		const res = await app.request(path, {
@@ -153,6 +153,9 @@ describe('a private file', () => {
 		expect(served.status).toBe(200);
 		expect(served.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
 		expect(served.headers.get('x-robots-tag')).toBeNull();
+		// both sizes and no fit is a cover copy, which a moved focal point changes
+		expect((await open(`${plain}?w=10&h=10`)).headers.get('cache-control')).toBe('public, max-age=86400');
+		expect((await open(`${plain}?w=10`)).headers.get('cache-control')).toContain('immutable');
 
 		expect((await send('PATCH', `/api/media/${file.id}`, { private: true }, readKey)).status).toBe(403);
 		expect((await send('PATCH', `/api/media/${file.id}`, { private: 'yes' }, admin)).status).toBe(400);

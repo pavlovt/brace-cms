@@ -1,0 +1,8 @@
+{
+	// the load generator of Hino is written for stricter options, and imports its files as `.js`
+	"extends": "../../tsconfig.json",
+	"include": ["."],
+	// it is copied into each variant, where its imports are
+	"exclude": ["variant-entry.ts"],
+	"compilerOptions": { "noUncheckedIndexedAccess": false }
+}

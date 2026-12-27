@@ -12,13 +12,13 @@ const admin = { email: 'admin@example.com', password: 'correct horse' };
 
 let dir: string;
 let db: DatabaseSync;
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let token: string;
 
 const send = (method: string, path: string, auth = token) =>
 	app.request(path, { method, headers: auth ? { authorization: `Bearer ${auth}` } : {} });
 const start = async (backups?: Config['backups']) => {
-	app = createApp({ config: defineConfig({ collections, backups }), db });
+	app = await createApp({ config: defineConfig({ collections, backups }), db });
 	token = '';
 	token = (
 		(await (
@@ -52,7 +52,8 @@ afterEach(() => {
 });
 
 describe('making a backup', () => {
-	it('copies the database without holding up the server', async () => {
+	// writing 160 MB and copying it can take longer than the default 5 s on a busy disk; what counts is `gap` below
+	it('copies the database without holding up the server', { timeout: 60_000 }, async () => {
 		await start();
 		// enough data that copying it takes a while
 		db.exec('CREATE TABLE filler (b BLOB)');

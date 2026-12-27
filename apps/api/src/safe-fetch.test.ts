@@ -307,7 +307,7 @@ describe('callers of safeFetch', () => {
 	const collections: Config['collections'] = [{ slug: 'posts', fields: [{ name: 'title', type: 'text' }] }];
 
 	const adminOf = async (config: Config) => {
-		const app = createApp({ config: defineConfig(config), db: openDb(':memory:') });
+		const app = await createApp({ config: defineConfig(config), db: openDb(':memory:') });
 		const { token } = (await (
 			await app.request('/api/auth/setup', {
 				method: 'POST',

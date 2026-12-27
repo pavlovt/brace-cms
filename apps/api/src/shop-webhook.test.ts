@@ -42,7 +42,7 @@ const withEmail = (shopOver: Record<string, unknown> = {}) =>
 type Doc = Record<string, any>;
 type Checkout = { id: string; session: string; total: number };
 
-const apps: ReturnType<typeof createApp>[] = [];
+const apps: Awaited<ReturnType<typeof createApp>>[] = [];
 afterEach(() => {
 	for (const one of apps.splice(0)) one.close();
 	vi.restoreAllMocks();
@@ -71,7 +71,7 @@ async function start(
 	};
 	const db = openDb(':memory:');
 	const mails: Message[] = [];
-	const app = createApp({
+	const app = await createApp({
 		config,
 		db,
 		env,
@@ -312,7 +312,7 @@ describe('the signature', () => {
 	});
 
 	it('does not exist without a shop in the config', async () => {
-		const app = createApp({ config: defineConfig({ collections: [products] }), db: openDb(':memory:') });
+		const app = await createApp({ config: defineConfig({ collections: [products] }), db: openDb(':memory:') });
 		apps.push(app);
 		const raw = JSON.stringify(eventOf('checkout.session.completed', {}));
 		const t = Math.floor(Date.now() / 1000);
@@ -432,6 +432,19 @@ describe('checkout.session.completed', () => {
 			currency: 'EUR',
 			event: event.id,
 		});
+	});
+
+	it('takes the stock of a product that holds a text of spaces from before it counted as missing', async () => {
+		const { checkout, product, deliver, orders, copies, db } = await start();
+		const mug = await product({ title: 'Mug', price: eur(1999), stock: 5 });
+		const co = await checkout([{ product: mug, quantity: 2 }]);
+		db.prepare(
+			"UPDATE entries SET data = json_set(data, '$.title', '  '), published = json_set(published, '$.title', '  ') WHERE id = ?",
+		).run(mug);
+		expect((await deliver(paid(co))).status).toBe(200);
+		expect(orders()).toHaveLength(1);
+		expect(copies(mug).live).toMatchObject({ stock: 3, title: '  ' });
+		expect(copies(mug).draft).toMatchObject({ stock: 3 });
 	});
 
 	it('makes one order however often and however at once the event comes', async () => {

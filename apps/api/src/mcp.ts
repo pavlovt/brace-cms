@@ -255,6 +255,13 @@ function requestFor(
 			if (isObject(args.where)) {
 				for (const [field, filter] of Object.entries(args.where)) {
 					for (const [operator, value] of Object.entries(isObject(filter) ? filter : { eq: filter })) {
+						// the API splits a list on commas, so such a value would be searched for as two
+						if (
+							(operator === 'in' || operator === 'nin') &&
+							Array.isArray(value) &&
+							value.some((v) => String(v).includes(','))
+						)
+							return `where.${field}.${operator}: a value in a list can't contain a comma`;
 						query.append(`where[${field}][${operator}]`, Array.isArray(value) ? value.join(',') : String(value));
 					}
 				}

@@ -48,6 +48,20 @@ test.describe('API keys', () => {
 		await site.dispose();
 	});
 
+	test('a key that is refused keeps the access that was picked', async ({ page }) => {
+		await page.goto('/keys');
+		await page.getByLabel('Access').click();
+		await page.getByRole('option', { name: 'Read and write' }).click();
+		await page.getByRole('checkbox', { name: 'Authors' }).check();
+		const answered = page.waitForResponse((r) => r.url().includes('?/create'));
+		// no name
+		await page.getByRole('button', { name: 'Create key' }).click();
+		await answered;
+		await expect(page.getByLabel('Name')).toHaveAttribute('aria-invalid', 'true');
+		await expect(page.getByRole('checkbox', { name: 'Authors' })).toBeChecked();
+		await expect(page.getByLabel('Access')).toContainText('Read and write');
+	});
+
 	test('a key is revoked after asking, and stops working', async ({ page, api }) => {
 		const name = unique('Old site');
 		const { key } = await api('POST', '/api/keys', { name, access: 'read' });

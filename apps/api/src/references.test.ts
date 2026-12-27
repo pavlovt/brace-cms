@@ -65,7 +65,7 @@ const config = defineConfig({
 	],
 });
 
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let token: string;
 
 const send = (method: string, path: string, body?: unknown, as: string = token) =>
@@ -85,7 +85,7 @@ const usedIn = async (id: string, as?: string) =>
 describe('reverse relations', () => {
 	let ana: string;
 	beforeEach(async () => {
-		app = createApp({ config, db: openDb(':memory:') });
+		app = await createApp({ config, db: openDb(':memory:') });
 		const first = await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' }, '');
 		token = ((await first.json()) as { token: string }).token;
 		ana = await make('authors', { name: 'Ana' });

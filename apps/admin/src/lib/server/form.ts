@@ -2,17 +2,16 @@ import { rowFields, type Collection, type Field } from '@brace-cms/schema';
 
 /**
  * Reads the entry the edit form submits as JSON in its `doc` field. Only the collection's
- * fields are kept, and an empty optional value becomes null, so saving clears it.
+ * fields are kept, and an empty optional value becomes null, so saving clears it. Null when
+ * there is no entry to read, which must not be saved: every field would be cleared.
  */
-export function formToDoc(collection: Collection, form: FormData): Record<string, unknown> {
-	let input: Record<string, unknown> = {};
+export function formToDoc(collection: Collection, form: FormData): Record<string, unknown> | null {
 	try {
-		const parsed = JSON.parse(String(form.get('doc') ?? '{}'));
-		if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) input = parsed;
+		const parsed: unknown = JSON.parse(String(form.get('doc')));
+		return isObject(parsed) ? cleanDoc(collection, parsed) : null;
 	} catch {
-		// a broken submission saves nothing new; the API then reports the required fields
+		return null;
 	}
-	return cleanDoc(collection, input);
 }
 
 /** Keeps only the collection's fields, at every depth, with empty optional values as null. */

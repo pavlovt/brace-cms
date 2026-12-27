@@ -18,7 +18,7 @@ const config = defineConfig({
 	],
 });
 
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let token: string;
 const send = async (method: string, path: string, body?: unknown, auth = token) => {
 	const res = await app.request(path, {
@@ -32,7 +32,7 @@ const make = async (title: string) => (await send('POST', '/api/posts', { title 
 const bulk = (body: object, auth?: string) => send('POST', '/api/posts/bulk', body, auth);
 
 beforeEach(async () => {
-	app = createApp({ config, db: openDb(':memory:') });
+	app = await createApp({ config, db: openDb(':memory:') });
 	token = '';
 	token = (await send('POST', '/api/auth/setup', { email: 'admin@example.com', password: 'correct horse' }, '')).body
 		.token;

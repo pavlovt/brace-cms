@@ -43,7 +43,7 @@ const answer = (challenge: string, extra: Record<string, unknown>) => ({
 async function setup() {
 	const fake = fakeWebAuthn();
 	const db = openDb(':memory:');
-	const app = createApp({ config, db, webauthn: fake.webauthn });
+	const app = await createApp({ config, db, webauthn: fake.webauthn });
 	const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
 		app.request(path, {
 			method: 'POST',
@@ -181,7 +181,7 @@ describe('passkeys', () => {
 		db.exec('PRAGMA foreign_keys = ON');
 		db.prepare('DELETE FROM users').run();
 		expect(db.prepare('SELECT count(*) AS n FROM passkeys').get()).toEqual({ n: 0 });
-		const off = createApp({ config: defineConfig({ collections: [] }), db: openDb(':memory:') });
+		const off = await createApp({ config: defineConfig({ collections: [] }), db: openDb(':memory:') });
 		expect((await off.request('/api/auth/passkey/options', { method: 'POST', body: '{}' })).status).toBe(404);
 		expect(((await (await app.request('/api/auth/status')).json()) as { passkeys?: boolean }).passkeys).toBe(true);
 	});

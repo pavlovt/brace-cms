@@ -71,7 +71,7 @@ describe('search index', () => {
 	});
 });
 
-let app: ReturnType<typeof createApp>;
+let app: Awaited<ReturnType<typeof createApp>>;
 let token: string;
 const admin = { email: 'admin@example.com', password: 'correct horse' };
 
@@ -82,7 +82,7 @@ const send = (method: string, path: string, body?: unknown) =>
 		body: body === undefined ? undefined : JSON.stringify(body),
 	});
 const start = async (config: Config, db: DatabaseSync = openDb(':memory:')) => {
-	app = createApp({ config, db });
+	app = await createApp({ config, db });
 	token = '';
 	const first = await send('POST', '/api/auth/setup', admin);
 	const res = first.ok ? first : await send('POST', '/api/auth/login', admin);

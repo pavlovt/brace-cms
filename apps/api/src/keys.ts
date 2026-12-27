@@ -1,9 +1,11 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { Hono } from 'hono';
+import { Controller, createToken, Delete, Get, inject, Post, UseGuards } from 'hinojs';
+import type { Context } from 'hono';
 import * as v from 'valibot';
 import { note } from './audit.ts';
 import { hashToken } from './auth.ts';
+import { allow } from './engine.ts';
 
 export type ApiKey = {
 	id: string;
@@ -74,12 +76,9 @@ export function createKeys(db: DatabaseSync, collectionSlugs: string[]) {
 		return { id, name, access, collections, environment };
 	};
 
-	/** Managing keys; the caller only mounts these for logged-in users. */
-	const routes = new Hono();
+	const list = (c: Context) => c.json((listRows.all() as unknown as KeyRow[]).map(toKey));
 
-	routes.get('/', (c) => c.json((listRows.all() as unknown as KeyRow[]).map(toKey)));
-
-	routes.post('/', async (c) => {
+	const create = async (c: Context) => {
 		const parsed = v.safeParse(newKey, await c.req.json());
 		if (!parsed.success) return c.json({ error: 'invalid', issues: v.flatten(parsed.issues).nested }, 400);
 		const { name, access, collections } = parsed.output;
@@ -113,14 +112,37 @@ export function createKeys(db: DatabaseSync, collectionSlugs: string[]) {
 		});
 		// the only time the key itself is returned
 		return c.json({ ...toKey(row), key: secret }, 201);
-	});
+	};
 
-	routes.delete('/:id', (c) => {
+	const revoke = (c: Context<object, '/:id'>) => {
 		const key = (listRows.all() as unknown as KeyRow[]).find((row) => row.id === c.req.param('id'));
 		note(c, { action: 'key.revoke', collection: 'keys', entryId: c.req.param('id'), details: { name: key?.name } });
 		const { changes } = deleteRow.run(c.req.param('id'));
 		return changes ? c.body(null, 204) : c.json({ error: 'not_found' }, 404);
-	});
+	};
 
-	return { routes, keyForToken };
+	return { keyForToken, handlers: { list, create, revoke } };
+}
+
+export const KEYS = createToken<ReturnType<typeof createKeys>>('keys');
+
+@Controller('api/keys')
+@UseGuards(allow('admins'))
+export class KeysController {
+	private keys = inject(KEYS).handlers;
+
+	@Get()
+	list(_: unknown, c: Context) {
+		return this.keys.list(c);
+	}
+
+	@Post()
+	create(_: unknown, c: Context) {
+		return this.keys.create(c);
+	}
+
+	@Delete(':id')
+	revoke(_: unknown, c: Context) {
+		return this.keys.revoke(c);
+	}
 }

@@ -27,7 +27,7 @@ const config = defineConfig({
 async function setup(options: { config?: typeof config } = {}) {
 	const sent: Message[] = [];
 	const db = openDb(':memory:');
-	const app = createApp({
+	const app = await createApp({
 		config: options.config ?? config,
 		db,
 		sendEmail: async (_smtp, message) => void sent.push(message),
@@ -56,7 +56,7 @@ async function setup(options: { config?: typeof config } = {}) {
 	/** A verified visitor, signed in. */
 	const member = async (email = 'v@example.test') => {
 		const { token } = await signUp(email);
-		await post('/api/visitors/verify/confirm', { token });
+		await post('/api/visitors/verify/confirm', { token, password: 'visitor-pass-1' });
 		const login = (await (await post('/api/visitors/login', { email, password: 'visitor-pass-1' })).json()) as {
 			token: string;
 		};
@@ -114,11 +114,51 @@ describe('visitor accounts', () => {
 		expect((await post('/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' })).status).toBe(
 			403,
 		);
-		expect((await post('/api/visitors/verify/confirm', { token })).status).toBe(200);
-		expect((await post('/api/visitors/verify/confirm', { token })).status).toBe(404);
+		const confirm = { token, password: 'visitor-pass-1' };
+		expect((await post('/api/visitors/verify/confirm', confirm)).status).toBe(200);
+		expect((await post('/api/visitors/verify/confirm', confirm)).status).toBe(404);
 		expect((await post('/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' })).status).toBe(
 			200,
 		);
+	});
+
+	it('confirms an email only with the password of the sign-up, which a wrong try does not use up', async () => {
+		const { signUp, post } = await setup();
+		const { token } = await signUp();
+		const confirm = async (password?: string) =>
+			(await post('/api/visitors/verify/confirm', { token, password })).status;
+		expect(await confirm()).toBe(400);
+		expect(await confirm('wrong-password')).toBe(401);
+		expect((await post('/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' })).status).toBe(
+			403,
+		);
+		expect(await confirm('visitor-pass-1')).toBe(200);
+		expect((await post('/api/visitors/verify/confirm', { token: 'nope', password: 'visitor-pass-1' })).status).toBe(
+			404,
+		);
+	});
+
+	it('leaves an account that someone else made for an address unusable, until its owner resets it', async () => {
+		const { post, signUp, lastToken } = await setup();
+		// signed up by a stranger, with their own password; the owner gets the link
+		const { token } = await signUp('owner@example.test');
+		expect((await post('/api/visitors/verify/confirm', { token, password: 'a-guess-123' })).status).toBe(401);
+		const login = async (password: string) =>
+			(await post('/api/visitors/login', { email: 'owner@example.test', password })).status;
+		expect(await login('visitor-pass-1')).toBe(403);
+		await post('/api/visitors/password-reset', { email: 'owner@example.test' });
+		const reset = await lastToken();
+		await post('/api/visitors/password-reset/confirm', { token: reset, password: 'owners-own-pass' });
+		expect([await login('visitor-pass-1'), await login('owners-own-pass')]).toEqual([401, 200]);
+	});
+
+	it('limits the guesses at the password of a confirmation', async () => {
+		const { signUp, post } = await setup();
+		const { token } = await signUp();
+		const confirm = async (password: string) =>
+			(await post('/api/visitors/verify/confirm', { token, password })).status;
+		for (let i = 0; i < 5; i++) expect(await confirm('wrong-password')).toBe(401);
+		expect(await confirm('visitor-pass-1')).toBe(429);
 	});
 
 	it('lets a read rule name them, and keeps everyone else out', async () => {
@@ -130,6 +170,19 @@ describe('visitor accounts', () => {
 		expect(((await res.json()) as { docs: unknown[] }).docs).toHaveLength(1);
 		// public collections stay public for them
 		expect((await app.request('/api/posts', { headers: as })).status).toBe(200);
+	});
+
+	it('are searched among all accounts, not only the newest 500', async () => {
+		const { app, db, as } = await setup();
+		const add = db.prepare(
+			`INSERT INTO visitors (id, email, password_hash, profile, created_at) VALUES (?, ?, 'x', '{}', ?)`,
+		);
+		add.run('old', 'first@example.test', '2020-01-01T00:00:00.000Z');
+		for (let i = 0; i < 500; i++) add.run(`v${i}`, `v${i}@example.test`, '2025-01-01T00:00:00.000Z');
+		const found = async (query: string) =>
+			(await (await app.request(`/api/visitors${query}`, { headers: as })).json()) as { email: string }[];
+		expect((await found('?search=FIRST@')).map((v) => v.email)).toEqual(['first@example.test']);
+		expect(await found('')).toHaveLength(500);
 	});
 
 	it('is not a user: no admin routes, no writes, no admin session', async () => {

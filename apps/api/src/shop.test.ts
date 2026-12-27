@@ -27,13 +27,13 @@ const config = defineConfig({
 	},
 });
 
-const apps: ReturnType<typeof createApp>[] = [];
+const apps: Awaited<ReturnType<typeof createApp>>[] = [];
 afterEach(() => {
 	for (const one of apps.splice(0)) one.close();
 });
 
 async function start() {
-	const app = createApp({ config, db: openDb(':memory:'), env });
+	const app = await createApp({ config, db: openDb(':memory:'), env });
 	apps.push(app);
 	const send = async (path: string, as = '', method = 'GET', body?: unknown) => {
 		const res = await app.request(path, {
@@ -76,28 +76,34 @@ const order = (over: Record<string, unknown> = {}) => ({
 });
 
 describe('an app with a shop', () => {
-	it('boots when the Stripe variables are set, and refuses to when they are not', () => {
-		expect(() => createApp({ config, db: openDb(':memory:'), env }).close()).not.toThrow();
-		expect(() => createApp({ config, db: openDb(':memory:'), env: {} })).toThrow(
+	it('boots when the Stripe variables are set, and refuses to when they are not', async () => {
+		await expect(
+			createApp({ config, db: openDb(':memory:'), env }).then((made) => made.close()),
+		).resolves.toBeUndefined();
+		await expect(() => createApp({ config, db: openDb(':memory:'), env: {} })).rejects.toThrow(
 			/STRIPE_SECRET_KEY \(shop\) is required, but not set[\s\S]*STRIPE_WEBHOOK_SECRET \(shop\) is required/,
 		);
-		expect(() => createApp({ config, db: openDb(':memory:'), env: { STRIPE_SECRET_KEY: KEY } })).toThrow(
+		await expect(() => createApp({ config, db: openDb(':memory:'), env: { STRIPE_SECRET_KEY: KEY } })).rejects.toThrow(
 			'STRIPE_WEBHOOK_SECRET (shop)',
 		);
 	});
 
-	it('reads the variables the config names, and needs nothing without a shop', () => {
+	it('reads the variables the config names, and needs nothing without a shop', async () => {
 		const own = defineConfig({
 			collections: config.collections,
 			shop: { ...config.shop!, stripe: { secretKeyEnv: 'MY_KEY', webhookSecretEnv: 'MY_HOOK' } },
 		});
-		expect(() => createApp({ config: own, db: openDb(':memory:'), env })).toThrow('MY_KEY (shop)');
-		expect(() =>
-			createApp({ config: own, db: openDb(':memory:'), env: { MY_KEY: KEY, MY_HOOK: HOOK } }).close(),
-		).not.toThrow();
-		expect(() =>
-			createApp({ config: defineConfig({ collections: config.collections }), db: openDb(':memory:'), env: {} }).close(),
-		).not.toThrow();
+		await expect(() => createApp({ config: own, db: openDb(':memory:'), env })).rejects.toThrow('MY_KEY (shop)');
+		await expect(
+			createApp({ config: own, db: openDb(':memory:'), env: { MY_KEY: KEY, MY_HOOK: HOOK } }).then((made) =>
+				made.close(),
+			),
+		).resolves.toBeUndefined();
+		await expect(
+			createApp({ config: defineConfig({ collections: config.collections }), db: openDb(':memory:'), env: {} }).then(
+				(made) => made.close(),
+			),
+		).resolves.toBeUndefined();
 	});
 
 	it('lists the keys as required secrets in the environment, with no value', async () => {

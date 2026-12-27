@@ -56,7 +56,7 @@ describe('webhooks', () => {
 describe('createApp', () => {
 	it('close() stops the timers, so the database can be closed without errors after it', async () => {
 		const db = openDb(':memory:');
-		const app = createApp({
+		const app = await createApp({
 			config: defineConfig({ collections: [{ slug: 'pages', fields: [{ name: 'title', type: 'text' }] }] }),
 			db,
 		});

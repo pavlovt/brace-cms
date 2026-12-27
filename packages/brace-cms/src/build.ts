@@ -113,6 +113,31 @@ const __braceUrl = __bpu(process.execPath).href;`,
 	};
 }
 
+/**
+ * Lets the build go on without the package that translates with Claude. brace-i18n imports it at the top of a module
+ * that is loaded only then, which esbuild can't resolve when it is not installed. External is no way out: in one file
+ * that import moves to the top of the program, which would not start. So it is asked for when it is first used.
+ */
+export const optionalSdk = {
+	name: 'brace-optional-sdk',
+	setup(b: { onResolve: Function; onLoad: Function; resolve: Function }) {
+		b.onResolve(
+			{ filter: /^@anthropic-ai\/sdk(\/|$)/ },
+			async (args: { path: string; namespace: string; pluginData?: unknown; [key: string]: unknown }) => {
+				if (args.namespace === 'brace-optional') return { path: args.path, external: true };
+				if (args.pluginData === optionalSdk) return;
+				const { path, importer, namespace, resolveDir, kind } = args;
+				const found = await b.resolve(path, { importer, namespace, resolveDir, kind, pluginData: optionalSdk });
+				return found.errors.length ? { path, namespace: 'brace-optional' } : found;
+			},
+		);
+		b.onLoad({ filter: /.*/, namespace: 'brace-optional' }, (args: { path: string }) => ({
+			contents: `module.exports = require(${JSON.stringify(args.path)});`,
+			loader: 'js',
+		}));
+	},
+};
+
 /** Copies Node to `exe` and puts the blob in it. The copy, which is ~100 MB, is removed when that fails. */
 export async function makeExecutable(
 	exe: string,
@@ -178,6 +203,7 @@ run({ config, assets, version: ${JSON.stringify(version)}, loadAdmin: () => impo
 			logLevel: 'warning',
 			...wrapper(binary),
 			plugins: [
+				optionalSdk,
 				{
 					name: 'brace-assets',
 					setup(b: { onResolve: Function; onLoad: Function }) {

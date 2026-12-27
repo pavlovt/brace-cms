@@ -1,5 +1,58 @@
 # brace-cms
 
+## 0.56.4
+
+### Patch Changes
+
+- Required text, textarea and rich text fields refuse a value of nothing but spaces; the sign-in forms stay as typed and say so when the server can't be reached; publish, bulk publish and scheduled publishing refuse an entry whose required relation was deleted; a redirect back to its own path with an added `#…` or `?…` is refused.
+
+## 0.56.3
+
+### Patch Changes
+
+- Machine translation: size limits on the texts sent and on the answers taken (`brace-i18n` 0.3.0).
+
+## 0.56.2
+
+### Patch Changes
+
+- Machine translation: an unusable answer no longer wipes a value or saves the source text as the translation. `brace-i18n` 0.2.0 fixes what its review found.
+
+## 0.56.1
+
+### Patch Changes
+
+- AI assistance with Anthropic works with the newer Claude models (Opus and Sonnet 5.5 and later, Fable 5.1 and later), which refused the request; a refusal or an answer out of shape says so in the error.
+
+## 0.56.0
+
+### Minor Changes
+
+- Reviewing translations: mark a value as reviewed as it is, see each field's status beside the default language's text, and find, translate or approve many entries at once from a list (`?translation=bg:missing`, bulk `translate` and `approve`).
+- Machine translation with Claude, any OpenAI-compatible server or your own function besides DeepL, with a glossary and context. Values that are out of date can be translated again.
+- Rich text is translated a paragraph at a time instead of piece by piece. Requests to the provider go to public addresses only, except your own `openai.baseUrl`.
+
+## 0.55.0
+
+### Minor Changes
+
+- Fixes from a bug hunt over the whole repository (details in the root CHANGELOG). Before upgrading, note: a config with `min` above `max` or `minRows` above `maxRows` is now refused at start; a date that doesn't exist (31 February), a number too large to store and a rich text link to `//host` are refused when an entry is saved; restoring from the trash needs the right to create; emails of automations no longer carry fields with `access.read` rules; a form with a field named `site` also lists `submissionSite`; automatic slugs, and the ids of config automations, differ from before for names in scripts with vowel signs or other marks.
+- Security: automation emails could send fields hidden by `access.read`.
+- **Breaking (security):** `POST /api/visitors/verify/confirm` takes `{ token, password }`, the password chosen at sign-up, so your confirmation page has to ask for it. Without it, someone who signed up with another person's address could sign in once the owner opened the link.
+- Data loss: in the admin, text typed during a refused save, fields after a broken form submit or a bulk change of a number to text, and the first of two pasted images were lost.
+
+## 0.54.0
+
+### Minor Changes
+
+- API: the routes are [Hino](https://github.com/pavlovt/hino) controllers behind guards, on the same Hono app and with the same paths and answers. The `engine` option and `CMS_ENGINE` of 0.53.0, which chose between plain Hono routers and Hino during the move, are gone. `close()` of `createCms` returns a promise. Hino is inside the package until it is on npm.
+
+## 0.53.0
+
+### Minor Changes
+
+- API: `CMS_ENGINE=hino` wires the routes as [Hino](https://github.com/pavlovt/hino) controllers with guards, in place of plain Hono routers. Experimental, for the time of the move to Hino: the default is still `hono`, and both answer the same. `close()` of `createCms` now returns a promise.
+
 ## 0.52.1
 
 ### Patch Changes

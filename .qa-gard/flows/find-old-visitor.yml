@@ -1,0 +1,14 @@
+id: find-old-visitor
+title: Finding an old visitor account
+goal: Support looks up the account of a customer who signed up long ago
+role: admin
+needs:
+  - The visitor account first.customer@example.com, older than 500 others
+steps:
+  - id: visitors
+    do: Open the list of visitors
+  - id: search
+    do: Search by email for "first.customer@example.com"
+checks:
+  - id: found
+    expect: The list shows the account first.customer@example.com

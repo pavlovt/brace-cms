@@ -61,7 +61,7 @@ const base = {
 const withAi = (extra: Partial<AiConfig> = {}) => defineConfig({ ...base, ai: { ...ai, ...extra } });
 
 const password = 'correct horse';
-const apps: ReturnType<typeof createApp>[] = [];
+const apps: Awaited<ReturnType<typeof createApp>>[] = [];
 afterEach(() => {
 	for (const one of apps.splice(0)) one.close();
 });
@@ -83,7 +83,7 @@ async function start(config: Config = withAi(), answer: () => Response | Promise
 	const db = openDb(':memory:');
 	const calls: Call[] = [];
 	const sent: Message[] = [];
-	const app = createApp({
+	const app = await createApp({
 		config,
 		db,
 		env: { AI_KEY: KEY },
@@ -111,7 +111,7 @@ async function start(config: Config = withAi(), answer: () => Response | Promise
 		await send('POST', '/api/visitors/signup', { email: 'v@example.test', password: 'visitor-pass-1', profile: {} });
 		await new Promise((resolve) => setImmediate(resolve));
 		const token = decodeURIComponent(sent.at(-1)?.text.match(/t=([\w%-]+)/)?.[1] ?? '');
-		await send('POST', '/api/visitors/verify/confirm', { token });
+		await send('POST', '/api/visitors/verify/confirm', { token, password: 'visitor-pass-1' });
 		return (await send('POST', '/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' })).body
 			.token as string;
 	};

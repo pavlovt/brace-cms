@@ -11,9 +11,9 @@ const resolveUser: NonNullable<NonNullable<Config['auth']>['resolveUser']> = ({ 
 const collections: Config['collections'] = [{ slug: 'pages', fields: [{ name: 'title', type: 'text' }] }];
 const admin = { email: 'admin@example.com', password: 'correct horse' };
 
-const start = (auth: Config['auth'] = { resolveUser }, trustProxy?: Config['trustProxy']) => {
+const start = async (auth: Config['auth'] = { resolveUser }, trustProxy?: Config['trustProxy']) => {
 	const db = openDb(':memory:');
-	const app = createApp({ config: defineConfig({ collections, auth, trustProxy }), db });
+	const app = await createApp({ config: defineConfig({ collections, auth, trustProxy }), db });
 	const send = (method: string, path: string, headers: Record<string, string> = {}, body?: unknown) =>
 		app.request(path, {
 			method,
@@ -26,7 +26,7 @@ const editor = { 'x-user': 'Eve@Example.com', 'x-role': 'editor' };
 
 describe('outside logins', () => {
 	it('signs in a user the app knows, without storing them', async () => {
-		const { db, send } = start();
+		const { db, send } = await start();
 		const me = await send('GET', '/api/auth/me', editor);
 		expect(await me.json()).toMatchObject({
 			user: { id: 'outside:eve@example.com', email: 'eve@example.com', role: 'editor' },
@@ -41,14 +41,14 @@ describe('outside logins', () => {
 	});
 
 	it('takes the stored role of a user with the same email', async () => {
-		const { send } = start();
+		const { send } = await start();
 		await send('POST', '/api/auth/setup', {}, admin);
 		const me = await send('GET', '/api/auth/me', { 'x-user': admin.email, 'x-role': 'author' });
 		expect(await me.json()).toMatchObject({ user: { role: 'admin' } });
 	});
 
 	it('refuses a user without a role it knows', async () => {
-		const { send } = start();
+		const { send } = await start();
 		for (const headers of [
 			{ 'x-user': 'new@example.com' } as Record<string, string>,
 			{ 'x-user': 'new@example.com', 'x-role': 'boss' },
@@ -59,7 +59,7 @@ describe('outside logins', () => {
 	});
 
 	it('ignores the login on a change sent from another origin, scheme, or Sec-Fetch-Site', async () => {
-		const { send } = start();
+		const { send } = await start();
 		const from = (headers: Record<string, string>) =>
 			send('POST', '/api/pages', { ...editor, host: 'cms.test', ...headers }, { title: 'x' });
 		expect((await from({ origin: 'https://evil.test' })).status).toBe(401);
@@ -88,7 +88,7 @@ describe('outside logins', () => {
 		).toBe(200);
 
 		// With trustProxy: true, x-forwarded-proto and x-forwarded-host determine expected origin
-		const proxied = start({ resolveUser }, true);
+		const proxied = await start({ resolveUser }, true);
 		expect(
 			(
 				await proxied.send(
@@ -123,7 +123,7 @@ describe('outside logins', () => {
 		).toBe(401);
 
 		// With trustProxy: 2, selects the 2nd hop from the right
-		const twoHops = start({ resolveUser }, 2);
+		const twoHops = await start({ resolveUser }, 2);
 		expect(
 			(
 				await twoHops.send(
@@ -143,7 +143,7 @@ describe('outside logins', () => {
 	});
 
 	it('comes after API keys and before sessions', async () => {
-		const { send } = start();
+		const { send } = await start();
 		const { token } = (await (await send('POST', '/api/auth/setup', {}, admin)).json()) as { token: string };
 		const bearer = { authorization: `Bearer ${token}` };
 		const { key } = (await (await send('POST', '/api/keys', bearer, { name: 'k', access: 'read' })).json()) as {
@@ -155,7 +155,7 @@ describe('outside logins', () => {
 	});
 
 	it('answers 500 when the function fails', async () => {
-		const { send } = start({
+		const { send } = await start({
 			resolveUser: () => {
 				throw new Error('no');
 			},
@@ -164,7 +164,7 @@ describe('outside logins', () => {
 	});
 
 	it('can replace password login', async () => {
-		const { send } = start({ resolveUser, passwordLogin: false });
+		const { send } = await start({ resolveUser, passwordLogin: false });
 		expect(await (await send('GET', '/api/auth/status')).json()).toEqual({
 			setupRequired: false,
 			outside: true,

@@ -9,7 +9,7 @@ describe('a slow request', () => {
 	it('names its slowest statement', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const config = defineConfig({ collections: [{ slug: 'posts', fields: [{ name: 'title', type: 'text' }] }] });
-		const app = createApp({ config, db: openDb(':memory:') });
+		const app = await createApp({ config, db: openDb(':memory:') });
 		const setup = await app.request('/api/auth/setup', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },

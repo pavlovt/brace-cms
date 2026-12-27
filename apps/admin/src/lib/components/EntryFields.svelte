@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { conditionMet, slugify, slugSource, type Collection, type Field } from '@brace-cms/schema';
+	import { conditionMet, fieldLabel, slugify, slugSource, textDirection, type Collection, type Field } from '@brace-cms/schema';
 	import AiDraft from '#lib/components/AiDraft.svelte';
 	import FieldInput from '#lib/components/FieldInput.svelte';
 	import { getContext, setContext } from 'svelte';
@@ -8,9 +8,9 @@
 	import { blankValue, inLocale, jsonDrafts } from '#lib/fields.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { languageName as language, statusDot, translationText, wordsOf, type Translations } from '#lib/translations.js';
 
 	type Option = { value: string; label: string };
-	type Status = 'ok' | 'missing' | 'outdated' | 'review';
 
 	/**
 	 * The fields of an entry, edited as one object and submitted as JSON in the `doc` form
@@ -47,8 +47,8 @@
 		locales?: { code: string; dir: 'ltr' | 'rtl' }[];
 		defaultLocale?: string | null;
 		/** How complete each other locale is, as the API reports it. */
-		translations?: Record<string, { status: Status; fields: Record<string, Status> }>;
-		/** Whether the empty values of a locale may be machine translated. */
+		translations?: Translations;
+		/** Whether the values of a locale may be machine translated. */
 		translatable?: boolean;
 		/** The whole entry is read only (no right to change it, or locked by someone else). */
 		disabled?: boolean;
@@ -116,15 +116,12 @@
 
 	const readOnly = (name: string) => disabled || fields[name]?.update === false;
 	const dirOf = (code: string) => locales.find((l) => l.code === code)?.dir ?? 'ltr';
-	const language = (code: string) => {
-		try {
-			return new Intl.DisplayNames(getLocale(), { type: 'language' }).of(code) ?? code;
-		} catch {
-			return code;
-		}
-	};
-	const statusText = (status: Status | undefined) =>
-		status === 'missing' ? m.locale_missing() : status === 'outdated' ? m.locale_outdated() : status === 'review' ? m.locale_review() : m.locale_ok();
+	/** Where a localized field stands in the locale being edited; nothing for the default one. */
+	const statusOf = (name: string) => translations[locale]?.fields[name];
+	/** Whether any field the user may change has one of these statuses in the locale being edited. */
+	const some = (...wanted: string[]) =>
+		!disabled && Object.entries(translations[locale]?.fields ?? {}).some(([name, status]) => wanted.includes(status) && !readOnly(name));
+	const small = 'rounded border px-2 py-0.5 text-xs hover:bg-muted';
 	/** Whether a localized field has an issue in this locale, or JSON in it that is not valid yet. */
 	const hasIssues = (code: string) =>
 		Object.keys(issues).some((path) => inLocale(collection, path, code)) || [...(drafts?.keys() ?? [])].some((path) => inLocale(collection, path, code));
@@ -136,7 +133,22 @@
 	snippet input(field: Collection['fields'][number]) {
 		if field.localized && localized {
 			div lang={locale} dir={dirOf(locale)} class="grid gap-1" {
-				p class="text-xs text-muted-foreground" '{language(locale)}'
+				div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" lang={getLocale()} dir={textDirection(getLocale())} {
+					span '{language(locale)}'
+					if statusOf(field.name) {
+						@const status = statusOf(field.name)
+						span class="inline-flex items-center gap-1" {
+							span class={statusDot} data-status={status} aria-hidden=true
+							'{translationText(status)}'
+						}
+						if (status === 'review' || status === 'outdated') && !readOnly(field.name) {
+							button type=submit formaction="?/approve" name=field value="{locale}:{field.name}" class={small} aria-label="{m.translate_approve()}: {fieldLabel(field)}" '{m.translate_approve()}'
+							if translatable && wordsOf(field, maps[field.name][defaultLocale ?? '']) {
+								button type=submit formaction="?/translate" name=field value="{locale}:{field.name}" class={small} aria-label="{m.translate_again()}: {fieldLabel(field)}" '{m.translate_again()}'
+							}
+						}
+					}
+				}
 				FieldInput(
 					field={field}
 					bind:value={maps[field.name][locale]}
@@ -146,6 +158,12 @@
 					placeholder={slugPlaceholder(field.name)}
 					disabled={readOnly(field.name)}
 				)
+				if defaultLocale && locale !== defaultLocale && wordsOf(field, maps[field.name][defaultLocale]) {
+					details open={statusOf(field.name) !== undefined && statusOf(field.name) !== 'ok'} class="text-sm text-muted-foreground" lang={getLocale()} dir={textDirection(getLocale())} {
+						summary class="cursor-pointer text-xs" '{m.translate_source({ language: language(defaultLocale) })}'
+						p lang={defaultLocale} dir={dirOf(defaultLocale)} class="mt-1 max-h-48 overflow-y-auto border-s-2 ps-3 whitespace-pre-line" '{wordsOf(field, maps[field.name][defaultLocale])}'
+					}
+				}
 			}
 		} else {
 			FieldInput(
@@ -187,11 +205,11 @@
 						span class="text-xs opacity-70" '{m.locale_default()}'
 					} else if translations[l.code] {
 						span(
-							class="size-2 rounded-full data-[status=missing]:bg-destructive data-[status=outdated]:bg-amber-500 data-[status=review]:bg-sky-500 data-[status=ok]:bg-emerald-500"
+							class={statusDot}
 							data-status={translations[l.code].status}
 							aria-hidden=true
 						)
-						span class="sr-only" '{statusText(translations[l.code].status)}'
+						span class="sr-only" '{translationText(translations[l.code].status)}'
 					}
 					if hasIssues(l.code) {
 						span class="font-bold text-destructive" role=img aria-label={m.locale_has_errors()} '!'
@@ -201,10 +219,24 @@
 		}
 	}
 
-	if translatable && translations[locale]?.status === 'missing' {
-		div > button(type=submit formaction="?/translate" name=to value={locale} class="rounded-md border px-3 py-1.5 text-sm hover:bg-muted") '{m.translate_from({ language: language(defaultLocale ?? "") })}'
-	} else if translations[locale]?.status === 'review' {
+	if some('review') {
 		p role=note class="text-sm text-muted-foreground" '{m.translate_review()}'
+	}
+	if some('outdated') {
+		p role=note class="text-sm text-muted-foreground" '{m.translate_outdated_note({ language: language(defaultLocale ?? "") })}'
+	}
+	if some('missing', 'outdated', 'review') {
+		div class="flex flex-wrap gap-2" {
+			if translatable && some('missing') {
+				button(type=submit formaction="?/translate" name=to value={locale} class="rounded-md border px-3 py-1.5 text-sm hover:bg-muted") '{m.translate_from({ language: language(defaultLocale ?? "") })}'
+			}
+			if translatable && some('outdated') {
+				button(type=submit formaction="?/translate" name=outdated value={locale} class="rounded-md border px-3 py-1.5 text-sm hover:bg-muted") '{m.translate_outdated()}'
+			}
+			if some('review', 'outdated') {
+				button(type=submit formaction="?/approve" name=to value={locale} class="rounded-md border px-3 py-1.5 text-sm hover:bg-muted") '{m.translate_approve_all()}'
+			}
+		}
 	}
 
 	key locale {

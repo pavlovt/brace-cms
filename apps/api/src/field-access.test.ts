@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { defineConfig, ordersCollection, productFields } from '@brace-cms/schema';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from './app.ts';
 import { openDb } from './db.ts';
 
@@ -82,7 +82,7 @@ db.prepare = (sql: string) => {
 };
 const uploadsDir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
 afterAll(() => rmSync(uploadsDir, { recursive: true, force: true }));
-const app = createApp({ config, db, uploadsDir });
+const app = await createApp({ config, db, uploadsDir });
 const send = (method: string, path: string, body?: unknown, token?: string) =>
 	app.request(path, {
 		method,
@@ -312,21 +312,29 @@ describe('a field with access.read in a webhook payload', () => {
 			bodies.push(String(init.body));
 			return new Response(null, { status: 200 });
 		}) as unknown as typeof fetch;
-		const hooked = createApp({
+		const mails: string[] = [];
+		const hooked = await createApp({
 			config: defineConfig({
 				...config,
-				automationTargets: { hosts: ['example.com'] },
+				email: { from: 'cms@example.com', smtp: { host: 'mail.example.com' } },
+				automationTargets: { hosts: ['example.com'], emails: ['boss@example.com'] },
 				automations: [
 					{
 						name: 'tell',
 						as: 'editor',
 						on: { event: 'entry.published', collection: 'vault' },
-						do: [{ webhook: { url: 'https://example.com/auto' } }],
+						do: [
+							{ webhook: { url: 'https://example.com/auto' } },
+							{
+								email: { to: 'boss@example.com', subject: '{{entry.secret}}', text: '{{entry.name}} {{entry.secret}}' },
+							},
+						],
 					},
 				],
 			}),
 			db: openDb(':memory:'),
 			webhookFetch,
+			sendEmail: async (_, message) => void mails.push(`${message.subject}\n${message.text}`),
 		});
 		const call = (method: string, path: string, body?: unknown, bearer?: string) =>
 			hooked.request(path, {
@@ -357,6 +365,9 @@ describe('a field with access.read in a webhook payload', () => {
 		expect(bodies.some((b) => b.includes('"automation"'))).toBe(true);
 		expect(bodies.some((b) => b.includes('visible-name'))).toBe(true);
 		for (const body of bodies) expect(body).not.toContain(SECRET);
+		await vi.waitFor(() => expect(mails).toHaveLength(1));
+		expect(mails[0]).toContain('visible-name');
+		expect(mails[0]).not.toContain(SECRET);
 	});
 });
 
@@ -369,8 +380,9 @@ describe('a collection with access.read in a webhook payload', () => {
 			bodies.push(String(init.body));
 			return new Response(null, { status: 200 });
 		}) as unknown as typeof fetch;
+		const mails: string[] = [];
 		const openOrders = ordersCollection({ currency: 'EUR', access: { read: undefined } });
-		const hooked = createApp({
+		const hooked = await createApp({
 			config: defineConfig({
 				...config,
 				collections: [
@@ -390,19 +402,24 @@ describe('a collection with access.read in a webhook payload', () => {
 					successUrl: 'https://shop.example/thanks',
 					cancelUrl: 'https://shop.example/cart',
 				},
-				automationTargets: { hosts: ['example.com'] },
+				email: { from: 'cms@example.com', smtp: { host: 'mail.example.com' } },
+				automationTargets: { hosts: ['example.com'], emails: ['boss@example.com'] },
 				automations: [
 					{
 						name: 'tell',
 						as: 'editor',
 						on: { event: 'entry.published', collection: 'diary' },
-						do: [{ webhook: { url: 'https://example.com/auto' } }],
+						do: [
+							{ webhook: { url: 'https://example.com/auto' } },
+							{ email: { to: 'boss@example.com', subject: 'diary', text: 'title={{entry.title}}' } },
+						],
 					},
 				],
 			}),
 			db: openDb(':memory:'),
 			env: { STRIPE_SECRET_KEY: 'sk_test_zq-field-access', STRIPE_WEBHOOK_SECRET: 'whsec_zq-field-access' },
 			webhookFetch,
+			sendEmail: async (_, message) => void mails.push(message.text),
 		});
 		const call = (method: string, path: string, body?: unknown, bearer?: string) =>
 			hooked.request(path, {
@@ -452,13 +469,14 @@ describe('a collection with access.read in a webhook payload', () => {
 			expect(body).not.toContain(SECRET);
 			expect(body).not.toContain(String(BUDGET));
 		}
+		await vi.waitFor(() => expect(mails).toEqual(['title=']));
 	});
 });
 
 describe('a cache tag', () => {
 	// the Cache-Tag header of a public cached read names the entries in its body, so it must not name a hidden one
 	it('is left out for a relation behind a field rule, and for a collection the reader may not read', async () => {
-		const cached = createApp({
+		const cached = await createApp({
 			config: defineConfig({
 				collections: [
 					{ slug: 'vault', access: { read: 'public' }, fields: [{ name: 'name', type: 'text', required: true }] },
@@ -521,7 +539,7 @@ describe('a field with access.read and the AI model', () => {
 	// POST /api/:collection[/:id]/ai/seo sends what the editor posted to the provider: never a field they may not read
 	it('is not sent to the provider, nor returned, for a caller who fails the rule', async () => {
 		const sent: string[] = [];
-		const aiApp = createApp({
+		const aiApp = await createApp({
 			config: defineConfig({
 				ai: { provider: 'openai-compatible', model: 'm', apiKeyEnv: 'AI_KEY' },
 				collections: [
@@ -601,7 +619,7 @@ describe('a field with access.read in a checkout', () => {
 			{ name: 'title', type: 'text', required: true } as const,
 			...productFields({ currency: 'EUR' }),
 		].map((f) => (f.name === ruled ? { ...f, access: rule } : f));
-		const shopApp = createApp({
+		const shopApp = await createApp({
 			config: defineConfig({
 				collections: [
 					{ slug: 'products', useAsTitle: 'title', access: { read: 'public' }, fields },
@@ -664,7 +682,7 @@ describe("a field with access.read in a visitor's orders", () => {
 			const rule = { read: ({ user }: { user: unknown }) => user !== null };
 			const orders = ordersCollection({ currency: 'EUR' });
 			const sent: string[] = [];
-			const shopApp = createApp({
+			const shopApp = await createApp({
 				config: defineConfig({
 					email: { from: 'shop@example.test', smtp: { host: 'smtp.example.test', port: 587 } },
 					visitors: { links: { verify: 'https://e.test/v?t={token}', reset: 'https://e.test/r?t={token}' } },
@@ -703,6 +721,7 @@ describe("a field with access.read in a visitor's orders", () => {
 			await new Promise((resolve) => setImmediate(resolve));
 			await call('POST', '/api/visitors/verify/confirm', {
 				token: decodeURIComponent(sent.at(-1)?.match(/t=([\w%-]+)/)?.[1] ?? ''),
+				password: 'visitor-pass-1',
 			});
 			const visitor = (
 				await json(await call('POST', '/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' }))
@@ -751,7 +770,7 @@ describe('a flag that is not public', () => {
 	// GET /api/flags reads the feature-flags collection: a flag that isn't public needs the right to read that
 	// collection, from a role or an API key whose collections include it
 	it('reaches nobody who may not read the flags collection', async () => {
-		const flagged = createApp({
+		const flagged = await createApp({
 			config: defineConfig({
 				localization: { locales: ['en', 'bg'] },
 				collections: config.collections,
@@ -859,7 +878,7 @@ describe('a private file in an entry', () => {
 	it('gives a link to signed-in readers only, and never past a field rule', async () => {
 		const dir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
 		const sent: string[] = [];
-		const filesApp = createApp({
+		const filesApp = await createApp({
 			config: defineConfig({
 				email: { from: 'site@example.test', smtp: { host: 'smtp.example.test', port: 587 } },
 				visitors: { links: { verify: 'https://e.test/v?t={token}', reset: 'https://e.test/r?t={token}' } },
@@ -896,6 +915,7 @@ describe('a private file in an entry', () => {
 		await new Promise((resolve) => setImmediate(resolve));
 		await call('POST', '/api/visitors/verify/confirm', {
 			token: decodeURIComponent(sent.at(-1)?.match(/t=([\w%-]+)/)?.[1] ?? ''),
+			password: 'visitor-pass-1',
 		});
 		const visitor = (
 			await json(await call('POST', '/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' }))
@@ -989,7 +1009,7 @@ describe("a product's files to download", () => {
 	it('reach the buyer through their order, and nobody through the products or an order of someone else', async () => {
 		const dir = mkdtempSync(join(tmpdir(), 'brace-cms-'));
 		const sent: string[] = [];
-		const shopApp = createApp({
+		const shopApp = await createApp({
 			config: defineConfig({
 				email: { from: 'shop@example.test', smtp: { host: 'smtp.example.test', port: 587 } },
 				visitors: { links: { verify: 'https://e.test/v?t={token}', reset: 'https://e.test/r?t={token}' } },
@@ -1033,6 +1053,7 @@ describe("a product's files to download", () => {
 			await new Promise((resolve) => setImmediate(resolve));
 			await call('POST', '/api/visitors/verify/confirm', {
 				token: decodeURIComponent(sent.at(-1)?.match(/t=([\w%-]+)/)?.[1] ?? ''),
+				password: 'visitor-pass-1',
 			});
 			const { token } = await json(await call('POST', '/api/visitors/login', { email, password: 'visitor-pass-1' }));
 			return { token: token as string, id: (await json(await call('GET', '/api/visitors/me', undefined, token))).id };
@@ -1124,7 +1145,7 @@ describe("a product's files to download", () => {
 	});
 });
 
-describe('a draft of a public collection, reached through a relation', () => {
+describe('a draft of a public collection, reached through a relation', async () => {
 	// `depth` fills in the entries a relation points to, in the view of the request. A draft is for those who may
 	// read the drafts of that collection, so a caller who can't read them there gets the published copy, or nothing.
 	const DRAFT = 'zq-draft-only-name';
@@ -1151,7 +1172,7 @@ describe('a draft of a public collection, reached through a relation', () => {
 			},
 		],
 	});
-	const draftApp = createApp({ config: drafts, db: openDb(':memory:') });
+	const draftApp = await createApp({ config: drafts, db: openDb(':memory:') });
 	const call = (method: string, path: string, body?: unknown, as?: string) =>
 		draftApp.request(path, {
 			method,
@@ -1260,7 +1281,7 @@ describe('a draft of a public collection, reached through a relation', () => {
 	});
 });
 
-describe('the entries that point to a shared entry, for a role limited to a site', () => {
+describe('the entries that point to a shared entry, for a role limited to a site', async () => {
 	const TITLE = 'zq-site-b-title';
 	const sited = defineConfig({
 		sites: [{ name: 'a' }, { name: 'b' }],
@@ -1277,7 +1298,7 @@ describe('the entries that point to a shared entry, for a role limited to a site
 			},
 		],
 	});
-	const siteApp = createApp({ config: sited, db: openDb(':memory:') });
+	const siteApp = await createApp({ config: sited, db: openDb(':memory:') });
 	const call = (method: string, path: string, body?: unknown, as?: string) =>
 		siteApp.request(path, {
 			method,
@@ -1325,7 +1346,7 @@ describe('the entries that point to a shared entry, for a role limited to a site
 	});
 });
 
-describe('the title of an entry in the trash and in a release', () => {
+describe('the title of an entry in the trash and in a release', async () => {
 	// A title is read from the entry, so it follows the rules of reading it: the read rule of the collection, and the
 	// one of the title field. An editor may delete and publish entries it can't read, and sees them listed by id.
 	const HR = 'zq-hr-secret-name';
@@ -1352,7 +1373,7 @@ describe('the title of an entry in the trash and in a release', () => {
 			},
 		],
 	});
-	const titleApp = createApp({ config: titles, db: openDb(':memory:') });
+	const titleApp = await createApp({ config: titles, db: openDb(':memory:') });
 	const call = (method: string, path: string, body?: unknown, as?: string) =>
 		titleApp.request(path, {
 			method,
@@ -1466,5 +1487,65 @@ describe('the title of an entry in the trash and in a release', () => {
 
 	it('is shown in a release for an editor who may read it', async () => {
 		expect((await itemsOf(editor)).get('pages')?.entry).toMatchObject({ title: OPEN, status: 'draft' });
+	});
+});
+
+describe('a localized field with access.read and its translations', () => {
+	// the statuses, their counts, the list's filter, approving and translating again
+	it('is not told of, counted, approved or sent to the provider for a caller who fails the rule', async () => {
+		const sent: string[] = [];
+		const config = defineConfig({
+			localization: { locales: ['en', 'bg'] },
+			translation: {
+				translate: ({ texts }) => {
+					sent.push(...texts);
+					return texts;
+				},
+			},
+			collections: [
+				{
+					slug: 'pages',
+					fields: [
+						{ name: 'title', type: 'text', localized: true },
+						{ name: 'secret', type: 'text', localized: true, access: { read: ({ user }) => user !== null } },
+					],
+				},
+			],
+		});
+		const app = await createApp({ config, db: openDb(':memory:') });
+		const call = async (token: string, method: string, path: string, body?: unknown) => {
+			const res = await app.request(path, {
+				method,
+				headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+				body: body === undefined ? undefined : JSON.stringify(body),
+			});
+			return { status: res.status, body: (await res.json()) as any };
+		};
+		const account = { email: 'admin@example.com', password: 'password123' };
+		const admin = (await call('', 'POST', '/api/auth/setup', account)).body.token as string;
+		const made = (await call(admin, 'POST', '/api/keys', { name: 'w', access: 'write' })).body;
+		const key = (made.token ?? made.key) as string;
+		const page = { title: { en: 'Hi', bg: 'Здрасти' }, secret: { en: SECRET } };
+		const { id } = (await call(admin, 'POST', '/api/pages?locale=all', page)).body;
+
+		// the secret is missing in Bulgarian, which only a reader who passes the rule is told
+		expect((await call(admin, 'GET', `/api/pages/${id}/translations`)).body.bg.status).toBe('missing');
+		expect((await call(key, 'GET', `/api/pages/${id}/translations`)).body.bg).toEqual({
+			status: 'ok',
+			fields: { title: 'ok' },
+		});
+		const none = { missing: 0, outdated: 0, review: 0, ok: 1 };
+		expect((await call(key, 'GET', '/api/pages/translations')).body).toEqual({ bg: none });
+		expect((await call(key, 'GET', '/api/pages?draft=1&translation=bg:missing')).body.docs).toEqual([]);
+
+		await call(key, 'POST', `/api/pages/${id}/translate`, { from: 'en', to: 'bg' });
+		await call(key, 'POST', `/api/pages/${id}/translate`, { from: 'en', to: 'bg', fields: ['secret'] });
+		expect(sent).toEqual([]);
+
+		await call(admin, 'POST', `/api/pages/${id}/translate`, { from: 'en', to: 'bg' });
+		expect(sent).toEqual([SECRET]);
+		const tried = await call(key, 'POST', `/api/pages/${id}/translations`, { locale: 'bg' });
+		expect(tried.body).toEqual({ approved: [] });
+		expect((await call(admin, 'GET', `/api/pages/${id}/translations`)).body.bg.fields.secret).toBe('review');
 	});
 });

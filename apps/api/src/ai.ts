@@ -35,7 +35,7 @@ export type AiAsk = {
 	user: string;
 	/** The shape of the answer: an object, as a JSON schema with every property required. */
 	schema: { name: string; schema: Record<string, unknown> };
-	/** The most tokens the answer may take. Default: 1024. */
+	/** The most tokens the answer may take, not counting what a Claude model thinks first. Default: 1024. */
 	maxTokens?: number;
 	/** An image sent with `user`, for the model to look at. It leaves the server, so only one the caller may read. */
 	image?: { mimeType: string; bytes: Uint8Array };
@@ -66,6 +66,63 @@ const read = (env: Record<string, string | undefined>, name: string) => {
 };
 
 const count = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0);
+
+/** Tokens a Claude model may think with before it answers: they count toward `max_tokens`, and newer models always think. */
+const thinkingRoom = 4096;
+
+/** The most values that may be of two types in one schema, for Claude 5.5 and earlier; more is a 400. */
+const maxUnions = 16;
+
+/**
+ * A schema of `AiAsk` as Anthropic's structured outputs take it. A choice that may be null becomes an `anyOf`. With more
+ * than `maxUnions` values that may be null, a text or list is empty instead (named in `empty`, to be read as null), and
+ * the numbers and booleans over the limit are optional, after the others: the model may skip one listed before a
+ * required value.
+ */
+function anthropicSchema(schema: Record<string, unknown>) {
+	const empty = new Set<string>();
+	if (!isPlainObject(schema.properties)) return { schema, empty };
+	const all = Object.entries(schema.properties) as [string, Record<string, unknown>][];
+	const nullable = (property: Record<string, unknown>) =>
+		Array.isArray(property.type) && property.type.includes('null');
+	const over = all.filter(([, property]) => nullable(property)).length > maxUnions;
+	const kept: [string, unknown][] = [];
+	const optional: [string, unknown][] = [];
+	let unions = 0;
+	for (const [name, property] of all) {
+		if (!nullable(property)) {
+			kept.push([name, property]);
+			continue;
+		}
+		const { type: types, enum: choices, description, ...rest } = property;
+		const type = (types as string[]).find((one) => one !== 'null');
+		const values = Array.isArray(choices) ? choices.filter((choice) => choice !== null) : undefined;
+		if (over && (type === 'string' || type === 'array')) {
+			empty.add(name);
+			const none = type === 'string' ? 'an empty string' : 'an empty list';
+			const one = { ...rest, type, ...(values && { enum: [...values, ''] }) };
+			kept.push([name, { ...one, description: `${description ?? name}; ${none} instead of null` }]);
+		} else if (unions === maxUnions) optional.push([name, { ...rest, type, description }]);
+		else {
+			unions++;
+			kept.push([
+				name,
+				values ? { anyOf: [{ ...rest, type, enum: values }, { type: 'null' }], description } : property,
+			]);
+		}
+	}
+	const skipped = new Set(optional.map(([name]) => name));
+	const required = Array.isArray(schema.required) ? schema.required.filter((name) => !skipped.has(name)) : [];
+	return { schema: { ...schema, properties: Object.fromEntries([...kept, ...optional]), required }, empty };
+}
+
+/** Why an answer of Anthropic can't be used, by its `stop_reason`; only `end_turn` ends a whole one. */
+const stopped = new Map<unknown, string>([
+	['refusal', 'was a refusal'],
+	['schema_enforcement_failed', 'did not match the asked shape'],
+	['max_tokens', 'was cut off'],
+	['model_context_window_exceeded', 'was cut off'],
+]);
 
 /**
  * Asks the model of `ai`. Answers refuse redirects, stop after `ai.timeout` and at `maxAnswerBytes`. Without a
@@ -104,14 +161,15 @@ export function createAiClient(
 						{ type: 'text', text: user },
 						{ type: 'image_url', image_url: { url: `data:${image.mimeType};base64,${base64}` } },
 					];
-		const body = anthropic
+		const shape = anthropic ? anthropicSchema(schema.schema) : undefined;
+		const body = shape
 			? {
 					model: ai.model,
-					max_tokens: maxTokens,
+					max_tokens: maxTokens + thinkingRoom,
 					system,
 					messages: [{ role: 'user', content }],
-					tools: [{ name: schema.name, description: 'Give the answer.', input_schema: schema.schema }],
-					tool_choice: { type: 'tool', name: schema.name },
+					// not a forced tool: Claude Opus 5.5, Sonnet 5.5, Fable 5.1 and later answer that with a 400
+					output_config: { format: { type: 'json_schema', schema: shape.schema } },
 				}
 			: {
 					model: ai.model,
@@ -161,25 +219,30 @@ export function createAiClient(
 		}
 		if (!isPlainObject(data)) throw bad('is not an object');
 		const usage = isPlainObject(data.usage) ? data.usage : {};
-		let value: unknown;
+		let answer: unknown;
 		if (anthropic) {
+			if (data.stop_reason !== 'end_turn') throw bad(stopped.get(data.stop_reason) ?? 'has no result');
 			const blocks = Array.isArray(data.content) ? data.content : [];
-			const call = blocks.find((b) => isPlainObject(b) && b.type === 'tool_use' && b.name === schema.name);
-			if (!call) throw bad(data.stop_reason === 'max_tokens' ? 'was cut off' : 'has no result');
-			value = (call as Record<string, unknown>).input;
+			answer = blocks.findLast((b) => isPlainObject(b) && b.type === 'text')?.text;
 		} else {
 			const choice = Array.isArray(data.choices) && isPlainObject(data.choices[0]) ? data.choices[0] : {};
 			const message = isPlainObject(choice.message) ? choice.message : {};
 			if (message.refusal) throw bad('was a refusal');
 			if (choice.finish_reason === 'length') throw bad('was cut off');
-			if (typeof message.content !== 'string') throw bad('has no result');
-			try {
-				value = JSON.parse(message.content);
-			} catch {
-				throw bad('is not in the asked shape');
-			}
+			answer = message.content;
+		}
+		if (typeof answer !== 'string') throw bad('has no result');
+		let value: unknown;
+		try {
+			value = JSON.parse(answer);
+		} catch {
+			throw bad('is not in the asked shape');
 		}
 		if (!isPlainObject(value)) throw bad('is not in the asked shape');
+		for (const name of shape?.empty ?? []) {
+			const one = Object.hasOwn(value, name) ? value[name] : undefined;
+			if (one === '' || (Array.isArray(one) && !one.length)) value[name] = null;
+		}
 		return {
 			value,
 			usage: anthropic

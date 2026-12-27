@@ -20,13 +20,13 @@ const config = defineConfig({
 });
 const env = { SESSION_SECRET: SECRET, SITE_NAME: 'Brace', NODE_ENV: 'production', AWS_SECRET_ACCESS_KEY: AWS };
 
-const apps: ReturnType<typeof createApp>[] = [];
+const apps: Awaited<ReturnType<typeof createApp>>[] = [];
 afterEach(() => {
 	for (const one of apps.splice(0)) one.close();
 });
 
 async function start(cfg = config, version?: string) {
-	const app = createApp({ config: cfg, db: openDb(':memory:'), env, version });
+	const app = await createApp({ config: cfg, db: openDb(':memory:'), env, version });
 	apps.push(app);
 	const call = (path: string, as = '', method = 'GET', body?: unknown) =>
 		app.request(path, {

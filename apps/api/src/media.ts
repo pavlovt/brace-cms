@@ -5,14 +5,17 @@ import { dirname, join } from 'node:path';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { Hono, type Context } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
-import * as v from 'valibot';
 import type { MediaStorage } from '@brace-cms/schema';
 import type { Media } from '@brace-cms/schema/client';
+import { Controller, createToken, Delete, Get, inject, Patch, Post, Public, UseGuards } from 'hinojs';
+import type { Context, MiddlewareHandler } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import * as v from 'valibot';
+import { note } from './audit.ts';
+import { allow, allowBy, chain, handles } from './engine.ts';
+import { pageOf } from './limits.ts';
 import { createStorage, StorageFailed } from './storage.ts';
 import { ImageTooLarge, loadSharp, makeVariant, maxInputPixels, parseVariant, resizable } from './variants.ts';
-import { note } from './audit.ts';
 
 type MediaRow = {
 	id: string;
@@ -258,22 +261,21 @@ export function createMedia(
 	/** The file as those who may change media get it: a private one with an address that opens. */
 	const withLink = (media: Media): Media => (media.private ? { ...media, url: link(media) } : media);
 
-	const routes = new Hono();
-
 	/** The file, if the request's site may see it: its own files and the shared ones. */
 	const visible = (c: Context, id: string) => {
 		const media = find(id);
 		return media && (media.site === null || media.site === siteOf(c)) ? media : undefined;
 	};
 
-	routes.use('*', async (c, next) => {
+	/** A database in memory has no folder for files. */
+	const available: MiddlewareHandler = async (c, next) => {
 		if (!dir) return c.json({ error: 'not_available', message: 'The database is in memory' }, 404);
 		await next();
-	});
+	};
 
-	routes.get('/', (c) => {
+	const getRoot = handles('/', (c) => {
 		const limit = Math.min(Math.max(Number(c.req.query('limit')) || 40, 1), 100);
-		const page = Math.max(Number(c.req.query('page')) || 1, 1);
+		const page = pageOf(c.req.query('page'));
 		// the site's own files and the shared ones
 		const where: string[] = ['(site IS NULL OR site = ?)'];
 		const params: SQLInputValue[] = [siteOf(c)];
@@ -324,7 +326,7 @@ export function createMedia(
 	});
 
 	/** The folders and the tags in use, with how many of the site's files have each. */
-	routes.get('/folders', (c) =>
+	const getFolders = handles('/folders', (c) =>
 		c.json(
 			db
 				.prepare(
@@ -334,7 +336,7 @@ export function createMedia(
 				.all(siteOf(c), mayManage(c) ? 1 : 0),
 		),
 	);
-	routes.get('/tags', (c) =>
+	const getTags = handles('/tags', (c) =>
 		c.json(
 			db
 				.prepare(
@@ -345,20 +347,19 @@ export function createMedia(
 		),
 	);
 
-	routes.get('/:id', (c) => {
+	const getId = handles('/:id', (c) => {
 		const media = visible(c, c.req.param('id'));
 		if (!media || (media.private && !mayManage(c))) return c.json({ error: 'not_found' }, 404);
 		return c.json(withLink(media));
 	});
 
-	routes.post(
-		'/',
+	const postRoot = chain(
 		bodyLimit({
 			// room for the multipart framing around the file
 			maxSize: maxSize + 64 * 1024,
 			onError: (c) => c.json({ error: 'too_large', maxSize }, 413),
 		}),
-		async (c) => {
+		handles('/', async (c) => {
 			const body = await c.req.parseBody();
 			const file = body.file;
 			if (!(file instanceof File)) return c.json({ error: 'invalid', issues: { file: ['Required'] } }, 400);
@@ -408,10 +409,10 @@ export function createMedia(
 			);
 			note(c, { action: 'media.upload', collection: 'media', entryId: id, details: { filename } });
 			return c.json(withLink(find(id)!), 201);
-		},
+		}),
 	);
 
-	routes.patch('/:id', async (c) => {
+	const patchId = handles('/:id', async (c) => {
 		const media = visible(c, c.req.param('id'));
 		if (!media) return c.json({ error: 'not_found' }, 404);
 		const parsed = v.safeParse(changes, await c.req.json());
@@ -434,6 +435,8 @@ export function createMedia(
 			next.private ? 1 : 0,
 			media.id,
 		);
+		if (cacheDir && (next.focalX !== media.focalX || next.focalY !== media.focalY))
+			rmSync(join(cacheDir, media.id, 'variants'), { recursive: true, force: true });
 		note(c, {
 			action: 'media.update',
 			collection: 'media',
@@ -443,7 +446,7 @@ export function createMedia(
 		return c.json(withLink(find(media.id)!));
 	});
 
-	routes.delete('/:id', async (c) => {
+	const deleteId = handles('/:id', async (c) => {
 		const id = c.req.param('id');
 		if (!visible(c, id)) return c.json({ error: 'not_found' }, 404);
 		const used = await usedBy?.(c, id);
@@ -471,6 +474,8 @@ export function createMedia(
 		note(c, { action: 'media.delete', collection: 'media', entryId: id, details: { filename } });
 		return c.body(null, 204);
 	});
+
+	const handlers = { getRoot, getFolders, getTags, getId, postRoot, patchId, deleteId };
 
 	/** The original as a file on this machine, for resizing; null when there is none. */
 	const localFile = async (media: { id: string; filename: string }) => {
@@ -557,8 +562,7 @@ export function createMedia(
 	 * Serves a file at `/uploads/:id/:filename`: a public one to anyone, a private one to a request with the
 	 * `expires` and `sig` of a link made for it (and `order`, when the link was made for one).
 	 */
-	const serve = new Hono();
-	serve.get('/:id/:filename', async (c) => {
+	const getIdFilename = handles('/:id/:filename', async (c) => {
 		const media = find(c.req.param('id'));
 		if ((!dir && !storage.remote) || !media || media.filename !== c.req.param('filename'))
 			return c.json({ error: 'not_found' }, 404);
@@ -586,6 +590,10 @@ export function createMedia(
 		// a download when it is opened on its own
 		const svg = media.mimeType === 'image/svg+xml';
 		const inline = inlineTypes.test(media.mimeType) && (!svg || c.req.header('sec-fetch-dest') === 'image');
+		// a cover variant follows the focal point, which can be moved while its address stays
+		const { w, h, fit } = c.req.query();
+		const cover = !!w && !!h && fit !== 'inside';
+		const lasting = cover ? 'public, max-age=86400' : 'public, max-age=31536000, immutable';
 		const headers = (type: string, disposition = inline ? 'inline' : 'attachment') => ({
 			...(svg ? { vary: 'Sec-Fetch-Dest' } : {}),
 			'content-type': type,
@@ -597,8 +605,8 @@ export function createMedia(
 			...(media.private
 				? // a private file is kept by no cache or search engine (and every answer is `referrer-policy: same-origin`)
 					{ 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex' }
-				: // a file and its variants never change under their id and query
-					{ 'cache-control': 'public, max-age=31536000, immutable' }),
+				: // a file and its other variants never change under their id and query
+					{ 'cache-control': lasting }),
 		});
 
 		// ?w=&h=&fit=&format= on an image sharp can work with, when sharp is installed
@@ -635,5 +643,64 @@ export function createMedia(
 		}
 	});
 
-	return { routes, serve, find, findMany, imageForAi, link };
+	const serveHandlers = { getIdFilename };
+
+	return { handlers, available, serveHandlers, find, findMany, imageForAi, link };
+}
+
+export const MEDIA = createToken<ReturnType<typeof createMedia>>('media');
+
+@Controller('api/media')
+@UseGuards(
+	allow('mediaUsers'),
+	allowBy(MEDIA, (media) => media.available),
+)
+export class MediaController {
+	private handlers = inject(MEDIA).handlers;
+
+	@Get()
+	getRoot(_: unknown, c: Context) {
+		return this.handlers.getRoot(c);
+	}
+
+	@Get('folders')
+	getFolders(_: unknown, c: Context) {
+		return this.handlers.getFolders(c);
+	}
+
+	@Get('tags')
+	getTags(_: unknown, c: Context) {
+		return this.handlers.getTags(c);
+	}
+
+	@Get(':id')
+	getId(_: unknown, c: Context) {
+		return this.handlers.getId(c);
+	}
+
+	@Post()
+	postRoot(_: unknown, c: Context) {
+		return this.handlers.postRoot(c);
+	}
+
+	@Patch(':id')
+	patchId(_: unknown, c: Context) {
+		return this.handlers.patchId(c);
+	}
+
+	@Delete(':id')
+	deleteId(_: unknown, c: Context) {
+		return this.handlers.deleteId(c);
+	}
+}
+
+@Controller('uploads')
+@Public()
+export class UploadsController {
+	private handlers = inject(MEDIA).serveHandlers;
+
+	@Get(':id/:filename')
+	getIdFilename(_: unknown, c: Context) {
+		return this.handlers.getIdFilename(c);
+	}
 }

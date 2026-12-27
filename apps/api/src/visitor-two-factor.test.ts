@@ -19,7 +19,7 @@ const config = defineConfig({
 async function setup() {
 	const sent: string[] = [];
 	const db = openDb(':memory:');
-	const app = createApp({ config, db, sendEmail: async (_smtp, message) => void sent.push(message.text) });
+	const app = await createApp({ config, db, sendEmail: async (_smtp, message) => void sent.push(message.text) });
 	const post = (path: string, body?: unknown, headers: Record<string, string> = {}) =>
 		app.request(path, {
 			method: 'POST',
@@ -32,7 +32,10 @@ async function setup() {
 	const asAdmin = { authorization: `Bearer ${admin}` };
 	await post('/api/visitors/signup', { email: 'v@example.test', password: 'visitor-pass-1' });
 	await new Promise((resolve) => setImmediate(resolve));
-	await post('/api/visitors/verify/confirm', { token: decodeURIComponent(sent[0].match(/t=([\w%-]+)/)![1]) });
+	await post('/api/visitors/verify/confirm', {
+		token: decodeURIComponent(sent[0].match(/t=([\w%-]+)/)![1]),
+		password: 'visitor-pass-1',
+	});
 	const login = async () =>
 		(await post('/api/visitors/login', { email: 'v@example.test', password: 'visitor-pass-1' })).json() as Promise<
 			Record<string, any>

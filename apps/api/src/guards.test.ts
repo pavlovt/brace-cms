@@ -31,7 +31,6 @@ describe('outbound requests', () => {
 		'apps/api/src/shop.ts', // Stripe's fixed API address, never one from the config, stored data or a request (below)
 		'apps/api/src/shop-orders.ts', // the same for refunds: Stripe's fixed address, and nothing else (below)
 		'apps/api/src/storage.ts', // the S3 endpoint from the config
-		'apps/api/src/translate.ts', // the translation provider
 		// `brace-cms doctor`: HEAD to the stored webhooks through the injected `safeFetch` (the config's allowPrivate),
 		// and one harmless read of the operator-set purge target (`purgeCheckRequest`, allowPrivate true, never a purge)
 		'packages/brace-cms/src/doctor.ts',
@@ -56,6 +55,8 @@ describe('outbound requests', () => {
 			'apps/api/src/wordpress.ts',
 			// the AI provider: the operator's baseUrl, or the provider's public address, with redirects refused
 			'apps/api/src/ai.ts',
+			// the translation provider, by the same rule
+			'apps/api/src/translate.ts',
 		];
 		expect(
 			callers.filter(
@@ -129,5 +130,33 @@ describe('type-checking', () => {
 				}),
 		);
 		expect(missing).toEqual([]);
+	});
+});
+
+describe('routes', () => {
+	// A route is a method of a controller, which does not boot without a guard (`requireGuards`). A plain route
+	// (`app.get(...)`) is outside that check, so none is added to the API. The sign-in routers of brace-auth, which
+	// are asked before the caller is known, are given to Hino to mount, open: `requireGuards` and `mounts()` see them.
+	it('are not registered on the Hono app directly, outside a controller', () => {
+		const plain = /^\s*[A-Za-z_$][\w$]*\.(get|post|put|patch|delete|all|on)\(\s*[`'"]\//m;
+		const tests = /\.test\.ts$/;
+		expect(
+			named(
+				sources(join(root, 'apps/api/src')).filter(
+					(file) => !tests.test(file) && plain.test(readFileSync(file, 'utf8')),
+				),
+			),
+		).toEqual([]);
+	});
+
+	it('are mounted as a router only where the list says', () => {
+		const app = readFileSync(join(root, 'apps/api/src/app.ts'), 'utf8');
+		expect([...app.matchAll(/^\s*app\.route\(\s*['`]([^'`]*)['`]/gm)].map((found) => found[1])).toEqual([
+			// no routes: only the two checks in front of the collection routes, for a path that has no route
+			'/api',
+		]);
+		// what Hino mounts: brace-auth's sign-in, providers and passkeys, and the visitors' passkeys
+		const mounted = /routesOf\(\[([\s\S]*?)\]\);/.exec(app)?.[1] ?? '';
+		expect([...mounted.matchAll(/path: '([^']*)'/g)].map((found) => found[1])).toEqual(['api/auth', 'api/visitors']);
 	});
 });

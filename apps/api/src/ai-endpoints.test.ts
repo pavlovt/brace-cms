@@ -33,7 +33,7 @@ const withAi = (extra: Partial<AiConfig> = {}, more: Partial<Config> = {}) =>
 	defineConfig({ collections, ai: { ...ai, ...extra }, ...more });
 
 const password = 'correct horse';
-const apps: ReturnType<typeof createApp>[] = [];
+const apps: Awaited<ReturnType<typeof createApp>>[] = [];
 afterEach(() => {
 	for (const one of apps.splice(0)) one.close();
 });
@@ -44,7 +44,7 @@ async function start(config: Config = withAi(), answer: () => Response | Promise
 	const db = openDb(':memory:');
 	const calls: Call[] = [];
 	const clock = { now: 1_000_000 };
-	const app = createApp({
+	const app = await createApp({
 		config,
 		db,
 		env: { AI_KEY: KEY },

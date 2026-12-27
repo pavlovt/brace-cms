@@ -46,7 +46,7 @@ describe('import and export', () => {
 		expect(post.site).toBe('main');
 		expect(db.prepare("SELECT id FROM entries WHERE collection = 'settings'").get()).toEqual({ id: 'settings:shop' });
 		// the server starts on what was imported, and finds it
-		const app = createApp({ config, db });
+		const app = await createApp({ config, db });
 		const res = await app.request('/api/auth/setup', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },

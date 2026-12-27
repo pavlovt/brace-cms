@@ -123,7 +123,8 @@
 
 	// A link, an embed or an image's alt text is asked for in a dialog; the selection stays in the editor meanwhile.
 	// `image` is the file whose alt text is asked for; without it, the alt text is that of the image selected.
-	type Asking = { kind: 'link' | 'embed' | 'alt'; address: string; image?: MediaItem };
+	// `added`: the image was pasted or dropped, so only this question puts it in the text.
+	type Asking = { kind: 'link' | 'embed' | 'alt'; address: string; image?: MediaItem; added?: boolean };
 	let asking = $state<Asking | null>(null);
 	// what the dialog still shows while it fades out
 	let askingKind = $state<Asking['kind']>('link');
@@ -134,10 +135,11 @@
 	// the media library, to pick an image or a file to link to
 	let picking = $state<'image' | 'file' | null>(null);
 	// the images waiting for their alt text, when several were pasted or dropped at once
-	let waiting: MediaItem[] = [];
-	function askAlt(image: MediaItem) {
-		if (asking) waiting.push(image);
-		else asking = { kind: 'alt', address: image.alt ?? '', image };
+	let waiting: Asking[] = [];
+	function askAlt(image: MediaItem, added = false) {
+		const question: Asking = { kind: 'alt', address: image.alt ?? '', image, added };
+		if (asking) waiting.push(question);
+		else asking = question;
 	}
 
 	function linkFile(item: MediaItem) {
@@ -163,7 +165,7 @@
 			try {
 				const item = await uploadFile(file);
 				toast.success(m.uploaded({ name: item.filename }), { id: note });
-				if (isImage(item)) askAlt(item);
+				if (isImage(item)) askAlt(item, true);
 				else linkFile(item);
 			} catch (e) {
 				toast.error(`${file.name}: ${(e as { status?: number }).status === 413 ? m.file_too_large() : (e as Error).message}`, { id: note });
@@ -175,12 +177,24 @@
 		asking = { kind: 'embed', address: '' };
 	}
 
+	/** Puts a block in at the cursor, or after the block that is selected, which it would otherwise replace. */
+	function addBlock(block: { type: string; attrs: Record<string, unknown> }) {
+		if (!editor) return;
+		const { selection } = editor.state;
+		const at = 'node' in selection ? selection.to : { from: selection.from, to: selection.to };
+		editor.chain().focus().insertContentAt(at, block).run();
+	}
+
 	function answer() {
 		const given = asking;
-		const next = waiting.shift();
-		asking = next ? { kind: 'alt', address: next.alt ?? '', image: next } : null;
+		const address = given?.address.trim() ?? '';
+		// an image that was pasted or dropped waits for its alt text, and an address that is not one stays in the
+		// dialog to be put right
+		if (given?.added && !address) return void toast.error(m.rt_image_needs_alt());
+		if (given?.kind === 'embed' && address && (/\s/.test(address) || !URL.canParse(address)))
+			return void toast.error(m.embed_hint());
+		asking = waiting.shift() ?? null;
 		if (!given || !editor) return;
-		const address = given.address.trim();
 		if (given.kind === 'alt') {
 			// an image is not shown without alt text
 			if (!address) return void toast.error(m.rt_image_needs_alt());
@@ -188,13 +202,14 @@
 			if (!image) editor.chain().focus().updateAttributes('image', { alt: address }).run();
 			else {
 				const attrs = { media: image.id, src: image.url, alt: address, width: image.width, height: image.height };
-				editor.chain().focus().insertContent({ type: 'image', attrs }).run();
+				addBlock({ type: 'image', attrs });
 			}
 			return;
 		}
 		if (given.kind === 'embed') {
 			if (!address) return;
-			if (embedProvider(address, [new URL(address, 'https://x.invalid').hostname])) editor.chain().focus().insertContent({ type: 'embed', attrs: { url: address } }).run();
+			// any host may be a Mastodon server; the API asks it when the entry is saved
+			if (embedProvider(address, [new URL(address).hostname])) addBlock({ type: 'embed', attrs: { url: address } });
 			else toast.error(m.embed_hint());
 			return;
 		}

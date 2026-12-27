@@ -352,17 +352,17 @@ describe('the boot check', () => {
 		expect(() => assertEnv(cfg, {})).toThrow(/media\.storage\.secretAccessKey/);
 	});
 
-	it('stops createApp before it opens anything', () => {
+	it('stops createApp before it opens anything', async () => {
 		const db = openDb(':memory:');
-		expect(() => createApp({ config: bad, db, env: {} })).toThrow(/API_PORT[\s\S]*MAPS_KEY/);
+		await expect(() => createApp({ config: bad, db, env: {} })).rejects.toThrow(/API_PORT[\s\S]*MAPS_KEY/);
 		const env = { API_PORT: '8080', SESSION_SECRET: 's', MAPS_KEY: 'k', CLOUDFLARE_API_TOKEN: 't' };
-		const app = createApp({ config: bad, db, env });
+		const app = await createApp({ config: bad, db, env });
 		app.close();
 	});
 
-	it('lets a config that declares nothing start whatever the environment', () => {
+	it('lets a config that declares nothing start whatever the environment', async () => {
 		const db = openDb(':memory:');
-		const app = createApp({ config: base, db, env: { UNRELATED: 'x' } });
+		const app = await createApp({ config: base, db, env: { UNRELATED: 'x' } });
 		app.close();
 	});
 });

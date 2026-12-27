@@ -30,7 +30,7 @@ const config = defineConfig({
 });
 
 async function setup() {
-	const app = createApp({ config, db: openDb(':memory:') });
+	const app = await createApp({ config, db: openDb(':memory:') });
 	const res = await app.request('/api/auth/setup', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },

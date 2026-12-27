@@ -61,6 +61,10 @@ Anthropic, with the key in `ANTHROPIC_API_KEY`:
 ai: { provider: 'anthropic', model: 'claude-haiku-4-5' }
 ```
 
+The answer is asked for with Anthropic's structured outputs, so the model must support them: Claude Haiku 4.5,
+Opus 4.5, Sonnet 4.6 and later do. Many newer models think before they answer. That takes time and output tokens,
+so each call may use up to 4096 tokens on top of the answer's own limit; raise `timeout` if calls end in `ai_timeout`.
+
 Ollama on the same server, with no key; the model must support structured output (JSON schema):
 
 ```ts
@@ -163,7 +167,8 @@ The values replace the title and description in the form. They are plain text: t
 taken out, and they are cut at a word to stay within the field's `maxLength`. A value that isn't text is left out
 and named in `dropped`. `404 { "error": "no_seo_fields" }` means the collection has no SEO group the caller may
 change. A provider that fails gives `502` (`ai_key`, `ai_busy`, `ai_failed`, `ai_bad_answer`) or `504`
-(`ai_timeout`), with a message that never holds the key or what the provider said.
+(`ai_timeout`), with a message that never holds the key or what the provider said. `ai_bad_answer` says why the
+answer could not be used: the model refused, it was cut off, or it did not match the asked shape.
 
 ## Draft a new entry
 

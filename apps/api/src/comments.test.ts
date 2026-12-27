@@ -11,7 +11,7 @@ const config = defineConfig({
 describe('comments and tasks', () => {
 	it('keeps to who may do what, and goes with the entry', async () => {
 		const db = openDb(':memory:');
-		const app = createApp({ config, db });
+		const app = await createApp({ config, db });
 		const send = async (method: string, path: string, body?: unknown, token = '') => {
 			const res = await app.request(path, {
 				method,
@@ -47,9 +47,16 @@ describe('comments and tasks', () => {
 			assignee: { email: 'o@example.com' },
 			author: { email: 'r@example.com' },
 		});
+		// newer tasks on entries that are gone don't push it off the list
+		const gone = db.prepare(
+			`INSERT INTO comments (id, collection, entry_id, author_id, author_email, body, task, assignee_id, created_at, updated_at)
+			 VALUES (?, 'posts', 'gone', 'x', 'x@example.com', 'old', 1, ?, '2999-01-01', '2999-01-01')`,
+		);
+		for (let i = 0; i < 100; i++) gone.run(`gone${i}`, people[1].id);
 		expect((await send('GET', '/api/dashboard', undefined, other)).body.tasks).toMatchObject([
 			{ task: 'Check this', title: 'Post' },
 		]);
+		db.exec("DELETE FROM comments WHERE entry_id = 'gone'");
 		expect((await send('GET', '/api/dashboard', undefined, reader)).body.tasks).toEqual([]);
 
 		// the one it is for may close it, but not rewrite or delete it

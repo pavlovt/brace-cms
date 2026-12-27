@@ -30,7 +30,7 @@ const config = (ai: Partial<AiConfig> = openai, more: Partial<Config> = {}) => {
 };
 
 const dirs: string[] = [];
-const apps: ReturnType<typeof createApp>[] = [];
+const apps: Awaited<ReturnType<typeof createApp>>[] = [];
 afterEach(() => {
 	for (const one of apps.splice(0)) one.close();
 	fake.sharp = undefined;
@@ -56,7 +56,8 @@ function answer(alt: unknown = 'A loaf of sourdough on a wooden board', provider
 		Response.json(
 			provider === 'anthropic'
 				? {
-						content: [{ type: 'tool_use', name: 'alt', input: { alt } }],
+						content: [{ type: 'text', text: JSON.stringify({ alt }) }],
+						stop_reason: 'end_turn',
 						usage: { input_tokens: 900, output_tokens: 20 },
 					}
 				: {
@@ -71,7 +72,7 @@ async function start(cfg: Config = config(), reply: () => Response = answer()) {
 	dirs.push(dir);
 	const db = openDb(':memory:');
 	const calls: { url: string; body: any }[] = [];
-	const app = createApp({
+	const app = await createApp({
 		config: cfg,
 		db,
 		uploadsDir: dir,

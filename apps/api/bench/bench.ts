@@ -79,7 +79,7 @@ async function bench(size: number) {
 		}
 		return statement;
 	};
-	const app = createApp({ config, db });
+	const app = await createApp({ config, db });
 	const setup = await app.request('/api/auth/setup', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
