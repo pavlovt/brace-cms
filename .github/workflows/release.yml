@@ -1,8 +1,8 @@
 name: Release
 
-# Opens a "Version Packages" PR when changesets exist. When that PR is merged, packs brace-cms,
-# publishes it to npm with trusted publishing (no npm token), pushes the git tags and creates
-# the GitHub releases. Layout follows https://changesets.dev/guide/automating#trusted-publishing:
+# A release is made on main, without a pull request: `pnpm changeset version`, commit, push. When a push leaves no
+# changesets, this packs brace-cms, publishes it to npm with trusted publishing (no npm token), pushes the git tags and
+# creates the GitHub releases. With changesets waiting it does nothing. Layout follows https://changesets.dev/guide/automating#trusted-publishing:
 # only the publish job can request an npm identity token.
 
 on:
@@ -34,25 +34,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - id: select-mode
         uses: changesets/action/select-mode@v2
-
-  version:
-    if: needs.select-mode.outputs.mode == 'version'
-    needs: select-mode
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write # commit the version changes
-      pull-requests: write # open the Version Packages PR
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - run: pnpm install --frozen-lockfile
-      - uses: changesets/action/version@v2
 
   pack:
     if: needs.select-mode.outputs.mode == 'publish'
