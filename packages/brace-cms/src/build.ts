@@ -84,10 +84,16 @@ registerHooks({
 });
 `;
 
-/** The CommonJS script a binary starts with: Node's single executable applications run one. */
+/**
+ * The CommonJS script a binary starts with: Node's single executable applications run one. In Node 26 an `import()`
+ * written in that script loads built-in modules only, so the app is imported by a module, which uses Node's own loader.
+ */
 const starter = `${peerResolver}const { getAsset } = require('node:sea');
+const { Module } = require('node:module');
+const loader = new Module(process.execPath);
+loader._compile('module.exports = (url) => import(url);', process.execPath);
 const code = Buffer.from(getAsset('app.mjs')).toString('base64');
-import('data:text/javascript;base64,' + code).catch((e) => {
+loader.exports('data:text/javascript;base64,' + code).catch((e) => {
 	console.error(e);
 	process.exit(1);
 });

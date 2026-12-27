@@ -94,6 +94,7 @@ versions has a git tag or a GitHub release.
 
 ### Fixed
 
+- CLI: a program made by `brace-cms build --binary` with Node 26 starts. It stopped with `No such built-in module`.
 - CLI: `brace-cms build` works without `@anthropic-ai/sdk` installed. It stopped with `Could not resolve
   "@anthropic-ai/sdk"` since translation with Claude was added; now only translating with Claude asks for the package.
 - API: indexes for the media library, newest first, and for clearing out old webhook deliveries. They are made at the next
