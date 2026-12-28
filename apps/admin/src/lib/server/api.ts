@@ -1,7 +1,8 @@
 import { CMS_API_URL } from '$app/env/private';
 import { getRequestEvent } from '$app/server';
 import { error, json, redirect, type Cookies } from '@sveltejs/kit';
-import { createClient, type Client } from 'torioki';
+import type { Client } from 'torioki';
+import { eventClient } from 'torioki/sveltekit';
 import type { Collection, Issues } from '@brace-cms/schema';
 import { localizeIssues } from '#lib/issues.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -102,15 +103,12 @@ const clients = new WeakMap<App.Locals, Client>();
  * (`staleTime` is 0), and a write drops all of it.
  */
 function requestClient(): Client {
-	const { locals } = getRequestEvent();
-	let client = clients.get(locals);
+	const event = getRequestEvent();
+	let client = clients.get(event.locals);
 	if (!client) {
-		client = createClient({
-			fetch: apiFetch,
-			cache: { shared: false, vary: ['authorization'] },
-			invalidates: ['/'],
-		});
-		clients.set(locals, client);
+		// `apiFetch`, not the event's `fetch`: see `api()`
+		client = eventClient(event, { fetch: apiFetch, cache: { vary: ['authorization'] }, invalidates: ['/'] });
+		clients.set(event.locals, client);
 	}
 	return client;
 }
