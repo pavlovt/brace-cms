@@ -12,9 +12,11 @@ Not every version is on npm: one that is not went out as part of the next one th
 
 ## Unreleased
 
+## 0.57.3 - 2026-12-29
+
 ### Changed
 
-- Admin: the admin calls its API through [torioki](https://pavlovt.github.io/projects/torioki/). Each request of a visitor has a client of its own, so no answer is kept for a later one.
+- Admin: the admin calls its API through [torioki](https://pavlovt.github.io/projects/torioki/). Each request of a visitor has a client of its own, so no answer is kept for a later one. ([b2c69a2], [a57c6f7])
 - Admin: the list of versions and a webhook's delivery log keep what they showed while they load it again, in place of starting from "Loading".
 
 ## 0.57.2 - 2026-12-27
@@ -1477,6 +1479,8 @@ The first version, published to npm.
 - CI runs the type check, the tests and the build, then installs the packed tarball in an empty project and
   checks that the API and the admin answer. ([97dea49])
 
+[a57c6f7]: https://github.com/pavlovt/brace-cms/commit/a57c6f7
+[b2c69a2]: https://github.com/pavlovt/brace-cms/commit/b2c69a2
 [aa22f90]: https://github.com/pavlovt/brace-cms/commit/aa22f90
 [d515a6e]: https://github.com/pavlovt/brace-cms/commit/d515a6e
 [48fe285]: https://github.com/pavlovt/brace-cms/commit/48fe285

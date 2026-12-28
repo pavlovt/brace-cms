@@ -1,5 +1,11 @@
 # brace-cms
 
+## 0.57.3
+
+### Patch Changes
+
+- b2c69a2: Admin: the list of versions of an entry and the delivery log of a webhook keep what they showed while they load again.
+
 ## 0.57.2
 
 ### Patch Changes
