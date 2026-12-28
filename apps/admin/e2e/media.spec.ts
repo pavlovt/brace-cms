@@ -216,3 +216,30 @@ test('a field for private files offers private files only, and uploads into it a
 	// and the API refuses a public file there
 	await expect(api('PATCH', `/api/pages/${entry.id}`, { handout: open.id })).rejects.toThrow(/400/);
 });
+
+test('the file picker offers nothing from before when the files can not be read', async ({ page, api }) => {
+	const word = unique('gone').split(' ')[1];
+	const file = await upload(`${word}.png`, 'image/png', png(), 'A file that goes');
+	const post = await api('POST', '/api/posts', { title: unique('Cover') });
+	await page.goto(`/posts/${post.id}`);
+	await page.getByRole('button', { name: 'Cover' }).click();
+	const picker = page.getByRole('dialog', { name: 'Choose a file' });
+	await expect(picker.getByTitle(file.filename)).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(picker).toBeHidden();
+
+	let answer = () => {};
+	const held = new Promise<void>((resolve) => {
+		answer = resolve;
+	});
+	await page.route('**/media/items?*', async (route) => {
+		await held;
+		await route.fulfill({ status: 500, body: '{}' });
+	});
+	await page.getByRole('button', { name: 'Cover' }).click();
+	await expect(picker.getByText(/^Loading/)).toBeVisible();
+	await expect(picker.getByTitle(file.filename)).toHaveCount(0);
+	answer();
+	await expect(picker.getByText('load the files')).toBeVisible();
+	await expect(picker.getByTitle(file.filename)).toHaveCount(0);
+});

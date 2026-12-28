@@ -20,6 +20,10 @@ const me: Answer = {
 let answers = new Map<string, Answer>();
 /** The requests the API got that could write something. */
 let writes: string[] = [];
+/** The path of every request that only reads. */
+let reads: string[] = [];
+/** An answer that depends on who asks; given a moment later, so that requests of two visitors overlap. */
+let perToken: ((path: string, token: string) => Answer | undefined) | undefined;
 let api: Server;
 let admin: ChildProcess;
 let adminURL = '';
@@ -31,11 +35,19 @@ const listen = (server: Server) =>
 
 test.beforeAll(async () => {
 	api = createServer((req, res) => {
+		const path = req.url!.split('?')[0];
 		if (req.method !== 'GET') writes.push(`${req.method} ${req.url}`);
-		const answer = answers.get(req.url!.split('?')[0]) ?? { status: 200, body: [] };
+		else reads.push(path);
+		const own = perToken?.(path, req.headers.authorization?.replace('Bearer ', '') ?? '');
+		const answer = own ?? answers.get(path) ?? { status: 200, body: [] };
 		const html = typeof answer.body === 'string';
-		res.writeHead(answer.status, { 'content-type': html ? 'text/html' : 'application/json' });
-		res.end(html ? (answer.body as string) : JSON.stringify(answer.body));
+		setTimeout(
+			() => {
+				res.writeHead(answer.status, { 'content-type': html ? 'text/html' : 'application/json' });
+				res.end(html ? (answer.body as string) : JSON.stringify(answer.body));
+			},
+			perToken ? 150 : 0,
+		);
 	});
 	const apiPort = await listen(api);
 	const probe = createServer();
@@ -68,10 +80,10 @@ test.afterAll(() => {
 });
 
 /** A request of a signed-in browser to that admin, without following redirects. */
-const get = async (path: string) => {
+const get = async (path: string, token = 'a-token') => {
 	const context = await request.newContext({
 		baseURL: adminURL,
-		extraHTTPHeaders: { cookie: 'brace_session=a-token' },
+		extraHTTPHeaders: { cookie: `brace_session=${token}` },
 		storageState: { cookies: [], origins: [] },
 	});
 	const res = await context.get(path, { maxRedirects: 0 });
@@ -129,4 +141,38 @@ test('a save without the entry sends nothing to the API', async () => {
 	}
 	expect(writes).toEqual([]);
 	await context.dispose();
+});
+
+/** What a page of a collection asks for, besides who the visitor is. */
+const notes = (label: string): [string, Answer][] => [
+	['/api/collections', { status: 200, body: [{ slug: 'notes', labels: { plural: label }, fields: [] }] }],
+	['/api/notes/access', { status: 200, body: { create: true, fields: {} } }],
+	['/api/notes', { status: 200, body: { docs: [], total: 0, page: 1, limit: 20 } }],
+];
+const admins: Answer = {
+	...me,
+	body: { ...(me.body as object), permissions: { collections: {}, admin: false, cache: false } },
+};
+
+test('what one page asked is not kept for the next', async () => {
+	answers = new Map([['/api/auth/me', admins], ...notes('Notes')]);
+	reads = [];
+	expect((await get('/notes')).status).toBe(200);
+	expect((await get('/notes')).status).toBe(200);
+	expect(reads.filter((path) => path === '/api/collections')).toHaveLength(2);
+});
+
+test('visitors who ask at the same moment are each given their own answer', async () => {
+	answers = new Map();
+	perToken = (path, token) => (path === '/api/auth/me' ? admins : new Map(notes(`Only-${token}`)).get(path));
+	try {
+		const tokens = ['ann-1', 'bob-2', 'cyd-3', 'dan-4'];
+		const pages = await Promise.all(tokens.map((token) => get('/notes', token)));
+		for (const [i, page] of pages.entries()) {
+			const seen = new Set(page.text.match(/Only-[a-z]+-\d/g));
+			expect([...seen], tokens[i]).toEqual([`Only-${tokens[i]}`]);
+		}
+	} finally {
+		perToken = undefined;
+	}
 });

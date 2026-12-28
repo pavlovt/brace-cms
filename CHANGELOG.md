@@ -12,6 +12,11 @@ Not every version is on npm: one that is not went out as part of the next one th
 
 ## Unreleased
 
+### Changed
+
+- Admin: the admin calls its API through [torioki](https://pavlovt.github.io/projects/torioki/). Each request of a visitor has a client of its own, so no answer is kept for a later one.
+- Admin: the list of versions and a webhook's delivery log keep what they showed while they load it again, in place of starting from "Loading".
+
 ## 0.57.2 - 2026-12-27
 
 ### Fixed

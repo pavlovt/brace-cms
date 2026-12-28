@@ -3,6 +3,9 @@
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
+	import { query } from 'torioki/svelte';
+	import { useClient } from 'torioki/sveltekit';
+	import { whose } from '#lib/client.js';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
@@ -38,15 +41,10 @@
 
 	// the delivery log of the webhook that is open, reloaded after Test or Resend
 	let openLog = $state<string | null>(null);
-	let reload = $state(0);
-	let log = $derived.by(() => {
-		reload;
-		if (!openLog) return null;
-		return fetch(resolve('/webhooks/[id]/deliveries', { id: openLog })).then((r) => {
-			if (!r.ok) throw new Error(`HTTP ${r.status}`);
-			return r.json() as Promise<Delivery[]>;
-		});
-	});
+	const log = query<Delivery[]>(useClient(), () =>
+		openLog ? { url: resolve('/webhooks/[id]/deliveries', { id: openLog }), cache: whose() } : null,
+	);
+	let deliveries = $derived(log.current);
 
 	let dateFormat = $derived(new Intl.DateTimeFormat(getLocale(), { dateStyle: 'short', timeStyle: 'medium' }));
 
@@ -62,7 +60,7 @@
 		if (result.type === 'success' || result.type === 'failure') await invalidateAll();
 		else await update();
 		// a send happens right after the action answers; give it a moment before reloading the log
-		setTimeout(() => reload++, 500);
+		setTimeout(() => void log.refetch(), 500);
 	};
 	let createForm = $state<HTMLFormElement | null>(null);
 	let guard: ReturnType<typeof UnsavedGuard>;
@@ -163,10 +161,8 @@
 					}
 					details class="mt-3" open={openLog === hook.id} ontoggle={(e) => { if (e.currentTarget.open) openLog = hook.id; else if (openLog === hook.id) openLog = null; }} {
 						summary class="cursor-pointer text-sm font-medium" '{m.webhook_deliveries()}'
-						if openLog === hook.id && log {
-							await log {
-								p class="mt-2 text-sm text-muted-foreground" '{m.loading()}'
-							} then deliveries {
+						if openLog === hook.id {
+							if deliveries {
 								if deliveries.length {
 									ol class="mt-2 grid gap-2 text-sm" {
 										each deliveries as delivery (delivery.id) {
@@ -197,7 +193,10 @@
 								} else {
 									p class="mt-2 text-sm text-muted-foreground" '{m.no_deliveries()}'
 								}
-							} catch {
+							} else if !log.error {
+								p class="mt-2 text-sm text-muted-foreground" '{m.loading()}'
+							}
+							if log.error {
 								p class="mt-2 text-sm text-destructive" '{m.load_failed()}'
 							}
 						}

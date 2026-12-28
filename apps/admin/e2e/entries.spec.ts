@@ -721,3 +721,33 @@ test('files dropped on a field of several files are uploaded and listed by name,
 	const { docs } = await api('GET', `/api/media?q=${word}`);
 	expect(docs).toHaveLength(3);
 });
+
+test('a version that can not be read again shows no difference and nothing to restore', async ({ page, api }) => {
+	const { id } = await newPost(api, { title: 'First title' });
+	await api('PATCH', `/api/posts/${id}`, { title: 'Second title' });
+	await page.goto(`/posts/${id}`);
+	await page.getByRole('button', { name: 'History' }).click();
+	const panel = page.getByRole('dialog');
+	await panel.locator('ol button').last().click();
+	await expect(panel.getByRole('button', { name: /Restore/ })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(panel).toBeHidden();
+
+	// an autosave is written over under the same number: what was read before may not be what is there
+	let answer = () => {};
+	const held = new Promise<void>((resolve) => {
+		answer = resolve;
+	});
+	await page.route(/\/versions\?v=/, async (route) => {
+		await held;
+		await route.fulfill({ status: 500, body: '{}' });
+	});
+	await page.getByRole('button', { name: 'History' }).click();
+	await panel.locator('ol button').last().click();
+	await expect(panel.getByText(/^Loading/)).toBeVisible();
+	await expect(panel.getByRole('button', { name: /Restore/ })).toHaveCount(0);
+	answer();
+	await expect(panel.getByText('load the files')).toBeVisible();
+	await expect(panel.getByRole('button', { name: /Restore/ })).toHaveCount(0);
+	await expect(panel.getByText('First title')).toHaveCount(0);
+});

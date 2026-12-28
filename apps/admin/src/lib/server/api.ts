@@ -1,6 +1,7 @@
 import { CMS_API_URL } from '$app/env/private';
 import { getRequestEvent } from '$app/server';
 import { error, json, redirect, type Cookies } from '@sveltejs/kit';
+import { createClient, type Client } from 'torioki';
 import type { Collection, Issues } from '@brace-cms/schema';
 import { localizeIssues } from '#lib/issues.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -85,12 +86,34 @@ export function authHeaders(): Record<string, string> {
  * `fetch` for a call to the API: when `brace-cms` serves both, the API's handler is called in process, with no
  * HTTP in between; otherwise it is a plain `fetch` to `apiUrl()`.
  */
-export const apiFetch = (url: string, init?: RequestInit): Promise<Response> => {
+export const apiFetch = (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
 	const handle = (globalThis as Record<symbol, unknown>)[Symbol.for('brace-cms.api')] as
 		| ((req: Request) => Response | Promise<Response>)
 		| undefined;
 	return handle ? Promise.resolve(handle(new Request(url, init))) : fetch(url, init);
 };
+
+// by `locals`, which is one object for a request and another for the next
+const clients = new WeakMap<App.Locals, Client>();
+
+/**
+ * The client of the current request. It is never kept for a second request, so no visitor is given what was fetched
+ * for another. Calls of it that ask the same at the same time make one request. Nothing is answered from memory
+ * (`staleTime` is 0), and a write drops all of it.
+ */
+function requestClient(): Client {
+	const { locals } = getRequestEvent();
+	let client = clients.get(locals);
+	if (!client) {
+		client = createClient({
+			fetch: apiFetch,
+			cache: { shared: false, vary: ['authorization'] },
+			invalidates: ['/'],
+		});
+		clients.set(locals, client);
+	}
+	return client;
+}
 
 /**
  * Passes an answer of the API on to the browser. One that is not JSON, such as a proxy's error page, keeps its
@@ -116,7 +139,7 @@ export async function api<T>(
 	const { site } = getRequestEvent().locals;
 	let res: Response;
 	try {
-		res = await apiFetch(apiUrl() + withSite(path, site), {
+		res = await requestClient().fetch(apiUrl() + withSite(path, site), {
 			method: init?.method ?? 'GET',
 			headers: {
 				...authHeaders(),

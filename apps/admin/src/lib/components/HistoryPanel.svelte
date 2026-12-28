@@ -2,9 +2,12 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
+	import { query } from 'torioki/svelte';
+	import { useClient } from 'torioki/sveltekit';
 	import { fieldLabel, type Collection } from '@brace-cms/schema';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '#lib/components/ui/sheet/index.js';
+	import { whose } from '#lib/client.js';
 	import { diffEntry } from '#lib/diff.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -35,21 +38,17 @@
 	} = $props();
 
 	const endpoint = () => `${page.url.pathname.replace(/\/$/, '')}/versions`;
-	const load = async <T,>(url: string): Promise<T> => {
-		const res = await fetch(url);
-		if (!res.ok) throw new Error(`HTTP ${res.status}`);
-		return res.json();
-	};
-
-	let version = $state(0);
 	// a restore on its way: the button waits, so one click is one restore
 	let restoring = $state(false);
-	let list = $derived.by(() => {
-		version;
-		return open ? load<VersionInfo[]>(endpoint()) : null;
-	});
+	const api = useClient();
+	const list = query<VersionInfo[]>(api, () => (open ? { url: endpoint(), cache: whose() } : null));
+	let versions = $derived(list.current);
 	let selectedId = $state<number | null>(null);
-	let selected = $derived(selectedId === null ? null : load<Version>(`${endpoint()}?v=${selectedId}`));
+	// not kept: an autosave is written over under the same number, and Restore must restore what the diff shows
+	const selected = query<Version>(api, () =>
+		open && selectedId !== null ? { url: endpoint(), query: { v: selectedId }, cache: false } : null,
+	);
+	let chosen = $derived(selected.current);
 
 	const kindLabel = (kind: VersionInfo['kind']) =>
 		({ save: m.version_save(), publish: m.version_publish(), restore: m.version_restore(), autosave: m.version_autosave() })[kind];
@@ -64,10 +63,8 @@
 				SheetDescription '{m.history_intro()}'
 			}
 			div class="grid gap-6 px-4 pb-6 md:grid-cols-[14rem_1fr]" {
-				if list {
-					await list {
-						p class="text-sm text-muted-foreground" '{m.loading()}'
-					} then versions {
+				if open {
+					if versions {
 						if versions.length {
 							ol class="grid content-start gap-1" {
 								each versions as v (v.id) {
@@ -88,16 +85,19 @@
 						} else {
 							p class="text-sm text-muted-foreground" '{m.no_versions()}'
 						}
-					} catch {
+					} else if !list.error {
+						p class="text-sm text-muted-foreground" '{m.loading()}'
+					}
+					if list.error {
 						p class="text-sm text-destructive" '{m.load_failed()}'
 					}
 				}
 
 				div class="grid content-start gap-4" {
-					if selected {
-						await selected {
-							p class="text-sm text-muted-foreground" '{m.loading()}'
-						} then chosen {
+					if selectedId !== null {
+						if selected.error {
+							p class="text-sm text-destructive" '{m.load_failed()}'
+						} else if chosen {
 							@const changes = diffEntry(collection.fields, current, chosen.data)
 							h3 class="text-sm font-medium" '{m.restore_changes()}'
 							if changes.length {
@@ -138,7 +138,7 @@
 												toast.success(m.restored());
 												onrestore?.();
 												open = false;
-												version++;
+												void list.refetch();
 											} else if (result.type === 'failure') {
 												const fields = Object.keys((result.data?.restoreIssues as object) ?? {}).join(', ');
 												toast.error(String(result.data?.message ?? m.version_invalid({ fields })));
@@ -152,8 +152,8 @@
 									Button type=submit variant=outline disabled={!changes.length || restoring} '{m.restore_version()}'
 								}
 							}
-						} catch {
-							p class="text-sm text-destructive" '{m.load_failed()}'
+						} else {
+							p class="text-sm text-muted-foreground" '{m.loading()}'
 						}
 					} else {
 						p class="text-sm text-muted-foreground" '{m.pick_version()}'

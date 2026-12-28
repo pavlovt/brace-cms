@@ -1,65 +1,57 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { ToriokiError } from 'torioki';
+	import { query } from 'torioki/svelte';
+	import { useClient } from 'torioki/sveltekit';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { whose } from '#lib/client.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** The account page's passkeys: add one, name it, remove it. */
 	type Passkey = { credential_id: string; name: string; created_at: string };
-	let passkeys = $state<Passkey[]>([]);
+	const api = useClient();
+	// offline: the list stays as it was
+	const kept = query<Passkey[]>(api, () => ({ url: '/auth-api/passkeys', cache: whose() }));
+	let passkeys = $derived(kept.current ?? []);
 	let name = $state('');
 	let password = $state('');
 	let problem = $state('');
 	let busy = $state(false);
 
-	const load = async () => {
-		try {
-			const res = await fetch('/auth-api/passkeys');
-			if (res.ok) passkeys = await res.json();
-		} catch {
-			// offline: the list stays as it was
-		}
-	};
-	onMount(load);
-
 	async function add() {
 		problem = '';
 		busy = true;
 		try {
-			const start = await fetch('/auth-api/passkeys/options', { method: 'POST' });
-			if (!start.ok) {
-				problem = await refusal(start);
-				return;
-			}
-			const options = await start.json();
+			// a challenge to sign, which changes nothing that is kept
+			const options = await api.post<PublicKeyCredentialCreationOptionsJSON>('/auth-api/passkeys/options', undefined, {
+				invalidates: false,
+			});
 			const credential = (await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options) })) as PublicKeyCredential | null;
 			if (!credential) return;
-			const res = await fetch('/auth-api/passkeys', {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ response: credential.toJSON(), name, password }),
+			// the write drops the list, which is then fetched again
+			await api.post('/auth-api/passkeys', { response: credential.toJSON(), name, password }).catch((error: unknown) => {
+				if (error instanceof ToriokiError && error.status === 403) problem = m.passkey_sign_in_again();
+				else throw error;
 			});
-			if (res.status === 403) problem = m.passkey_sign_in_again();
-			else if (!res.ok) problem = await refusal(res);
-			else {
+			if (!problem) {
 				name = '';
 				password = '';
 			}
-			await load();
-		} catch {
-			problem = m.passkey_failed();
+		} catch (error) {
+			problem = refusal(error);
 		} finally {
 			busy = false;
 		}
 	}
 
 	/** What to tell about a refused call: a wrong password, a lockout, or a failure. */
-	async function refusal(res: Response) {
-		const body = await res.json().catch(() => ({}));
-		if (res.status === 401 && body.error === 'invalid_credentials') return m.passkey_wrong_password();
-		if (res.status === 403) return m.sign_in_again();
-		if (res.status === 429) return m.login_locked({ minutes: Math.ceil(Number(body.retryAfter) / 60) });
+	function refusal(error: unknown) {
+		if (!(error instanceof ToriokiError) || error.kind !== 'http') return m.passkey_failed();
+		const body = (error.data ?? {}) as { error?: string; retryAfter?: number };
+		if (error.status === 401 && body.error === 'invalid_credentials') return m.passkey_wrong_password();
+		if (error.status === 403) return m.sign_in_again();
+		if (error.status === 429) return m.login_locked({ minutes: Math.ceil(Number(body.retryAfter) / 60) });
 		return m.passkey_failed();
 	}
 
@@ -67,16 +59,12 @@
 		problem = '';
 		busy = true;
 		try {
-			const res = await fetch(`/auth-api/passkeys/${encodeURIComponent(id)}`, {
-				method: 'DELETE',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ password }),
-			});
-			if (res.ok) password = '';
-			else problem = await refusal(res);
-			await load();
-		} catch {
-			problem = m.passkey_failed();
+			await api.delete(`/auth-api/passkeys/${encodeURIComponent(id)}`, { body: { password } });
+			password = '';
+		} catch (error) {
+			problem = refusal(error);
+			// it may be gone already
+			void kept.refetch();
 		} finally {
 			busy = false;
 		}

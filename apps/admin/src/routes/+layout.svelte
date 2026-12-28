@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { untrack } from 'svelte';
+	import { pageClient } from 'torioki/sveltekit';
 	import { ModeWatcher, toggleMode } from 'mode-watcher';
 	import MoonIcon from '@lucide/svelte/icons/moon';
 	import SunIcon from '@lucide/svelte/icons/sun';
@@ -26,6 +28,7 @@
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import UserRoundIcon from '@lucide/svelte/icons/user-round';
 	import { collectionLabel, linkLabel } from '@brace-cms/schema';
+	import { http } from '#lib/client.js';
 	import { collectionPath } from '#lib/fields.js';
 	import { tabsFor } from '#lib/configuration.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -51,6 +54,8 @@
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
+	// the client that the components read with: in the browser the one of the module, on the server one of this render
+	pageClient(http, untrack(() => page.url));
 
 	const languageNames: Record<string, string> = { en: 'English', bg: 'Български', ar: 'العربية' };
 

@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
+	import { query } from 'torioki/svelte';
+	import { useClient } from 'torioki/sveltekit';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import FileIcon from '@lucide/svelte/icons/file';
 	import LockIcon from '@lucide/svelte/icons/lock';
@@ -6,7 +9,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetFooter } from '#lib/components/ui/sheet/index.js';
-	import { isImage, listMedia, variantUrl, type MediaItem } from '#lib/media.js';
+	import { isImage, variantUrl, type MediaItem, type MediaList } from '#lib/media.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** A side panel to pick files from the media library, or upload new ones. */
@@ -33,22 +36,22 @@
 	} = $props();
 
 	let q = $state('');
-	let version = $state(0);
 
 	const allowed = (item: MediaItem) =>
 		!mimeTypes ||
 		mimeTypes.some((p) => (p.endsWith('/*') ? item.mimeType.startsWith(p.slice(0, -1)) : item.mimeType === p));
 
 	// one pattern can be filtered by the API; several are filtered here
-	let list = $derived.by(() => {
-		version;
+	// not kept: a file may be gone since, and the signed link of a private one stops working after an hour or two
+	const found = query<MediaList>(useClient(), () => {
 		if (!open) return null;
 		const params: Record<string, string> = { limit: '60' };
 		if (q) params.q = q;
 		if (mimeTypes?.length === 1) params.type = mimeTypes[0];
 		if (privacy) params.private = privacy === 'private' ? '1' : '0';
-		return listMedia(params).then((result) => result.docs.filter(allowed));
+		return { url: resolve('/media/items'), query: params, cache: false };
 	});
+	let items = $derived(found.current?.docs.filter(allowed));
 
 	function pick(item: MediaItem) {
 		onpick(item);
@@ -65,15 +68,15 @@
 					accept={mimeTypes?.join(',')}
 					private={privacy && privacy === 'private'}
 					onuploaded={(item) => {
-						version++;
+						void found.refetch();
 						if (allowed(item) && !(needAlt && isImage(item) && !item.alt)) pick(item);
 					}}
 				)
 				Input type=search bind:value={q} placeholder={m.search_files()} aria-label={m.search()}
-				if list {
-					await list {
-						p class="text-sm text-muted-foreground" '{m.loading()}'
-					} then items {
+				if open {
+					if found.error {
+						p class="text-sm text-destructive" '{m.load_failed()}'
+					} else if items {
 						if items.length {
 							ul class="grid grid-cols-3 gap-3 sm:grid-cols-4" {
 								each items as item (item.id) {
@@ -112,8 +115,8 @@
 						} else {
 							p class="text-sm text-muted-foreground" '{m.no_media()}'
 						}
-					} catch {
-						p class="text-sm text-destructive" '{m.load_failed()}'
+					} else {
+						p class="text-sm text-muted-foreground" '{m.loading()}'
 					}
 				}
 				if needAlt {
