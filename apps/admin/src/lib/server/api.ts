@@ -107,7 +107,7 @@ function requestClient(): Client {
 	let client = clients.get(event.locals);
 	if (!client) {
 		// `apiFetch`, not the event's `fetch`: see `api()`
-		client = eventClient(event, { fetch: apiFetch, cache: { vary: ['authorization'] }, invalidates: ['/'] });
+		client = eventClient(event, { fetch: apiFetch, invalidates: ['/'] });
 		clients.set(event.locals, client);
 	}
 	return client;
