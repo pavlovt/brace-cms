@@ -12,6 +12,10 @@ Not every version is on npm: one that is not went out as part of the next one th
 
 ## Unreleased
 
+### Docs
+
+- Site: every docs page has a Markdown copy at `/docs/<page>.md`, `llms.txt` lists them after the reference, `llms-full.txt` has them all in one file, and each docs page links to its copy and to `llms.txt`.
+
 ## 0.57.3 - 2026-12-29
 
 ### Changed

@@ -9,6 +9,7 @@ on:
     paths:
       - apps/site/**
       - docs/guide/**
+      - docs/llms.txt
       - pnpm-lock.yaml
       - .github/workflows/site.yml
   workflow_dispatch:
@@ -38,6 +39,7 @@ jobs:
       - run: pnpm --filter @brace-cms/site build
         env:
           BASE_PATH: /brace-cms
+      - run: pnpm --filter @brace-cms/site test
       - uses: actions/upload-pages-artifact@v3
         with:
           path: apps/site/build

@@ -1,0 +1,7 @@
+import { llmsFull } from '#lib/llms.js';
+import { pages } from '#lib/server/pages.js';
+
+export const prerender = true;
+export const trailingSlash = 'never';
+
+export const GET = () => new Response(llmsFull(pages), { headers: { 'content-type': 'text/plain; charset=utf-8' } });
