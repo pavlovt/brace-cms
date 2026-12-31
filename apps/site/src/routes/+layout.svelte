@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { ModeWatcher, toggleMode } from 'mode-watcher';
 	import MoonIcon from '@lucide/svelte/icons/moon';
+	import SearchIcon from '@lucide/svelte/icons/search';
 	import SunIcon from '@lucide/svelte/icons/sun';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -31,6 +33,15 @@
 	const isCurrent = (href: string) => current === href || current.startsWith(href.replace(/\/?$/, '/'));
 	// the documentation has the layout that the documentation of every project has, its own header too
 	let documentation = $derived(isCurrent(resolve('/docs')) || isCurrent(resolve('/tour')));
+	// The search over the documentation is the one of pavlovt.github.io, as on the documentation's pages.
+	// It is added once the page is taken over, and opens on a click of the button marked data-site-search.
+	onMount(() => {
+		if (document.querySelector('script[data-docs-search]')) return;
+		const script = document.createElement('script');
+		script.src = 'https://pavlovt.github.io/search.js';
+		script.dataset.docsSearch = '';
+		document.head.append(script);
+	});
 </script>
 
 <template lang="braceml">
@@ -68,6 +79,9 @@
 								aria-current={locale === getLocale()}
 							) '{languageNames[locale]}'
 						}
+					}
+					Button variant=ghost size=icon data-site-search aria-label={m.search()} title={m.search()} {
+						SearchIcon class="size-4"
 					}
 					Button variant=ghost size=icon onclick={toggleMode} aria-label={m.toggle_theme()} {
 						SunIcon class="size-4 dark:hidden"
