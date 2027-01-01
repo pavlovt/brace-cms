@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { query } from 'torioki/svelte';
-	import { useClient } from 'torioki/sveltekit';
+	import { query } from 'getby.js/svelte';
+	import { useClient } from 'getby.js/sveltekit';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import FileIcon from '@lucide/svelte/icons/file';
 	import LockIcon from '@lucide/svelte/icons/lock';

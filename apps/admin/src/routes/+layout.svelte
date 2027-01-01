@@ -2,7 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
-	import { pageClient } from 'torioki/sveltekit';
+	import { pageClient } from 'getby.js/sveltekit';
 	import { ModeWatcher, toggleMode } from 'mode-watcher';
 	import MoonIcon from '@lucide/svelte/icons/moon';
 	import SunIcon from '@lucide/svelte/icons/sun';

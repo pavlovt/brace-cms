@@ -1,8 +1,8 @@
 import { CMS_API_URL } from '$app/env/private';
 import { getRequestEvent } from '$app/server';
 import { error, json, redirect, type Cookies } from '@sveltejs/kit';
-import type { Client } from 'torioki';
-import { eventClient } from 'torioki/sveltekit';
+import type { Client } from 'getby.js';
+import { eventClient } from 'getby.js/sveltekit';
 import type { Collection, Issues } from '@brace-cms/schema';
 import { localizeIssues } from '#lib/issues.ts';
 import { m } from '#lib/paraglide/messages.js';

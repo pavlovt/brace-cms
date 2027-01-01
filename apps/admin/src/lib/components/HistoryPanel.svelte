@@ -2,8 +2,8 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
-	import { query } from 'torioki/svelte';
-	import { useClient } from 'torioki/sveltekit';
+	import { query } from 'getby.js/svelte';
+	import { useClient } from 'getby.js/sveltekit';
 	import { fieldLabel, type Collection } from '@brace-cms/schema';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '#lib/components/ui/sheet/index.js';

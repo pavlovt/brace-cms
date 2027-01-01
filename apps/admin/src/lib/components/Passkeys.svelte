@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { ToriokiError } from 'torioki';
-	import { query } from 'torioki/svelte';
-	import { useClient } from 'torioki/sveltekit';
+	import { GetbyError } from 'getby.js';
+	import { query } from 'getby.js/svelte';
+	import { useClient } from 'getby.js/sveltekit';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -31,7 +31,7 @@
 			if (!credential) return;
 			// the write drops the list, which is then fetched again
 			await api.post('/auth-api/passkeys', { response: credential.toJSON(), name, password }).catch((error: unknown) => {
-				if (error instanceof ToriokiError && error.status === 403) problem = m.passkey_sign_in_again();
+				if (error instanceof GetbyError && error.status === 403) problem = m.passkey_sign_in_again();
 				else throw error;
 			});
 			if (!problem) {
@@ -47,7 +47,7 @@
 
 	/** What to tell about a refused call: a wrong password, a lockout, or a failure. */
 	function refusal(error: unknown) {
-		if (!(error instanceof ToriokiError) || error.kind !== 'http') return m.passkey_failed();
+		if (!(error instanceof GetbyError) || error.kind !== 'http') return m.passkey_failed();
 		const body = (error.data ?? {}) as { error?: string; retryAfter?: number };
 		if (error.status === 401 && body.error === 'invalid_credentials') return m.passkey_wrong_password();
 		if (error.status === 403) return m.sign_in_again();

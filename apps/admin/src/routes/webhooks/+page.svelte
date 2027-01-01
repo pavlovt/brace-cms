@@ -3,8 +3,8 @@
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
-	import { query } from 'torioki/svelte';
-	import { useClient } from 'torioki/sveltekit';
+	import { query } from 'getby.js/svelte';
+	import { useClient } from 'getby.js/sveltekit';
 	import { whose } from '#lib/client.js';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import { Button } from '#lib/components/ui/button/index.js';

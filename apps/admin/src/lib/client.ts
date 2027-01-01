@@ -1,5 +1,5 @@
 import { page } from '$app/state';
-import { createClient } from 'torioki';
+import { createClient } from 'getby.js';
 
 /**
  * The client of the browser, for the admin's own routes. A switch of the site and a sign out reload the page, which
