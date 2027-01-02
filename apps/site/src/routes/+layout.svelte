@@ -30,6 +30,50 @@
 			.replace(/\s+/g, ' ') || m.site_description(),
 	);
 	let canonical = $derived(`https://pavlovt.github.io${page.url.pathname}`);
+	// what link previews and search engines read: the page's own name, a picture, and Schema.org data
+	const siteUrl = 'https://pavlovt.github.io/brace-cms/';
+	const cover = 'https://pavlovt.github.io/covers/brace-cms.png?v=1';
+	const author = {
+		'@type': 'Person',
+		'@id': 'https://pavlovt.github.io/#author',
+		name: 'Todor Pavlov',
+		url: 'https://pavlovt.github.io/',
+	};
+	let pageName = $derived<string | undefined>(
+		(page.data as { guide?: { title?: string } | null }).guide?.title ?? nav.find((item) => isCurrent(item.href))?.label(),
+	);
+	let headTitle = $derived(pageName ? `${pageName} · brace-cms` : `brace-cms · ${m.tagline()}`);
+	let structured = $derived.by(() => {
+		const crumbs = [
+			{ '@type': 'ListItem', position: 1, name: 'Home', item: 'https://pavlovt.github.io/' },
+			{ '@type': 'ListItem', position: 2, name: 'brace-cms', item: siteUrl },
+		];
+		if (pageName) crumbs.push({ '@type': 'ListItem', position: 3, name: pageName, item: canonical });
+		const about = pageName
+			? {
+					'@type': 'TechArticle',
+					headline: pageName,
+					description,
+					url: canonical,
+					inLanguage: getLocale(),
+					isPartOf: { '@type': 'WebSite', name: 'brace-cms', url: siteUrl },
+					author,
+				}
+			: {
+					'@type': 'SoftwareSourceCode',
+					name: 'brace-cms',
+					description,
+					url: siteUrl,
+					codeRepository: 'https://github.com/pavlovt/brace-cms',
+					programmingLanguage: 'TypeScript',
+					license: 'https://opensource.org/licenses/MIT',
+					image: cover,
+					author,
+				};
+		const data = { '@context': 'https://schema.org', '@graph': [{ '@type': 'BreadcrumbList', itemListElement: crumbs }, about] };
+		// a "<" in a title must not end the element
+		return `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</` + 'script>';
+	});
 	const isCurrent = (href: string) => current === href || current.startsWith(href.replace(/\/?$/, '/'));
 	// the documentation has the layout that the documentation of every project has, its own header too
 	let documentation = $derived(isCurrent(resolve('/docs')) || isCurrent(resolve('/tour')));
@@ -49,6 +93,17 @@
 		link rel=icon href={favicon}
 		meta name=description content={description}
 		link rel=canonical href={canonical}
+		meta property="og:type" content={pageName ? 'article' : 'website'}
+		meta property="og:site_name" content="brace-cms"
+		meta property="og:title" content={headTitle}
+		meta property="og:description" content={description}
+		meta property="og:url" content={canonical}
+		meta property="og:image" content={cover}
+		meta property="og:image:width" content=300
+		meta property="og:image:height" content=450
+		meta property="og:image:alt" content="brace-cms cover"
+		meta name="twitter:card" content=summary
+		@html structured
 	}
 
 	ModeWatcher
